@@ -51,6 +51,18 @@ function memoizableLog(log: unknown): log is ControllerLog {
   )
 }
 
+/** {@link memoizedAuthoritativeLog}'s input: the fold's, and the loaded log's digest when known. */
+export type MemoizedAuthoritativeLogParams = AuthoritativeLogParams & {
+  /** `digestOf(loaded)`, supplied by a caller that holds it; see `DigestedControllerLog`. */
+  loadedDigest?: string
+}
+
+type MemoKeyParams = {
+  params: AuthoritativeLogParams
+  loadedDigest: string | undefined
+  limits: object | undefined
+}
+
 /**
  * The memo key: every input of the fold, or undefined when the inputs are not memoizable.
  *
@@ -60,10 +72,8 @@ function memoizableLog(log: unknown): log is ControllerLog {
  * and so does any difference in what was seen. Only the default limits are memoized; lowered limits
  * are a test-only path.
  */
-function memoKey(
-  { did, loaded, seen, crypto }: AuthoritativeLogParams,
-  limits: object | undefined,
-): string | undefined {
+function memoKey({ params, loadedDigest, limits }: MemoKeyParams): string | undefined {
+  const { did, loaded, seen, crypto } = params
   if (limits !== undefined) return undefined
   if (!memoizableLog(loaded)) return undefined
   if (seen !== undefined && !memoizableLog(seen)) return undefined
@@ -71,7 +81,7 @@ function memoKey(
     return JSON.stringify([
       providerID(crypto ?? nobleCrypto),
       did,
-      digestOf(loaded),
+      loadedDigest ?? digestOf(loaded),
       seen === undefined ? null : digestOf(seen),
     ])
   } catch {
@@ -89,25 +99,39 @@ function memoKey(
  * call, and so throws again. The anti-truncation check is not bypassed because `seen` is part of the
  * key: a prefix memoized before anything was seen is a different entry from the same prefix
  * presented against the longer log accepted since, and that one is folded — and refused.
+ *
+ * With a `loadedDigest` the key is not hashed but taken on trust, and looked up on the caller's log
+ * as handed over: a hit neither hashes nor copies it. Only a miss snapshots the log, checks the
+ * digest against the copy, and folds it; a digest naming another log throws rather than being kept.
  */
 export async function memoizedAuthoritativeLog(
-  input: AuthoritativeLogParams,
+  { loadedDigest, ...input }: MemoizedAuthoritativeLogParams,
   limits?: Partial<EpochLimits>,
 ): Promise<AuthoritativeLog> {
-  const params = { ...input, loaded: snapshotLog(input.loaded) }
-  const key = memoKey(params, limits)
-  if (key === undefined) {
-    return await authoritativeLogWithin(params, limits)
-  }
-  const known = memo.get(key)
-  if (known !== undefined) {
+  // Without a digest the key is hashed over the owned copy, so the log keyed is the log folded.
+  const owned =
+    loadedDigest === undefined ? { ...input, loaded: snapshotLog(input.loaded) } : undefined
+  const key = memoKey({ params: owned ?? input, loadedDigest, limits })
+  const known = key === undefined ? undefined : memo.get(key)
+  if (key !== undefined && known !== undefined) {
     // Refreshed, so the least recently *used* entry is the one evicted.
     memo.delete(key)
     memo.set(key, known)
-    const { seen } = params
+    const { seen } = input
     return { log: known.unchanged && seen !== undefined ? seen : known.log, result: known.result }
   }
+  const params = owned ?? { ...input, loaded: snapshotLog(input.loaded) }
+  // Checked once per miss, so a broken trust contract fails loud instead of keying another log's fold.
+  if (key !== undefined && loadedDigest !== undefined && digestOf(params.loaded) !== loadedDigest) {
+    throw new Error(
+      `${params.context}: supplied log digest does not match the log for ${params.did}; ` +
+        'a DigestedControllerLog must carry digestOf(log) over that exact log',
+    )
+  }
   const settled = await authoritativeLogWithin(params, limits)
+  if (key === undefined) {
+    return settled
+  }
   memo.set(key, {
     log: settled.log,
     unchanged: settled.log === params.seen,

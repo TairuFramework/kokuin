@@ -8,6 +8,8 @@ describe('public surface', () => {
       'VERSION_TAG',
       'canonicalBytes',
       'digestOf',
+      // Kubun hands the fold memo a log's digest once, rather than have it hashed per resolution.
+      'digestControllerLog',
       'verifyDigest',
       // `canonicalBytes` throws above the bound, so a consumer canonicalizing untrusted input of
       // its own needs both the limit and the total predicate the fold uses to stay off it.

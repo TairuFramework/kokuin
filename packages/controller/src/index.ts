@@ -157,6 +157,8 @@ export {
 export type { EpochHeadsParams, MergeLogsParams, PruneLogParams } from './log.js'
 export {
   type ControllerLog,
+  type DigestedControllerLog,
+  digestControllerLog,
   epochHeads,
   isControllerLog,
   LOG_TOO_LARGE,
