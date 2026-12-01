@@ -40,6 +40,30 @@ export type MergeLogsParams = {
  */
 export type ControllerLog = { chain: Array<SignedEvent>; events: Array<SignedEvent<EpochEvent>> }
 
+/**
+ * A log with its digest, for a caller that already holds one: the fold memo keys on `digest` instead
+ * of hashing the log on every resolution, and a hit skips copying it too.
+ *
+ * Trusted, not checked: `digest` must be `digestOf(log)` from this package, over this exact object.
+ * A wrong digest makes the memo answer for another log. Build it with {@link digestControllerLog},
+ * only over a log this party holds, and never take one off the wire.
+ */
+export type DigestedControllerLog = { log: ControllerLog; digest: string }
+
+/** {@link DigestedControllerLog} for `log`, hashed once here so a caller never hand-rolls it. */
+export function digestControllerLog(log: ControllerLog): DigestedControllerLog {
+  return { log, digest: digestOf(log) }
+}
+
+/** Whether a loaded value is the digested form rather than a bare {@link ControllerLog}. */
+export function isDigestedControllerLog(
+  value: ControllerLog | DigestedControllerLog,
+): value is DigestedControllerLog {
+  if (value == null || typeof value !== 'object' || isControllerLog(value)) return false
+  const { log, digest } = value as Partial<Record<keyof DigestedControllerLog, unknown>>
+  return log !== undefined && typeof digest === 'string'
+}
+
 /** What a request carrying more epoch events than {@link MAX_LOG_EVENTS} fails with. */
 export const LOG_TOO_LARGE = 'controller log exceeds request limits'
 

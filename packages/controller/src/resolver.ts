@@ -5,7 +5,12 @@ import type { EpochLimits } from './epoch.js'
 import { DID_PREFIX } from './events.js'
 import { memoizedAuthoritativeLog } from './fold-memo.js'
 import type { LogStore } from './history.js'
-import { type ControllerLog, isControllerLog } from './log.js'
+import {
+  type ControllerLog,
+  type DigestedControllerLog,
+  isControllerLog,
+  isDigestedControllerLog,
+} from './log.js'
 import { type FoldedView, resolverOver } from './state-resolver.js'
 
 const CONTEXT = 'Controller resolver'
@@ -25,11 +30,16 @@ export type ControllerResolverOptions = CryptoOptions & {
    * exact log seen), so re-reading an unchanged log does not verify its signatures again; any new
    * event changes the key and is folded.
    *
+   * May answer with a {@link DigestedControllerLog} (see `digestControllerLog`) when the log comes
+   * from this party's own store: the memo then keys on that digest and a repeat resolution of an
+   * unchanged log neither hashes nor copies it. The digest is trusted, not checked — it must be
+   * `digestOf(log)` over the exact object handed over, or the memo answers for another log.
+   *
    * One re-entry hazard remains, not this callback's: a `verifyToken` hook that resolves *this* DID
    * through *this* resolver joins the calling fold and awaits a promise that cannot settle. Give such
    * a hook a resolver of its own.
    */
-  loadLog(did: string): Promise<ControllerLog | undefined>
+  loadLog(did: string): Promise<ControllerLog | DigestedControllerLog | undefined>
   /**
    * Where to remember the last log accepted for each DID, so a later one that is *behind* it is
    * refused rather than answered from. Without one, truncation is a silent revocation bypass: a peer
@@ -94,7 +104,11 @@ export function createControllerResolverWithin(
   // Shared by every member: load, fold, throw `Unknown DID` when absent. The chain's states as well
   // as the head, because `resolveHistoric` answers about rotated-away keys.
   async function computeView(did: string): Promise<FoldedView> {
-    const log = await loadLog(did)
+    const loaded = await loadLog(did)
+    const { log, digest } =
+      loaded != null && isDigestedControllerLog(loaded)
+        ? loaded
+        : { log: loaded, digest: undefined }
     if (log == null || (isControllerLog(log) && log.chain.length === 0)) {
       throw new Error(`Unknown DID: ${did}`)
     }
@@ -103,7 +117,7 @@ export function createControllerResolverWithin(
     if (history == null) {
       return (
         await memoizedAuthoritativeLog(
-          { did, loaded: log, seen: undefined, context: CONTEXT, crypto },
+          { did, loaded: log, loadedDigest: digest, seen: undefined, context: CONTEXT, crypto },
           limits,
         )
       ).result
@@ -121,7 +135,7 @@ export function createControllerResolverWithin(
       did,
       update: async (seen) => {
         const settled = await memoizedAuthoritativeLog(
-          { did, loaded: log, seen, context: CONTEXT, crypto },
+          { did, loaded: log, loadedDigest: digest, seen, context: CONTEXT, crypto },
           limits,
         )
         view = settled.result
