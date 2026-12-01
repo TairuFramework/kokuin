@@ -61,7 +61,7 @@ export function isDigestedControllerLog(
 ): value is DigestedControllerLog {
   if (value == null || typeof value !== 'object' || isControllerLog(value)) return false
   const { log, digest } = value as Partial<Record<keyof DigestedControllerLog, unknown>>
-  return log !== undefined && typeof digest === 'string'
+  return typeof log === 'object' && log !== null && typeof digest === 'string'
 }
 
 /** What a request carrying more epoch events than {@link MAX_LOG_EVENTS} fails with. */

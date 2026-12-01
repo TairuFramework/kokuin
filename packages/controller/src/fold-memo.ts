@@ -101,7 +101,8 @@ function memoKey({ params, loadedDigest, limits }: MemoKeyParams): string | unde
  * presented against the longer log accepted since, and that one is folded — and refused.
  *
  * With a `loadedDigest` the key is not hashed but taken on trust, and looked up on the caller's log
- * as handed over: a hit neither hashes nor copies it. Only a miss snapshots the log to fold it.
+ * as handed over: a hit neither hashes nor copies it. Only a miss snapshots the log, checks the
+ * digest against the copy, and folds it; a digest naming another log throws rather than being kept.
  */
 export async function memoizedAuthoritativeLog(
   { loadedDigest, ...input }: MemoizedAuthoritativeLogParams,
@@ -120,6 +121,13 @@ export async function memoizedAuthoritativeLog(
     return { log: known.unchanged && seen !== undefined ? seen : known.log, result: known.result }
   }
   const params = owned ?? { ...input, loaded: snapshotLog(input.loaded) }
+  // Checked once per miss, so a broken trust contract fails loud instead of keying another log's fold.
+  if (key !== undefined && loadedDigest !== undefined && digestOf(params.loaded) !== loadedDigest) {
+    throw new Error(
+      `${params.context}: supplied log digest does not match the log for ${params.did}; ` +
+        'a DigestedControllerLog must carry digestOf(log) over that exact log',
+    )
+  }
   const settled = await authoritativeLogWithin(params, limits)
   if (key === undefined) {
     return settled

@@ -20,7 +20,12 @@ import type * as historyModule from '../src/history.js'
 import * as history from '../src/history.js'
 import { createMemoryLogStore, LOG_NOT_AUTHORITATIVE } from '../src/history.js'
 import { encodeKey } from '../src/keys.js'
-import { type ControllerLog, digestControllerLog } from '../src/log.js'
+import {
+  type ControllerLog,
+  type DigestedControllerLog,
+  digestControllerLog,
+  MALFORMED_LOG,
+} from '../src/log.js'
 import type * as logSnapshotModule from '../src/log-snapshot.js'
 import * as logSnapshot from '../src/log-snapshot.js'
 import { createControllerResolver, createControllerResolverWithin } from '../src/resolver.js'
@@ -33,16 +38,12 @@ vi.mock('../src/history.js', async (importOriginal) => {
   return { ...actual, authoritativeLogWithin: vi.fn(actual.authoritativeLogWithin) }
 })
 
-// Wrapped the same way, to count the log hashing and copying a memo hit is meant to skip. A call
-// inside `canonical.js` (`digestOf` reaching `canonicalBytes`) never passes through the mock, so
-// hashing is observed at `digestOf`, the entry point every other module calls.
+// Wrapped the same way, to count the log hashing and copying a memo hit is meant to skip. Hashing
+// is observed at `digestOf`, the entry point every other module calls: its own call to
+// `canonicalBytes` stays inside `canonical.js` and never passes through a mock.
 vi.mock('../src/canonical.js', async (importOriginal) => {
   const actual = await importOriginal<typeof canonicalModule>()
-  return {
-    ...actual,
-    canonicalBytes: vi.fn(actual.canonicalBytes),
-    digestOf: vi.fn(actual.digestOf),
-  }
+  return { ...actual, digestOf: vi.fn(actual.digestOf) }
 })
 vi.mock('../src/log-snapshot.js', async (importOriginal) => {
   const actual = await importOriginal<typeof logSnapshotModule>()
@@ -50,7 +51,6 @@ vi.mock('../src/log-snapshot.js', async (importOriginal) => {
 })
 
 const folds = vi.mocked(history.authoritativeLogWithin)
-const canonicalizes = vi.mocked(canonical.canonicalBytes)
 const hashes = vi.mocked(canonical.digestOf)
 const snapshots = vi.mocked(logSnapshot.snapshotLog)
 
@@ -109,7 +109,6 @@ beforeEach(() => {
 
 /** Forget every hash and copy counted so far, so the next resolution's own can be asserted. */
 function clearWork(): void {
-  canonicalizes.mockClear()
   hashes.mockClear()
   snapshots.mockClear()
 }
@@ -276,7 +275,6 @@ describe('the fold memo with a supplied digest', () => {
     clearWork()
     const secondDoc = await resolver.resolve({ did, header: {} })
     expect(folds).toHaveBeenCalledTimes(1)
-    expect(canonicalizes).not.toHaveBeenCalled()
     expect(hashes).not.toHaveBeenCalled()
     expect(snapshots).not.toHaveBeenCalled()
 
@@ -331,8 +329,38 @@ describe('the fold memo with a supplied digest', () => {
     served = longer
     expect((await denied(resolver)).has('did:key:zLater')).toBe(true)
     served = prefix
+    const before = folds.mock.calls.length
     await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
     await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
+    // Folded and refused each time, never answered from the prefix's memoized fold.
+    expect(folds).toHaveBeenCalledTimes(before + 2)
+  })
+
+  test('a supplied digest that does not match the log is refused and never memoized', async () => {
+    const log: ControllerLog = { chain, events: [revA] }
+    const other = digestControllerLog({ chain, events: [revB] })
+    const mismatched = createControllerResolver({
+      loadLog: async () => ({ log, digest: other.digest }),
+    })
+    await expect(mismatched.resolve({ did, header: {} })).rejects.toThrow(
+      'supplied log digest does not match the log',
+    )
+    await expect(mismatched.resolve({ did, header: {} })).rejects.toThrow(
+      'supplied log digest does not match the log',
+    )
+    expect(folds).not.toHaveBeenCalled()
+    // Nothing was kept under that digest: the log it does name is folded on first use.
+    const named = createControllerResolver({ loadLog: async () => other })
+    expect((await denied(named)).has('did:key:zB')).toBe(true)
+    expect(folds).toHaveBeenCalledTimes(1)
+  })
+
+  test('a wrapper whose log is not an object is refused as a malformed bare log', async () => {
+    const wrapped: DigestedControllerLog = digestControllerLog({ chain, events: [] })
+    // A loader answering outside its type, as untyped code can: `log` is null at runtime.
+    Reflect.set(wrapped, 'log', null)
+    const resolver = createControllerResolver({ loadLog: async () => wrapped })
+    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(MALFORMED_LOG)
   })
 
   test('a refusal is not remembered with a supplied digest', async () => {
