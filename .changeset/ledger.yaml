@@ -75,6 +75,10 @@
   dir: packages/controller
   intents:
     - tough-tables-smoke
+"@kokuin/controller@0.7.2":
+  dir: packages/controller
+  intents:
+    - trusted-log-digest
 "@kokuin/crypto-napi@0.7.0":
   dir: packages/crypto-napi
   intents:
