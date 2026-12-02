@@ -21,16 +21,6 @@ pub(crate) fn same_did(a: Option<&Value>, b: Option<&Value>) -> bool {
     }
 }
 
-/// A claim as the number a relational comparison reads: numbers as themselves, booleans as 0 or 1,
-/// anything else `NaN`, which no comparison holds for.
-pub(crate) fn to_number(value: &Value) -> f64 {
-    match value {
-        Value::Number(number) => number.as_f64().unwrap_or(f64::NAN),
-        Value::Bool(flag) => f64::from(u8::from(*flag)),
-        _ => f64::NAN,
-    }
-}
-
 /// `String(value)` for a number.
 pub(crate) fn number_string(value: f64) -> String {
     if value.is_finite() && value.fract() == 0.0 && value.abs() < 1e21 {

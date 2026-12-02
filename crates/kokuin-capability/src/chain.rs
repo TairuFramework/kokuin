@@ -6,9 +6,9 @@ use kokuin_token::{
 use serde_json::{Map, Value};
 
 use crate::audience::assert_audience_not_revoked;
-use crate::js::{defined, same_did, to_number};
+use crate::js::{defined, same_did};
 use crate::member::assert_member_root;
-use crate::time::{assert_non_expired, assert_time_claims, assert_valid_issued_at};
+use crate::time::{assert_non_expired, assert_time_claims, assert_valid_issued_at, time_claim};
 use crate::{CapabilityError, Permission, has_permission};
 
 /// Maximum delegation links an offline verifier walks.
@@ -62,9 +62,10 @@ fn invalid_depth(max_depth: usize) -> CapabilityError {
 
 /// `assertExpiryWithinParent`: a parent with `exp` bounds its child's.
 fn assert_expiry_within_parent(parent: &Value, child: &Value) -> Result<(), CapabilityError> {
-    if let Some(parent_exp) = defined(parent, "exp")
-        && defined(child, "exp")
-            .is_none_or(|child_exp| to_number(child_exp) > to_number(parent_exp))
+    let parent_exp = time_claim(parent, "exp")?;
+    let child_exp = time_claim(child, "exp")?;
+    if let Some(parent_exp) = parent_exp
+        && child_exp.is_none_or(|child_exp| child_exp > parent_exp)
     {
         return Err(CapabilityError::invalid(
             "Invalid capability: child expiry exceeds parent capability",
@@ -113,8 +114,8 @@ fn assert_capability_token(payload: &Value) -> Result<(), CapabilityError> {
 }
 
 /// Verify one link against the keys its issuer held at some point (`historic`): a capability is a
-/// past-minted artefact, so a routine key rotation must not invalidate it. Then the revocation
-/// hook, then the capability shape.
+/// past-minted artefact, so a routine key rotation must not invalidate it. Then the capability
+/// shape, then the revocation hook.
 fn verify_link(token: &str, options: &ChainOptions) -> Result<Value, CapabilityError> {
     let verified = verify_token(
         token,

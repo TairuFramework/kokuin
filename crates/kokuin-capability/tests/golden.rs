@@ -44,7 +44,7 @@ fn load() -> Vec<Case> {
         .collect();
     let names: HashSet<&str> = cases.iter().map(|case| case.name.as_str()).collect();
     assert_eq!(names.len(), cases.len(), "duplicate case names");
-    assert_eq!(cases.len(), 479, "case count");
+    assert_eq!(cases.len(), 510, "case count");
     cases
 }
 
@@ -247,7 +247,7 @@ fn golden_chain() {
     check(
         &CHAIN_KINDS,
         |case| case.input.get("revocations").is_none(),
-        317,
+        348,
         run_chain,
     );
 }
