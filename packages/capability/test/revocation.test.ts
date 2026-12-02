@@ -11,6 +11,7 @@ import {
   type DIDMethodResolver,
   type DIDString,
   decodePeer4,
+  decodeSignedToken,
   IssuerKeyNotFoundError,
   normalizeDID,
   randomIdentity,
@@ -21,7 +22,7 @@ import {
 } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
-import { checkDelegationChain, createCapability } from '../src/index.js'
+import { type CapabilityPayload, checkDelegationChain, createCapability } from '../src/index.js'
 import {
   createMemoryRevocationBackend,
   createRevocationChecker,
@@ -1169,13 +1170,49 @@ describe('revocation', () => {
         return undefined
       },
     }
-    const checker = createRevocationChecker({ backend })
+    const raw = stringifyToken(capability)
     await expect(
-      checker({
-        token: capability as unknown as Parameters<typeof checker>[0]['token'],
-        raw: stringifyToken(capability),
+      createRevocationChecker({ backend })({
+        token: decodeSignedToken<CapabilityPayload>(raw),
+        raw,
       }),
     ).rejects.toThrow('Invalid token: jti must be a string')
     expect(asked).toBe(false)
   })
+
+  // Only reachable by a token handed to the hook unverified: a verified payload has a string `iss`.
+  for (const [label, iss] of [
+    ['a number', 7],
+    ['absent', undefined],
+  ] as const) {
+    test(`a token whose iss is ${label} is refused before the backend is asked`, async () => {
+      const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(
+        JSON.stringify({
+          iss,
+          sub: 'did:key:alice',
+          aud: 'did:key:bob',
+          act: '*',
+          res: '*',
+          jti: 'j',
+        }),
+      ).toString('base64url')
+      const raw = `${header}.${payload}.AAAA`
+      let asked = false
+      const backend = {
+        async add() {},
+        async get() {
+          asked = true
+          return undefined
+        },
+      }
+      await expect(
+        createRevocationChecker({ backend })({
+          token: decodeSignedToken<CapabilityPayload>(raw),
+          raw,
+        }),
+      ).rejects.toThrow('Invalid token: iss must be a string')
+      expect(asked).toBe(false)
+    })
+  }
 })
