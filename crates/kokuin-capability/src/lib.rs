@@ -10,6 +10,7 @@ mod error;
 mod js;
 mod member;
 mod patterns;
+mod revocation;
 mod time;
 
 pub use audience::{AUDIENCE_REVOKED, DENY_SET_UNAVAILABLE};
@@ -24,3 +25,4 @@ pub use member::{
     MEMBER_GRANT_TOO_LONG,
 };
 pub use patterns::{Permission, assert_valid_pattern, has_permission, is_match};
+pub use revocation::{RevocationChecker, RevocationLookup, RevocationVerify};

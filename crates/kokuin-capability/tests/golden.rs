@@ -3,17 +3,20 @@
 //! The vector file is the one `packages/capability/test/golden.test.ts` writes from the real TS
 //! checks. Each case names its `kind`, the function run with its `input`. Every case is checked on
 //! its own, and a failing run lists the failing cases by name. Values are compared in canonical
-//! form, so a number reads the same whichever JSON spelling produced it.
+//! form, so a number reads the same whichever JSON spelling produced it. Every case belongs to
+//! exactly one runner.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use kokuin_capability::{
-    CapabilityError, ChainOptions, Permission, assert_valid_pattern, check_capability,
+    CapabilityError, ChainOptions, Permission, RevocationCheck, RevocationChecker,
+    RevocationLookup, RevocationVerify, assert_valid_pattern, check_capability,
     check_delegation_chain, has_permission, is_match,
 };
 use kokuin_controller::ControllerResolver;
 use kokuin_token::{
-    DEFAULT_MAX_ENTRIES, DIDCache, DIDMethodResolver, DIDResolver, InMemoryDIDCache, peer4,
+    DEFAULT_MAX_ENTRIES, DIDCache, DIDMethodResolver, DIDResolver, InMemoryDIDCache,
+    SignatureAlgorithm, VerifiedToken, decode_signed_token, peer4,
 };
 use serde_json::{Map, Value, json};
 use sozai_codec::canonical;
@@ -22,6 +25,14 @@ const VECTORS: &str = include_str!("../../../packages/capability/test/golden/cap
 
 const PATTERN_KINDS: [&str; 3] = ["hasPermission", "isMatch", "assertValidPattern"];
 const CHAIN_KINDS: [&str; 2] = ["checkCapability", "checkDelegationChain"];
+const REVOCATION_KIND: &str = "revocationCheck";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Runner {
+    Patterns,
+    Chain,
+    Revocation,
+}
 
 struct Case {
     name: String,
@@ -50,6 +61,24 @@ fn load() -> Vec<Case> {
 
 fn kind(case: &Case) -> &str {
     case.input["kind"].as_str().unwrap_or("")
+}
+
+/// The one runner a case belongs to. A case with a `revocations` key, even an empty one, carries
+/// the revocation hook.
+fn runner_of(case: &Case) -> Option<Runner> {
+    let kind = kind(case);
+    if PATTERN_KINDS.contains(&kind) {
+        Some(Runner::Patterns)
+    } else if kind == REVOCATION_KIND {
+        Some(Runner::Revocation)
+    } else if CHAIN_KINDS.contains(&kind) {
+        Some(match case.input.get("revocations") {
+            Some(_) => Runner::Revocation,
+            None => Runner::Chain,
+        })
+    } else {
+        None
+    }
 }
 
 fn str_of<'a>(input: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -144,8 +173,55 @@ fn controller_resolver(input: &Value) -> Option<ControllerResolver> {
     })))
 }
 
-fn run_chain(case: &Case) -> Result<Value, String> {
-    let input = &case.input;
+/// The `revocations` input: records filed under exactly `(jti, issuer)`. `revocationFault` makes
+/// every lookup fail instead.
+struct MemoryLookup {
+    entries: Vec<(String, String, String)>,
+    fault: bool,
+}
+
+impl MemoryLookup {
+    fn from_input(input: &Value) -> Result<Self, String> {
+        let entries = input["revocations"]
+            .as_array()
+            .ok_or("input.revocations is not an array")?
+            .iter()
+            .map(|entry| {
+                Ok((
+                    str_of(entry, "jti")?.to_owned(),
+                    str_of(entry, "issuer")?.to_owned(),
+                    str_of(entry, "record")?.to_owned(),
+                ))
+            })
+            .collect::<Result<_, String>>()?;
+        let fault = match input.get("revocationFault") {
+            None => false,
+            Some(fault) => fault.as_bool().ok_or("input.revocationFault")?,
+        };
+        Ok(Self { entries, fault })
+    }
+}
+
+impl RevocationLookup for MemoryLookup {
+    fn get(&self, jti: &str, issuer: &str) -> Result<Option<String>, CapabilityError> {
+        if self.fault {
+            return Err(CapabilityError::Backend(
+                "revocation backend unavailable".into(),
+            ));
+        }
+        Ok(self
+            .entries
+            .iter()
+            .find(|(entry_jti, entry_issuer, _)| entry_jti == jti && entry_issuer == issuer)
+            .map(|(_, _, record)| record.clone()))
+    }
+}
+
+/// Run `run` over the resolution inputs: registry, cache and resolver.
+fn with_resolution<T>(
+    input: &Value,
+    run: impl FnOnce(RevocationVerify) -> Result<T, String>,
+) -> Result<T, String> {
     let controller = controller_resolver(input);
     let frozen = controller.as_ref().map(ControllerResolver::frozen);
     let methods: Vec<&dyn DIDMethodResolver> = frozen
@@ -158,13 +234,42 @@ fn run_chain(case: &Case) -> Result<Value, String> {
         .map(|answers| answers.as_object().cloned().map(PeerResolver))
         .map(|resolver| resolver.ok_or("input.peerResolver is not an object"))
         .transpose()?;
+    run(RevocationVerify {
+        methods: &methods,
+        cache: cache.as_ref().map(|cache| cache as &dyn DIDCache),
+        resolver: peer_resolver
+            .as_ref()
+            .map(|resolver| resolver as &dyn DIDResolver),
+    })
+}
 
+fn outcome(result: Result<(), CapabilityError>) -> Value {
+    match result {
+        Ok(()) => json!({ "ok": true }),
+        Err(error) => capability_error(&error),
+    }
+}
+
+fn run_chain(case: &Case) -> Result<Value, String> {
+    with_resolution(&case.input, |resolution| run_chain_with(case, resolution))
+}
+
+fn run_chain_with(case: &Case, resolution: RevocationVerify) -> Result<Value, String> {
+    let input = &case.input;
     let mut options = ChainOptions::new(input["atTime"].as_f64().ok_or("input.atTime")?);
-    options.methods = &methods;
-    options.cache = cache.as_ref().map(|cache| cache as &dyn DIDCache);
-    options.resolver = peer_resolver
+    options.methods = resolution.methods;
+    options.cache = resolution.cache;
+    options.resolver = resolution.resolver;
+    let lookup = match input.get("revocations") {
+        Some(_) => Some(MemoryLookup::from_input(input)?),
+        None => None,
+    };
+    let checker = lookup
         .as_ref()
-        .map(|resolver| resolver as &dyn DIDResolver);
+        .map(|lookup| RevocationChecker::new(lookup, resolution));
+    options.revocation = checker
+        .as_ref()
+        .map(|checker| checker as &dyn RevocationCheck);
     if let Some(max_depth) = input.get("maxDepth") {
         options.max_depth = max_depth.as_u64().ok_or("input.maxDepth")? as usize;
     }
@@ -174,7 +279,7 @@ fn run_chain(case: &Case) -> Result<Value, String> {
     }
 
     let payload = &input["payload"];
-    let outcome = match kind(case) {
+    let result = match kind(case) {
         "checkCapability" => check_capability(&permission(input, "permission")?, payload, &options),
         "checkDelegationChain" => {
             let capabilities = input["capabilities"]
@@ -192,10 +297,35 @@ fn run_chain(case: &Case) -> Result<Value, String> {
         }
         other => return Err(format!("no chain runner for kind {other}")),
     };
-    Ok(match outcome {
-        Ok(()) => json!({ "ok": true }),
-        Err(error) => capability_error(&error),
+    Ok(outcome(result))
+}
+
+/// The hook alone, handed the token decoded but not verified, as TS does.
+fn run_revocation_check(case: &Case) -> Result<Value, String> {
+    let input = &case.input;
+    let raw = str_of(input, "token")?;
+    let decoded = decode_signed_token(raw).map_err(|error| format!("input.token: {error}"))?;
+    let token = VerifiedToken {
+        data: decoded.data,
+        header: decoded.header,
+        payload: decoded.payload,
+        signature: decoded.signature,
+        public_key: Vec::new(),
+        alg: SignatureAlgorithm::EdDSA,
+    };
+    let lookup = MemoryLookup::from_input(input)?;
+    with_resolution(input, |resolution| {
+        Ok(outcome(
+            RevocationChecker::new(&lookup, resolution).check(&token, raw),
+        ))
     })
+}
+
+fn run_revocation(case: &Case) -> Result<Value, String> {
+    match kind(case) {
+        REVOCATION_KIND => run_revocation_check(case),
+        _ => run_chain(case),
+    }
 }
 
 fn same(actual: &Value, expected: &Value) -> bool {
@@ -205,17 +335,12 @@ fn same(actual: &Value, expected: &Value) -> bool {
     }
 }
 
-fn check(
-    kinds: &[&str],
-    select: fn(&Case) -> bool,
-    count: usize,
-    run: fn(&Case) -> Result<Value, String>,
-) {
+fn check(runner: Runner, run: fn(&Case) -> Result<Value, String>) {
     let cases: Vec<Case> = load()
         .into_iter()
-        .filter(|case| kinds.contains(&kind(case)) && select(case))
+        .filter(|case| runner_of(case) == Some(runner))
         .collect();
-    assert_eq!(cases.len(), count, "selected case count");
+    assert!(!cases.is_empty(), "no cases for {runner:?}");
     let failures: Vec<String> = cases
         .iter()
         .filter_map(|case| match run(case) {
@@ -236,18 +361,37 @@ fn check(
     );
 }
 
+/// Every case belongs to a runner, and the runners handle exactly the kinds in the file.
 #[test]
-fn golden_patterns() {
-    check(&PATTERN_KINDS, |_| true, 97, run_pattern);
+fn golden_coverage() {
+    let cases = load();
+    let unrouted: Vec<&str> = cases
+        .iter()
+        .filter(|case| runner_of(case).is_none())
+        .map(|case| case.name.as_str())
+        .collect();
+    assert!(unrouted.is_empty(), "cases with no runner: {unrouted:?}");
+    let in_file: BTreeSet<&str> = cases.iter().map(kind).collect();
+    let handled: BTreeSet<&str> = PATTERN_KINDS
+        .iter()
+        .chain(&CHAIN_KINDS)
+        .chain(&[REVOCATION_KIND])
+        .copied()
+        .collect();
+    assert_eq!(in_file, handled, "kinds in the file");
 }
 
-/// Cases with a `revocations` key, even an empty one, carry the revocation hook: not run here.
+#[test]
+fn golden_patterns() {
+    check(Runner::Patterns, run_pattern);
+}
+
 #[test]
 fn golden_chain() {
-    check(
-        &CHAIN_KINDS,
-        |case| case.input.get("revocations").is_none(),
-        348,
-        run_chain,
-    );
+    check(Runner::Chain, run_chain);
+}
+
+#[test]
+fn golden_revocation() {
+    check(Runner::Revocation, run_revocation);
 }
