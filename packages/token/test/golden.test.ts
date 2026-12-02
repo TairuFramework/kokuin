@@ -1,23 +1,23 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { canonicalStringify } from '@sozai/codec'
 import { expect, test } from 'vitest'
 
-import { checkGolden, type GoldenCase } from '../../../scripts/golden.ts'
-import { CODECS, getDID, getSignatureInfo, normalizeDID } from '../src/did.ts'
-import { createIdentity, createSigningIdentity } from '../src/identity.ts'
-import { encodeMultibase, multihashSHA256 } from '../src/multibase.ts'
+import { CODECS, getDID, getSignatureInfo, normalizeDID } from '../src/did.js'
+import { createIdentity, createSigningIdentity } from '../src/identity.js'
+import { encodeMultibase, multihashSHA256 } from '../src/multibase.js'
 import {
   assertDocWithinMaxSize,
   type DIDDoc,
   decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
-} from '../src/peer4.ts'
-import { createUnsignedToken, isVerifiedToken, signToken, verifyToken } from '../src/token.ts'
-import { stringifyToken } from '../src/utils.ts'
+} from '../src/peer4.js'
+import { createUnsignedToken, isVerifiedToken, signToken, verifyToken } from '../src/token.js'
+import { stringifyToken } from '../src/utils.js'
 
 const file = fileURLToPath(new URL('./golden/tokens.json', import.meta.url))
 const seeds = ['01'.repeat(32), '02'.repeat(32)]

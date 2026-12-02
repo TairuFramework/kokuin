@@ -23,6 +23,7 @@ import {
   snapshotOf,
 } from '@kokuin/controller'
 import { HDKeyStore } from '@kokuin/deterministic'
+import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
 import {
   CODECS,
   createIdentity,
@@ -48,7 +49,6 @@ import {
 } from '@kokuin/token'
 import { expect, test } from 'vitest'
 
-import { checkGolden, type GoldenCase } from '../../../scripts/golden.ts'
 import {
   assertValidPattern,
   type CapabilityPayload,

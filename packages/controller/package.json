@@ -46,7 +46,8 @@
   "devDependencies": {
     "@kokuin/controller-conformance": "workspace:^",
     "@kokuin/deterministic": "workspace:^",
-    "@kokuin/jwe": "workspace:^"
+    "@kokuin/jwe": "workspace:^",
+    "@kokuin/test-utils": "workspace:^"
   },
   "publishConfig": {
     "access": "public"

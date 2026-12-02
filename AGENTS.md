@@ -10,9 +10,10 @@ consumed by `@enkaku` (RPC) and `@kumiai` (MLS).
 
 Identity primitives: JWT-style tokens, JWE encryption, capabilities, `did:kokuin:` controller key
 event logs, and keystores per runtime (browser, node, electron, expo, deterministic HD,
-ledger-device). Three supporting packages: `@kokuin/otel` (tracer factory and span/attribute
+ledger-device). Four supporting packages: `@kokuin/otel` (tracer factory and span/attribute
 names), `@kokuin/keystore-conformance` and `@kokuin/controller-conformance` (both private -- the
-framework-agnostic suites that enforce the `KeyStore` / `KeyEntry` and controller contracts).
+framework-agnostic suites that enforce the `KeyStore` / `KeyEntry` and controller contracts), and
+`@kokuin/test-utils` (private -- test helpers shared by packages, such as the golden vector check).
 
 End-to-end suites live under `tests/` (`e2e-electron`, `e2e-expo`, `e2e-node`, `e2e-web`,
 `ledger`). `pnpm-workspace.yaml` includes `tests/*` as workspace packages.

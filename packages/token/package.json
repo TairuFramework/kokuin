@@ -47,6 +47,7 @@
     "@sozai/schema": "catalog:"
   },
   "devDependencies": {
+    "@kokuin/test-utils": "workspace:^",
     "@opentelemetry/api": "catalog:",
     "@opentelemetry/sdk-trace": "catalog:",
     "uint8arrays": "catalog:"

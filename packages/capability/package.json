@@ -39,7 +39,8 @@
   },
   "devDependencies": {
     "@kokuin/controller": "workspace:^",
-    "@kokuin/deterministic": "workspace:^"
+    "@kokuin/deterministic": "workspace:^",
+    "@kokuin/test-utils": "workspace:^"
   },
   "publishConfig": {
     "access": "public"

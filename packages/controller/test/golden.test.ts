@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { HDKeyStore } from '@kokuin/deterministic'
+import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
 import {
   createSigningIdentity,
   type DIDDoc,
@@ -11,12 +12,11 @@ import {
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
-import { checkGolden, type GoldenCase } from '../../../scripts/golden.ts'
-import { digestOf } from '../src/canonical.ts'
-import { authorityPath, deriveKeyPair } from '../src/derivation.ts'
-import { createDeviceRevoke, deviceRevokeIndices } from '../src/device-revoke.ts'
-import { foldEpochDetailed } from '../src/epoch.ts'
-import { createAdd, createRemove, createRenew, createRevoke } from '../src/epoch-events.ts'
+import { digestOf } from '../src/canonical.js'
+import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import { createDeviceRevoke, deviceRevokeIndices } from '../src/device-revoke.js'
+import { foldEpochDetailed } from '../src/epoch.js'
+import { createAdd, createRemove, createRenew, createRevoke } from '../src/epoch-events.js'
 import {
   createInception,
   createReset,
@@ -25,12 +25,12 @@ import {
   keyTarget,
   type SignedEvent,
   signEvent,
-} from '../src/events.ts'
-import { type FoldResult, foldLog, type KeyState } from '../src/fold.ts'
-import { authoritativeLogWithin, createMemoryLogStore } from '../src/history.ts'
-import { encodeKey } from '../src/keys.ts'
-import type { ControllerLog } from '../src/log.ts'
-import { createControllerResolverWithin } from '../src/resolver.ts'
+} from '../src/events.js'
+import { type FoldResult, foldLog, type KeyState } from '../src/fold.js'
+import { authoritativeLogWithin, createMemoryLogStore } from '../src/history.js'
+import { encodeKey } from '../src/keys.js'
+import type { ControllerLog } from '../src/log.js'
+import { createControllerResolverWithin } from '../src/resolver.js'
 
 // Golden vectors for the Rust port (`crates/kokuin-controller`). Every log here is built by the
 // real TS builders from fixed seeds: the root from `seed` through the controller's own derivation,
