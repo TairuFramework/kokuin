@@ -866,7 +866,11 @@ importers:
         specifier: 'catalog:'
         version: 0.29.9
 
-  packages/test-utils: {}
+  packages/test-utils:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.9
 
   packages/token:
     dependencies:

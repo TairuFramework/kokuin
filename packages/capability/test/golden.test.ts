@@ -63,6 +63,7 @@ import {
   type RevocationBackend,
   type RevocationClaims,
 } from '../src/index.js'
+import { tokenObject } from './token-object.js'
 
 // Golden vectors for the Rust port of `@kokuin/capability`. Every identity comes from a fixed seed
 // (`did:key` from `fill(n)`, management devices from a `@kokuin/deterministic` HD key store,
@@ -336,11 +337,6 @@ function revocationCase(
 /** `cap` may hold non-strings: a received payload is untyped. */
 function invocation(holder: string, sub: string, cap: Array<unknown>): Fields {
   return { iss: holder, sub, cap }
-}
-
-/** `token` decoded to an object: token-shaped, but not a compact token string. */
-function tokenObject(token: string): Fields {
-  return json(decodeSignedToken(token))
 }
 
 async function headOf(did: string, log: ControllerLog): Promise<KeyState> {

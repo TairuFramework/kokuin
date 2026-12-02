@@ -8,6 +8,7 @@ import {
 import { describe, expect, test } from 'vitest'
 
 import { type CapabilityPayload, checkCapability, checkDelegationChain } from '../src/index.js'
+import { tokenObject } from './token-object.js'
 
 // A `cap` link is a compact token string. A decoded token object passes `verifyToken`, so a received
 // payload carrying one must be refused by the walk itself, as the Rust port does.
@@ -22,11 +23,6 @@ function key(byte: number): SigningIdentity {
 
 async function jwt(signer: SigningIdentity, payload: Record<string, unknown>): Promise<string> {
   return stringifyToken(await signer.signToken({ payload }))
-}
-
-/** `token` decoded to an object, as a received JSON payload would carry it. */
-function tokenObject(token: string): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(decodeSignedToken(token)))
 }
 
 const root = key(1)
