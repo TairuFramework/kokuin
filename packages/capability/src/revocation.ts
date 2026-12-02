@@ -244,9 +244,20 @@ export function createRevocationChecker({
     if (jti == null) {
       return
     }
+    // Records are filed under a string `jti`: any other value fails closed rather than going
+    // unchecked.
+    if (typeof jti !== 'string') {
+      throw new Error('Invalid token: jti must be a string')
+    }
+    // Records are filed under a string issuer too. A verified token always has one; a token handed
+    // to the hook unverified may not.
+    const iss: unknown = token.payload.iss
+    if (typeof iss !== 'string') {
+      throw new Error('Invalid token: iss must be a string')
+    }
     // Ask for this token's issuer only: a record any other identity signed could not revoke it, and
     // a store keyed by `jti` alone would let such a record hide the real one.
-    const record = await backend.get({ jti, issuer: normalizeDID(token.payload.iss) })
+    const record = await backend.get({ jti, issuer: normalizeDID(iss) })
     if (record == null) {
       return
     }
@@ -282,7 +293,7 @@ export function createRevocationChecker({
       if (!revokesJTI(record.payload, jti)) {
         return
       }
-      const sameIssuer = normalizeDID(recordIssuer) === normalizeDID(token.payload.iss)
+      const sameIssuer = normalizeDID(recordIssuer) === normalizeDID(iss)
       if (isUnresolvableIssuerError(error) && sameIssuer) {
         throw error
       }
@@ -304,7 +315,7 @@ export function createRevocationChecker({
     // revocation of this `jti` (see {@link revokesJTI}).
     if (
       revokesJTI(verified.payload, jti) &&
-      normalizeDID(verified.payload.iss) === normalizeDID(token.payload.iss)
+      normalizeDID(verified.payload.iss) === normalizeDID(iss)
     ) {
       throw new TokenRevokedError({ jti })
     }

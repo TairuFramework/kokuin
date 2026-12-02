@@ -413,14 +413,14 @@ describe('assertValidDelegation()', () => {
   test('checks matching issuer and audience', () => {
     expect(() => {
       assertValidDelegation({
-        from: { aud: 'did:test:123' } as CapabilityPayload,
-        to: { iss: 'did:test:123' } as CapabilityPayload,
+        from: { aud: 'did:test:123', act: 'test', res: 'foo' } as CapabilityPayload,
+        to: { iss: 'did:test:123', act: 'test', res: 'foo' } as CapabilityPayload,
       })
     }).not.toThrow()
     expect(() => {
       assertValidDelegation({
-        from: { aud: 'did:test:456' } as CapabilityPayload,
-        to: { iss: 'did:test:123' } as CapabilityPayload,
+        from: { aud: 'did:test:456', act: 'test', res: 'foo' } as CapabilityPayload,
+        to: { iss: 'did:test:123', act: 'test', res: 'foo' } as CapabilityPayload,
       })
     }).toThrow('Invalid capability: audience mismatch')
   })
@@ -428,14 +428,34 @@ describe('assertValidDelegation()', () => {
   test('checks matching subject', () => {
     expect(() => {
       assertValidDelegation({
-        from: { aud: 'did:test:123', sub: 'did:test:456' } as CapabilityPayload,
-        to: { iss: 'did:test:123', sub: 'did:test:456' } as CapabilityPayload,
+        from: {
+          aud: 'did:test:123',
+          sub: 'did:test:456',
+          act: 'test',
+          res: 'foo',
+        } as CapabilityPayload,
+        to: {
+          iss: 'did:test:123',
+          sub: 'did:test:456',
+          act: 'test',
+          res: 'foo',
+        } as CapabilityPayload,
       })
     }).not.toThrow()
     expect(() => {
       assertValidDelegation({
-        from: { aud: 'did:test:123', sub: 'did:test:789' } as CapabilityPayload,
-        to: { iss: 'did:test:123', sub: 'did:test:456' } as CapabilityPayload,
+        from: {
+          aud: 'did:test:123',
+          sub: 'did:test:789',
+          act: 'test',
+          res: 'foo',
+        } as CapabilityPayload,
+        to: {
+          iss: 'did:test:123',
+          sub: 'did:test:456',
+          act: 'test',
+          res: 'foo',
+        } as CapabilityPayload,
       })
     }).toThrow('Invalid capability: subject mismatch')
   })
@@ -443,14 +463,36 @@ describe('assertValidDelegation()', () => {
   test('checks expired parent', () => {
     expect(() => {
       assertValidDelegation({
-        from: { aud: 'did:test:123', sub: 'did:test:456', exp: now() + 1000 } as CapabilityPayload,
-        to: { iss: 'did:test:123', sub: 'did:test:456' } as CapabilityPayload,
+        from: {
+          aud: 'did:test:123',
+          sub: 'did:test:456',
+          exp: now() + 1000,
+          act: 'test',
+          res: 'foo',
+        } as CapabilityPayload,
+        to: {
+          iss: 'did:test:123',
+          sub: 'did:test:456',
+          act: 'test',
+          res: 'foo',
+        } as CapabilityPayload,
       })
     }).not.toThrow()
     expect(() => {
       assertValidDelegation({
-        from: { aud: 'did:test:123', sub: 'did:test:456', exp: now() - 1000 } as CapabilityPayload,
-        to: { iss: 'did:test:123', sub: 'did:test:456' } as CapabilityPayload,
+        from: {
+          aud: 'did:test:123',
+          sub: 'did:test:456',
+          exp: now() - 1000,
+          act: 'test',
+          res: 'foo',
+        } as CapabilityPayload,
+        to: {
+          iss: 'did:test:123',
+          sub: 'did:test:456',
+          act: 'test',
+          res: 'foo',
+        } as CapabilityPayload,
       })
     }).toThrow('Invalid token: expired')
   })

@@ -9,7 +9,13 @@ import {
 import { assertAudienceNotRevoked } from './audience.js'
 import { assertMemberRoot, isMemberClaim } from './member.js'
 import { assertValidPattern, hasPermission, isStringOrStringArray } from './patterns.js'
-import { assertNonExpired, assertValidIssuedAt, assertValidNotBefore, now } from './time.js'
+import {
+  assertNonExpired,
+  assertTimeClaimType,
+  assertValidIssuedAt,
+  assertValidNotBefore,
+  now,
+} from './time.js'
 import { assertCapabilityToken } from './token.js'
 import type {
   CapabilityPayload,
@@ -55,6 +61,8 @@ function captureOptions<Options extends CreateCapabilityOptions | DelegationChai
 }
 
 function assertExpiryWithinParent(parent: { exp?: number }, child: { exp?: number }): void {
+  assertTimeClaimType('exp', parent.exp)
+  assertTimeClaimType('exp', child.exp)
   if (parent.exp != null && (child.exp == null || child.exp > parent.exp)) {
     throw new Error('Invalid capability: child expiry exceeds parent capability')
   }
@@ -191,6 +199,16 @@ function presentedGrant(payload: SignedPayload): Permission | undefined {
   return { act, res }
 }
 
+/**
+ * A `cap` link is a compact token string. `verifyToken` also accepts a decoded token object, so a
+ * received payload could carry one; the walk refuses any link that is not a string when it reaches it.
+ */
+function assertTokenLink(link: unknown): asserts link is string {
+  if (typeof link !== 'string') {
+    throw new Error('Unsupported token')
+  }
+}
+
 export type CheckDelegationChainParams = {
   payload: CapabilityPayload
   capabilities: Array<string>
@@ -239,6 +257,7 @@ export async function checkDelegationChain({
   if (head === undefined) {
     throw new Error('Invalid capability: empty delegation chain')
   }
+  assertTokenLink(head)
   // Verify the leaf capability's own time claims (exp/nbf) at the same reference
   // time used for the delegation checks, so a capability that was valid when the
   // request was issued is not rejected by a later wall-clock during verification.
@@ -366,6 +385,7 @@ export async function checkCapability({
   if (tail.length + 1 > maxDepth) {
     throw new Error(`Invalid capability: delegation chain exceeds maximum depth of ${maxDepth}`)
   }
+  assertTokenLink(head)
   // Verify the leaf capability's own time claims at the resolved reference time
   // (`atTime` when provided, else now()), matching the delegation checks below.
   const capability = await verifyToken<CapabilityPayload>({

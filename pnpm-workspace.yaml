@@ -41,6 +41,7 @@ versioning:
     - '@kokuin/controller-conformance'
     - '@kokuin/keystore-conformance'
     - '@kokuin/ledger-tests'
+    - '@kokuin/test-utils'
     - e2e-electron
     - e2e-expo
     - e2e-node

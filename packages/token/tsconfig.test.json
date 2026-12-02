@@ -2,8 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["node"],
-    "rootDir": "../..",
-    "allowImportingTsExtensions": true,
+    "rootDir": ".",
     "noEmit": true
   },
   "include": ["./src/**/*", "./test/**/*"]
