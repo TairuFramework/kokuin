@@ -1,6 +1,6 @@
 import {
   createSigningIdentity,
-  type SignedPayload,
+  decodeSignedToken,
   type SigningIdentity,
   stringifyToken,
 } from '@kokuin/token'
@@ -42,6 +42,16 @@ async function jwt(signer: SigningIdentity, payload: Record<string, unknown>): P
   return stringifyToken(await signer.signToken({ payload }))
 }
 
+/** `claims` as signed by `signer`, untyped as a received payload is. */
+async function payloadOf(params: {
+  signer: SigningIdentity
+  claims: Record<string, unknown>
+}): Promise<CapabilityPayload> {
+  return decodeSignedToken<CapabilityPayload>(await jwt(params.signer, params.claims)).payload
+}
+
+const NULL_CLAIM: unknown = null
+
 type Claims = { exp?: number; iat?: number; nbf?: number }
 
 const assertions = [
@@ -61,19 +71,16 @@ describe('time claims must be finite numbers', () => {
     }
     test(`${claim}: absent or null is no claim`, () => {
       expect(() => assert({})).not.toThrow()
-      expect(() => assert({ [claim]: null } as unknown as Claims)).not.toThrow()
+      expect(() => assert({ [claim]: NULL_CLAIM } as Claims)).not.toThrow()
     })
   }
 
   test('a self-issued payload with a string exp is refused', async () => {
     const root = key(1)
-    const payload = {
-      iss: root.id,
-      sub: root.id,
-      aud: key(2).id,
-      ...PERMISSION,
-      exp: '100',
-    } as unknown as SignedPayload
+    const payload = await payloadOf({
+      signer: root,
+      claims: { sub: root.id, aud: key(2).id, ...PERMISSION, exp: '100' },
+    })
     await expect(checkCapability({ permission: PERMISSION, payload, atTime: T })).rejects.toThrow(
       'Invalid token: exp must be a finite number',
     )
@@ -83,15 +90,17 @@ describe('time claims must be finite numbers', () => {
     const root = key(1)
     const holder = key(2)
     const link = await jwt(root, { sub: root.id, aud: holder.id, ...PERMISSION, exp: T + HOUR })
-    const payload = {
-      iss: holder.id,
-      sub: root.id,
-      aud: key(3).id,
-      ...PERMISSION,
-      exp: T + 60,
-      nbf: '9999999999',
-      cap: [link],
-    } as unknown as SignedPayload
+    const payload = await payloadOf({
+      signer: holder,
+      claims: {
+        sub: root.id,
+        aud: key(3).id,
+        ...PERMISSION,
+        exp: T + 60,
+        nbf: '9999999999',
+        cap: [link],
+      },
+    })
     await expect(checkCapability({ permission: PERMISSION, payload, atTime: T })).rejects.toThrow(
       'Invalid token: nbf must be a finite number',
     )
@@ -101,13 +110,10 @@ describe('time claims must be finite numbers', () => {
     const root = key(1)
     const holder = key(2)
     const link = await jwt(root, { sub: root.id, aud: holder.id, ...PERMISSION, exp: T + HOUR })
-    const payload = {
-      iss: holder.id,
-      sub: root.id,
-      aud: key(3).id,
-      ...PERMISSION,
-      exp: '300',
-    } as unknown as CapabilityPayload
+    const payload = await payloadOf({
+      signer: holder,
+      claims: { sub: root.id, aud: key(3).id, ...PERMISSION, exp: '300' },
+    })
     await expect(
       checkDelegationChain({ payload, capabilities: [link], atTime: T }),
     ).rejects.toThrow('Invalid token: exp must be a finite number')
