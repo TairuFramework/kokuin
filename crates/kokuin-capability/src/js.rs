@@ -21,12 +21,27 @@ pub(crate) fn same_did(a: Option<&Value>, b: Option<&Value>) -> bool {
     }
 }
 
-/// `String(value)` for a number.
+/// `String(value)` for a number: the shortest round-trip digits, in exponent form below 1e-6 and
+/// from 1e21 up.
 pub(crate) fn number_string(value: f64) -> String {
-    if value.is_finite() && value.fract() == 0.0 && value.abs() < 1e21 {
-        format!("{}", value as i128)
-    } else {
-        value.to_string()
+    if value.is_nan() {
+        return "NaN".into();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.into();
+    }
+    if value == 0.0 {
+        // `String(-0)` is "0".
+        return "0".into();
+    }
+    let magnitude = value.abs();
+    if (1e-6..1e21).contains(&magnitude) {
+        return format!("{value}");
+    }
+    let exponent = format!("{value:e}");
+    match exponent.split_once('e') {
+        Some((digits, power)) if !power.starts_with('-') => format!("{digits}e+{power}"),
+        _ => exponent,
     }
 }
 
@@ -38,5 +53,34 @@ pub(crate) fn display(value: Option<&Value>) -> String {
         Some(Value::Number(number)) => number_string(number.as_f64().unwrap_or(f64::NAN)),
         Some(Value::Object(_)) => "[object Object]".into(),
         Some(other) => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::number_string;
+
+    #[test]
+    fn number_string_matches_js() {
+        for (value, expected) in [
+            (0.0, "0"),
+            (-0.0, "0"),
+            (5.0, "5"),
+            (-12.5, "-12.5"),
+            (0.1 + 0.2, "0.30000000000000004"),
+            (1e-6, "0.000001"),
+            (1e-7, "1e-7"),
+            (-1.5e-7, "-1.5e-7"),
+            (999_999_999_999_999_900_000.0, "999999999999999900000"),
+            (1e21, "1e+21"),
+            (-1e21, "-1e+21"),
+            (1.2345e30, "1.2345e+30"),
+            (f64::MAX, "1.7976931348623157e+308"),
+            (f64::NAN, "NaN"),
+            (f64::INFINITY, "Infinity"),
+            (f64::NEG_INFINITY, "-Infinity"),
+        ] {
+            assert_eq!(number_string(value), expected, "{value:e}");
+        }
     }
 }

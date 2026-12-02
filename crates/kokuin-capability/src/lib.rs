@@ -25,4 +25,6 @@ pub use member::{
     MEMBER_GRANT_TOO_LONG,
 };
 pub use patterns::{Permission, assert_valid_pattern, has_permission, is_match};
-pub use revocation::{JTI_NOT_STRING, RevocationChecker, RevocationLookup, RevocationVerify};
+pub use revocation::{
+    ISS_NOT_STRING, JTI_NOT_STRING, RevocationChecker, RevocationLookup, RevocationVerify,
+};

@@ -136,22 +136,42 @@ fn verify_link(token: &str, options: &ChainOptions) -> Result<Value, CapabilityE
     Ok(payload)
 }
 
-/// The links of a `cap` claim, every one a compact token string.
-fn links(cap: &Value) -> Result<Vec<String>, CapabilityError> {
-    let no_capability = || CapabilityError::invalid("Invalid payload: no capability");
+/// The links of a `cap` claim, as received: a link that is not a string is refused only when the
+/// walk reaches it, as `verifyToken` refuses it.
+fn links(cap: &Value) -> Result<&[Value], CapabilityError> {
     let entries = match cap {
         Value::Array(entries) => entries.as_slice(),
         single => std::slice::from_ref(single),
     };
     match entries.first() {
-        None | Some(Value::Null) => return Err(no_capability()),
-        Some(_) => {}
+        None | Some(Value::Null) => Err(CapabilityError::invalid("Invalid payload: no capability")),
+        Some(_) => Ok(entries),
     }
-    // TS hands a non-string link to `verifyToken` untyped; here it fails closed.
-    entries
-        .iter()
-        .map(|entry| entry.as_str().map(str::to_owned).ok_or_else(no_capability))
-        .collect()
+}
+
+/// A delegation link: a compact token string, or a received value that may not be one.
+trait Link {
+    fn token(&self) -> Option<&str>;
+}
+
+impl Link for String {
+    fn token(&self) -> Option<&str> {
+        Some(self)
+    }
+}
+
+impl Link for Value {
+    fn token(&self) -> Option<&str> {
+        self.as_str()
+    }
+}
+
+/// `verifyToken` on a link: a value that is not a compact token is unsupported.
+fn verify_entry(link: &impl Link, options: &ChainOptions) -> Result<Value, CapabilityError> {
+    let token = link
+        .token()
+        .ok_or_else(|| CapabilityError::invalid("Unsupported token"))?;
+    verify_link(token, options)
 }
 
 /// Check every link of `capabilities` (leaf first) above `payload`, down to a root issued by the
@@ -159,6 +179,14 @@ fn links(cap: &Value) -> Result<Vec<String>, CapabilityError> {
 pub fn check_delegation_chain(
     payload: &Value,
     capabilities: &[String],
+    options: &ChainOptions,
+) -> Result<(), CapabilityError> {
+    walk(payload, capabilities, options)
+}
+
+fn walk(
+    payload: &Value,
+    capabilities: &[impl Link],
     options: &ChainOptions,
 ) -> Result<(), CapabilityError> {
     if capabilities.len() > options.max_depth {
@@ -187,10 +215,10 @@ pub fn check_delegation_chain(
     // `check_capability` was handed. After the depth bound: a deny set may fold a log.
     assert_audience_not_revoked(payload, options.methods)?;
 
-    let next = verify_link(head, options)?;
+    let next = verify_entry(head, options)?;
     assert_valid_delegation(&next, payload, options.at_time)?;
     assert_expiry_within_parent(&next, payload)?;
-    check_delegation_chain(&next, tail, options)
+    walk(&next, tail, options)
 }
 
 /// The grant a payload makes on its own behalf: a capability presented directly carries one, an
@@ -270,7 +298,7 @@ pub fn check_capability(
     let (head, tail) = chain
         .split_first()
         .ok_or_else(|| CapabilityError::invalid("Invalid payload: no capability"))?;
-    let capability = verify_link(head, options)?;
+    let capability = verify_entry(head, options)?;
 
     // The presented capability's audience is the actual holder, which the walk never reaches.
     if grant.is_some() {
@@ -285,7 +313,7 @@ pub fn check_capability(
         }
         None => assert_valid_delegation(&capability, &invocation(payload, permission), time)?,
     }
-    check_delegation_chain(&capability, tail, options)
+    walk(&capability, tail, options)
 }
 
 /// `{ ...payload, ...permission }`: an invocation's claims, its request as the grant.

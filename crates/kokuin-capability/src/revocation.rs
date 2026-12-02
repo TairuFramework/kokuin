@@ -12,6 +12,9 @@ use crate::{CapabilityError, RevocationCheck};
 /// A token whose `jti` is present and not a string.
 pub const JTI_NOT_STRING: &str = "Invalid token: jti must be a string";
 
+/// A token whose `iss` is not a string. Only a token handed to the hook unverified can have one.
+pub const ISS_NOT_STRING: &str = "Invalid token: iss must be a string";
+
 /// Where revocation records are filed (TS `RevocationBackend.get`).
 pub trait RevocationLookup {
     /// The raw record JWT `issuer` (normalized) signed for `jti`. An `Err` is a backend fault.
@@ -95,14 +98,7 @@ fn revokes_jti(payload: &Map<String, Value>, jti: &str) -> bool {
 fn issuer_of(payload: &Map<String, Value>) -> Result<&str, CapabilityError> {
     match payload.get("iss") {
         Some(Value::String(iss)) => Ok(iss),
-        Some(_) => Err(TokenError::Validation(
-            "Validation failed for schema object (/iss type)".into(),
-        )
-        .into()),
-        None => Err(TokenError::Validation(
-            "Validation failed for schema object (/ required)".into(),
-        )
-        .into()),
+        _ => Err(CapabilityError::invalid(ISS_NOT_STRING)),
     }
 }
 
