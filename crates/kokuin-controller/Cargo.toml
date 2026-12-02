@@ -13,3 +13,7 @@ sozai-codec.workspace = true
 
 [dev-dependencies]
 hex.workspace = true
+kokuin-controller = { path = ".", features = ["golden-vectors"] }
+
+[features]
+golden-vectors = []
