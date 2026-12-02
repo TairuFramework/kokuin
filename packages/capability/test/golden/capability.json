@@ -2276,6 +2276,157 @@
       }
     },
     {
+      "name": "chain: a token-object cap",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": {
+            "data": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCJ9",
+            "header": {
+              "alg": "EdDSA",
+              "typ": "JWT"
+            },
+            "payload": {
+              "act": "write",
+              "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+              "exp": 1800003600,
+              "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+              "res": "*",
+              "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX"
+            },
+            "signature": "eSkoCqeqQQor8__T-CJiVCoxTD18XBqpvTseSB0NoCJSzG9ypuKkkLoKhwL2AQewV-NIlZyx2yrrRsxF4x1bCg"
+          }
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Unsupported token"
+      }
+    },
+    {
+      "name": "chain: a token-object link",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            {
+              "data": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCJ9",
+              "header": {
+                "alg": "EdDSA",
+                "typ": "JWT"
+              },
+              "payload": {
+                "act": "write",
+                "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                "exp": 1800003600,
+                "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+                "res": "*",
+                "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX"
+              },
+              "signature": "eSkoCqeqQQor8__T-CJiVCoxTD18XBqpvTseSB0NoCJSzG9ypuKkkLoKhwL2AQewV-NIlZyx2yrrRsxF4x1bCg"
+            }
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Unsupported token"
+      }
+    },
+    {
+      "name": "chain: a token-object link after a valid one",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa3ZSWE5ZY0U3TU1kdXluV1RnZUtiRGFUMWlpakRTQzhwWnFYWmM4ckhQcmYyIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvOWhUZ2dNd2pTVEVhSmFQVWZFNnRxY3kyeHZVNkJuTnEzZTNvOHFWQml5SCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.JnmJ2NRJJbzEBuckmQyNrt7TMZQrhfH7BOVPTF0cwBzlxOJhYgtZr7AnTyme7A5t5HEeSJ7-6_-LfTm2fG1pCw",
+            {
+              "data": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCJ9",
+              "header": {
+                "alg": "EdDSA",
+                "typ": "JWT"
+              },
+              "payload": {
+                "act": "write",
+                "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                "exp": 1800003600,
+                "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+                "res": "*",
+                "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX"
+              },
+              "signature": "eSkoCqeqQQor8__T-CJiVCoxTD18XBqpvTseSB0NoCJSzG9ypuKkkLoKhwL2AQewV-NIlZyx2yrrRsxF4x1bCg"
+            }
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Unsupported token"
+      }
+    },
+    {
+      "name": "chain: a presented capability with a token-object link",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "act": "write",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "exp": 1800003600,
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "res": "doc/*",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            {
+              "data": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCJ9",
+              "header": {
+                "alg": "EdDSA",
+                "typ": "JWT"
+              },
+              "payload": {
+                "act": "write",
+                "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                "exp": 1800003600,
+                "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+                "res": "*",
+                "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX"
+              },
+              "signature": "eSkoCqeqQQor8__T-CJiVCoxTD18XBqpvTseSB0NoCJSzG9ypuKkkLoKhwL2AQewV-NIlZyx2yrrRsxF4x1bCg"
+            }
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Unsupported token"
+      }
+    },
+    {
       "name": "depth: depth 4",
       "input": {
         "kind": "checkCapability",

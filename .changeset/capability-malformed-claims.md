@@ -9,3 +9,4 @@ Refuse malformed claims that the checks used to read loosely. Each is a behaviou
 - The revocation checker refuses a token whose `jti` is present and not a string, instead of looking it up under a coerced key.
 - The revocation checker refuses a token whose `iss` is not a string, before the backend is asked.
 - A permission whose `act` or `res` is not a string or an array of strings matches nothing. A payload with no `act` or `res` no longer passes under a `*` parent, and a self-issued grant such as `act: ['*', 5]` no longer grants anything.
+- A `cap` link that is not a compact token string is refused with `Unsupported token` when the delegation walk reaches it, in `checkCapability` and `checkDelegationChain`. A decoded token object (for example `JSON.parse(JSON.stringify(signedToken))`) used to pass, because `verifyToken` accepts one.

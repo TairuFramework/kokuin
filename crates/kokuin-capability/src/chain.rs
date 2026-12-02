@@ -136,8 +136,9 @@ fn verify_link(token: &str, options: &ChainOptions) -> Result<Value, CapabilityE
     Ok(payload)
 }
 
-/// The links of a `cap` claim, as received: a link that is not a string is refused only when the
-/// walk reaches it, as `verifyToken` refuses it.
+/// The links of a `cap` claim, as received. A missing or `null` head is no capability. Any other
+/// link that is not a string, a decoded token object included, is refused with `Unsupported token`
+/// only when the walk reaches it (see `verify_entry`).
 fn links(cap: &Value) -> Result<&[Value], CapabilityError> {
     let entries = match cap {
         Value::Array(entries) => entries.as_slice(),
@@ -166,7 +167,9 @@ impl Link for Value {
     }
 }
 
-/// `verifyToken` on a link: a value that is not a compact token is unsupported.
+/// Verify a link. Only a compact token string is a link: any other value, a decoded token object
+/// included, is refused as `Unsupported token`. TS `@kokuin/capability` refuses it the same way
+/// before `verifyToken`, which would accept a token object.
 fn verify_entry(link: &impl Link, options: &ChainOptions) -> Result<Value, CapabilityError> {
     let token = link
         .token()

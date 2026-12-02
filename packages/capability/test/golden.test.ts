@@ -338,6 +338,11 @@ function invocation(holder: string, sub: string, cap: Array<unknown>): Fields {
   return { iss: holder, sub, cap }
 }
 
+/** `token` decoded to an object: token-shaped, but not a compact token string. */
+function tokenObject(token: string): Fields {
+  return json(decodeSignedToken(token))
+}
+
 async function headOf(did: string, log: ControllerLog): Promise<KeyState> {
   const result = await foldLog({ did, input: log })
   if (!result.ok) {
@@ -724,6 +729,16 @@ async function chainCases(): Promise<Array<Case>> {
       'chain: non-string links past the depth bound',
       invocation(a.id, root.id, [5, 5, 5, 5, 5, 5]),
     ),
+    capCase('chain: a token-object cap', { iss: a.id, sub: root.id, cap: tokenObject(rootToA) }),
+    capCase('chain: a token-object link', invocation(a.id, root.id, [tokenObject(rootToA)])),
+    capCase(
+      'chain: a token-object link after a valid one',
+      invocation(b.id, root.id, [aToB, tokenObject(rootToA)]),
+    ),
+    capCase('chain: a presented capability with a token-object link', {
+      ...payloadOf(aToB),
+      cap: [tokenObject(rootToA)],
+    }),
   ]
 }
 
