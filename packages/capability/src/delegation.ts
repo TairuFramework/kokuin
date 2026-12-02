@@ -9,7 +9,13 @@ import {
 import { assertAudienceNotRevoked } from './audience.js'
 import { assertMemberRoot, isMemberClaim } from './member.js'
 import { assertValidPattern, hasPermission, isStringOrStringArray } from './patterns.js'
-import { assertNonExpired, assertValidIssuedAt, assertValidNotBefore, now } from './time.js'
+import {
+  assertNonExpired,
+  assertTimeClaimType,
+  assertValidIssuedAt,
+  assertValidNotBefore,
+  now,
+} from './time.js'
 import { assertCapabilityToken } from './token.js'
 import type {
   CapabilityPayload,
@@ -55,6 +61,8 @@ function captureOptions<Options extends CreateCapabilityOptions | DelegationChai
 }
 
 function assertExpiryWithinParent(parent: { exp?: number }, child: { exp?: number }): void {
+  assertTimeClaimType('exp', parent.exp)
+  assertTimeClaimType('exp', child.exp)
   if (parent.exp != null && (child.exp == null || child.exp > parent.exp)) {
     throw new Error('Invalid capability: child expiry exceeds parent capability')
   }

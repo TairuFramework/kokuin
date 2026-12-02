@@ -12,9 +12,21 @@ export function now(): number {
  */
 export const DEFAULT_MAX_DEVICE_LIFETIME_SECONDS = 7 * 24 * 60 * 60
 
+/**
+ * Refuse a present time claim that is not a finite number. TS never type-checks a payload handed
+ * straight to the checks, and comparing one coerces: `"abc"` reads as `NaN`, which never expires.
+ * Absent and `null` are no claim, as every check below reads them.
+ */
+export function assertTimeClaimType(claim: 'exp' | 'nbf' | 'iat', value: unknown): void {
+  if (value != null && (typeof value !== 'number' || !Number.isFinite(value))) {
+    throw new Error(`Invalid token: ${claim} must be a finite number`)
+  }
+}
+
 export type AssertNonExpiredParams = { payload: { exp?: number }; atTime?: number }
 
 export function assertNonExpired({ atTime, payload }: AssertNonExpiredParams): void {
+  assertTimeClaimType('exp', payload.exp)
   if (payload.exp != null && payload.exp < (atTime ?? now())) {
     throw new Error('Invalid token: expired')
   }
@@ -23,6 +35,7 @@ export function assertNonExpired({ atTime, payload }: AssertNonExpiredParams): v
 export type AssertValidIssuedAtParams = { payload: { iat?: number }; atTime?: number }
 
 export function assertValidIssuedAt({ atTime, payload }: AssertValidIssuedAtParams): void {
+  assertTimeClaimType('iat', payload.iat)
   if (payload.iat != null && payload.iat > (atTime ?? now())) {
     throw new Error('Invalid token: issued in the future')
   }
@@ -36,6 +49,7 @@ export function assertValidIssuedAt({ atTime, payload }: AssertValidIssuedAtPara
 export type AssertValidNotBeforeParams = { payload: { nbf?: number }; atTime?: number }
 
 export function assertValidNotBefore({ atTime, payload }: AssertValidNotBeforeParams): void {
+  assertTimeClaimType('nbf', payload.nbf)
   if (payload.nbf != null && payload.nbf > (atTime ?? now())) {
     throw new Error('Invalid token: not yet valid')
   }

@@ -2589,6 +2589,780 @@
       }
     },
     {
+      "name": "time type: exp a numeric string (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": "100"
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp a numeric string (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": "100",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp a numeric string (child within parent)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": "100"
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp an empty string (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": ""
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp an empty string (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": "",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp an empty string (child within parent)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": ""
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp a one-element array (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": [
+            100
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp a one-element array (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": [
+            100
+          ],
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp a one-element array (child within parent)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": [
+            100
+          ]
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp a non-numeric string (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": "abc"
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp a non-numeric string (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": "abc",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp a non-numeric string (child within parent)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": "abc"
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: exp must be a finite number"
+      }
+    },
+    {
+      "name": "time type: exp null is no claim (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": null
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "time type: nbf a numeric string (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "nbf": "100"
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: nbf must be a finite number"
+      }
+    },
+    {
+      "name": "time type: nbf a numeric string (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "nbf": "100",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: nbf must be a finite number"
+      }
+    },
+    {
+      "name": "time type: nbf an empty string (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "nbf": ""
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: nbf must be a finite number"
+      }
+    },
+    {
+      "name": "time type: nbf an empty string (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "nbf": "",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: nbf must be a finite number"
+      }
+    },
+    {
+      "name": "time type: nbf a one-element array (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "nbf": [
+            100
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: nbf must be a finite number"
+      }
+    },
+    {
+      "name": "time type: nbf a one-element array (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "nbf": [
+            100
+          ],
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: nbf must be a finite number"
+      }
+    },
+    {
+      "name": "time type: nbf a non-numeric string (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "nbf": "abc"
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: nbf must be a finite number"
+      }
+    },
+    {
+      "name": "time type: nbf a non-numeric string (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "nbf": "abc",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: nbf must be a finite number"
+      }
+    },
+    {
+      "name": "time type: nbf null is no claim (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "nbf": null
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "time type: iat a numeric string (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "iat": "100"
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iat must be a finite number"
+      }
+    },
+    {
+      "name": "time type: iat a numeric string (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "iat": "100",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iat must be a finite number"
+      }
+    },
+    {
+      "name": "time type: iat an empty string (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "iat": ""
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iat must be a finite number"
+      }
+    },
+    {
+      "name": "time type: iat an empty string (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "iat": "",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iat must be a finite number"
+      }
+    },
+    {
+      "name": "time type: iat a one-element array (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "iat": [
+            100
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iat must be a finite number"
+      }
+    },
+    {
+      "name": "time type: iat a one-element array (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "iat": [
+            100
+          ],
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iat must be a finite number"
+      }
+    },
+    {
+      "name": "time type: iat a non-numeric string (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "iat": "abc"
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iat must be a finite number"
+      }
+    },
+    {
+      "name": "time type: iat a non-numeric string (presented grant)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "iat": "abc",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.s5195HMDUdhpO0NtANSitdVPml9WnbcV74eEYkQTmB33k5bRO5ArgBLGooVLZ5lxHmh6vmYczUC-IjTK_qZ7Cw"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iat must be a finite number"
+      }
+    },
+    {
+      "name": "time type: iat null is no claim (self-issued)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800000060,
+          "iat": null
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
       "name": "deny: not revoked",
       "input": {
         "kind": "checkCapability",

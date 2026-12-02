@@ -761,6 +761,70 @@ async function timeCases(): Promise<Array<Case>> {
   return cases
 }
 
+// A present time claim that is not a number is refused, never coerced. Non-finite numbers have no
+// JSON spelling, so only the unit tests cover them.
+async function timeTypeCases(): Promise<Array<Case>> {
+  const root = key(1)
+  const a = key(2)
+  const b = key(3)
+  const link = await jwt(root, {
+    sub: root.id,
+    aud: a.id,
+    act: 'write',
+    res: 'doc/*',
+    exp: T + HOUR,
+  })
+  const values: Array<[string, Json]> = [
+    ['a numeric string', '100'],
+    ['an empty string', ''],
+    ['a one-element array', [100]],
+    ['a non-numeric string', 'abc'],
+  ]
+  const cases: Array<Case> = []
+  for (const claim of ['exp', 'nbf', 'iat']) {
+    const grant = { act: 'write', res: 'doc/1', exp: T + 60 }
+    for (const [label, value] of values) {
+      const prefix = `time type: ${claim} ${label}`
+      cases.push(
+        capCase(`${prefix} (self-issued)`, {
+          iss: root.id,
+          sub: root.id,
+          aud: a.id,
+          ...grant,
+          [claim]: value,
+        }),
+        capCase(`${prefix} (presented grant)`, {
+          iss: a.id,
+          sub: root.id,
+          aud: b.id,
+          ...grant,
+          [claim]: value,
+          cap: [link],
+        }),
+      )
+      if (claim === 'exp') {
+        cases.push(
+          chainCase(
+            `${prefix} (child within parent)`,
+            { iss: a.id, sub: root.id, aud: b.id, act: 'write', res: 'doc/1', exp: value },
+            [link],
+          ),
+        )
+      }
+    }
+    cases.push(
+      capCase(`time type: ${claim} null is no claim (self-issued)`, {
+        iss: root.id,
+        sub: root.id,
+        aud: a.id,
+        ...grant,
+        [claim]: null,
+      }),
+    )
+  }
+  return cases
+}
+
 // ── deny ────────────────────────────────────────────────────────────────────────────────────────
 
 async function denyCases(): Promise<Array<Case>> {
@@ -3332,6 +3396,7 @@ async function capabilityCases(): Promise<Array<GoldenCase>> {
     ...(await chainCases()),
     ...(await depthCases()),
     ...(await timeCases()),
+    ...(await timeTypeCases()),
     ...(await denyCases()),
     ...(await memberCases()),
     ...(await peer4Cases()),
