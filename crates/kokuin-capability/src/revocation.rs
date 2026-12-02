@@ -9,9 +9,13 @@ use serde_json::{Map, Value};
 use crate::audience::method_error;
 use crate::{CapabilityError, RevocationCheck};
 
+/// A token whose `jti` is present and not a string.
+pub const JTI_NOT_STRING: &str = "Invalid token: jti must be a string";
+
 /// Where revocation records are filed (TS `RevocationBackend.get`).
 pub trait RevocationLookup {
     /// The raw record JWT `issuer` (normalized) signed for `jti`. An `Err` is a backend fault.
+    /// A record that does not decode reads as absent, as in the delegation backend.
     fn get(&self, jti: &str, issuer: &str) -> Result<Option<String>, CapabilityError>;
 }
 
@@ -107,8 +111,8 @@ impl RevocationCheck for RevocationChecker<'_> {
         let jti = match token.payload.get("jti") {
             None | Some(Value::Null) => return Ok(()),
             Some(Value::String(jti)) => jti.as_str(),
-            // Records are filed under a string `jti`, so no lookup can find one for this token.
-            Some(_) => return Ok(()),
+            // Records are filed under a string `jti`: any other value fails closed.
+            Some(_) => return Err(CapabilityError::invalid(JTI_NOT_STRING)),
         };
         let issuer = normalize_did(issuer_of(&token.payload)?);
         // Ask for this token's issuer only: no other identity's record could revoke it.

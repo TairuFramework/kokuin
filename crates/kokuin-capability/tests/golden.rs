@@ -55,7 +55,7 @@ fn load() -> Vec<Case> {
         .collect();
     let names: HashSet<&str> = cases.iter().map(|case| case.name.as_str()).collect();
     assert_eq!(names.len(), cases.len(), "duplicate case names");
-    assert_eq!(cases.len(), 510, "case count");
+    assert_eq!(cases.len(), 513, "case count");
     cases
 }
 
