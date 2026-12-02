@@ -23224,6 +23224,65 @@
         "error": "UnresolvableIssuerError",
         "message": "Unknown DID: did:kokuin:zTestProfile"
       }
+    },
+    {
+      "name": "unit: provider-routing: ZIP-215-only capabilities and revocations fail strict default verification (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mki35CLQe4dFyb97xuncjhjLEw6XTStqZ3fGkwVhEMcwR2",
+          "sub": "did:key:z6MkeXATEjyXENzBXBxgC5EHk2JE5aqd7qMGGtDpLUH1e2Sj",
+          "aud": "did:key:z6Mki35CLQe4dFyb97xuncjhjLEw6XTStqZ3fGkwVhEMcwR2",
+          "act": "*",
+          "res": "*",
+          "jti": "forged"
+        },
+        "capabilities": [
+          "eyJ0eXAiOiJKV1QiLCJhbGciOiJFZERTQSJ9.eyJpc3MiOiJkaWQ6a2V5Ono2TWtlWEFURWp5WEVOekJYQnhnQzVFSGsySkU1YXFkN3FNR0d0RHBMVUgxZTJTaiIsInN1YiI6ImRpZDprZXk6ejZNa2VYQVRFanlYRU56QlhCeGdDNUVIazJKRTVhcWQ3cU1HR3REcExVSDFlMlNqIiwiYXVkIjoiZGlkOmtleTp6Nk1raTM1Q0xRZTRkRnliOTd4dW5jamhqTEV3NlhUU3RxWjNmR2t3VmhFTWN3UjIiLCJhY3QiOiIqIiwicmVzIjoiKiIsImp0aSI6ImZvcmdlZCJ9.AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid signature"
+      }
+    },
+    {
+      "name": "unit: provider-routing: ZIP-215-only capabilities and revocations fail strict default verification (checkCapability)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "read",
+          "res": "*"
+        },
+        "payload": {
+          "iss": "did:key:z6Mki35CLQe4dFyb97xuncjhjLEw6XTStqZ3fGkwVhEMcwR2",
+          "sub": "did:key:z6MkeXATEjyXENzBXBxgC5EHk2JE5aqd7qMGGtDpLUH1e2Sj",
+          "cap": "eyJ0eXAiOiJKV1QiLCJhbGciOiJFZERTQSJ9.eyJpc3MiOiJkaWQ6a2V5Ono2TWtlWEFURWp5WEVOekJYQnhnQzVFSGsySkU1YXFkN3FNR0d0RHBMVUgxZTJTaiIsInN1YiI6ImRpZDprZXk6ejZNa2VYQVRFanlYRU56QlhCeGdDNUVIazJKRTVhcWQ3cU1HR3REcExVSDFlMlNqIiwiYXVkIjoiZGlkOmtleTp6Nk1raTM1Q0xRZTRkRnliOTd4dW5jamhqTEV3NlhUU3RxWjNmR2t3VmhFTWN3UjIiLCJhY3QiOiIqIiwicmVzIjoiKiIsImp0aSI6ImZvcmdlZCJ9.AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid signature"
+      }
+    },
+    {
+      "name": "unit: provider-routing: ZIP-215-only capabilities and revocations fail strict default verification (revocation record)",
+      "input": {
+        "kind": "revocationCheck",
+        "token": "eyJ0eXAiOiJKV1QiLCJhbGciOiJFZERTQSJ9.eyJpc3MiOiJkaWQ6a2V5Ono2TWtlWEFURWp5WEVOekJYQnhnQzVFSGsySkU1YXFkN3FNR0d0RHBMVUgxZTJTaiIsInN1YiI6ImRpZDprZXk6ejZNa2VYQVRFanlYRU56QlhCeGdDNUVIazJKRTVhcWQ3cU1HR3REcExVSDFlMlNqIiwiYXVkIjoiZGlkOmtleTp6Nk1raTM1Q0xRZTRkRnliOTd4dW5jamhqTEV3NlhUU3RxWjNmR2t3VmhFTWN3UjIiLCJhY3QiOiIqIiwicmVzIjoiKiIsImp0aSI6ImZvcmdlZCJ9.AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "revocations": [
+          {
+            "jti": "forged",
+            "issuer": "did:key:z6MkeXATEjyXENzBXBxgC5EHk2JE5aqd7qMGGtDpLUH1e2Sj",
+            "record": "eyJ0eXAiOiJKV1QiLCJhbGciOiJFZERTQSJ9.eyJpc3MiOiJkaWQ6a2V5Ono2TWtlWEFURWp5WEVOekJYQnhnQzVFSGsySkU1YXFkN3FNR0d0RHBMVUgxZTJTaiIsInJldiI6dHJ1ZSwianRpIjoiZm9yZ2VkIiwiaWF0IjoxfQ.AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
     }
   ]
 }

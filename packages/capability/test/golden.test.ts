@@ -24,6 +24,7 @@ import {
 } from '@kokuin/controller'
 import { HDKeyStore } from '@kokuin/deterministic'
 import {
+  CODECS,
   createIdentity,
   createInMemoryDIDCache,
   createSigningIdentity,
@@ -35,6 +36,7 @@ import {
   decodePeer4,
   decodeSignedToken,
   encodePeer4,
+  getDID,
   getPeer4ShortForm,
   type MethodRegistry,
   type MultiKeyIdentity,
@@ -3294,6 +3296,34 @@ async function unitRevocationCases(): Promise<Array<Case>> {
   return cases
 }
 
+function unitProviderRoutingCases(): Array<Case> {
+  // A small-order public key with a signature only ZIP-215 (cofactored) verification accepts: the
+  // strict default refuses it as a capability, and ignores it as a revocation record.
+  const test =
+    'unit: provider-routing: ZIP-215-only capabilities and revocations fail strict default verification'
+  const publicKey = new Uint8Array(32)
+  publicKey[0] = 1
+  const signatureBytes = new Uint8Array(64)
+  signatureBytes[0] = 1
+  const signature = Buffer.from(signatureBytes).toString('base64url')
+  const did = getDID({ codec: CODECS.EdDSA, publicKey })
+  const delegate = key(74)
+  const header = { typ: 'JWT', alg: 'EdDSA' }
+  const payload = { iss: did, sub: did, aud: delegate.id, act: '*', res: '*', jti: 'forged' }
+  const raw = `${b64(header)}.${b64(payload)}.${signature}`
+  const record = `${b64(header)}.${b64({ iss: did, rev: true, jti: 'forged', iat: 1 })}.${signature}`
+  return [
+    chainCase(`${test} (checkDelegationChain)`, { ...payload, iss: delegate.id }, [raw]),
+    capCase(
+      `${test} (checkCapability)`,
+      { iss: delegate.id, sub: did, cap: raw },
+      {},
+      { act: 'read', res: '*' },
+    ),
+    revocationCase(`${test} (revocation record)`, raw, [filed(record, 'forged', did)]),
+  ]
+}
+
 // ── Assembly ────────────────────────────────────────────────────────────────────────────────────
 
 async function capabilityCases(): Promise<Array<GoldenCase>> {
@@ -3314,6 +3344,7 @@ async function capabilityCases(): Promise<Array<GoldenCase>> {
     ...(await unitOwnCases()),
     ...(await unitRegistryCases()),
     ...(await unitRevocationCases()),
+    ...unitProviderRoutingCases(),
   ]
   const golden: Array<GoldenCase> = []
   for (const { name, input } of cases) {
