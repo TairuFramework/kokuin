@@ -5,6 +5,7 @@ members = [
   "crates/kokuin-crypto-napi",
   "crates/kokuin-token",
   "crates/kokuin-controller",
+  "crates/kokuin-capability",
 ]
 resolver = "3"
 
@@ -28,6 +29,8 @@ sha2 = { version = "=0.11.1", default-features = false }
 serde_core = { version = "=1.0.229", default-features = false, features = ["std"] }
 kokuin-crypto = { path = "crates/kokuin-crypto" }
 kokuin-token = { path = "crates/kokuin-token" }
+kokuin-controller = { path = "crates/kokuin-controller" }
+kokuin-capability = { path = "crates/kokuin-capability" }
 sozai-codec = { git = "https://github.com/TairuFramework/sozai" }
 
 [profile.release]
