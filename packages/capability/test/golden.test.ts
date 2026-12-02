@@ -31,6 +31,7 @@ import {
   createSigningIdentityForDID,
   type DIDCache,
   type DIDDoc,
+  type DIDMethodResolver,
   type DIDResolver,
   type DIDString,
   decodePeer4,
@@ -72,6 +73,8 @@ import {
 // - `controllerLogs`: absent means no method registry at all. Present, it is the only registry: one
 //   stateless `did:kokuin` resolver (no log history) answering each DID from this map, an unknown DID
 //   being one the map does not hold. One frozen view serves the whole check.
+// - `stripMethods`: absent means the frozen view as it is. Present, the view without the listed
+//   methods (`resolveMember`, `resolveDenySet`), as a wrapper such as a root-only resolver leaves it.
 // - `cache`: absent means no DID cache. Present, a fresh in-memory cache seeded with the document of
 //   each `did:peer:4` long form listed.
 // - `peerResolver`: absent means no resolver. Present, a `did:peer:4` resolver answering each DID key
@@ -90,8 +93,10 @@ type Json = unknown
 type Fields = Record<string, unknown>
 type Case = { name: string; input: Fields }
 type Revocation = { jti: string; issuer: string; record: string }
+type StrippedMethod = 'resolveMember' | 'resolveDenySet'
 type Resolution = {
   controllerLogs?: Record<string, ControllerLog>
+  stripMethods?: Array<StrippedMethod>
   cache?: Array<string>
   peerResolver?: Record<string, string>
   revocations?: Array<Revocation>
@@ -127,12 +132,26 @@ function errorOf(error: unknown): Json {
 
 type Resolved = { methods?: MethodRegistry; cache?: DIDCache; resolver?: DIDResolver }
 
+function stripped(params: {
+  resolver: DIDMethodResolver
+  methods: Array<StrippedMethod>
+}): DIDMethodResolver {
+  const { resolveMember, resolveDenySet, ...kept } = params.resolver
+  return {
+    ...kept,
+    ...(resolveMember == null || params.methods.includes('resolveMember') ? {} : { resolveMember }),
+    ...(resolveDenySet == null || params.methods.includes('resolveDenySet')
+      ? {}
+      : { resolveDenySet }),
+  }
+}
+
 async function resolutionOf(input: Resolution): Promise<Resolved> {
   const resolved: Resolved = {}
   const logs = input.controllerLogs
   if (logs != null) {
     const live = createControllerResolver({ loadLog: async (did) => logs[did] })
-    resolved.methods = [live.frozen()]
+    resolved.methods = [stripped({ resolver: live.frozen(), methods: input.stripMethods ?? [] })]
   }
   if (input.cache != null) {
     const cache = createInMemoryDIDCache()
@@ -314,7 +333,8 @@ function revocationCase(
   return { name, input: { kind: 'revocationCheck', token, revocations, ...options } }
 }
 
-function invocation(holder: string, sub: string, cap: Array<string>): Fields {
+/** `cap` may hold non-strings: a received payload is untyped. */
+function invocation(holder: string, sub: string, cap: Array<unknown>): Fields {
   return { iss: holder, sub, cap }
 }
 
@@ -640,6 +660,16 @@ async function chainCases(): Promise<Array<Case>> {
   const cToB = await jwt(c, { sub: root.id, aud: b.id, act: 'write', res: 'doc/*', exp })
   const aToBOtherSubject = await jwt(a, { sub: c.id, aud: b.id, act: 'write', res: 'doc/*', exp })
   const selfIssued = { iss: root.id, sub: root.id, aud: a.id, act: 'write', res: 'doc/*', exp }
+  const rootToAny = await jwt(root, { sub: root.id, aud: a.id, act: '*', res: '*', exp })
+  const malformed: Array<[string, Fields]> = [
+    ['no act or res', {}],
+    ['a number act', { act: 5, res: 'doc/1' }],
+    ['a non-string act entry', { act: ['*', 5], res: 'doc/1' }],
+    ['a number res', { act: 'write', res: 5 }],
+  ]
+  const leafOf = (shape: Fields): Fields => {
+    return { iss: a.id, sub: root.id, aud: b.id, exp, ...shape }
+  }
   return [
     capCase('chain: self-issued', selfIssued),
     capCase(
@@ -678,6 +708,22 @@ async function chainCases(): Promise<Array<Case>> {
       invocation(c.id, root.id, [aToB, rootToA]),
     ),
     capCase('chain: no capability', { iss: a.id, sub: root.id }),
+    // A permission that is not a string or an array of strings matches nothing, even under `*`.
+    ...malformed.flatMap(([label, shape]) => [
+      chainCase(`chain: ${label} under write/* (checkDelegationChain)`, leafOf(shape), [rootToA]),
+      chainCase(`chain: ${label} under */* (checkDelegationChain)`, leafOf(shape), [rootToAny]),
+    ]),
+    capCase('chain: self-issued, a non-string act entry', { ...selfIssued, act: ['*', 5] }),
+    capCase('chain: self-issued, a number act', { ...selfIssued, act: 5 }),
+    // `cap` entries that are not strings: the depth bound first, then each link in turn.
+    capCase('chain: a number cap', { iss: a.id, sub: root.id, cap: 5 }),
+    capCase('chain: a number link', invocation(a.id, root.id, [5])),
+    capCase('chain: a null link', invocation(a.id, root.id, [null])),
+    capCase('chain: a number link after a valid one', invocation(b.id, root.id, [aToB, 5])),
+    capCase(
+      'chain: non-string links past the depth bound',
+      invocation(a.id, root.id, [5, 5, 5, 5, 5, 5]),
+    ),
   ]
 }
 
@@ -749,6 +795,9 @@ async function timeCases(): Promise<Array<Case>> {
     ['fractional exp', { exp: T + 0.5 }],
     ['fractional exp passed', { exp: T - 0.5 }],
     ['exp: 2**53 + 2', { exp: 2 ** 53 + 2 }],
+    ['negative exp', { exp: -1 }],
+    ['negative nbf', { exp: T + HOUR, nbf: -1 }],
+    ['negative iat', { exp: T + HOUR, iat: -1 }],
   ]
   const cases: Array<Case> = []
   for (const [label, claims] of rows) {
@@ -906,6 +955,19 @@ async function denyCases(): Promise<Array<Case>> {
       invocation(delegate.id, did, [managerToDelegate, toManager]),
       base,
     ),
+    // A registered method without `resolveDenySet` enforces no deny set.
+    capCase(
+      'deny: a revoked audience, no resolveDenySet',
+      invocation(delegate.id, did, [toDelegate]),
+      {
+        ...(await revoking(delegate.id)),
+        stripMethods: ['resolveDenySet'],
+      },
+    ),
+    capCase('deny: a revoked audience, no resolveDenySet (presented)', presented, {
+      ...(await revoking(delegate.id)),
+      stripMethods: ['resolveDenySet'],
+    }),
   ]
 }
 
@@ -955,6 +1017,8 @@ async function memberCases(): Promise<Array<Case>> {
   const attacker = await device('3')
   const edge = key(91)
   const base = { controllerLogs: logsOf(did, [icp], [added, peerAdded]) }
+  const rootOnly = { ...base, stripMethods: ['resolveMember'] }
+  const root = await createControllerIdentity({ seed, profile, log: { chain: [icp], events: [] } })
 
   const grant = async (overrides: Fields = {}, signer = member.signer): Promise<string> => {
     return await jwt(signer, {
@@ -1036,7 +1100,7 @@ async function memberCases(): Promise<Array<Case>> {
       base,
     ),
     capCase(
-      'member: MEMBER_GRANT_KEY_MISMATCH (chain root)',
+      'member: a forged did:peer:4 long form (chain root)',
       invocation(edge.id, did, [forgery]),
       base,
     ),
@@ -1047,6 +1111,28 @@ async function memberCases(): Promise<Array<Case>> {
       afterReset,
     ),
     ...both('MEMBER_GRANT_NO_RESOLVER', await grant(), {}),
+    // A registered method without `resolveMember`, as a root-only wrapper leaves it.
+    ...both('MEMBER_GRANT_NO_RESOLVER, root-only', await grant(), rootOnly),
+    chainCase(
+      'member: MEMBER_GRANT_NO_RESOLVER, root-only (checkDelegationChain)',
+      payloadOf(await grant()),
+      [],
+      rootOnly,
+    ),
+    ...both(
+      'the same grant issued by the root, root-only',
+      await grant({ mbr: undefined }, root),
+      rootOnly,
+    ),
+    // `String(n)` in the refusal: exponent form past 1e21 and below 1e-6.
+    ...both('MEMBER_GRANT_TOO_LONG under a limit of -1e21', await grant(), {
+      ...base,
+      maxMemberGrantLifetime: -1e21,
+    }),
+    ...both('MEMBER_GRANT_TOO_LONG under a limit of 1e-7', await grant(), {
+      ...base,
+      maxMemberGrantLifetime: 1e-7,
+    }),
   ]
 }
 
@@ -1207,6 +1293,14 @@ async function revocationCases(): Promise<Array<Case>> {
     jti: 7,
   })
 
+  // Only a token handed to the hook unverified can lack a string `iss`.
+  const unsigned = (payload: Fields): string => {
+    return `${b64({ alg: 'EdDSA', typ: 'JWT' })}.${b64(payload)}.AAAA`
+  }
+  const grantClaims = { sub: issuer.id, aud: holder.id, act: 'write', res: 'doc/*', jti: 'grant-1' }
+  const numericISS = unsigned({ iss: 7, ...grantClaims })
+  const missingISS = unsigned(grantClaims)
+
   return [
     revocationCase('revocation: not revoked', token, []),
     revocationCase('revocation: a revoked leaf', token, [own(genuine)]),
@@ -1255,6 +1349,13 @@ async function revocationCases(): Promise<Array<Case>> {
       rotated,
     ),
     revocationCase('revocation: a record signed by a denied key', profileToken, [byThief], denied),
+    // Without `resolveDenySet` the denied key cannot be told apart from a key never published.
+    revocationCase(
+      'revocation: a record signed by a denied key, no resolveDenySet',
+      profileToken,
+      [byThief],
+      { ...denied, stripMethods: ['resolveDenySet'] },
+    ),
     revocationCase(
       'revocation: a record signed by a rotated-away key',
       profileToken,
@@ -1275,6 +1376,11 @@ async function revocationCases(): Promise<Array<Case>> {
     revocationCase('revocation: a non-string jti is refused before the backend', numericJTI, [], {
       revocationFault: true,
     }),
+    revocationCase('revocation: a non-string iss is refused', numericISS, []),
+    revocationCase('revocation: a non-string iss is refused before the backend', numericISS, [], {
+      revocationFault: true,
+    }),
+    revocationCase('revocation: a missing iss is refused', missingISS, []),
     capCase(
       'revocation: a link with a non-string jti is refused (checkCapability)',
       invocation(holder.id, issuer.id, [numericJTI]),
@@ -1515,9 +1621,7 @@ async function unitLibCases(): Promise<Array<Case>> {
     const signer = key(206)
     cases.push(
       chainCase(
-        name(
-          'TOCTOU time consistency (M-05) checkDelegationChain captures time once when atTime not provided',
-        ),
+        name('TOCTOU time consistency (M-05) checkDelegationChain checks iat against atTime'),
         { iss: signer.id, sub: signer.id, act: 'test', res: 'foo', iat: T - 10 },
         [],
       ),
@@ -3045,10 +3149,9 @@ async function unitRevocationCases(): Promise<Array<Case>> {
     const test = name(
       'a foreign-issuer record for the same jti does not displace the real revocation',
     )
-    cases.push(
-      revocationCase(`${test} (genuine first)`, cap, [genuine, foreign]),
-      revocationCase(`${test} (foreign first)`, cap, [foreign, genuine]),
-    )
+    // The backend answers the exact (jti, issuer) pair, so the order the records are filed in
+    // cannot matter: one case.
+    cases.push(revocationCase(test, cap, [foreign, genuine]))
   }
   {
     const issuer = key(175)

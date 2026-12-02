@@ -1935,6 +1935,347 @@
       }
     },
     {
+      "name": "chain: no act or res under write/* (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "exp": 1800003600
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCJ9.eSkoCqeqQQor8__T-CJiVCoxTD18XBqpvTseSB0NoCJSzG9ypuKkkLoKhwL2AQewV-NIlZyx2yrrRsxF4x1bCg"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission mismatch"
+      }
+    },
+    {
+      "name": "chain: no act or res under */* (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "exp": 1800003600
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiIqIiwiYXVkIjoiZGlkOmtleTp6Nk1rbzloVGdnTXdqU1RFYUphUFVmRTZ0cWN5Mnh2VTZCbk5xM2UzbzhxVkJpeUgiLCJleHAiOjE4MDAwMDM2MDAsImlzcyI6ImRpZDprZXk6ejZNa29uM05lY2Q2TmtreWZvR29IeGlkMnpuR2M1OUxVM0s3bXViYVJjRmJMZkxYIiwicmVzIjoiKiIsInN1YiI6ImRpZDprZXk6ejZNa29uM05lY2Q2TmtreWZvR29IeGlkMnpuR2M1OUxVM0s3bXViYVJjRmJMZkxYIn0.AlneoQZKwiyOesyS6Ww300N7APkC7OdPJfhHcUefYg_Kewr_4PMfRYRdo_5rTPXQqu0U-OpKerHt5_3hNc-tDA"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission mismatch"
+      }
+    },
+    {
+      "name": "chain: a number act under write/* (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "exp": 1800003600,
+          "act": 5,
+          "res": "doc/1"
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCJ9.eSkoCqeqQQor8__T-CJiVCoxTD18XBqpvTseSB0NoCJSzG9ypuKkkLoKhwL2AQewV-NIlZyx2yrrRsxF4x1bCg"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission mismatch"
+      }
+    },
+    {
+      "name": "chain: a number act under */* (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "exp": 1800003600,
+          "act": 5,
+          "res": "doc/1"
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiIqIiwiYXVkIjoiZGlkOmtleTp6Nk1rbzloVGdnTXdqU1RFYUphUFVmRTZ0cWN5Mnh2VTZCbk5xM2UzbzhxVkJpeUgiLCJleHAiOjE4MDAwMDM2MDAsImlzcyI6ImRpZDprZXk6ejZNa29uM05lY2Q2TmtreWZvR29IeGlkMnpuR2M1OUxVM0s3bXViYVJjRmJMZkxYIiwicmVzIjoiKiIsInN1YiI6ImRpZDprZXk6ejZNa29uM05lY2Q2TmtreWZvR29IeGlkMnpuR2M1OUxVM0s3bXViYVJjRmJMZkxYIn0.AlneoQZKwiyOesyS6Ww300N7APkC7OdPJfhHcUefYg_Kewr_4PMfRYRdo_5rTPXQqu0U-OpKerHt5_3hNc-tDA"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission mismatch"
+      }
+    },
+    {
+      "name": "chain: a non-string act entry under write/* (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "exp": 1800003600,
+          "act": [
+            "*",
+            5
+          ],
+          "res": "doc/1"
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCJ9.eSkoCqeqQQor8__T-CJiVCoxTD18XBqpvTseSB0NoCJSzG9ypuKkkLoKhwL2AQewV-NIlZyx2yrrRsxF4x1bCg"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission mismatch"
+      }
+    },
+    {
+      "name": "chain: a non-string act entry under */* (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "exp": 1800003600,
+          "act": [
+            "*",
+            5
+          ],
+          "res": "doc/1"
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiIqIiwiYXVkIjoiZGlkOmtleTp6Nk1rbzloVGdnTXdqU1RFYUphUFVmRTZ0cWN5Mnh2VTZCbk5xM2UzbzhxVkJpeUgiLCJleHAiOjE4MDAwMDM2MDAsImlzcyI6ImRpZDprZXk6ejZNa29uM05lY2Q2TmtreWZvR29IeGlkMnpuR2M1OUxVM0s3bXViYVJjRmJMZkxYIiwicmVzIjoiKiIsInN1YiI6ImRpZDprZXk6ejZNa29uM05lY2Q2TmtreWZvR29IeGlkMnpuR2M1OUxVM0s3bXViYVJjRmJMZkxYIn0.AlneoQZKwiyOesyS6Ww300N7APkC7OdPJfhHcUefYg_Kewr_4PMfRYRdo_5rTPXQqu0U-OpKerHt5_3hNc-tDA"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission mismatch"
+      }
+    },
+    {
+      "name": "chain: a number res under write/* (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "exp": 1800003600,
+          "act": "write",
+          "res": 5
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCJ9.eSkoCqeqQQor8__T-CJiVCoxTD18XBqpvTseSB0NoCJSzG9ypuKkkLoKhwL2AQewV-NIlZyx2yrrRsxF4x1bCg"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission mismatch"
+      }
+    },
+    {
+      "name": "chain: a number res under */* (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "exp": 1800003600,
+          "act": "write",
+          "res": 5
+        },
+        "capabilities": [
+          "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiIqIiwiYXVkIjoiZGlkOmtleTp6Nk1rbzloVGdnTXdqU1RFYUphUFVmRTZ0cWN5Mnh2VTZCbk5xM2UzbzhxVkJpeUgiLCJleHAiOjE4MDAwMDM2MDAsImlzcyI6ImRpZDprZXk6ejZNa29uM05lY2Q2TmtreWZvR29IeGlkMnpuR2M1OUxVM0s3bXViYVJjRmJMZkxYIiwicmVzIjoiKiIsInN1YiI6ImRpZDprZXk6ejZNa29uM05lY2Q2TmtreWZvR29IeGlkMnpuR2M1OUxVM0s3bXViYVJjRmJMZkxYIn0.AlneoQZKwiyOesyS6Ww300N7APkC7OdPJfhHcUefYg_Kewr_4PMfRYRdo_5rTPXQqu0U-OpKerHt5_3hNc-tDA"
+        ],
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission mismatch"
+      }
+    },
+    {
+      "name": "chain: self-issued, a non-string act entry",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": [
+            "*",
+            5
+          ],
+          "res": "doc/*",
+          "exp": 1800003600
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission not granted"
+      }
+    },
+    {
+      "name": "chain: self-issued, a number act",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": 5,
+          "res": "doc/*",
+          "exp": 1800003600
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: permission not granted"
+      }
+    },
+    {
+      "name": "chain: a number cap",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": 5
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Unsupported token"
+      }
+    },
+    {
+      "name": "chain: a number link",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            5
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Unsupported token"
+      }
+    },
+    {
+      "name": "chain: a null link",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            null
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid payload: no capability"
+      }
+    },
+    {
+      "name": "chain: a number link after a valid one",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa3ZSWE5ZY0U3TU1kdXluV1RnZUtiRGFUMWlpakRTQzhwWnFYWmM4ckhQcmYyIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvOWhUZ2dNd2pTVEVhSmFQVWZFNnRxY3kyeHZVNkJuTnEzZTNvOHFWQml5SCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.JnmJ2NRJJbzEBuckmQyNrt7TMZQrhfH7BOVPTF0cwBzlxOJhYgtZr7AnTyme7A5t5HEeSJ7-6_-LfTm2fG1pCw",
+            5
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Unsupported token"
+      }
+    },
+    {
+      "name": "chain: non-string links past the depth bound",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            5,
+            5,
+            5,
+            5,
+            5,
+            5
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: delegation chain exceeds maximum depth of 4"
+      }
+    },
+    {
       "name": "depth: depth 4",
       "input": {
         "kind": "checkCapability",
@@ -2580,6 +2921,139 @@
           "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
           "cap": [
             "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjo5MDA3MTk5MjU0NzQwOTk0LCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.MCH9f8IqG_icgC17CEUhhtftBMSPl5XZEXpMVV7NPVl8MjYITYB9UiQWhJhEUhvaQzKhT-zLmIlbmwyApCHOCQ"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "time: negative exp (presented)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/*",
+          "exp": -1
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: expired"
+      }
+    },
+    {
+      "name": "time: negative exp (link)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjotMSwiaXNzIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgiLCJyZXMiOiJkb2MvKiIsInN1YiI6ImRpZDprZXk6ejZNa29uM05lY2Q2TmtreWZvR29IeGlkMnpuR2M1OUxVM0s3bXViYVJjRmJMZkxYIn0.IBhT3F7r8_g42qYslPeS3JRV0ZzMvJkTRCN0yVx7o-NI7VC3scEzapcomsUBUdpAjc3SHf0XKkg5QzLqjqFnBg"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Token expired"
+      }
+    },
+    {
+      "name": "time: negative nbf (presented)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/*",
+          "exp": 1800003600,
+          "nbf": -1
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "time: negative nbf (link)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsIm5iZiI6LTEsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.7boIiHyhj8IqzM_prqD2-kB9Dtde72SOkzj8lj-Y8zgrdUEcJE3Ls6Ax7T4K_aaclwqQci_iP2MMxAN6BUUeCg"
+          ]
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "time: negative iat (presented)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "aud": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "act": "write",
+          "res": "doc/*",
+          "exp": 1800003600,
+          "iat": -1
+        },
+        "atTime": 1800000000
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "time: negative iat (link)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+          "sub": "did:key:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa285aFRnZ013alNURWFKYVBVZkU2dHFjeTJ4dlU2Qm5OcTNlM284cVZCaXlIIiwiZXhwIjoxODAwMDAzNjAwLCJpYXQiOi0xLCJpc3MiOiJkaWQ6a2V5Ono2TWtvbjNOZWNkNk5ra3lmb0dvSHhpZDJ6bkdjNTlMVTNLN211YmFSY0ZiTGZMWCIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtleTp6Nk1rb24zTmVjZDZOa2t5Zm9Hb0h4aWQyem5HYzU5TFUzSzdtdWJhUmNGYkxmTFgifQ.FqAPcMTX_xComyzJAo7OEXsDWtdJZNoCbM8mr1BKfWWJR9lXFiDr0rYotDxv5wdG2i4Yilx1pSoaMrCZPurcCA"
           ]
         },
         "atTime": 1800000000
@@ -3838,6 +4312,175 @@
             "events": []
           }
         }
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "deny: a revoked audience, no resolveDenySet",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6MkgcTiPMbTofzVghWywkKDM7SeNYnG4jPbFxerG2rVnV8A",
+          "sub": "did:kokuin:zQmNqEiRLKcsDF5o52ytQ7pg1RSCUug1sebDvwYmV3sH2Tv",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsImtpZCI6IiN6Nk1rald5OGtlU0IzeXZMOVNZaVQzdjhxVjROTnd3QzdRR1dZSEtUVnNvbnFHVzkiLCJ0eXAiOiJKV1QifQ.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa2djVGlQTWJUb2Z6VmdoV3l3a0tETTdTZU5Zbkc0alBiRnhlckcyclZuVjhBIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a29rdWluOnpRbU5xRWlSTEtjc0RGNW81Mnl0UTdwZzFSU0NVdWcxc2ViRHZ3WW1WM3NIMlR2IiwicmVzIjoiZG9jLzEiLCJzdWIiOiJkaWQ6a29rdWluOnpRbU5xRWlSTEtjc0RGNW81Mnl0UTdwZzFSU0NVdWcxc2ViRHZ3WW1WM3NIMlR2In0.PCFu7Wxk1j2PlhMYP2xg7D-u4YPf3BUfCXuB7pXILSEj1xYcbnYRGp1MnEj-wIGZESBtA-xa_6D9WnG0AhHhAA"
+          ]
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmNqEiRLKcsDF5o52ytQ7pg1RSCUug1sebDvwYmV3sH2Tv": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkjWy8keSB3yvL9SYiT3v8qV4NNwwC7QGWYHKTVsonqGW9"
+                  ],
+                  "ka": [
+                    "z6LSpxc1q3S2BzMwdY6eU9hT5REeWoVRpKHxhR3sjKAEReTz"
+                  ],
+                  "n": [
+                    "zQmauQC8Lr5M49wEp8B3tsJ7ZCABSyCCNs3xHPqX18nv2L4"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmUv4QMeySv8DFvF7FHPvNXgtwSXiEsxoXUqXcMgeMBTpw"
+                },
+                "sigs": [
+                  "9vN2l-9Tv55iijmzNY5mGUelQJrpSWrbc4GtTIPP9XtTXEZk8o2O_Q6PdjrakeVmQOx532VHTPUlfkireO2dDg"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "rot",
+                  "i": "did:kokuin:zQmNqEiRLKcsDF5o52ytQ7pg1RSCUug1sebDvwYmV3sH2Tv",
+                  "g": 0,
+                  "s": 1,
+                  "p": "zQmNqEiRLKcsDF5o52ytQ7pg1RSCUug1sebDvwYmV3sH2Tv",
+                  "crit": true,
+                  "k": [
+                    "z6MksAxJYuH5X8E2MeRWt6QvYsjA8GUWbMJnK8vkrCiCvwur"
+                  ],
+                  "ka": [
+                    "z6LSmZoqNX2NfSFH4A7NV2KQFCpysdXvQmDKC33nGbsaAv9a"
+                  ],
+                  "n": [
+                    "zQmSttbnNoB8g7kUx1pcptMjWYWtZkVGoiCoVd18s9yB9Ud"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "m": [],
+                  "d": [
+                    "did:key:z6MkgcTiPMbTofzVghWywkKDM7SeNYnG4jPbFxerG2rVnV8A"
+                  ]
+                },
+                "sigs": [
+                  "O83fux8_Oi3Igiv3Hgcmiq3PTQlRtfXpeLQfXt8UOjz-7EPkt4k-DTiQVoKvwIOM96wHsABcgTwDvDVH-UhGAQ"
+                ]
+              }
+            ],
+            "events": []
+          }
+        },
+        "stripMethods": [
+          "resolveDenySet"
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "deny: a revoked audience, no resolveDenySet (presented)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:kokuin:zQmNqEiRLKcsDF5o52ytQ7pg1RSCUug1sebDvwYmV3sH2Tv",
+          "sub": "did:kokuin:zQmNqEiRLKcsDF5o52ytQ7pg1RSCUug1sebDvwYmV3sH2Tv",
+          "aud": "did:key:z6MkgcTiPMbTofzVghWywkKDM7SeNYnG4jPbFxerG2rVnV8A",
+          "act": "write",
+          "res": "doc/1",
+          "exp": 1800003600
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmNqEiRLKcsDF5o52ytQ7pg1RSCUug1sebDvwYmV3sH2Tv": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkjWy8keSB3yvL9SYiT3v8qV4NNwwC7QGWYHKTVsonqGW9"
+                  ],
+                  "ka": [
+                    "z6LSpxc1q3S2BzMwdY6eU9hT5REeWoVRpKHxhR3sjKAEReTz"
+                  ],
+                  "n": [
+                    "zQmauQC8Lr5M49wEp8B3tsJ7ZCABSyCCNs3xHPqX18nv2L4"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmUv4QMeySv8DFvF7FHPvNXgtwSXiEsxoXUqXcMgeMBTpw"
+                },
+                "sigs": [
+                  "9vN2l-9Tv55iijmzNY5mGUelQJrpSWrbc4GtTIPP9XtTXEZk8o2O_Q6PdjrakeVmQOx532VHTPUlfkireO2dDg"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "rot",
+                  "i": "did:kokuin:zQmNqEiRLKcsDF5o52ytQ7pg1RSCUug1sebDvwYmV3sH2Tv",
+                  "g": 0,
+                  "s": 1,
+                  "p": "zQmNqEiRLKcsDF5o52ytQ7pg1RSCUug1sebDvwYmV3sH2Tv",
+                  "crit": true,
+                  "k": [
+                    "z6MksAxJYuH5X8E2MeRWt6QvYsjA8GUWbMJnK8vkrCiCvwur"
+                  ],
+                  "ka": [
+                    "z6LSmZoqNX2NfSFH4A7NV2KQFCpysdXvQmDKC33nGbsaAv9a"
+                  ],
+                  "n": [
+                    "zQmSttbnNoB8g7kUx1pcptMjWYWtZkVGoiCoVd18s9yB9Ud"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "m": [],
+                  "d": [
+                    "did:key:z6MkgcTiPMbTofzVghWywkKDM7SeNYnG4jPbFxerG2rVnV8A"
+                  ]
+                },
+                "sigs": [
+                  "O83fux8_Oi3Igiv3Hgcmiq3PTQlRtfXpeLQfXt8UOjz-7EPkt4k-DTiQVoKvwIOM96wHsABcgTwDvDVH-UhGAQ"
+                ]
+              }
+            ],
+            "events": []
+          }
+        },
+        "stripMethods": [
+          "resolveDenySet"
+        ]
       },
       "expected": {
         "ok": true
@@ -6403,7 +7046,7 @@
       }
     },
     {
-      "name": "member: MEMBER_GRANT_KEY_MISMATCH (chain root)",
+      "name": "member: a forged did:peer:4 long form (chain root)",
       "input": {
         "kind": "checkCapability",
         "permission": {
@@ -6904,6 +7547,874 @@
       "expected": {
         "error": "Error",
         "message": "Invalid capability: the subject's method cannot resolve management members: did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+      }
+    },
+    {
+      "name": "member: MEMBER_GRANT_NO_RESOLVER, root-only (direct)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "act": "write",
+          "aud": "did:key:z6MkmghdggH9iwAwmMypZmN9EsfPGwsbvmum2HkFWXVzrAeE",
+          "exp": 1800003600,
+          "iat": 1799999940,
+          "iss": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+          "mbr": {
+            "add": "zQmWfAgXfNtHQNWExtP93wLExHztu8RwrXEZPtPLD3itPPW",
+            "g": 0
+          },
+          "res": "doc/*",
+          "sub": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkreG3JoS89grQqVFRUbb8JWb743aNC3dTC4WAfZLD5i8T"
+                  ],
+                  "ka": [
+                    "z6LSrx2fsw8P8AJM34eHEBoWSQ5K6mJ3iE3TXVBeD14nCdX8"
+                  ],
+                  "n": [
+                    "zQmNStNhVb8H9mdwtZSGnCGCfFGdxAR7Nf4S7vnmeJxW3H2"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmVmqHg5ptF6mAVnXcbtjHWBALiabrgnPNq1ytNgxHBufL"
+                },
+                "sigs": [
+                  "qxCOw7Z01-anuFOVPTgvcnJ-M1XQpxIIgHURT78DGRJo8ag_Kqu7ZpzaIx99n2cYf-T2nxb_Uf-ppH5UpICYBg"
+                ]
+              }
+            ],
+            "events": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "key": "z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "jLRfguZoEvw8MwiZkhuEQXPARZLkaxlZRaPROU7s8n81DnbpUe58Gzt6rjBCsgz0QifuYa04qYX8jjMM257nDA"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:peer:4zQmP3NxRHKw6jFNEMKDWMqj5MgUNmVhuZThYJNA3Sf24VHs:z6auwdCXQb6h9gSZ5dsz9TQgBgovZXLeDLugtfwojCQtu9w515dNfKD2P7mA8cKFMLu9AJMVVnFCj1BH1YLeMdHQvLg3rabYAMb9Edz2wtm8E5sKHkqS2ynB3WwrMCdBZaaETTQWebGBJcXaZ5vNZ3kL2CnQYVubStFtyvLyhnHu93856QuaPrGvmWSdC2MzhDS5SKkRGd3BWJc9QYtb18m6VoKmVhuvNgDWcF3BtGSimmj6sdwe4Kc357HVvdECJyR812Cu9WLU9hv815pGajcp",
+                  "key": "z6MkpbHGf7NsEDCw3LzVy17VALGTW3UQ1Wky1qyePtpu3wuV",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "JUmiOKh-excA4l4e-e6C6zkcQndjvCUpsE3bJChS3mCd-iR5QolcUdSSbwG01RJIsmA-ZH_Hxpqmdiccw8npCQ"
+                ]
+              }
+            ]
+          }
+        },
+        "stripMethods": [
+          "resolveMember"
+        ]
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: the subject's method cannot resolve management members: did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+      }
+    },
+    {
+      "name": "member: MEMBER_GRANT_NO_RESOLVER, root-only (chain root)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6MkmghdggH9iwAwmMypZmN9EsfPGwsbvmum2HkFWXVzrAeE",
+          "sub": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa21naGRnZ0g5aXdBd21NeXBabU45RXNmUEd3c2J2bXVtMkhrRldYVnpyQWVFIiwiZXhwIjoxODAwMDAzNjAwLCJpYXQiOjE3OTk5OTk5NDAsImlzcyI6ImRpZDprZXk6ejZNa2VZbnB3ZnpBVzVGSEZTRmQxU0h4SEdIR0RUYVpwYXpTOTdkQ0JSU3p5ZmlTIiwibWJyIjp7ImFkZCI6InpRbVdmQWdYZk50SFFOV0V4dFA5M3dMRXhIenR1OFJ3clhFWlB0UExEM2l0UFBXIiwiZyI6MH0sInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtva3Vpbjp6UW1hSmV4dGkxcEd4aWlHRHR1cFdqTlczdFR2Mm1mNlJHaDR1UkhrM3NQQWFFRiJ9.1615OM8ZCO3Inm2RPeeLifebjA4_my_M1SXz8hDCL3aaKD7ImS-dIA77Oi0hkTNmy3dxmXWT-bkQuTMV0VNUBw"
+          ]
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkreG3JoS89grQqVFRUbb8JWb743aNC3dTC4WAfZLD5i8T"
+                  ],
+                  "ka": [
+                    "z6LSrx2fsw8P8AJM34eHEBoWSQ5K6mJ3iE3TXVBeD14nCdX8"
+                  ],
+                  "n": [
+                    "zQmNStNhVb8H9mdwtZSGnCGCfFGdxAR7Nf4S7vnmeJxW3H2"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmVmqHg5ptF6mAVnXcbtjHWBALiabrgnPNq1ytNgxHBufL"
+                },
+                "sigs": [
+                  "qxCOw7Z01-anuFOVPTgvcnJ-M1XQpxIIgHURT78DGRJo8ag_Kqu7ZpzaIx99n2cYf-T2nxb_Uf-ppH5UpICYBg"
+                ]
+              }
+            ],
+            "events": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "key": "z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "jLRfguZoEvw8MwiZkhuEQXPARZLkaxlZRaPROU7s8n81DnbpUe58Gzt6rjBCsgz0QifuYa04qYX8jjMM257nDA"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:peer:4zQmP3NxRHKw6jFNEMKDWMqj5MgUNmVhuZThYJNA3Sf24VHs:z6auwdCXQb6h9gSZ5dsz9TQgBgovZXLeDLugtfwojCQtu9w515dNfKD2P7mA8cKFMLu9AJMVVnFCj1BH1YLeMdHQvLg3rabYAMb9Edz2wtm8E5sKHkqS2ynB3WwrMCdBZaaETTQWebGBJcXaZ5vNZ3kL2CnQYVubStFtyvLyhnHu93856QuaPrGvmWSdC2MzhDS5SKkRGd3BWJc9QYtb18m6VoKmVhuvNgDWcF3BtGSimmj6sdwe4Kc357HVvdECJyR812Cu9WLU9hv815pGajcp",
+                  "key": "z6MkpbHGf7NsEDCw3LzVy17VALGTW3UQ1Wky1qyePtpu3wuV",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "JUmiOKh-excA4l4e-e6C6zkcQndjvCUpsE3bJChS3mCd-iR5QolcUdSSbwG01RJIsmA-ZH_Hxpqmdiccw8npCQ"
+                ]
+              }
+            ]
+          }
+        },
+        "stripMethods": [
+          "resolveMember"
+        ]
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: the subject's method cannot resolve management members: did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+      }
+    },
+    {
+      "name": "member: MEMBER_GRANT_NO_RESOLVER, root-only (checkDelegationChain)",
+      "input": {
+        "kind": "checkDelegationChain",
+        "payload": {
+          "act": "write",
+          "aud": "did:key:z6MkmghdggH9iwAwmMypZmN9EsfPGwsbvmum2HkFWXVzrAeE",
+          "exp": 1800003600,
+          "iat": 1799999940,
+          "iss": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+          "mbr": {
+            "add": "zQmWfAgXfNtHQNWExtP93wLExHztu8RwrXEZPtPLD3itPPW",
+            "g": 0
+          },
+          "res": "doc/*",
+          "sub": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+        },
+        "capabilities": [],
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkreG3JoS89grQqVFRUbb8JWb743aNC3dTC4WAfZLD5i8T"
+                  ],
+                  "ka": [
+                    "z6LSrx2fsw8P8AJM34eHEBoWSQ5K6mJ3iE3TXVBeD14nCdX8"
+                  ],
+                  "n": [
+                    "zQmNStNhVb8H9mdwtZSGnCGCfFGdxAR7Nf4S7vnmeJxW3H2"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmVmqHg5ptF6mAVnXcbtjHWBALiabrgnPNq1ytNgxHBufL"
+                },
+                "sigs": [
+                  "qxCOw7Z01-anuFOVPTgvcnJ-M1XQpxIIgHURT78DGRJo8ag_Kqu7ZpzaIx99n2cYf-T2nxb_Uf-ppH5UpICYBg"
+                ]
+              }
+            ],
+            "events": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "key": "z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "jLRfguZoEvw8MwiZkhuEQXPARZLkaxlZRaPROU7s8n81DnbpUe58Gzt6rjBCsgz0QifuYa04qYX8jjMM257nDA"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:peer:4zQmP3NxRHKw6jFNEMKDWMqj5MgUNmVhuZThYJNA3Sf24VHs:z6auwdCXQb6h9gSZ5dsz9TQgBgovZXLeDLugtfwojCQtu9w515dNfKD2P7mA8cKFMLu9AJMVVnFCj1BH1YLeMdHQvLg3rabYAMb9Edz2wtm8E5sKHkqS2ynB3WwrMCdBZaaETTQWebGBJcXaZ5vNZ3kL2CnQYVubStFtyvLyhnHu93856QuaPrGvmWSdC2MzhDS5SKkRGd3BWJc9QYtb18m6VoKmVhuvNgDWcF3BtGSimmj6sdwe4Kc357HVvdECJyR812Cu9WLU9hv815pGajcp",
+                  "key": "z6MkpbHGf7NsEDCw3LzVy17VALGTW3UQ1Wky1qyePtpu3wuV",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "JUmiOKh-excA4l4e-e6C6zkcQndjvCUpsE3bJChS3mCd-iR5QolcUdSSbwG01RJIsmA-ZH_Hxpqmdiccw8npCQ"
+                ]
+              }
+            ]
+          }
+        },
+        "stripMethods": [
+          "resolveMember"
+        ]
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: the subject's method cannot resolve management members: did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+      }
+    },
+    {
+      "name": "member: the same grant issued by the root, root-only (direct)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "act": "write",
+          "aud": "did:key:z6MkmghdggH9iwAwmMypZmN9EsfPGwsbvmum2HkFWXVzrAeE",
+          "exp": 1800003600,
+          "iat": 1799999940,
+          "iss": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+          "res": "doc/*",
+          "sub": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkreG3JoS89grQqVFRUbb8JWb743aNC3dTC4WAfZLD5i8T"
+                  ],
+                  "ka": [
+                    "z6LSrx2fsw8P8AJM34eHEBoWSQ5K6mJ3iE3TXVBeD14nCdX8"
+                  ],
+                  "n": [
+                    "zQmNStNhVb8H9mdwtZSGnCGCfFGdxAR7Nf4S7vnmeJxW3H2"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmVmqHg5ptF6mAVnXcbtjHWBALiabrgnPNq1ytNgxHBufL"
+                },
+                "sigs": [
+                  "qxCOw7Z01-anuFOVPTgvcnJ-M1XQpxIIgHURT78DGRJo8ag_Kqu7ZpzaIx99n2cYf-T2nxb_Uf-ppH5UpICYBg"
+                ]
+              }
+            ],
+            "events": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "key": "z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "jLRfguZoEvw8MwiZkhuEQXPARZLkaxlZRaPROU7s8n81DnbpUe58Gzt6rjBCsgz0QifuYa04qYX8jjMM257nDA"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:peer:4zQmP3NxRHKw6jFNEMKDWMqj5MgUNmVhuZThYJNA3Sf24VHs:z6auwdCXQb6h9gSZ5dsz9TQgBgovZXLeDLugtfwojCQtu9w515dNfKD2P7mA8cKFMLu9AJMVVnFCj1BH1YLeMdHQvLg3rabYAMb9Edz2wtm8E5sKHkqS2ynB3WwrMCdBZaaETTQWebGBJcXaZ5vNZ3kL2CnQYVubStFtyvLyhnHu93856QuaPrGvmWSdC2MzhDS5SKkRGd3BWJc9QYtb18m6VoKmVhuvNgDWcF3BtGSimmj6sdwe4Kc357HVvdECJyR812Cu9WLU9hv815pGajcp",
+                  "key": "z6MkpbHGf7NsEDCw3LzVy17VALGTW3UQ1Wky1qyePtpu3wuV",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "JUmiOKh-excA4l4e-e6C6zkcQndjvCUpsE3bJChS3mCd-iR5QolcUdSSbwG01RJIsmA-ZH_Hxpqmdiccw8npCQ"
+                ]
+              }
+            ]
+          }
+        },
+        "stripMethods": [
+          "resolveMember"
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "member: the same grant issued by the root, root-only (chain root)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6MkmghdggH9iwAwmMypZmN9EsfPGwsbvmum2HkFWXVzrAeE",
+          "sub": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsImtpZCI6IiN6Nk1rcmVHM0pvUzg5Z3JRcVZGUlViYjhKV2I3NDNhTkMzZFRDNFdBZlpMRDVpOFQiLCJ0eXAiOiJKV1QifQ.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa21naGRnZ0g5aXdBd21NeXBabU45RXNmUEd3c2J2bXVtMkhrRldYVnpyQWVFIiwiZXhwIjoxODAwMDAzNjAwLCJpYXQiOjE3OTk5OTk5NDAsImlzcyI6ImRpZDprb2t1aW46elFtYUpleHRpMXBHeGlpR0R0dXBXak5XM3RUdjJtZjZSR2g0dVJIazNzUEFhRUYiLCJyZXMiOiJkb2MvKiIsInN1YiI6ImRpZDprb2t1aW46elFtYUpleHRpMXBHeGlpR0R0dXBXak5XM3RUdjJtZjZSR2g0dVJIazNzUEFhRUYifQ.MXpyo8aSmrsYDeLuEkqzR1x4uCrOXoYCK9XWjIJWyA66Lsb1S6WL9C7wm36FMQ5BAhRZtL43a5NUDRKDSpICBQ"
+          ]
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkreG3JoS89grQqVFRUbb8JWb743aNC3dTC4WAfZLD5i8T"
+                  ],
+                  "ka": [
+                    "z6LSrx2fsw8P8AJM34eHEBoWSQ5K6mJ3iE3TXVBeD14nCdX8"
+                  ],
+                  "n": [
+                    "zQmNStNhVb8H9mdwtZSGnCGCfFGdxAR7Nf4S7vnmeJxW3H2"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmVmqHg5ptF6mAVnXcbtjHWBALiabrgnPNq1ytNgxHBufL"
+                },
+                "sigs": [
+                  "qxCOw7Z01-anuFOVPTgvcnJ-M1XQpxIIgHURT78DGRJo8ag_Kqu7ZpzaIx99n2cYf-T2nxb_Uf-ppH5UpICYBg"
+                ]
+              }
+            ],
+            "events": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "key": "z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "jLRfguZoEvw8MwiZkhuEQXPARZLkaxlZRaPROU7s8n81DnbpUe58Gzt6rjBCsgz0QifuYa04qYX8jjMM257nDA"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:peer:4zQmP3NxRHKw6jFNEMKDWMqj5MgUNmVhuZThYJNA3Sf24VHs:z6auwdCXQb6h9gSZ5dsz9TQgBgovZXLeDLugtfwojCQtu9w515dNfKD2P7mA8cKFMLu9AJMVVnFCj1BH1YLeMdHQvLg3rabYAMb9Edz2wtm8E5sKHkqS2ynB3WwrMCdBZaaETTQWebGBJcXaZ5vNZ3kL2CnQYVubStFtyvLyhnHu93856QuaPrGvmWSdC2MzhDS5SKkRGd3BWJc9QYtb18m6VoKmVhuvNgDWcF3BtGSimmj6sdwe4Kc357HVvdECJyR812Cu9WLU9hv815pGajcp",
+                  "key": "z6MkpbHGf7NsEDCw3LzVy17VALGTW3UQ1Wky1qyePtpu3wuV",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "JUmiOKh-excA4l4e-e6C6zkcQndjvCUpsE3bJChS3mCd-iR5QolcUdSSbwG01RJIsmA-ZH_Hxpqmdiccw8npCQ"
+                ]
+              }
+            ]
+          }
+        },
+        "stripMethods": [
+          "resolveMember"
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "member: MEMBER_GRANT_TOO_LONG under a limit of -1e21 (direct)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "act": "write",
+          "aud": "did:key:z6MkmghdggH9iwAwmMypZmN9EsfPGwsbvmum2HkFWXVzrAeE",
+          "exp": 1800003600,
+          "iat": 1799999940,
+          "iss": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+          "mbr": {
+            "add": "zQmWfAgXfNtHQNWExtP93wLExHztu8RwrXEZPtPLD3itPPW",
+            "g": 0
+          },
+          "res": "doc/*",
+          "sub": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkreG3JoS89grQqVFRUbb8JWb743aNC3dTC4WAfZLD5i8T"
+                  ],
+                  "ka": [
+                    "z6LSrx2fsw8P8AJM34eHEBoWSQ5K6mJ3iE3TXVBeD14nCdX8"
+                  ],
+                  "n": [
+                    "zQmNStNhVb8H9mdwtZSGnCGCfFGdxAR7Nf4S7vnmeJxW3H2"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmVmqHg5ptF6mAVnXcbtjHWBALiabrgnPNq1ytNgxHBufL"
+                },
+                "sigs": [
+                  "qxCOw7Z01-anuFOVPTgvcnJ-M1XQpxIIgHURT78DGRJo8ag_Kqu7ZpzaIx99n2cYf-T2nxb_Uf-ppH5UpICYBg"
+                ]
+              }
+            ],
+            "events": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "key": "z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "jLRfguZoEvw8MwiZkhuEQXPARZLkaxlZRaPROU7s8n81DnbpUe58Gzt6rjBCsgz0QifuYa04qYX8jjMM257nDA"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:peer:4zQmP3NxRHKw6jFNEMKDWMqj5MgUNmVhuZThYJNA3Sf24VHs:z6auwdCXQb6h9gSZ5dsz9TQgBgovZXLeDLugtfwojCQtu9w515dNfKD2P7mA8cKFMLu9AJMVVnFCj1BH1YLeMdHQvLg3rabYAMb9Edz2wtm8E5sKHkqS2ynB3WwrMCdBZaaETTQWebGBJcXaZ5vNZ3kL2CnQYVubStFtyvLyhnHu93856QuaPrGvmWSdC2MzhDS5SKkRGd3BWJc9QYtb18m6VoKmVhuvNgDWcF3BtGSimmj6sdwe4Kc357HVvdECJyR812Cu9WLU9hv815pGajcp",
+                  "key": "z6MkpbHGf7NsEDCw3LzVy17VALGTW3UQ1Wky1qyePtpu3wuV",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "JUmiOKh-excA4l4e-e6C6zkcQndjvCUpsE3bJChS3mCd-iR5QolcUdSSbwG01RJIsmA-ZH_Hxpqmdiccw8npCQ"
+                ]
+              }
+            ]
+          }
+        },
+        "maxMemberGrantLifetime": -1e+21
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: member grant lifetime exceeds the maximum: -1e+21s"
+      }
+    },
+    {
+      "name": "member: MEMBER_GRANT_TOO_LONG under a limit of -1e21 (chain root)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6MkmghdggH9iwAwmMypZmN9EsfPGwsbvmum2HkFWXVzrAeE",
+          "sub": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa21naGRnZ0g5aXdBd21NeXBabU45RXNmUEd3c2J2bXVtMkhrRldYVnpyQWVFIiwiZXhwIjoxODAwMDAzNjAwLCJpYXQiOjE3OTk5OTk5NDAsImlzcyI6ImRpZDprZXk6ejZNa2VZbnB3ZnpBVzVGSEZTRmQxU0h4SEdIR0RUYVpwYXpTOTdkQ0JSU3p5ZmlTIiwibWJyIjp7ImFkZCI6InpRbVdmQWdYZk50SFFOV0V4dFA5M3dMRXhIenR1OFJ3clhFWlB0UExEM2l0UFBXIiwiZyI6MH0sInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtva3Vpbjp6UW1hSmV4dGkxcEd4aWlHRHR1cFdqTlczdFR2Mm1mNlJHaDR1UkhrM3NQQWFFRiJ9.1615OM8ZCO3Inm2RPeeLifebjA4_my_M1SXz8hDCL3aaKD7ImS-dIA77Oi0hkTNmy3dxmXWT-bkQuTMV0VNUBw"
+          ]
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkreG3JoS89grQqVFRUbb8JWb743aNC3dTC4WAfZLD5i8T"
+                  ],
+                  "ka": [
+                    "z6LSrx2fsw8P8AJM34eHEBoWSQ5K6mJ3iE3TXVBeD14nCdX8"
+                  ],
+                  "n": [
+                    "zQmNStNhVb8H9mdwtZSGnCGCfFGdxAR7Nf4S7vnmeJxW3H2"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmVmqHg5ptF6mAVnXcbtjHWBALiabrgnPNq1ytNgxHBufL"
+                },
+                "sigs": [
+                  "qxCOw7Z01-anuFOVPTgvcnJ-M1XQpxIIgHURT78DGRJo8ag_Kqu7ZpzaIx99n2cYf-T2nxb_Uf-ppH5UpICYBg"
+                ]
+              }
+            ],
+            "events": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "key": "z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "jLRfguZoEvw8MwiZkhuEQXPARZLkaxlZRaPROU7s8n81DnbpUe58Gzt6rjBCsgz0QifuYa04qYX8jjMM257nDA"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:peer:4zQmP3NxRHKw6jFNEMKDWMqj5MgUNmVhuZThYJNA3Sf24VHs:z6auwdCXQb6h9gSZ5dsz9TQgBgovZXLeDLugtfwojCQtu9w515dNfKD2P7mA8cKFMLu9AJMVVnFCj1BH1YLeMdHQvLg3rabYAMb9Edz2wtm8E5sKHkqS2ynB3WwrMCdBZaaETTQWebGBJcXaZ5vNZ3kL2CnQYVubStFtyvLyhnHu93856QuaPrGvmWSdC2MzhDS5SKkRGd3BWJc9QYtb18m6VoKmVhuvNgDWcF3BtGSimmj6sdwe4Kc357HVvdECJyR812Cu9WLU9hv815pGajcp",
+                  "key": "z6MkpbHGf7NsEDCw3LzVy17VALGTW3UQ1Wky1qyePtpu3wuV",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "JUmiOKh-excA4l4e-e6C6zkcQndjvCUpsE3bJChS3mCd-iR5QolcUdSSbwG01RJIsmA-ZH_Hxpqmdiccw8npCQ"
+                ]
+              }
+            ]
+          }
+        },
+        "maxMemberGrantLifetime": -1e+21
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: member grant lifetime exceeds the maximum: -1e+21s"
+      }
+    },
+    {
+      "name": "member: MEMBER_GRANT_TOO_LONG under a limit of 1e-7 (direct)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "act": "write",
+          "aud": "did:key:z6MkmghdggH9iwAwmMypZmN9EsfPGwsbvmum2HkFWXVzrAeE",
+          "exp": 1800003600,
+          "iat": 1799999940,
+          "iss": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+          "mbr": {
+            "add": "zQmWfAgXfNtHQNWExtP93wLExHztu8RwrXEZPtPLD3itPPW",
+            "g": 0
+          },
+          "res": "doc/*",
+          "sub": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkreG3JoS89grQqVFRUbb8JWb743aNC3dTC4WAfZLD5i8T"
+                  ],
+                  "ka": [
+                    "z6LSrx2fsw8P8AJM34eHEBoWSQ5K6mJ3iE3TXVBeD14nCdX8"
+                  ],
+                  "n": [
+                    "zQmNStNhVb8H9mdwtZSGnCGCfFGdxAR7Nf4S7vnmeJxW3H2"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmVmqHg5ptF6mAVnXcbtjHWBALiabrgnPNq1ytNgxHBufL"
+                },
+                "sigs": [
+                  "qxCOw7Z01-anuFOVPTgvcnJ-M1XQpxIIgHURT78DGRJo8ag_Kqu7ZpzaIx99n2cYf-T2nxb_Uf-ppH5UpICYBg"
+                ]
+              }
+            ],
+            "events": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "key": "z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "jLRfguZoEvw8MwiZkhuEQXPARZLkaxlZRaPROU7s8n81DnbpUe58Gzt6rjBCsgz0QifuYa04qYX8jjMM257nDA"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:peer:4zQmP3NxRHKw6jFNEMKDWMqj5MgUNmVhuZThYJNA3Sf24VHs:z6auwdCXQb6h9gSZ5dsz9TQgBgovZXLeDLugtfwojCQtu9w515dNfKD2P7mA8cKFMLu9AJMVVnFCj1BH1YLeMdHQvLg3rabYAMb9Edz2wtm8E5sKHkqS2ynB3WwrMCdBZaaETTQWebGBJcXaZ5vNZ3kL2CnQYVubStFtyvLyhnHu93856QuaPrGvmWSdC2MzhDS5SKkRGd3BWJc9QYtb18m6VoKmVhuvNgDWcF3BtGSimmj6sdwe4Kc357HVvdECJyR812Cu9WLU9hv815pGajcp",
+                  "key": "z6MkpbHGf7NsEDCw3LzVy17VALGTW3UQ1Wky1qyePtpu3wuV",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "JUmiOKh-excA4l4e-e6C6zkcQndjvCUpsE3bJChS3mCd-iR5QolcUdSSbwG01RJIsmA-ZH_Hxpqmdiccw8npCQ"
+                ]
+              }
+            ]
+          }
+        },
+        "maxMemberGrantLifetime": 1e-7
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: member grant lifetime exceeds the maximum: 1e-7s"
+      }
+    },
+    {
+      "name": "member: MEMBER_GRANT_TOO_LONG under a limit of 1e-7 (chain root)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6MkmghdggH9iwAwmMypZmN9EsfPGwsbvmum2HkFWXVzrAeE",
+          "sub": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa21naGRnZ0g5aXdBd21NeXBabU45RXNmUEd3c2J2bXVtMkhrRldYVnpyQWVFIiwiZXhwIjoxODAwMDAzNjAwLCJpYXQiOjE3OTk5OTk5NDAsImlzcyI6ImRpZDprZXk6ejZNa2VZbnB3ZnpBVzVGSEZTRmQxU0h4SEdIR0RUYVpwYXpTOTdkQ0JSU3p5ZmlTIiwibWJyIjp7ImFkZCI6InpRbVdmQWdYZk50SFFOV0V4dFA5M3dMRXhIenR1OFJ3clhFWlB0UExEM2l0UFBXIiwiZyI6MH0sInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtva3Vpbjp6UW1hSmV4dGkxcEd4aWlHRHR1cFdqTlczdFR2Mm1mNlJHaDR1UkhrM3NQQWFFRiJ9.1615OM8ZCO3Inm2RPeeLifebjA4_my_M1SXz8hDCL3aaKD7ImS-dIA77Oi0hkTNmy3dxmXWT-bkQuTMV0VNUBw"
+          ]
+        },
+        "atTime": 1800000000,
+        "controllerLogs": {
+          "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkreG3JoS89grQqVFRUbb8JWb743aNC3dTC4WAfZLD5i8T"
+                  ],
+                  "ka": [
+                    "z6LSrx2fsw8P8AJM34eHEBoWSQ5K6mJ3iE3TXVBeD14nCdX8"
+                  ],
+                  "n": [
+                    "zQmNStNhVb8H9mdwtZSGnCGCfFGdxAR7Nf4S7vnmeJxW3H2"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmVmqHg5ptF6mAVnXcbtjHWBALiabrgnPNq1ytNgxHBufL"
+                },
+                "sigs": [
+                  "qxCOw7Z01-anuFOVPTgvcnJ-M1XQpxIIgHURT78DGRJo8ag_Kqu7ZpzaIx99n2cYf-T2nxb_Uf-ppH5UpICYBg"
+                ]
+              }
+            ],
+            "events": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:key:z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "key": "z6MkeYnpwfzAW5FHFSFd1SHxHGHGDTaZpazS97dCBRSzyfiS",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "jLRfguZoEvw8MwiZkhuEQXPARZLkaxlZRaPROU7s8n81DnbpUe58Gzt6rjBCsgz0QifuYa04qYX8jjMM257nDA"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "add",
+                  "i": "did:kokuin:zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "g": 0,
+                  "e": "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF",
+                  "p": [
+                    "zQmaJexti1pGxiiGDtupWjNW3tTv2mf6RGh4uRHk3sPAaEF"
+                  ],
+                  "crit": true,
+                  "did": "did:peer:4zQmP3NxRHKw6jFNEMKDWMqj5MgUNmVhuZThYJNA3Sf24VHs:z6auwdCXQb6h9gSZ5dsz9TQgBgovZXLeDLugtfwojCQtu9w515dNfKD2P7mA8cKFMLu9AJMVVnFCj1BH1YLeMdHQvLg3rabYAMb9Edz2wtm8E5sKHkqS2ynB3WwrMCdBZaaETTQWebGBJcXaZ5vNZ3kL2CnQYVubStFtyvLyhnHu93856QuaPrGvmWSdC2MzhDS5SKkRGd3BWJc9QYtb18m6VoKmVhuvNgDWcF3BtGSimmj6sdwe4Kc357HVvdECJyR812Cu9WLU9hv815pGajcp",
+                  "key": "z6MkpbHGf7NsEDCw3LzVy17VALGTW3UQ1Wky1qyePtpu3wuV",
+                  "lease": 1802592000
+                },
+                "sigs": [
+                  "JUmiOKh-excA4l4e-e6C6zkcQndjvCUpsE3bJChS3mCd-iR5QolcUdSSbwG01RJIsmA-ZH_Hxpqmdiccw8npCQ"
+                ]
+              }
+            ]
+          }
+        },
+        "maxMemberGrantLifetime": 1e-7
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid capability: member grant lifetime exceeds the maximum: 1e-7s"
       }
     },
     {
@@ -7493,6 +9004,113 @@
       }
     },
     {
+      "name": "revocation: a record signed by a denied key, no resolveDenySet",
+      "input": {
+        "kind": "revocationCheck",
+        "token": "eyJhbGciOiJFZERTQSIsImtpZCI6IiN6Nk1ra2gzUGZYa3duQkFWbVR2QmhBVTM4a2ZLYzZncHhXR3puUTEzSkdZSG1yRDEiLCJ0eXAiOiJKV1QifQ.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa3J6TFZHdDFEWW16NThSZkdiZDJ1UThOUENUdVVZUUVEV01Fc0JGaVlSSGhrIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a29rdWluOnpRbVZYOFNqcEtKREFwSkJ1bzVpcFlXTDRTcWRwdXFvZDJnTnZZS3FxTXQzM1h2IiwianRpIjoiZ3JhbnQtMSIsInJlcyI6ImRvYy8qIiwic3ViIjoiZGlkOmtva3Vpbjp6UW1WWDhTanBLSkRBcEpCdW81aXBZV0w0U3FkcHVxb2QyZ052WUtxcU10MzNYdiJ9.JxLb86ZMMJ1O0iOsunXdXyaZaPODCICSebxg-qzvowMAeecbubw6_IYg29t7ynEvMlGI14A6DrQZVjIlnDpuCw",
+        "revocations": [
+          {
+            "jti": "grant-1",
+            "issuer": "did:kokuin:zQmVX8SjpKJDApJBuo5ipYWL4Sqdpuqod2gNvYKqqMt33Xv",
+            "record": "eyJhbGciOiJFZERTQSIsImtpZCI6IiN6Nk1rb2puRFl3ZlVvVnVlZTJYWUhwQldwRTNWNTF4YXNMTEdMRHNDNEtzV20xblIiLCJ0eXAiOiJKV1QifQ.eyJpYXQiOjE4MDAwMDAwMDAsImlzcyI6ImRpZDprb2t1aW46elFtVlg4U2pwS0pEQXBKQnVvNWlwWVdMNFNxZHB1cW9kMmdOdllLcXFNdDMzWHYiLCJqdGkiOiJncmFudC0xIiwicmV2Ijp0cnVlfQ.zhDMoxblT8VTbDtoJYbpDAiKOPCq4WL9uATxBk56LO-90gSREcgrrzY8AT0uug8u_FFz9z5bo8FiWHgZYMGRBQ"
+          }
+        ],
+        "controllerLogs": {
+          "did:kokuin:zQmVX8SjpKJDApJBuo5ipYWL4Sqdpuqod2gNvYKqqMt33Xv": {
+            "chain": [
+              {
+                "event": {
+                  "v": 1,
+                  "t": "icp",
+                  "g": 0,
+                  "s": 0,
+                  "crit": true,
+                  "k": [
+                    "z6MkojnDYwfUoVuee2XYHpBWpE3V51xasLLGLDsC4KsWm1nR"
+                  ],
+                  "ka": [
+                    "z6LSfR4AJkS8n8rPDKxHNW4y8DkkBEVguM1T6xZ5868TPJVu"
+                  ],
+                  "n": [
+                    "zQmeyGkbtC2Y7jdQ3HqV5fADTNy5UNddzFLbNcQy5nqx6xK"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "r": "zQmWVWfGrhtGLgJGv1tn6FeydyfdoTE4FukqLoBhfRArk3v"
+                },
+                "sigs": [
+                  "x2-nI71x1drHQJo1gIiww632bdCZs54ZbFKvWg8O6UmMS-9_P-wpzWIBAimZpQQTIZMJc9JEDHrEKHIPGoLuAQ"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "rot",
+                  "i": "did:kokuin:zQmVX8SjpKJDApJBuo5ipYWL4Sqdpuqod2gNvYKqqMt33Xv",
+                  "g": 0,
+                  "s": 1,
+                  "p": "zQmVX8SjpKJDApJBuo5ipYWL4Sqdpuqod2gNvYKqqMt33Xv",
+                  "crit": true,
+                  "k": [
+                    "z6Mkkh3PfXkwnBAVmTvBhAU38kfKc6gpxWGznQ13JGYHmrD1"
+                  ],
+                  "ka": [
+                    "z6LSpWLENZ9PkLDPvSBfVib8bGF22ktFv1dSg98DU9QPLBC5"
+                  ],
+                  "n": [
+                    "zQmW8kRKyZBtZeUfo6F22yC6ddaXQmQA9urysAd7oLXKCac"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "m": [],
+                  "d": []
+                },
+                "sigs": [
+                  "ejcgSdNTai6cMfxh5Z7AwaORb7ldWR6qGY85eyEQZIqjg95SNs2wC8bKvJgJZI2nK4CsE30zPaOHRyrzkBheCw"
+                ]
+              },
+              {
+                "event": {
+                  "v": 1,
+                  "t": "rot",
+                  "i": "did:kokuin:zQmVX8SjpKJDApJBuo5ipYWL4Sqdpuqod2gNvYKqqMt33Xv",
+                  "g": 0,
+                  "s": 2,
+                  "p": "zQmPGSVm9CfgCasTFU2LV91URuGp9v3j424MQEzUHS9nzYU",
+                  "crit": true,
+                  "k": [
+                    "z6MkfKWgEiPXvNpXggmEHuNNEpgjLghqWyEWTUEZ7yTrazmK"
+                  ],
+                  "ka": [
+                    "z6LSk6drKEXiHgvNU1EJic8FXjMz8U2ivYPhLneegAJEjyGF"
+                  ],
+                  "n": [
+                    "zQmbXdMTybxJmXddPmx4FWytHr6j4QbfhuDJyn8SyYeChe4"
+                  ],
+                  "kt": 1,
+                  "nt": 1,
+                  "m": [],
+                  "d": [
+                    "#z6MkojnDYwfUoVuee2XYHpBWpE3V51xasLLGLDsC4KsWm1nR"
+                  ]
+                },
+                "sigs": [
+                  "KtcSuzYzBSjutQSv6AA-D-braq45PgNeHsFBwsnNv9j0E--ybfK0MNQzG4MhS7YBbOMuATEVQfmtMJORRnL2BA"
+                ]
+              }
+            ],
+            "events": []
+          }
+        },
+        "stripMethods": [
+          "resolveDenySet"
+        ]
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
       "name": "revocation: a record signed by a rotated-away key",
       "input": {
         "kind": "revocationCheck",
@@ -7720,6 +9338,43 @@
       "expected": {
         "error": "Error",
         "message": "Invalid token: jti must be a string"
+      }
+    },
+    {
+      "name": "revocation: a non-string iss is refused",
+      "input": {
+        "kind": "revocationCheck",
+        "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJpc3MiOjcsInN1YiI6ImRpZDprZXk6ejZNa2pGVWpzencyaHJ2NFJYczk1WVhidHd1aXVBdUhoc3F4TXpQQ2NZOXBYVDNTIiwiYXVkIjoiZGlkOmtleTp6Nk1rcnpMVkd0MURZbXo1OFJmR2JkMnVROE5QQ1R1VVlRRURXTUVzQkZpWVJIaGsiLCJhY3QiOiJ3cml0ZSIsInJlcyI6ImRvYy8qIiwianRpIjoiZ3JhbnQtMSJ9.AAAA",
+        "revocations": []
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iss must be a string"
+      }
+    },
+    {
+      "name": "revocation: a non-string iss is refused before the backend",
+      "input": {
+        "kind": "revocationCheck",
+        "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJpc3MiOjcsInN1YiI6ImRpZDprZXk6ejZNa2pGVWpzencyaHJ2NFJYczk1WVhidHd1aXVBdUhoc3F4TXpQQ2NZOXBYVDNTIiwiYXVkIjoiZGlkOmtleTp6Nk1rcnpMVkd0MURZbXo1OFJmR2JkMnVROE5QQ1R1VVlRRURXTUVzQkZpWVJIaGsiLCJhY3QiOiJ3cml0ZSIsInJlcyI6ImRvYy8qIiwianRpIjoiZ3JhbnQtMSJ9.AAAA",
+        "revocations": [],
+        "revocationFault": true
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iss must be a string"
+      }
+    },
+    {
+      "name": "revocation: a missing iss is refused",
+      "input": {
+        "kind": "revocationCheck",
+        "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkaWQ6a2V5Ono2TWtqRlVqc3p3MmhydjRSWHM5NVlYYnR3dWl1QXVIaHNxeE16UENjWTlwWFQzUyIsImF1ZCI6ImRpZDprZXk6ejZNa3J6TFZHdDFEWW16NThSZkdiZDJ1UThOUENUdVVZUUVEV01Fc0JGaVlSSGhrIiwiYWN0Ijoid3JpdGUiLCJyZXMiOiJkb2MvKiIsImp0aSI6ImdyYW50LTEifQ.AAAA",
+        "revocations": []
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: iss must be a string"
       }
     },
     {
@@ -8193,7 +9848,7 @@
       }
     },
     {
-      "name": "unit: lib: TOCTOU time consistency (M-05) checkDelegationChain captures time once when atTime not provided",
+      "name": "unit: lib: TOCTOU time consistency (M-05) checkDelegationChain checks iat against atTime",
       "input": {
         "kind": "checkDelegationChain",
         "payload": {
@@ -22880,30 +24535,7 @@
       }
     },
     {
-      "name": "unit: revocation: revocation a foreign-issuer record for the same jti does not displace the real revocation (genuine first)",
-      "input": {
-        "kind": "revocationCheck",
-        "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiIqIiwiYXVkIjoiZGlkOmtleTp6Nk1rbUZoUExnYmtTcUhwdkRabVZKNFk2UzlyUXNmeFpLN0t5ZWVFZzZhN1RoOEYiLCJpc3MiOiJkaWQ6a2V5Ono2TWttRTRwM3Fxd3JrdURORVlleEJOQ2ZLMkhKRVZoVGN4SDNyNEVLdmR2eUZTUiIsImp0aSI6ImNhcC1zcXVhdHRlZCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWttRTRwM3Fxd3JrdURORVlleEJOQ2ZLMkhKRVZoVGN4SDNyNEVLdmR2eUZTUiJ9.YCxSy7vEzWDO9tUU8jNq-vdinkxRlfBxa9lZuWDYlxbaMmDpUG3WI-UIe05IFi9CA9nrIP62uHxZQy2lurbRBg",
-        "revocations": [
-          {
-            "jti": "cap-squatted",
-            "issuer": "did:key:z6MkmE4p3qqwrkuDNEYexBNCfK2HJEVhTcxH3r4EKvdvyFSR",
-            "record": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE4MDAwMDAwMDAsImlzcyI6ImRpZDprZXk6ejZNa21FNHAzcXF3cmt1RE5FWWV4Qk5DZksySEpFVmhUY3hIM3I0RUt2ZHZ5RlNSIiwianRpIjoiY2FwLXNxdWF0dGVkIiwicmV2Ijp0cnVlfQ.orVM3ppLf6xZlWdHeTaT0EjkNkgOjReeHv_qKt1DwXSeUKaXP64Nl_dv5SQrIRvuGC5U1FJRyVKM8iQ4FZtGAw"
-          },
-          {
-            "jti": "cap-squatted",
-            "issuer": "did:key:z6MkmFhPLgbkSqHpvDZmVJ4Y6S9rQsfxZK7KyeeEg6a7Th8F",
-            "record": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE4MDAwMDAwMDAsImlzcyI6ImRpZDprZXk6ejZNa21GaFBMZ2JrU3FIcHZEWm1WSjRZNlM5clFzZnhaSzdLeWVlRWc2YTdUaDhGIiwianRpIjoiY2FwLXNxdWF0dGVkIiwicmV2Ijp0cnVlfQ.PSR0jrwn_M5NzUpleQcFxItQrRdkv0p028Goz-PnlW4AOHYFAEOwXmy97mX_liT21DaH0vURONIr7pzkWgCHBA"
-          }
-        ]
-      },
-      "expected": {
-        "error": "TokenRevokedError",
-        "message": "Token revoked: cap-squatted"
-      }
-    },
-    {
-      "name": "unit: revocation: revocation a foreign-issuer record for the same jti does not displace the real revocation (foreign first)",
+      "name": "unit: revocation: revocation a foreign-issuer record for the same jti does not displace the real revocation",
       "input": {
         "kind": "revocationCheck",
         "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiIqIiwiYXVkIjoiZGlkOmtleTp6Nk1rbUZoUExnYmtTcUhwdkRabVZKNFk2UzlyUXNmeFpLN0t5ZWVFZzZhN1RoOEYiLCJpc3MiOiJkaWQ6a2V5Ono2TWttRTRwM3Fxd3JrdURORVlleEJOQ2ZLMkhKRVZoVGN4SDNyNEVLdmR2eUZTUiIsImp0aSI6ImNhcC1zcXVhdHRlZCIsInJlcyI6IioiLCJzdWIiOiJkaWQ6a2V5Ono2TWttRTRwM3Fxd3JrdURORVlleEJOQ2ZLMkhKRVZoVGN4SDNyNEVLdmR2eUZTUiJ9.YCxSy7vEzWDO9tUU8jNq-vdinkxRlfBxa9lZuWDYlxbaMmDpUG3WI-UIe05IFi9CA9nrIP62uHxZQy2lurbRBg",
