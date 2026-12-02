@@ -103,30 +103,37 @@ export function hasPartsMatch({ actual, expected }: HasPartsMatchParams): boolea
 
 export type HasPermissionParams = { expected: Permission; granted: Permission }
 
+/**
+ * Whether `granted` authorizes `expected`. Either side read from an unverified payload may not be a
+ * string or an array of strings, and such a permission matches nothing.
+ */
 export function hasPermission({ granted, expected }: HasPermissionParams): boolean {
+  if (!isPermission(granted) || !isPermission(expected)) {
+    return false
+  }
+  return permits({ granted, expected })
+}
+
+function isPermission(value: Permission): boolean {
+  return isStringOrStringArray(value.act) && isStringOrStringArray(value.res)
+}
+
+function permits({ granted, expected }: HasPermissionParams): boolean {
   // If multiple actions are expected, check that all of them are granted
   if (Array.isArray(expected.act)) {
-    return expected.act.every((act) =>
-      hasPermission({ expected: { act, res: expected.res }, granted }),
-    )
+    return expected.act.every((act) => permits({ expected: { act, res: expected.res }, granted }))
   }
   // If multiple resources are expected, check that all of them are granted
   if (Array.isArray(expected.res)) {
-    return expected.res.every((res) =>
-      hasPermission({ expected: { act: expected.act, res }, granted }),
-    )
+    return expected.res.every((res) => permits({ expected: { act: expected.act, res }, granted }))
   }
   // If multiple actions are granted, check that at least one of them matches the expectation
   if (Array.isArray(granted.act)) {
-    return granted.act.some((act) =>
-      hasPermission({ expected, granted: { act, res: granted.res } }),
-    )
+    return granted.act.some((act) => permits({ expected, granted: { act, res: granted.res } }))
   }
   // If multiple resource are granted, check that at least one of them matches the expectation
   if (Array.isArray(granted.res)) {
-    return granted.res.some((res) =>
-      hasPermission({ expected, granted: { act: granted.act, res } }),
-    )
+    return granted.res.some((res) => permits({ expected, granted: { act: granted.act, res } }))
   }
   // Sanity check
   if (granted.act === '' || granted.res === '') {
