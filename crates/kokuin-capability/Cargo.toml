@@ -8,8 +8,7 @@ publish.workspace = true
 [dependencies]
 kokuin-token.workspace = true
 serde_json.workspace = true
-sozai-codec.workspace = true
 
 [dev-dependencies]
-hex.workspace = true
 kokuin-controller.workspace = true
+sozai-codec.workspace = true

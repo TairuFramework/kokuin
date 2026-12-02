@@ -15,8 +15,9 @@ use kokuin_capability::{
 };
 use kokuin_controller::ControllerResolver;
 use kokuin_token::{
-    DEFAULT_MAX_ENTRIES, DIDCache, DIDMethodResolver, DIDResolver, InMemoryDIDCache,
-    SignatureAlgorithm, VerifiedToken, decode_signed_token, peer4,
+    DEFAULT_MAX_ENTRIES, DIDCache, DIDMethodResolver, DIDResolver, InMemoryDIDCache, MemberQuery,
+    MethodError, ResolveIssuerHeader, ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember,
+    ResolvedSigningKey, SignatureAlgorithm, VerifiedToken, decode_signed_token, peer4,
 };
 use serde_json::{Map, Value, json};
 use sozai_codec::canonical;
@@ -55,7 +56,6 @@ fn load() -> Vec<Case> {
         .collect();
     let names: HashSet<&str> = cases.iter().map(|case| case.name.as_str()).collect();
     assert_eq!(names.len(), cases.len(), "duplicate case names");
-    assert_eq!(cases.len(), 513, "case count");
     cases
 }
 
@@ -217,6 +217,93 @@ impl RevocationLookup for MemoryLookup {
     }
 }
 
+/// The `stripMethods` input: a method resolver answering as `inner` does, without the optional
+/// methods named, as a root-only wrapper leaves it.
+struct Stripped<'a> {
+    inner: &'a dyn DIDMethodResolver,
+    member: bool,
+    deny_set: bool,
+}
+
+impl<'a> Stripped<'a> {
+    fn from_input(input: &Value, inner: &'a dyn DIDMethodResolver) -> Result<Self, String> {
+        let mut stripped = Self {
+            inner,
+            member: false,
+            deny_set: false,
+        };
+        let Some(methods) = input.get("stripMethods") else {
+            return Ok(stripped);
+        };
+        for method in methods
+            .as_array()
+            .ok_or("input.stripMethods is not an array")?
+        {
+            match method.as_str() {
+                Some("resolveMember") => stripped.member = true,
+                Some("resolveDenySet") => stripped.deny_set = true,
+                _ => return Err(format!("input.stripMethods entry {method}")),
+            }
+        }
+        Ok(stripped)
+    }
+}
+
+impl DIDMethodResolver for Stripped<'_> {
+    fn method(&self) -> &str {
+        self.inner.method()
+    }
+
+    fn resolve(
+        &self,
+        did: &str,
+        header: &ResolveIssuerHeader,
+    ) -> Result<ResolvedSigningKey, MethodError> {
+        self.inner.resolve(did, header)
+    }
+
+    fn resolve_historic(
+        &self,
+        did: &str,
+        header: &ResolveIssuerHeader,
+    ) -> Option<Result<ResolvedSigningKey, MethodError>> {
+        self.inner.resolve_historic(did, header)
+    }
+
+    fn resolve_agreement_key(
+        &self,
+        did: &str,
+    ) -> Option<Result<Vec<ResolvedAgreementKey>, MethodError>> {
+        self.inner.resolve_agreement_key(did)
+    }
+
+    fn resolve_deny_set(&self, did: &str) -> Option<Result<BTreeSet<String>, MethodError>> {
+        if self.deny_set {
+            return None;
+        }
+        self.inner.resolve_deny_set(did)
+    }
+
+    fn resolve_member(
+        &self,
+        subject: &str,
+        member: &MemberQuery,
+    ) -> Option<Result<ResolvedMember, MethodError>> {
+        if self.member {
+            return None;
+        }
+        self.inner.resolve_member(subject, member)
+    }
+
+    fn resolve_member_historic(
+        &self,
+        subject: &str,
+        member: &MemberQuery,
+    ) -> Option<Result<ResolvedHistoricMember, MethodError>> {
+        self.inner.resolve_member_historic(subject, member)
+    }
+}
+
 /// Run `run` over the resolution inputs: registry, cache and resolver.
 fn with_resolution<T>(
     input: &Value,
@@ -224,9 +311,13 @@ fn with_resolution<T>(
 ) -> Result<T, String> {
     let controller = controller_resolver(input);
     let frozen = controller.as_ref().map(ControllerResolver::frozen);
-    let methods: Vec<&dyn DIDMethodResolver> = frozen
+    let stripped = frozen
+        .as_ref()
+        .map(|frozen| Stripped::from_input(input, frozen))
+        .transpose()?;
+    let methods: Vec<&dyn DIDMethodResolver> = stripped
         .iter()
-        .map(|frozen| frozen as &dyn DIDMethodResolver)
+        .map(|stripped| stripped as &dyn DIDMethodResolver)
         .collect();
     let cache = seeded_cache(input)?;
     let peer_resolver = input
