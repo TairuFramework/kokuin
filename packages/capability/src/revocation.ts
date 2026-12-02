@@ -244,6 +244,11 @@ export function createRevocationChecker({
     if (jti == null) {
       return
     }
+    // Records are filed under a string `jti`: any other value fails closed rather than going
+    // unchecked.
+    if (typeof jti !== 'string') {
+      throw new Error('Invalid token: jti must be a string')
+    }
     // Ask for this token's issuer only: a record any other identity signed could not revoke it, and
     // a store keyed by `jti` alone would let such a record hide the real one.
     const record = await backend.get({ jti, issuer: normalizeDID(token.payload.iss) })

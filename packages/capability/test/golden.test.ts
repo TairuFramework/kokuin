@@ -1198,6 +1198,15 @@ async function revocationCases(): Promise<Array<Case>> {
   })
   const chain = invocation(third.id, issuer.id, [child, parent])
 
+  const numericJTI = await jwt(issuer, {
+    sub: issuer.id,
+    aud: holder.id,
+    act: 'write',
+    res: 'doc/*',
+    exp: T + HOUR,
+    jti: 7,
+  })
+
   return [
     revocationCase('revocation: not revoked', token, []),
     revocationCase('revocation: a revoked leaf', token, [own(genuine)]),
@@ -1262,6 +1271,15 @@ async function revocationCases(): Promise<Array<Case>> {
     revocationCase('revocation: a token with no jti is not looked up', await capOf(undefined), [], {
       revocationFault: true,
     }),
+    revocationCase('revocation: a non-string jti is refused', numericJTI, []),
+    revocationCase('revocation: a non-string jti is refused before the backend', numericJTI, [], {
+      revocationFault: true,
+    }),
+    capCase(
+      'revocation: a link with a non-string jti is refused (checkCapability)',
+      invocation(holder.id, issuer.id, [numericJTI]),
+      { revocations: [own(genuine)] },
+    ),
   ]
 }
 

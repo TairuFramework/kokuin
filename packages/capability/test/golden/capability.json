@@ -7698,6 +7698,60 @@
       }
     },
     {
+      "name": "revocation: a non-string jti is refused",
+      "input": {
+        "kind": "revocationCheck",
+        "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa3J6TFZHdDFEWW16NThSZkdiZDJ1UThOUENUdVVZUUVEV01Fc0JGaVlSSGhrIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtqRlVqc3p3MmhydjRSWHM5NVlYYnR3dWl1QXVIaHNxeE16UENjWTlwWFQzUyIsImp0aSI6NywicmVzIjoiZG9jLyoiLCJzdWIiOiJkaWQ6a2V5Ono2TWtqRlVqc3p3MmhydjRSWHM5NVlYYnR3dWl1QXVIaHNxeE16UENjWTlwWFQzUyJ9.S1bg9iXsuO0PXgPSWccYTn3gJxQqBBcuyVdtze-2ANT3dI2Ti7ePW-GYhalgF0txYO7LotGnSwaDBWfqhfIfCg",
+        "revocations": []
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: jti must be a string"
+      }
+    },
+    {
+      "name": "revocation: a non-string jti is refused before the backend",
+      "input": {
+        "kind": "revocationCheck",
+        "token": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa3J6TFZHdDFEWW16NThSZkdiZDJ1UThOUENUdVVZUUVEV01Fc0JGaVlSSGhrIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtqRlVqc3p3MmhydjRSWHM5NVlYYnR3dWl1QXVIaHNxeE16UENjWTlwWFQzUyIsImp0aSI6NywicmVzIjoiZG9jLyoiLCJzdWIiOiJkaWQ6a2V5Ono2TWtqRlVqc3p3MmhydjRSWHM5NVlYYnR3dWl1QXVIaHNxeE16UENjWTlwWFQzUyJ9.S1bg9iXsuO0PXgPSWccYTn3gJxQqBBcuyVdtze-2ANT3dI2Ti7ePW-GYhalgF0txYO7LotGnSwaDBWfqhfIfCg",
+        "revocations": [],
+        "revocationFault": true
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: jti must be a string"
+      }
+    },
+    {
+      "name": "revocation: a link with a non-string jti is refused (checkCapability)",
+      "input": {
+        "kind": "checkCapability",
+        "permission": {
+          "act": "write",
+          "res": "doc/1"
+        },
+        "payload": {
+          "iss": "did:key:z6MkrzLVGt1DYmz58RfGbd2uQ8NPCTuUYQEDWMEsBFiYRHhk",
+          "sub": "did:key:z6MkjFUjszw2hrv4RXs95YXbtwuiuAuHhsqxMzPCcY9pXT3S",
+          "cap": [
+            "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJhY3QiOiJ3cml0ZSIsImF1ZCI6ImRpZDprZXk6ejZNa3J6TFZHdDFEWW16NThSZkdiZDJ1UThOUENUdVVZUUVEV01Fc0JGaVlSSGhrIiwiZXhwIjoxODAwMDAzNjAwLCJpc3MiOiJkaWQ6a2V5Ono2TWtqRlVqc3p3MmhydjRSWHM5NVlYYnR3dWl1QXVIaHNxeE16UENjWTlwWFQzUyIsImp0aSI6NywicmVzIjoiZG9jLyoiLCJzdWIiOiJkaWQ6a2V5Ono2TWtqRlVqc3p3MmhydjRSWHM5NVlYYnR3dWl1QXVIaHNxeE16UENjWTlwWFQzUyJ9.S1bg9iXsuO0PXgPSWccYTn3gJxQqBBcuyVdtze-2ANT3dI2Ti7ePW-GYhalgF0txYO7LotGnSwaDBWfqhfIfCg"
+          ]
+        },
+        "atTime": 1800000000,
+        "revocations": [
+          {
+            "jti": "grant-1",
+            "issuer": "did:key:z6MkjFUjszw2hrv4RXs95YXbtwuiuAuHhsqxMzPCcY9pXT3S",
+            "record": "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE4MDAwMDAwMDAsImlzcyI6ImRpZDprZXk6ejZNa2pGVWpzencyaHJ2NFJYczk1WVhidHd1aXVBdUhoc3F4TXpQQ2NZOXBYVDNTIiwianRpIjoiZ3JhbnQtMSIsInJldiI6dHJ1ZX0.feLYobMxLQy1_plM0HD2Ji10fRUaRCwSmiwGh4SUl3mPFbzWr-mW5dIB315TQokyRxYdvrkB1K1uksXK8q9MBw"
+          }
+        ]
+      },
+      "expected": {
+        "error": "Error",
+        "message": "Invalid token: jti must be a string"
+      }
+    },
+    {
       "name": "unit: lib: checkDelegationChain() last payload should be issued by subject and not expired (self-issued)",
       "input": {
         "kind": "checkDelegationChain",

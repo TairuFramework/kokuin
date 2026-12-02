@@ -1155,4 +1155,27 @@ describe('revocation', () => {
       ).rejects.toThrow(UnresolvableIssuerError)
     })
   })
+
+  test('a token whose jti is not a string is refused before the backend is asked', async () => {
+    const issuer = randomIdentity()
+    const capability = await issuer.signToken({
+      payload: { sub: issuer.id, aud: 'did:key:bob', act: '*', res: '*', jti: 7 },
+    })
+    let asked = false
+    const backend = {
+      async add() {},
+      async get() {
+        asked = true
+        return undefined
+      },
+    }
+    const checker = createRevocationChecker({ backend })
+    await expect(
+      checker({
+        token: capability as unknown as Parameters<typeof checker>[0]['token'],
+        raw: stringifyToken(capability),
+      }),
+    ).rejects.toThrow('Invalid token: jti must be a string')
+    expect(asked).toBe(false)
+  })
 })
