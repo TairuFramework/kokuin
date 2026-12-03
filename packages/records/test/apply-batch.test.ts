@@ -28,18 +28,39 @@ async function records(prefix = ''): Promise<Array<SignedRecord>> {
   )
 }
 
+let fillerRows: Promise<Array<SignedRecord>> | undefined
+function filler(): Promise<Array<SignedRecord>> {
+  fillerRows ??= (async () => {
+    const identity = randomIdentity()
+    const rows: Array<SignedRecord> = []
+    for (let index = 0; index < RECORD_OP_MEMO_SIZE; index++) {
+      const claim = {
+        ...claimFixture,
+        id: `filler-${index}`,
+        hlc: HLC.serialize({ wallTime: Date.parse('2026-01-01'), counter: 0, nodeID: 'node' }),
+      }
+      rows.push({
+        ...claim,
+        payload: new Uint8Array([1, 2, 3]),
+        ...(await signRecordOp({ identity, claim, opKind: 'test/op' })),
+      })
+    }
+    return rows
+  })()
+  return fillerRows
+}
+
 function countingProvider(overrides: Partial<CryptoProvider> = {}) {
   const batches: Array<number> = []
   let singles = 0
-  let counting = true
   const crypto: CryptoProvider = {
     ...nobleCrypto,
     async verify(...args) {
-      if (counting) singles++
+      singles++
       return nobleCrypto.verify(...args)
     },
     async verifyBatch(items) {
-      if (counting) batches.push(items.length)
+      batches.push(items.length)
       return nobleCrypto.verifyBatch(items)
     },
     ...overrides,
@@ -49,17 +70,20 @@ function countingProvider(overrides: Partial<CryptoProvider> = {}) {
     batches,
     singles: () => singles,
     async evictOps() {
-      counting = false
-      try {
-        for (let i = 0; i < RECORD_OP_MEMO_SIZE; i += 3) {
-          for (const row of await records()) {
-            expect(
-              await verifySignedRecord({ record: row, opKind: 'test/op', crypto }),
-            ).not.toBeNull()
-          }
-        }
-      } finally {
-        counting = true
+      // A provider with its own identity inserts the filler instead of refreshing it.
+      const accepting: CryptoProvider = {
+        ...nobleCrypto,
+        async verify() {
+          return true
+        },
+        async verifyBatch(items) {
+          return items.map(() => true)
+        },
+      }
+      for (const row of await filler()) {
+        expect(
+          await verifySignedRecord({ record: row, opKind: 'test/op', crypto: accepting }),
+        ).not.toBeNull()
       }
     },
   }
@@ -243,9 +267,7 @@ test('sequential cold chunks each dispatch their own batch', async () => {
   expect(p.singles()).toBe(0)
 })
 
-test('token memo survives sequential chunks after record ops are evicted', {
-  timeout: 30_000,
-}, async () => {
+test('token memo survives sequential chunks after record ops are evicted', async () => {
   const rows = await records('token-warm-')
   const p = countingProvider()
   expect((await apply(rows, p.crypto).pending).applied).toBe(3)
