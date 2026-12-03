@@ -99,11 +99,6 @@ function copyOp(op: VerifiedRecordOp): VerifiedRecordOp {
   })
 }
 
-/** Forget every remembered op. Test-only; not exported from the package. */
-export function clearRecordOpMemo(): void {
-  opMemo.clear()
-}
-
 /** Thrown when an identity signs an envelope that record-op verification cannot accept. */
 export class RecordOpSigningError extends Error {
   constructor({ message }: RecordOpSigningErrorParams) {

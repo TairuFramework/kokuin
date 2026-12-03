@@ -4,7 +4,6 @@ import { randomIdentity, stringifyToken } from '@kokuin/token'
 import type * as SozaiAsync from '@sozai/async'
 import { describe, expect, test, vi } from 'vitest'
 
-import { clearVerifiedSignatureMemo } from '../../token/lib/verified-memo.js'
 import {
   createDelegationRevocationChecker,
   delegationStoreDefinition,
@@ -82,7 +81,7 @@ describe.each(backends())('stored revocation yield ($name)', (harness) => {
                   hlc: '2026-01-02T00:00:00.000Z:00000001:yield',
                 })
               }
-              clearVerifiedSignatureMemo()
+
               await db.withTransaction(async (tx) => {
                 const writer = await getDelegationStore(tx)
                 const checker = createDelegationRevocationChecker({ api: writer, yield: captured })

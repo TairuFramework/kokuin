@@ -1,4 +1,5 @@
 import { nobleCrypto } from '@kokuin/crypto'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import type * as SozaiAsync from '@sozai/async'
 import { maybeYield } from '@sozai/async'
@@ -15,7 +16,6 @@ import {
   randomIdentity,
 } from '../src/identity.js'
 import { createUnsignedToken, signToken, verifySignedPayload, verifyToken } from '../src/token.js'
-import { clearVerifiedSignatureMemo } from '../src/verified-memo.js'
 import { getVerifier } from '../src/verifier.js'
 
 vi.mock('@sozai/async', async (importOriginal) => {
@@ -24,10 +24,11 @@ vi.mock('@sozai/async', async (importOriginal) => {
 })
 
 const yieldSpy = vi.mocked(maybeYield)
-const privateKey = new Uint8Array(32).fill(7)
+let privateKey = ed25519.utils.randomSecretKey()
 
 beforeEach(() => {
-  clearVerifiedSignatureMemo()
+  privateKey = ed25519.utils.randomSecretKey()
+
   yieldSpy.mockClear()
 })
 
@@ -98,7 +99,7 @@ for (const alg of ['EdDSA', 'ES256'] as const) {
       yieldSpy.mockClear()
       const disabled = await verifyToken({ token: input, yield: false })
       expect(yieldSpy).not.toHaveBeenCalled()
-      clearVerifiedSignatureMemo()
+
       const normal = await verifyToken({ token: input })
       expect(yieldSpy).toHaveBeenCalledTimes(1)
       expect(disabled).toEqual(normal)
@@ -129,17 +130,19 @@ test('raw payload and verifier entry points accept the yield policy', async () =
   yieldSpy.mockClear()
   expect(await verifySignedPayload({ ...input, yield: false })).toEqual(identity.publicKey)
   expect(yieldSpy).not.toHaveBeenCalled()
-  clearVerifiedSignatureMemo()
+
+  const verifierToken = await identity.signToken({ payload: { action: 'verify' }, yield: false })
   expect(
     await getVerifier({ algorithm: 'EdDSA', yield: false })({
-      signature: input.signature,
-      message: fromUTF(input.data),
+      signature: fromB64U(verifierToken.signature),
+      message: fromUTF(verifierToken.data),
       publicKey: identity.publicKey,
     }),
   ).toBe(true)
   expect(yieldSpy).not.toHaveBeenCalled()
-  clearVerifiedSignatureMemo()
-  await verifySignedPayload(input)
+
+  const normal = await identity.signToken({ payload: { action: 'normal' }, yield: false })
+  await verifySignedPayload({ ...normal, signature: fromB64U(normal.signature) })
   expect(yieldSpy).toHaveBeenCalledTimes(1)
 })
 

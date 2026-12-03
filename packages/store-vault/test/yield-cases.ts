@@ -1,4 +1,5 @@
 import { HozonDB, type StoreProvider } from '@hozon/db'
+import { nobleCrypto } from '@kokuin/crypto'
 import { signRecordOp, verifySignedRecord } from '@kokuin/records'
 import { randomIdentity } from '@kokuin/token'
 import { VAULT_OP_KIND } from '@kokuin/vault'
@@ -6,8 +7,6 @@ import type * as SozaiAsync from '@sozai/async'
 import { createRuntime } from '@sozai/runtime'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-import { clearRecordOpMemo } from '../../records/lib/op.js'
-import { clearVerifiedSignatureMemo } from '../../token/lib/verified-memo.js'
 import {
   createVaultCoordinator,
   getVaultRecordsStore,
@@ -31,13 +30,11 @@ vi.mock('@sozai/async', async (importOriginal) => {
     maybeYield: original.createYielder({ budgetMs: 0, schedule: timers }).maybeYield,
   }
 })
-function clearMemos() {
-  clearVerifiedSignatureMemo()
-  clearRecordOpMemo()
+function resetTimers() {
   timers.mockClear()
   writer.timers = 0
 }
-beforeEach(clearMemos)
+beforeEach(resetTimers)
 
 import type { StoreHarness } from './cases.js'
 
@@ -79,25 +76,30 @@ export function vaultYieldCases(harness: StoreHarness): void {
           const identity = randomIdentity()
           let counter = 0
           const run = async (provider: StoreProvider) => {
-            const coordinator = createVaultCoordinator({
-              ...policy,
-              mode: 'replicated',
-              identity,
-              signer: identity,
-              principal: identity.id,
-              store: await getVaultStore(provider),
-              runtime: createRuntime(),
-              authority: { authorize: async () => true },
-              nextHLC: async () =>
-                `2026-10-01T00:00:00.000Z:${String(++counter).padStart(8, '0')}:yield`,
-              records: {
-                opKind: VAULT_OP_KIND,
-                yield: policy.recordsYield,
-                nowMS: () => Date.parse('2026-10-01T01:00:00Z'),
-                maxDriftMS: 60000,
-                validateConsumerMetadata: async () => true,
-              },
-            })
+            const store = await getVaultStore(provider)
+            const openCoordinator = () => {
+              return createVaultCoordinator({
+                ...policy,
+                mode: 'replicated',
+                crypto: { ...nobleCrypto },
+                identity,
+                signer: identity,
+                principal: identity.id,
+                store,
+                runtime: createRuntime(),
+                authority: { authorize: async () => true },
+                nextHLC: async () =>
+                  `2026-10-01T00:00:00.000Z:${String(++counter).padStart(8, '0')}:yield`,
+                records: {
+                  opKind: VAULT_OP_KIND,
+                  yield: policy.recordsYield,
+                  nowMS: () => Date.parse('2026-10-01T01:00:00Z'),
+                  maxDriftMS: 60000,
+                  validateConsumerMetadata: async () => true,
+                },
+              })
+            }
+            const coordinator = openCoordinator()
             const assertScope = () => {
               expect(writer.timers > 0).toBe(
                 ambient && (policy.yield ?? policy.recordsYield) !== false,
@@ -105,10 +107,10 @@ export function vaultYieldCases(harness: StoreHarness): void {
               if ((policy.yield ?? policy.recordsYield) === false)
                 expect(timers).not.toHaveBeenCalled()
             }
-            clearMemos()
+            resetTimers()
             const key = await coordinator.createKey({ ownerDID: identity.id })
             assertScope()
-            clearMemos()
+            resetTimers()
             const entry = await coordinator.putEntry({
               ...key,
               entryID: 'entry',
@@ -118,7 +120,7 @@ export function vaultYieldCases(harness: StoreHarness): void {
               plaintext: new Uint8Array([1, 2, 3]),
             })
             assertScope()
-            clearMemos()
+            resetTimers()
             await expect(
               coordinator.putEntry({
                 ...key,
@@ -130,14 +132,15 @@ export function vaultYieldCases(harness: StoreHarness): void {
               }),
             ).rejects.toBeInstanceOf(VaultWriteConflict)
             expect(timers).not.toHaveBeenCalled()
-            clearMemos()
+            resetTimers()
             await coordinator.lockAll({ ownerDID: identity.id })
             expect(timers).not.toHaveBeenCalled()
-            clearMemos()
-            expect(await coordinator.readEntry(entry)).toEqual(new Uint8Array([1, 2, 3]))
+            resetTimers()
+            // Fresh providers keep both record-op and signature verification cold on stored reads.
+            expect(await openCoordinator().readEntry(entry)).toEqual(new Uint8Array([1, 2, 3]))
             assertScope()
-            clearMemos()
-            const stored = await coordinator.records.adapter.get({
+            resetTimers()
+            const stored = await openCoordinator().records.adapter.get({
               type: 'vault.key',
               owner: key.ownerDID,
               id: key.keyID,
@@ -161,7 +164,7 @@ export function vaultYieldCases(harness: StoreHarness): void {
                 yield: false,
               })),
             }
-            clearMemos()
+            resetTimers()
             expect(await coordinator.records.apply({ records: [candidate] })).toMatchObject({
               rejected: [],
               parked: [],
