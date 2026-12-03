@@ -26,7 +26,7 @@ fn public_key(seed: [u8; 32]) -> Vec<u8> {
 impl Signer {
     fn did_key(seed: [u8; 32]) -> Self {
         Self {
-            id: did_key::encode(SignatureAlgorithm::EdDSA, &public_key(seed)).unwrap(),
+            id: did_key::encode(SignatureAlgorithm::Ed25519, &public_key(seed)).unwrap(),
             seed,
             kid: None,
         }
@@ -46,7 +46,7 @@ impl TokenSigner for Signer {
         &self.id
     }
     fn algorithm(&self) -> SignatureAlgorithm {
-        SignatureAlgorithm::EdDSA
+        SignatureAlgorithm::Ed25519
     }
     fn kid(&self) -> Option<&str> {
         self.kid.as_deref()
@@ -88,7 +88,7 @@ impl DIDMethodResolver for FixedMethod {
             return Err(failure.clone());
         }
         Ok(ResolvedSigningKey {
-            alg: SignatureAlgorithm::EdDSA,
+            alg: SignatureAlgorithm::Ed25519,
             public_key: self.current.clone(),
         })
     }
@@ -100,7 +100,7 @@ impl DIDMethodResolver for FixedMethod {
     ) -> Option<Result<ResolvedSigningKey, MethodError>> {
         self.historic.clone().map(|public_key| {
             Ok(ResolvedSigningKey {
-                alg: SignatureAlgorithm::EdDSA,
+                alg: SignatureAlgorithm::Ed25519,
                 public_key,
             })
         })

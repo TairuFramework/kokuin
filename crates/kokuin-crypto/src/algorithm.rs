@@ -119,6 +119,26 @@ impl AgreementAlgorithm {
     }
 }
 
+impl PartialEq for AgreementAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.name == other.0.name
+    }
+}
+
+impl Eq for AgreementAlgorithm {}
+
+impl Hash for AgreementAlgorithm {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.name.hash(state);
+    }
+}
+
+impl fmt::Debug for AgreementAlgorithm {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0.name)
+    }
+}
+
 // Match TypeScript Object.entries(CODECS) ordering for cross-language table comparisons.
 pub const SIGNATURE_ALGORITHMS: &[Algorithm] = &[Algorithm::Es256, Algorithm::Ed25519];
 pub const AGREEMENT_ALGORITHMS: &[AgreementAlgorithm] = &[AgreementAlgorithm::X25519];

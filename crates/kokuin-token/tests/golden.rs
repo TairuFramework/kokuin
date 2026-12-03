@@ -59,7 +59,7 @@ impl SeedSigner {
     fn new(seed: [u8; 32]) -> Self {
         let public_key = SigningKey::from_bytes(&seed).verifying_key().to_bytes();
         Self {
-            id: did_key::encode(SignatureAlgorithm::EdDSA, &public_key).expect("did:key"),
+            id: did_key::encode(SignatureAlgorithm::Ed25519, &public_key).expect("did:key"),
             seed,
         }
     }
@@ -71,7 +71,7 @@ impl TokenSigner for SeedSigner {
     }
 
     fn algorithm(&self) -> SignatureAlgorithm {
-        SignatureAlgorithm::EdDSA
+        SignatureAlgorithm::Ed25519
     }
 
     fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError> {
@@ -132,7 +132,7 @@ fn verify(input: &Value, with_header: bool) -> Value {
 fn did_key_case(input: &Value) -> Result<Value, String> {
     let (algorithm, public_key) = match input["algorithm"].as_str() {
         Some("EdDSA") => (
-            SignatureAlgorithm::EdDSA,
+            SignatureAlgorithm::Ed25519,
             SigningKey::from_bytes(&seed(&input["seed"]))
                 .verifying_key()
                 .to_bytes()
@@ -141,7 +141,7 @@ fn did_key_case(input: &Value) -> Result<Value, String> {
         Some("ES256") => {
             let secret = SecretKey::from_slice(&seed(&input["scalar"])).expect("scalar");
             (
-                SignatureAlgorithm::ES256,
+                SignatureAlgorithm::Es256,
                 secret.public_key().to_sec1_point(true).as_bytes().to_vec(),
             )
         }

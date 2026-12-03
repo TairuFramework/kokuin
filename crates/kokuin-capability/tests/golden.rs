@@ -402,7 +402,7 @@ fn run_revocation_check(case: &Case) -> Result<Value, String> {
         payload: decoded.payload,
         signature: decoded.signature,
         public_key: Vec::new(),
-        alg: SignatureAlgorithm::EdDSA,
+        alg: SignatureAlgorithm::Ed25519,
     };
     let lookup = MemoryLookup::from_input(input)?;
     with_resolution(input, |resolution| {

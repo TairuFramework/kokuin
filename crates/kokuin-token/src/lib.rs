@@ -33,39 +33,4 @@ pub use token::{
     sign_token, stringify_token, verify_token,
 };
 
-/// A token signature algorithm.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SignatureAlgorithm {
-    /// Ed25519.
-    EdDSA,
-    /// ECDSA over P-256 with SHA-256.
-    ES256,
-}
-
-impl SignatureAlgorithm {
-    /// The JOSE name: `EdDSA` or `ES256`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::EdDSA => "EdDSA",
-            Self::ES256 => "ES256",
-        }
-    }
-
-    /// The algorithm a JOSE name denotes, if supported.
-    pub fn parse(name: &str) -> Option<Self> {
-        match name {
-            "EdDSA" => Some(Self::EdDSA),
-            "ES256" => Some(Self::ES256),
-            _ => None,
-        }
-    }
-}
-
-impl From<SignatureAlgorithm> for kokuin_crypto::Algorithm {
-    fn from(algorithm: SignatureAlgorithm) -> Self {
-        match algorithm {
-            SignatureAlgorithm::EdDSA => Self::Ed25519,
-            SignatureAlgorithm::ES256 => Self::Es256,
-        }
-    }
-}
+pub type SignatureAlgorithm = kokuin_crypto::Algorithm;

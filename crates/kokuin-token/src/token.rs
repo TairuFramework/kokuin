@@ -2,6 +2,8 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use kokuin_crypto::SIGNATURE_ALGORITHMS;
+
 use serde_json::{Map, Value};
 use sozai_codec::base64url;
 
@@ -162,6 +164,8 @@ pub fn decode_signed_token(token: &str) -> Result<SignedToken, TokenError> {
 /// `did:peer:4` issuers only, and checks time claims against the system clock.
 #[derive(Clone, Copy, Default)]
 pub struct VerifyOptions<'a> {
+    /// None selects SIGNATURE_ALGORITHMS; an empty table accepts no signature algorithms.
+    pub algorithms: Option<&'a [SignatureAlgorithm]>,
     /// Resolves did:peer:4 short forms.
     pub resolver: Option<&'a dyn DIDResolver>,
     /// Read before the resolver, written after the signature verifies.
@@ -274,7 +278,12 @@ pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<Verified
     }
     // The header's `alg` only gates which algorithms are accepted at all: the signature is
     // checked with the algorithm the issuer's key resolves to, as in TS.
-    if alg.and_then(SignatureAlgorithm::parse).is_none() {
+    if alg
+        .and_then(|name| {
+            kokuin_crypto::parse_jose(options.algorithms.unwrap_or(SIGNATURE_ALGORITHMS), name)
+        })
+        .is_none()
+    {
         return Err(TokenError::invalid("Unsupported signature algorithm"));
     }
 
@@ -299,13 +308,14 @@ pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<Verified
         iss,
         &issuer_header,
         &ResolveIssuerParams {
+            algorithms: options.algorithms,
             resolver,
             methods: options.methods,
             historic: options.historic,
         },
     )?;
     if !kokuin_crypto::verify(
-        resolved.alg.into(),
+        resolved.alg,
         &signature_bytes,
         data.as_bytes(),
         &resolved.public_key,

@@ -56,12 +56,7 @@ pub struct ResolvedHistoricMember {
     pub removed: bool,
 }
 
-/// A key agreement algorithm.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AgreementAlgorithm {
-    /// X25519.
-    X25519,
-}
+pub use kokuin_crypto::AgreementAlgorithm;
 
 /// A key agreement key a DID method resolved for a recipient.
 #[derive(Clone, Debug, PartialEq, Eq)]

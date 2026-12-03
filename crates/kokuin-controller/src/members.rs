@@ -20,9 +20,6 @@ pub const SNAPSHOT_MEMBER_DID_MISMATCH: &str = "snapshot member DID does not car
 /// A rotate dropping a checkpointed retired-key denial (`SNAPSHOT_DROPS_RETIRED_KEY`).
 pub const SNAPSHOT_DROPS_RETIRED_KEY: &str = "snapshot drops a retired key denial";
 
-/// As long as `resolveKidFromDoc` allows (`MAX_KEY_ENCODED` in `@kokuin/token`).
-const MAX_KEY_ENCODED: usize = 64;
-
 /// A signing key a DID carries: its algorithm and raw public key.
 type CarriedKey = (SignatureAlgorithm, Vec<u8>);
 
@@ -42,7 +39,9 @@ fn signing_keys_of(did: &str) -> Option<Vec<CarriedKey>> {
         let Some(method) = doc.verification_method(&Value::String(id.to_owned())) else {
             continue;
         };
-        if method.encode_utf16().count() > MAX_KEY_ENCODED {
+        if method.encode_utf16().count()
+            > did_key::max_encoded_key(kokuin_crypto::SIGNATURE_ALGORITHMS)
+        {
             continue;
         }
         let Ok(bytes) = multibase::decode(method) else {
@@ -59,7 +58,7 @@ fn signing_keys_of(did: &str) -> Option<Vec<CarriedKey>> {
 pub(crate) fn member_carries_key(did: &str, key: &str) -> bool {
     match signing_keys_of(did) {
         Some(keys) => match keys.as_slice() {
-            [(SignatureAlgorithm::EdDSA, public_key)] => {
+            [(algorithm, public_key)] if *algorithm == SignatureAlgorithm::Ed25519 => {
                 encode_key(KeyAlgorithm::EdDSA, public_key) == key
             }
             _ => false,

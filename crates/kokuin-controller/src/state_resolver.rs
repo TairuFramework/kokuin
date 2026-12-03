@@ -126,7 +126,7 @@ pub fn signing_key_from(
     }
     match decode_key(&selected).map_err(ControllerError::plain)? {
         (KeyAlgorithm::EdDSA, public_key) => Ok(ResolvedSigningKey {
-            alg: SignatureAlgorithm::EdDSA,
+            alg: SignatureAlgorithm::Ed25519,
             public_key,
         }),
         (alg, _) => Err(ControllerError::plain(format!(
@@ -185,7 +185,7 @@ fn ed25519_member(
     match decode_key(&member.entry.key).map_err(ControllerError::plain)? {
         (KeyAlgorithm::EdDSA, public_key) => Ok(ResolvedMember {
             key: ResolvedSigningKey {
-                alg: SignatureAlgorithm::EdDSA,
+                alg: SignatureAlgorithm::Ed25519,
                 public_key,
             },
             lease: lease_seconds(member.entry.lease),
