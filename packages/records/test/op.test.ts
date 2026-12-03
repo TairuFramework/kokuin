@@ -6,8 +6,9 @@ import {
   stringifyToken,
 } from '@kokuin/token'
 import { blake3 } from '@noble/hashes/blake3.js'
-import { b64uFromUTF, canonicalStringify, fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { b64uFromUTF, fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { HLC } from '@sozai/hlc'
+import { canonicalStringify } from '@sozai/json'
 import { describe, expect, test } from 'vitest'
 
 import {

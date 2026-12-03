@@ -1,9 +1,10 @@
-import { b64uToJSON, canonicalStringify, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { concatBytes } from '@sozai/bytes'
+import { fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { b64uToJSON, canonicalStringify } from '@sozai/json'
 import { createValidator, type FromSchema, isType, type Schema } from '@sozai/schema'
 
 import { decodeMultibase, encodeMultibase, multihashSHA256, verifyMultihash } from './multibase.js'
 import type { DIDString } from './types.js'
-import { concatBytes } from './utils.js'
 
 /** @internal */
 export const verificationMethodSchema = {
@@ -223,7 +224,7 @@ export function encodePeer4(doc: DIDDoc): {
     throw new Error('did:peer:4 doc failed schema validation')
   }
   const canonicalDocBytes = fromUTF(canonicalStringify(doc))
-  const taggedDoc = concatBytes(JSON_MULTICODEC, canonicalDocBytes)
+  const taggedDoc = concatBytes([JSON_MULTICODEC, canonicalDocBytes])
   const encodedDoc = encodeMultibase(taggedDoc)
   const hashBytes = multihashSHA256(fromUTF(encodedDoc))
   const hash = encodeMultibase(hashBytes)

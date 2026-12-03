@@ -2,7 +2,9 @@ import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 import { maybeYield } from '@sozai/async'
-import { b64uFromJSON, fromUTF, toB64U } from '@sozai/codec'
+import { concatBytes } from '@sozai/bytes'
+import { fromUTF, toB64U } from '@sozai/codec'
+import { b64uFromJSON } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
 
 import { CODECS, getDID, normalizeDID } from './did.js'
@@ -10,7 +12,6 @@ import { encodeMultibase } from './multibase.js'
 import { type DIDDoc, encodePeer4, isPeer4 } from './peer4.js'
 import type { SignedHeader } from './schemas.js'
 import type { DIDString, SignedToken } from './types.js'
-import { concatBytes } from './utils.js'
 
 type BuildSigningIdentityParams = {
   id: DIDString
@@ -323,7 +324,7 @@ function codecFor(alg: KeyAlg): Uint8Array {
 }
 
 function publicKeyMultibase(alg: KeyAlg, publicKey: Uint8Array): string {
-  return encodeMultibase(concatBytes(codecFor(alg), publicKey))
+  return encodeMultibase(concatBytes([codecFor(alg), publicKey]))
 }
 
 function generateKeyPair(

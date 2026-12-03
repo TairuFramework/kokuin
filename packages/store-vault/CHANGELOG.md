@@ -1,5 +1,11 @@
 # @kokuin/store-vault
 
+## 0.7.4
+
+### Patch Changes
+
+- Adopt the published Sozai package split. Remove the token concatBytes export - import concatBytes from @sozai/bytes and pass an array of parts.
+
 ## 0.7.3
 
 ### Patch Changes

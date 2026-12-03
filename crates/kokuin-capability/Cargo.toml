@@ -11,4 +11,4 @@ serde_json.workspace = true
 
 [dev-dependencies]
 kokuin-controller.workspace = true
-sozai-codec.workspace = true
+sozai-json.workspace = true

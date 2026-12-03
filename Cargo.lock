@@ -574,7 +574,7 @@ dependencies = [
  "kokuin-controller",
  "kokuin-token",
  "serde_json",
- "sozai-codec",
+ "sozai-json",
 ]
 
 [[package]]
@@ -587,6 +587,7 @@ dependencies = [
  "kokuin-token",
  "serde_json",
  "sozai-codec",
+ "sozai-json",
 ]
 
 [[package]]
@@ -634,6 +635,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sozai-codec",
+ "sozai-json",
 ]
 
 [[package]]
@@ -869,9 +871,9 @@ dependencies = [
 
 [[package]]
 name = "ryu-js"
-version = "1.0.3"
+version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "04d056b875a9d2e6cb9a61d127afee9ac5999b9f87bcb32079d1318e505be714"
+checksum = "1f232fd0249f55adbe7f15bee58bbbd3d40708000b84e6482066d2ba599e08a9"
 
 [[package]]
 name = "sec1"
@@ -981,7 +983,12 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 [[package]]
 name = "sozai-codec"
 version = "0.0.0"
-source = "git+https://github.com/TairuFramework/sozai?rev=11b4a3f015e5613e1763886c265882d87a92af21#11b4a3f015e5613e1763886c265882d87a92af21"
+source = "git+https://github.com/TairuFramework/sozai#6f9b98ba8f2776efc1f3ed43c6788a2de4d8a20b"
+
+[[package]]
+name = "sozai-json"
+version = "0.0.0"
+source = "git+https://github.com/TairuFramework/sozai#6f9b98ba8f2776efc1f3ed43c6788a2de4d8a20b"
 dependencies = [
  "ryu-js",
  "serde_json",

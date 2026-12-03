@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/store-vault",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "Hozon-backed local vault storage",
   "keywords": [
     "vault",
@@ -37,10 +37,12 @@
     "@hozon/db": "catalog:",
     "@kokuin/crypto": "workspace:^",
     "@kokuin/records": "workspace:^",
-    "@kokuin/vault": "workspace:^"
+    "@kokuin/vault": "workspace:^",
+    "@sozai/bytes": "catalog:"
   },
   "devDependencies": {
     "@hozon/node-sqlite": "catalog:",
+    "@sozai/codec": "catalog:",
     "@types/node": "catalog:",
     "kysely": "catalog:"
   },

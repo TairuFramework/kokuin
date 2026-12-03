@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/browser",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Key store for browser",
   "keywords": [
     "cryptography",
@@ -40,6 +40,7 @@
     "@noble/curves": "catalog:",
     "@sozai/async": "catalog:",
     "@sozai/codec": "catalog:",
+    "@sozai/json": "catalog:",
     "@sozai/log": "catalog:",
     "@sozai/otel": "catalog:"
   },

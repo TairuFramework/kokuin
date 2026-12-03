@@ -35,7 +35,9 @@ import { gcm } from '@noble/ciphers/aes.js'
 import { randomBytes } from '@noble/ciphers/utils.js'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 import { sha256 } from '@noble/hashes/sha2.js'
-import { b64uFromJSON, b64uToJSON, fromB64U, toB64U } from '@sozai/codec'
+import { concatBytes } from '@sozai/bytes'
+import { fromB64U, toB64U } from '@sozai/codec'
+import { b64uFromJSON, b64uToJSON } from '@sozai/json'
 
 export type ConcatKDFParams = {
   sharedSecret: Uint8Array
@@ -84,10 +86,7 @@ function uint32BE(value: number): Uint8Array {
 
 function lengthPrefixed(data: Uint8Array): Uint8Array {
   const prefix = uint32BE(data.length)
-  const result = new Uint8Array(4 + data.length)
-  result.set(prefix)
-  result.set(data, 4)
-  return result
+  return concatBytes([prefix, data])
 }
 
 /**
@@ -108,18 +107,7 @@ export function concatKDF(params: ConcatKDFParams): Uint8Array {
 
   // Hash(round || sharedSecret || algID || apu || apv || keyDataLen)
   const parts = [round, sharedSecret, algID, apu, apv, keyDataLen]
-  let totalLength = 0
-  for (const part of parts) {
-    totalLength += part.length
-  }
-  const hashInput = new Uint8Array(totalLength)
-  let offset = 0
-  for (const part of parts) {
-    hashInput.set(part, offset)
-    offset += part.length
-  }
-
-  return sha256(hashInput).slice(0, keyLength / 8)
+  return sha256(concatBytes(parts)).slice(0, keyLength / 8)
 }
 
 function agreeWithKey(recipientPublicKey: Uint8Array): SharedSecretResult {
@@ -425,9 +413,7 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
   const tag = fromB64U(encodedTag)
 
   // Reconstruct ciphertext+tag (GCM expects them concatenated)
-  const ciphertextWithTag = new Uint8Array(ciphertext.length + tag.length)
-  ciphertextWithTag.set(ciphertext)
-  ciphertextWithTag.set(tag, ciphertext.length)
+  const ciphertextWithTag = concatBytes([ciphertext, tag])
 
   // AAD is the ASCII bytes of the encoded header
   const aad = new TextEncoder().encode(encodedHeader)

@@ -138,7 +138,7 @@ fn js_string(value: &Value) -> String {
         Value::String(text) => text.clone(),
         Value::Number(number) => number
             .as_f64()
-            .and_then(|number| sozai_codec::canonical::format_number(number).ok())
+            .and_then(|number| sozai_json::canonical::format_number(number).ok())
             .unwrap_or_else(|| number.to_string()),
         Value::Bool(flag) => flag.to_string(),
         Value::Null => "null".into(),

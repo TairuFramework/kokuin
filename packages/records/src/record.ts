@@ -1,7 +1,7 @@
 import { nobleCrypto } from '@kokuin/crypto'
 import { type CryptoOptions, normalizeDID } from '@kokuin/token'
-import { canonicalStringify, fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
-import { isJSONValue } from '@sozai/json'
+import { fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { canonicalStringify, isJSONValue } from '@sozai/json'
 
 export type RecordClaimErrorParams = { message: string }
 

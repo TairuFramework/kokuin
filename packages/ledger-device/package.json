@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/ledger-device",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Ledger hardware wallet identity provider",
   "keywords": [
     "cryptography",
@@ -37,7 +37,9 @@
   "dependencies": {
     "@kokuin/otel": "workspace:^",
     "@kokuin/token": "workspace:^",
+    "@sozai/bytes": "catalog:",
     "@sozai/codec": "catalog:",
+    "@sozai/json": "catalog:",
     "@sozai/log": "catalog:",
     "@sozai/otel": "catalog:"
   },

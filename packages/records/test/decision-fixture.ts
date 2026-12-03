@@ -1,5 +1,6 @@
 import { blake3 } from '@noble/hashes/blake3.js'
-import { canonicalStringify, fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { canonicalStringify } from '@sozai/json'
 
 import type { RecordClaim, RecordDecision, SignedRecord } from '../src/index.js'
 

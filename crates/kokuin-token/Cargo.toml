@@ -11,6 +11,7 @@ serde_core.workspace = true
 serde_json = { workspace = true, features = ["unbounded_depth"] }
 sha2.workspace = true
 sozai-codec.workspace = true
+sozai-json.workspace = true
 
 [dev-dependencies]
 ed25519-dalek.workspace = true

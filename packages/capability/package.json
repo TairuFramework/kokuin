@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/capability",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Capability delegation and verification for JWTs",
   "keywords": [
     "jwt",
@@ -35,12 +35,15 @@
   },
   "dependencies": {
     "@kokuin/crypto": "workspace:^",
-    "@kokuin/token": "workspace:^"
+    "@kokuin/token": "workspace:^",
+    "@sozai/bytes": "catalog:"
   },
   "devDependencies": {
     "@kokuin/controller": "workspace:^",
     "@kokuin/deterministic": "workspace:^",
-    "@kokuin/test-utils": "workspace:^"
+    "@kokuin/test-utils": "workspace:^",
+    "@sozai/codec": "catalog:",
+    "@sozai/json": "catalog:"
   },
   "publishConfig": {
     "access": "public"

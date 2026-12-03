@@ -11,7 +11,9 @@ import {
   type SignedHeader,
   type SignedToken,
 } from '@kokuin/token'
-import { b64uFromJSON, fromUTF, toB64U } from '@sozai/codec'
+import { concatBytes } from '@sozai/bytes'
+import { fromUTF, toB64U } from '@sozai/codec'
+import { b64uFromJSON } from '@sozai/json'
 import { getLogger } from '@sozai/log'
 import { withSpan } from '@sozai/otel'
 
@@ -171,9 +173,7 @@ export function createLedgerIdentityProvider({
         async function agreeKey({
           ephemeralPublicKey,
         }: KeyAgreementIdentityAgreeKeyParams): Promise<Uint8Array> {
-          const data = new Uint8Array(pathBytes.length + ephemeralPublicKey.length)
-          data.set(pathBytes)
-          data.set(ephemeralPublicKey, pathBytes.length)
+          const data = concatBytes([pathBytes, ephemeralPublicKey])
           const response = await sendAPDU({
             transport,
             ins: INS.ECDH_X25519,

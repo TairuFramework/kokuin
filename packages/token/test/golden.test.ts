@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
-import { canonicalStringify } from '@sozai/codec'
+import { canonicalStringify } from '@sozai/json'
 import { expect, test } from 'vitest'
 
 import { CODECS, getDID, getSignatureInfo, normalizeDID } from '../src/did.js'

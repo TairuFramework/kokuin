@@ -17,7 +17,7 @@ use kokuin_token::{
     DIDMethodResolver, MemberQuery, ResolveIssuerHeader, TokenError, VerifyOptions, verify_token,
 };
 use serde_json::{Value, json};
-use sozai_codec::canonical;
+use sozai_json::canonical;
 
 const VECTORS: &str = kokuin_controller::golden::CONTROLLER_VECTORS;
 const CONTEXT: &str = "Controller resolver";

@@ -10,6 +10,7 @@ kokuin-crypto.workspace = true
 kokuin-token.workspace = true
 serde_json.workspace = true
 sozai-codec.workspace = true
+sozai-json.workspace = true
 
 [dev-dependencies]
 hex.workspace = true

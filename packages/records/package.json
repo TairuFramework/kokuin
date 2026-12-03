@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/records",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "Signed, owner-authorized replicated records with merge policies and range reconciliation",
   "keywords": [
     "records",
@@ -37,6 +37,7 @@
     "@kokuin/crypto": "workspace:^",
     "@kokuin/token": "workspace:^",
     "@noble/hashes": "catalog:",
+    "@sozai/bytes": "catalog:",
     "@sozai/codec": "catalog:",
     "@sozai/hlc": "catalog:",
     "@sozai/json": "catalog:"

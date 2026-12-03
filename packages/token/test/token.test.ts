@@ -1,5 +1,6 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { b64uFromJSON, fromUTF, toB64U } from '@sozai/codec'
+import { fromUTF, toB64U } from '@sozai/codec'
+import { b64uFromJSON } from '@sozai/json'
 import { equals } from 'uint8arrays'
 import { describe, expect, it, test } from 'vitest'
 
@@ -252,7 +253,8 @@ describe('verifyToken with cache', () => {
     const { encodePeer4 } = await import('../src/peer4.js')
     const cache = createInMemoryDIDCache()
     const { ed25519: ed } = await import('@noble/curves/ed25519.js')
-    const { b64uFromJSON: b64uJSON, fromUTF: fUTF, toB64U: tb64u } = await import('@sozai/codec')
+    const { b64uFromJSON: b64uJSON } = await import('@sozai/json')
+    const { fromUTF: fUTF, toB64U: tb64u } = await import('@sozai/codec')
     const key = identity.keys[0]
     if (key === undefined) {
       throw new Error('expected a signing key')
@@ -276,7 +278,8 @@ describe('verifyToken with cache', () => {
     const { encodePeer4 } = await import('../src/peer4.js')
     const cache = createInMemoryDIDCache()
     const { ed25519: ed } = await import('@noble/curves/ed25519.js')
-    const { b64uFromJSON: b64uJSON, fromUTF: fUTF, toB64U: tb64u } = await import('@sozai/codec')
+    const { b64uFromJSON: b64uJSON } = await import('@sozai/json')
+    const { fromUTF: fUTF, toB64U: tb64u } = await import('@sozai/codec')
     const key = identity.keys[0]
     if (key === undefined) {
       throw new Error('expected a signing key')

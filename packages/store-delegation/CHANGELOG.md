@@ -1,5 +1,12 @@
 # @kokuin/store-delegation
 
+## 0.7.4
+
+### Patch Changes
+
+- Updated dependencies:
+  - @kokuin/token@0.8.0
+
 ## 0.7.3
 
 ### Patch Changes
