@@ -1,5 +1,6 @@
 //! Chain roots issued by a management member of the subject: `src/member.ts`.
 
+use kokuin_controller::MEMBER_PIN_ALGORITHMS;
 use kokuin_token::{
     DIDMethodResolver, MemberQuery, ResolvedSigningKey, SignatureAlgorithm, did_key,
     find_method_resolver, multibase, peer4,
@@ -100,8 +101,8 @@ fn carries_exactly(iss: Option<&Value>, pinned: &ResolvedSigningKey) -> bool {
         return false;
     };
     match keys.as_slice() {
-        [(algorithm, public_key)] if *algorithm == SignatureAlgorithm::Ed25519 => {
-            pinned.alg == SignatureAlgorithm::Ed25519 && *public_key == pinned.public_key
+        [(algorithm, public_key)] if MEMBER_PIN_ALGORITHMS.contains(algorithm) => {
+            pinned.alg == *algorithm && *public_key == pinned.public_key
         }
         _ => false,
     }

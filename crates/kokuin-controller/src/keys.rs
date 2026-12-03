@@ -1,34 +1,38 @@
 //! Multicodec-tagged keys, as `packages/controller/src/keys.ts`.
 
+use kokuin_crypto::{AgreementAlgorithm, Algorithm};
 use kokuin_token::multibase;
 
-/// A key algorithm a controller log publishes.
+use crate::policy::{CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyAlgorithm {
-    /// Ed25519, for signing.
-    EdDSA,
-    /// X25519, for key agreement.
-    X25519,
+    Signature(Algorithm),
+    Agreement(AgreementAlgorithm),
 }
 
 impl KeyAlgorithm {
-    /// The TS name: `EdDSA` or `X25519`.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::EdDSA => "EdDSA",
-            Self::X25519 => "X25519",
+            Self::Signature(algorithm) => algorithm.as_str(),
+            Self::Agreement(algorithm) => algorithm.as_str(),
         }
     }
 
-    fn codec(self) -> [u8; 2] {
+    fn codec(self) -> &'static [u8] {
         match self {
-            Self::EdDSA => [0xed, 0x01],
-            Self::X25519 => [0xec, 0x01],
+            Self::Signature(algorithm) => algorithm.descriptor().multicodec,
+            Self::Agreement(algorithm) => algorithm.descriptor().multicodec,
+        }
+    }
+
+    fn key_length(self) -> usize {
+        match self {
+            Self::Signature(algorithm) => algorithm.descriptor().did_key_length,
+            Self::Agreement(algorithm) => algorithm.descriptor().public_key_length,
         }
     }
 }
-
-const KEY_LENGTH: usize = 32;
 
 /// Tag and multibase-encode a public key (`encodeKey`).
 pub fn encode_key(alg: KeyAlgorithm, public_key: &[u8]) -> String {
@@ -40,12 +44,39 @@ pub fn encode_key(alg: KeyAlgorithm, public_key: &[u8]) -> String {
 /// Decode a tagged key; any malformed, unknown-codec or wrong-length value yields `None`
 /// (`tryDecodeKey`).
 pub fn try_decode_key(value: &str) -> Option<(KeyAlgorithm, Vec<u8>)> {
+    try_decode_key_in(
+        value,
+        CONTROLLER_SIGNING_ALGORITHMS,
+        CONTROLLER_AGREEMENT_ALGORITHMS,
+    )
+}
+
+pub fn try_decode_key_in(
+    value: &str,
+    signing: &[Algorithm],
+    agreement: &[AgreementAlgorithm],
+) -> Option<(KeyAlgorithm, Vec<u8>)> {
+    let max_encoded_key = kokuin_crypto::max_encoded_key(signing).max(
+        agreement
+            .iter()
+            .map(|algorithm| algorithm.descriptor().max_encoded_key)
+            .max()
+            .unwrap_or(0),
+    );
+    if value.encode_utf16().count() > max_encoded_key {
+        return None;
+    }
     let bytes = multibase::decode(value).ok()?;
-    for alg in [KeyAlgorithm::EdDSA, KeyAlgorithm::X25519] {
+    for alg in signing
+        .iter()
+        .copied()
+        .map(KeyAlgorithm::Signature)
+        .chain(agreement.iter().copied().map(KeyAlgorithm::Agreement))
+    {
         let codec = alg.codec();
-        if bytes.len() > codec.len() && bytes[..2] == codec {
+        if bytes.starts_with(codec) {
             let public_key = &bytes[codec.len()..];
-            return (public_key.len() == KEY_LENGTH).then(|| (alg, public_key.to_vec()));
+            return (public_key.len() == alg.key_length()).then(|| (alg, public_key.to_vec()));
         }
     }
     None

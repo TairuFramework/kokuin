@@ -7,7 +7,8 @@ use serde_json::Value;
 
 use crate::canonical::digest_of_str;
 use crate::events::{MemberEntry, key_list, key_target, member_entry};
-use crate::keys::{KeyAlgorithm, encode_key, try_decode_key};
+use crate::keys::{KeyAlgorithm, try_decode_key_in};
+use crate::policy::MEMBER_PIN_ALGORITHMS;
 
 /// A non-reset rotate missing either half of its state snapshot (`ROTATE_NEEDS_SNAPSHOT`).
 pub const ROTATE_NEEDS_SNAPSHOT: &str = "rotate carries no state snapshot";
@@ -58,8 +59,9 @@ fn signing_keys_of(did: &str) -> Option<Vec<CarriedKey>> {
 pub(crate) fn member_carries_key(did: &str, key: &str) -> bool {
     match signing_keys_of(did) {
         Some(keys) => match keys.as_slice() {
-            [(algorithm, public_key)] if *algorithm == SignatureAlgorithm::Ed25519 => {
-                encode_key(KeyAlgorithm::EdDSA, public_key) == key
+            [(algorithm, public_key)] if MEMBER_PIN_ALGORITHMS.contains(algorithm) => {
+                matches!(try_decode_key_in(key, MEMBER_PIN_ALGORITHMS, &[]),
+                    Some((KeyAlgorithm::Signature(pinned), pin)) if pinned == *algorithm && pin == *public_key)
             }
             _ => false,
         },
@@ -126,14 +128,18 @@ pub(crate) fn validate_snapshot(
     ) else {
         return Err(SNAPSHOT_MALFORMED);
     };
-    let is_ed25519 =
-        |entry: &MemberEntry| matches!(try_decode_key(&entry.key), Some((KeyAlgorithm::EdDSA, _)));
+    let allowed_pin = |entry: &MemberEntry| {
+        matches!(
+            try_decode_key_in(&entry.key, MEMBER_PIN_ALGORITHMS, &[]),
+            Some((KeyAlgorithm::Signature(_), _))
+        )
+    };
     let mut adds = HashSet::new();
     let mut pins = HashSet::new();
     let mut live = Vec::with_capacity(members.len());
     for value in members {
         let entry = member_entry(value)
-            .filter(is_ed25519)
+            .filter(allowed_pin)
             .ok_or(SNAPSHOT_MALFORMED)?;
         if adds.contains(&entry.add) || pins.contains(&entry.key) {
             return Err(SNAPSHOT_MALFORMED);
@@ -145,7 +151,7 @@ pub(crate) fn validate_snapshot(
     let mut gone = Vec::with_capacity(removed.len());
     for value in removed {
         let entry = member_entry(value)
-            .filter(is_ed25519)
+            .filter(allowed_pin)
             .filter(|entry| !adds.contains(&entry.add))
             .ok_or(SNAPSHOT_MALFORMED)?;
         adds.insert(entry.add.clone());

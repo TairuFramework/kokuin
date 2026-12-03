@@ -28,6 +28,7 @@ mod limits;
 mod log;
 mod members;
 mod ordered;
+mod policy;
 mod resolver;
 mod state_resolver;
 mod supersede;
@@ -43,13 +44,14 @@ pub use epoch::{
 pub use error::ControllerError;
 pub use events::{
     DID_PREFIX, KEY_TARGET_PREFIX, MemberEntry, did_from_inception, key_from_target, key_target,
+    verify_signatures,
 };
 pub use fold::{
     FoldFailure, FoldOutcome, Folded, KeyState, MAX_SKIPPED_SLACK, MemberState,
     RESET_HAS_TOMBSTONES, TOO_MANY_UNKNOWN_EVENTS, fold_controller_log, fold_log, key_state_at,
 };
 pub use history::{AuthoritativeLog, LogStore, LogUpdate, MemoryLogStore, authoritative_log};
-pub use keys::{KeyAlgorithm, encode_key, try_decode_key};
+pub use keys::{KeyAlgorithm, encode_key, try_decode_key, try_decode_key_in};
 pub use limits::{
     DEFAULT_LEASE_SECONDS, MAX_EPOCH_EVENTS, MAX_EVENT_BYTES, MAX_EVENT_PARENTS,
     MAX_EVENT_SIGNATURES, MAX_FAILED_SIGNATURES, MAX_LOG_EVENTS,
@@ -60,6 +62,9 @@ pub use members::{
     SNAPSHOT_MEMBER_DID_MISMATCH, SNAPSHOT_MEMBER_KEY_IS_ROOT,
 };
 pub use ordered::{OrderedMap, OrderedSet};
+pub use policy::{
+    CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS,
+};
 pub use resolver::{ControllerResolver, FrozenResolver, LoadLog};
 pub use state_resolver::{
     DID_METHOD, EPOCH_SATURATED, FoldedView, KEY_REVOKED, MEMBER_NOT_EFFECTIVE,
