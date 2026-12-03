@@ -266,9 +266,7 @@ fn each_weakening_flips_exactly_the_vectors_that_name_it() {
         let flipped: Vec<&str> = cases
             .iter()
             .filter(|case| {
-                let accepted = if std::mem::discriminant(&case.algorithm)
-                    == std::mem::discriminant(&algorithm)
-                {
+                let accepted = if case.algorithm == algorithm {
                     weakened(&case.signature, &case.message, &case.public_key)
                 } else {
                     verify(
