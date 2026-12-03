@@ -4,13 +4,13 @@ import { p256 } from '@noble/curves/nist.js'
 import { maybeYield } from '@sozai/async'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-import { clearVerifiedSignatureMemo, verifiedSignatureMemoSize } from '../src/verified-memo.js'
+import { verifiedSignatureMemoSize } from '../src/verified-memo.js'
 import { getVerifier } from '../src/verifier.js'
 
 vi.mock('@sozai/async', () => ({ maybeYield: vi.fn(async () => {}) }))
 
 function fixture(alg: VerifyItem['alg'], value = 1): VerifyItem {
-  const seed = new Uint8Array(32).fill(value)
+  const seed = ed25519.utils.randomSecretKey()
   const message = new Uint8Array([value])
   return alg === 'EdDSA'
     ? {
@@ -47,8 +47,11 @@ function verify(crypto: CryptoProvider, item: VerifyItem) {
   })
 }
 
+let memoSize = 0
+
 beforeEach(() => {
-  clearVerifiedSignatureMemo()
+  memoSize = verifiedSignatureMemoSize()
+
   vi.mocked(maybeYield)
     .mockReset()
     .mockImplementation(async () => {})
@@ -73,7 +76,7 @@ test('mixed algorithms and validities receive their individual verification resu
   expect(await Promise.all(items.map((item) => verify(p.crypto, item)))).toEqual(expected)
   expect(p.batches).toHaveBeenCalledExactlyOnceWith(items)
   expect(p.singles).not.toHaveBeenCalled()
-  expect(verifiedSignatureMemoSize()).toBe(2)
+  expect(verifiedSignatureMemoSize()).toBe(memoSize + 2)
   await Promise.all(items.map((item) => verify(p.crypto, item)))
   expect(p.batches).toHaveBeenCalledTimes(2)
   expect(p.batches.mock.calls[1]?.[0]).toEqual([items[1], items[2]])
@@ -98,7 +101,7 @@ test('success memo stays per provider and algorithm and hits skip provider opera
   expect(await verify(other.crypto, item)).toBe(false)
   expect(other.crypto.verify).toHaveBeenCalledTimes(2)
   expect(p.crypto.verifyBatch).not.toHaveBeenCalled()
-  expect(verifiedSignatureMemoSize()).toBe(2)
+  expect(verifiedSignatureMemoSize()).toBe(memoSize + 2)
 })
 
 test('custom verifiers bypass memo batching and fairness routing on every call', async () => {
@@ -116,7 +119,7 @@ test('custom verifiers bypass memo batching and fairness routing on every call',
   expect(p.singles).not.toHaveBeenCalled()
   expect(p.batches).not.toHaveBeenCalled()
   expect(maybeYield).not.toHaveBeenCalled()
-  expect(verifiedSignatureMemoSize()).toBe(0)
+  expect(verifiedSignatureMemoSize()).toBe(memoSize + 0)
 })
 
 test('batch rejection reaches every caller unchanged without caching or fallback', async () => {
@@ -132,7 +135,7 @@ test('batch rejection reaches every caller unchanged without caching or fallback
       expect(result.status).toBe('rejected')
       if (result.status === 'rejected') expect(result.reason).toBe(error)
     }
-    expect(verifiedSignatureMemoSize()).toBe(0)
+    expect(verifiedSignatureMemoSize()).toBe(memoSize + 0)
   }
   expect(batch).toHaveBeenCalledTimes(2)
   expect(p.singles).not.toHaveBeenCalled()
@@ -150,7 +153,7 @@ test('queued bytes are owned before fairness or flush suspension', async () => {
   }
   expect(await Promise.all(pending)).toEqual([true, true])
   expect(p.batches).toHaveBeenCalledExactlyOnceWith(originals)
-  expect(verifiedSignatureMemoSize()).toBe(2)
+  expect(verifiedSignatureMemoSize()).toBe(memoSize + 2)
   expect(originals.map((item) => verify(p.crypto, item))).toEqual([true, true])
 })
 

@@ -111,12 +111,6 @@ export function memoizeVerifier(alg: SignatureAlgorithm, verify: Verifier): Veri
   }
 }
 
-/** Forget every verified signature. Test-only; not exported from the package. */
-export function clearVerifiedSignatureMemo(): void {
-  verified.clear()
-  totalBytes = 0
-}
-
 /** How many verified signatures are remembered. Test-only; not exported from the package. */
 export function verifiedSignatureMemoSize(): number {
   return verified.size

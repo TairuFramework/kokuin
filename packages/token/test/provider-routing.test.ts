@@ -19,8 +19,13 @@ import {
   randomIdentity,
 } from '../src/identity.js'
 import { verifySignedPayload, verifyToken } from '../src/token.js'
-import { clearVerifiedSignatureMemo, verifiedSignatureMemoSize } from '../src/verified-memo.js'
+import { verifiedSignatureMemoSize } from '../src/verified-memo.js'
 import { getVerifier } from '../src/verifier.js'
+
+let memoSize = 0
+beforeEach(() => {
+  memoSize = verifiedSignatureMemoSize()
+})
 
 function provider(verify?: CryptoProvider['verify']) {
   const calls = { sign: 0, signBatch: 0, verify: 0, verifyBatch: 0, blake3: 0, blake3Batch: 0 }
@@ -65,8 +70,6 @@ function provider(verify?: CryptoProvider['verify']) {
   }
   return { crypto, calls, inputs }
 }
-
-beforeEach(clearVerifiedSignatureMemo)
 
 test('identity helpers capture the provider and sign exact raw JWS bytes', async () => {
   const routed = provider()
@@ -135,7 +138,7 @@ test('provider and verifier identity partition both verification caches', async 
     'Invalid signature',
   )
   expect(overrides).toBe(1)
-  expect(verifiedSignatureMemoSize()).toBe(1)
+  expect(verifiedSignatureMemoSize()).toBe(memoSize + 1)
 })
 
 test('concurrent providers and operational failures cannot cache acceptance', async () => {
@@ -155,7 +158,7 @@ test('concurrent providers and operational failures cannot cache acceptance', as
   for (const input of [token, verified])
     await expect(verifyToken({ token: input, crypto: failed.crypto })).rejects.toBe(sentinel)
   expect(failed.calls.verify).toBe(3)
-  expect(verifiedSignatureMemoSize()).toBe(1)
+  expect(verifiedSignatureMemoSize()).toBe(memoSize + 1)
 })
 
 test('algorithm overrides suppress only their selected provider operation', async () => {

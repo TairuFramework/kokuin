@@ -21,7 +21,6 @@ import {
   signRecordOp,
   verifyRecordOp,
 } from '../src/index.js'
-import { clearRecordOpMemo } from '../src/op.js'
 import { decisionOf } from './decision-fixture.js'
 
 const verifications = vi.hoisted(() => ({ count: 0 }))
@@ -97,7 +96,6 @@ function storeOf(initial: ReadonlyArray<SignedRecord>): RecordStoreAdapter {
 
 describe('record op verification memo', () => {
   afterEach(() => {
-    clearRecordOpMemo()
     verifications.count = 0
   })
 

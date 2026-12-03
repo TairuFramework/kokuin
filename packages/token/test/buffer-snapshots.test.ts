@@ -1,15 +1,13 @@
 import { Buffer } from 'node:buffer'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
-import { beforeEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 
 import { CODECS, getAlgorithmAndPublicKey } from '../src/did.js'
 import { createIdentity, createSigningIdentity } from '../src/identity.js'
 import { verifySignedPayload, verifyToken } from '../src/token.js'
-import { clearVerifiedSignatureMemo, memoizeVerifier } from '../src/verified-memo.js'
+import { memoizeVerifier } from '../src/verified-memo.js'
 import { getVerifier } from '../src/verifier.js'
-
-beforeEach(clearVerifiedSignatureMemo)
 
 test.each(['signature', 'message', 'publicKey'] as const)(
   'verification owns Buffer %s before yielding',

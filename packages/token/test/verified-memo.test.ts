@@ -7,7 +7,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { randomIdentity } from '../src/identity.js'
 import { verifyToken } from '../src/token.js'
 import {
-  clearVerifiedSignatureMemo,
   memoizeVerifier,
   VERIFIED_MEMO_MAX_MESSAGE_BYTES,
   VERIFIED_MEMO_SIZE,
@@ -52,8 +51,11 @@ function signed(message = new TextEncoder().encode('hello')) {
   return { privateKey, publicKey, signature, message }
 }
 
+let memoSize = 0
+
 beforeEach(() => {
-  clearVerifiedSignatureMemo()
+  memoSize = verifiedSignatureMemoSize()
+
   ed25519Sign.mockClear()
   ed25519Verify.mockClear()
   p256Verify.mockClear()
@@ -138,7 +140,7 @@ describe('memoizeVerifier()', () => {
     expect(verify({ signature, message, publicKey })).toBe(false)
     expect(verify({ signature, message, publicKey })).toBe(false)
     expect(underlying).toHaveBeenCalledTimes(2)
-    expect(verifiedSignatureMemoSize()).toBe(0)
+    expect(verifiedSignatureMemoSize()).toBe(memoSize + 0)
   })
 
   test('thrown errors are never cached', () => {
@@ -151,7 +153,7 @@ describe('memoizeVerifier()', () => {
     expect(() => verify({ signature, message, publicKey })).toThrow('boom')
     expect(() => verify({ signature, message, publicKey })).toThrow('boom')
     expect(underlying).toHaveBeenCalledTimes(2)
-    expect(verifiedSignatureMemoSize()).toBe(0)
+    expect(verifiedSignatureMemoSize()).toBe(memoSize + 0)
   })
 
   test('async verifiers: only a resolved true is cached', async () => {
@@ -177,7 +179,7 @@ describe('memoizeVerifier()', () => {
     const verify = memoizeVerifier('EdDSA', underlying)
     const { publicKey, signature, message } = signed()
     verify({ signature, message, publicKey })
-    expect(verifiedSignatureMemoSize()).toBe(0)
+    expect(verifiedSignatureMemoSize()).toBe(memoSize + 0)
   })
 
   test('messages over the size threshold are not cached', () => {
@@ -189,40 +191,11 @@ describe('memoizeVerifier()', () => {
     verify({ signature, message: large, publicKey })
     verify({ signature, message: large, publicKey })
     expect(underlying).toHaveBeenCalledTimes(2)
-    expect(verifiedSignatureMemoSize()).toBe(0)
+    expect(verifiedSignatureMemoSize()).toBe(memoSize + 0)
 
     const atLimit = new Uint8Array(VERIFIED_MEMO_MAX_MESSAGE_BYTES)
     verify({ signature, message: atLimit, publicKey })
-    expect(verifiedSignatureMemoSize()).toBe(1)
-  })
-
-  test('the memo is bounded and evicts the least recently used entry', () => {
-    const underlying = vi.fn(() => true)
-    const verify = memoizeVerifier('EdDSA', underlying)
-    const publicKey = new Uint8Array(32)
-    const message = new Uint8Array([7])
-    const sig = (i: number) => {
-      const s = new Uint8Array(64)
-      new DataView(s.buffer).setUint32(0, i)
-      return s
-    }
-
-    for (let i = 0; i < VERIFIED_MEMO_SIZE; i++) {
-      verify({ signature: sig(i), message, publicKey })
-    }
-    expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
-    // Touch the oldest so it is no longer the least recently used.
-    verify({ signature: sig(0), message, publicKey })
-    expect(underlying).toHaveBeenCalledTimes(VERIFIED_MEMO_SIZE)
-
-    verify({ signature: sig(VERIFIED_MEMO_SIZE), message, publicKey })
-    expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
-
-    underlying.mockClear()
-    verify({ signature: sig(0), message, publicKey }) // kept: recently used
-    expect(underlying).toHaveBeenCalledTimes(0)
-    verify({ signature: sig(1), message, publicKey }) // evicted
-    expect(underlying).toHaveBeenCalledTimes(1)
+    expect(verifiedSignatureMemoSize()).toBe(memoSize + 1)
   })
 })
 
@@ -254,14 +227,14 @@ describe('getVerifier()', () => {
     verify({ signature, message, publicKey })
     verify({ signature, message, publicKey })
     expect(custom).toHaveBeenCalledTimes(2)
-    expect(verifiedSignatureMemoSize()).toBe(0)
+    expect(verifiedSignatureMemoSize()).toBe(memoSize + 0)
   })
 
   test('a memoized default success does not answer for a caller-supplied verifier', async () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { test: true } })
     await verifyToken({ token })
-    expect(verifiedSignatureMemoSize()).toBe(1)
+    expect(verifiedSignatureMemoSize()).toBe(memoSize + 1)
 
     const rejecting = vi.fn(() => false)
     await expect(verifyToken({ token, verifiers: { EdDSA: rejecting } })).rejects.toThrow(
@@ -343,4 +316,33 @@ describe('cooperative yields', () => {
       ed25519Sign.mockImplementation(actual.ed25519.sign)
     }
   })
+})
+
+test('the memo is bounded and evicts the least recently used entry', () => {
+  const underlying = vi.fn(() => true)
+  const verify = memoizeVerifier('EdDSA', underlying)
+  const publicKey = ed25519.getPublicKey(ed25519.utils.randomSecretKey())
+  const message = new Uint8Array([7])
+  const sig = (i: number) => {
+    const s = new Uint8Array(64)
+    new DataView(s.buffer).setUint32(0, i)
+    return s
+  }
+
+  for (let i = 0; i < VERIFIED_MEMO_SIZE; i++) {
+    verify({ signature: sig(i), message, publicKey })
+  }
+  expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
+  // Touch the oldest so it is no longer the least recently used.
+  verify({ signature: sig(0), message, publicKey })
+  expect(underlying).toHaveBeenCalledTimes(VERIFIED_MEMO_SIZE)
+
+  verify({ signature: sig(VERIFIED_MEMO_SIZE), message, publicKey })
+  expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
+
+  underlying.mockClear()
+  verify({ signature: sig(0), message, publicKey }) // kept: recently used
+  expect(underlying).toHaveBeenCalledTimes(0)
+  verify({ signature: sig(1), message, publicKey }) // evicted
+  expect(underlying).toHaveBeenCalledTimes(1)
 })

@@ -19,8 +19,6 @@ import {
 import { createRuntime } from '@sozai/runtime'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-// Test-only reset of the process-wide op memo; the package root does not export it.
-import { clearRecordOpMemo } from '../../records/lib/op.js'
 import type { KeyAddress, VaultCoordinator } from '../src/index.js'
 import {
   createVaultCoordinator,
@@ -271,8 +269,6 @@ async function fixture(
       stats.branchRows = 0
       stats.peak = 0
       verifications.count = 0
-      // Cold: counts must not depend on which tokens earlier work in this process verified.
-      clearRecordOpMemo()
       await operation()
 
       return { ...stats, verifies: verifications.count }

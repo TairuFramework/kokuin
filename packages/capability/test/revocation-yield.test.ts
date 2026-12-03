@@ -2,8 +2,6 @@ import { randomIdentity, verifyToken } from '@kokuin/token'
 import type * as SozaiAsync from '@sozai/async'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-import { clearRecordOpMemo } from '../../records/lib/op.js'
-import { clearVerifiedSignatureMemo } from '../../token/lib/verified-memo.js'
 import { createRevocationRecord } from '../src/index.js'
 
 const timers = vi.hoisted(() =>
@@ -18,12 +16,10 @@ vi.mock('@sozai/async', async (importOriginal) => {
     maybeYield: original.createYielder({ budgetMs: 0, schedule: timers }).maybeYield,
   }
 })
-function clearMemos() {
-  clearVerifiedSignatureMemo()
-  clearRecordOpMemo()
+function resetTimers() {
   timers.mockClear()
 }
-beforeEach(clearMemos)
+beforeEach(resetTimers)
 
 test('revocation creation forwards yield and preserves the signed claims', async () => {
   const signer = randomIdentity()

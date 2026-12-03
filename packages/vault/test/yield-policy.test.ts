@@ -1,12 +1,11 @@
-import { recordDecisionDigest } from '@kokuin/records'
-import { randomIdentity } from '@kokuin/token'
+import { type RecordClaim, recordClaimDigest } from '@kokuin/records'
+import { normalizeDID, randomIdentity } from '@kokuin/token'
 import type * as SozaiAsync from '@sozai/async'
+import { fromB64U, toUTF } from '@sozai/codec'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-import { clearRecordOpMemo } from '../../records/lib/op.js'
-import { clearVerifiedSignatureMemo } from '../../token/lib/verified-memo.js'
 import { vaultKeyVersionReader, vaultRecordTypes } from '../src/index.js'
-import { chain, memoryStore, OP_KIND, verified } from './record-fixture.js'
+import { chain, memoryStore, OP_KIND } from './record-fixture.js'
 
 const timers = vi.hoisted(() =>
   vi.fn((callback: () => void) => {
@@ -20,36 +19,41 @@ vi.mock('@sozai/async', async (importOriginal) => {
     maybeYield: original.createYielder({ budgetMs: 0, schedule: timers }).maybeYield,
   }
 })
-function clearMemos() {
-  clearVerifiedSignatureMemo()
-  clearRecordOpMemo()
+function resetTimers() {
   timers.mockClear()
 }
-beforeEach(clearMemos)
+beforeEach(resetTimers)
 
 test('vault key version reads forward yield and preserve invalid record refusal', async () => {
-  const signer = randomIdentity()
-  const f = await chain(signer)
-  const digest = await recordDecisionDigest({ record: f.key, opKind: OP_KIND })
-  const decision = {
-    key: { type: f.key.type, owner: f.owner, id: f.keyID },
-    decisionHLC: f.key.hlc,
-    contentDigest: digest,
-    copies: [f.key],
-  }
   for (const invalid of [false, true]) {
-    const store = {
-      get: async () => ({ ...decision, copies: [invalid ? { ...f.key, opHash: 'wrong' } : f.key] }),
-      list: async () => [],
-      putCopy: async () => {},
-      pruneCopy: async () => {},
-      transaction: async () => {
-        throw new Error('unused')
-      },
-    }
     for (const policy of [{ yield: false }, {}]) {
+      const signer = randomIdentity()
+      const f = await chain(signer)
+      const digest = await recordClaimDigest({
+        claim: JSON.parse(
+          toUTF(fromB64U(JSON.parse(toUTF(fromB64U(f.key.opJWT.split('.')[1] as string))).claim)),
+        ) as RecordClaim,
+      })
+      const decision = {
+        key: { type: f.key.type, owner: f.owner, id: f.keyID },
+        decisionHLC: f.key.hlc,
+        contentDigest: digest,
+        copies: [f.key],
+      }
+      const store = {
+        get: async () => ({
+          ...decision,
+          copies: [invalid ? { ...f.key, opHash: 'wrong' } : f.key],
+        }),
+        list: async () => [],
+        putCopy: async () => {},
+        pruneCopy: async () => {},
+        transaction: async () => {
+          throw new Error('unused')
+        },
+      }
       const read = vaultKeyVersionReader({ store, opKind: OP_KIND, ...policy })
-      clearMemos()
+      resetTimers()
       expect(await read({ owner: f.owner, keyID: f.keyID })).toBe(invalid ? null : 1)
       expect(timers.mock.calls.length > 0).toBe(policy.yield !== false)
     }
@@ -58,8 +62,12 @@ test('vault key version reads forward yield and preserve invalid record refusal'
 
 test('a scope yield accessor follows the current store without changing verification', async () => {
   const signer = randomIdentity()
-  const f = await chain(signer)
-  const digest = await recordDecisionDigest({ record: f.key, opKind: OP_KIND, yield: false })
+  let f = await chain(signer)
+  let digest = await recordClaimDigest({
+    claim: JSON.parse(
+      toUTF(fromB64U(JSON.parse(toUTF(fromB64U(f.key.opJWT.split('.')[1] as string))).claim)),
+    ) as RecordClaim,
+  })
   let policy = true
   const read = vaultKeyVersionReader({
     opKind: OP_KIND,
@@ -83,7 +91,13 @@ test('a scope yield accessor follows the current store without changing verifica
   })
   for (const scoped of [false, true, false]) {
     policy = scoped
-    clearMemos()
+    f = await chain(randomIdentity())
+    digest = await recordClaimDigest({
+      claim: JSON.parse(
+        toUTF(fromB64U(JSON.parse(toUTF(fromB64U(f.key.opJWT.split('.')[1] as string))).claim)),
+      ) as RecordClaim,
+    })
+    resetTimers()
     expect(await read({ owner: f.owner, keyID: f.keyID })).toBe(1)
     expect(timers.mock.calls.length > 0).toBe(scoped)
   }
@@ -92,11 +106,19 @@ test('a scope yield accessor follows the current store without changing verifica
 for (const captured of [undefined, true, false]) {
   for (const override of [undefined, false, true]) {
     test(`vault record hooks: captured=${captured}, override=${override}`, async () => {
-      const signer = randomIdentity()
-      const f = await chain(signer)
-      const { store, hooks } = memoryStore()
-      const op = await verified(f.key)
       for (const allowed of [true, false]) {
+        const signer = randomIdentity()
+        const f = await chain(signer)
+        const { store, hooks } = memoryStore()
+        const claim = JSON.parse(
+          toUTF(fromB64U(JSON.parse(toUTF(fromB64U(f.key.opJWT.split('.')[1] as string))).claim)),
+        ) as RecordClaim
+        const op = {
+          issuer: normalizeDID(signer.id),
+          claim,
+          opHash: f.key.opHash,
+          contentDigest: await recordClaimDigest({ claim }),
+        }
         const types = vaultRecordTypes({
           ...hooks,
           authority: { authorize: async () => allowed },
@@ -105,7 +127,7 @@ for (const captured of [undefined, true, false]) {
         })
         const key = types.get('vault.key')
         if (key?.visibleTo === undefined) throw new Error('Missing key hooks')
-        clearMemos()
+        resetTimers()
         expect(
           await key.authorize({
             op,
@@ -120,15 +142,16 @@ for (const captured of [undefined, true, false]) {
           }),
         ).toBe(allowed)
         expect.soft(timers.mock.calls.length > 0).toBe((override ?? captured) !== false)
-        clearMemos()
+        const cold = await chain(randomIdentity())
+        resetTimers()
         expect(
           await key.visibleTo({
-            record: f.key,
+            record: cold.key,
             ctx: {
               opKind: OP_KIND,
               yield: override,
               store,
-              requester: { peerDID: signer.id, controllerDID: null },
+              requester: { peerDID: cold.owner, controllerDID: null },
               proofs: [],
               holderTypes: types,
               authorizeProof: async () => true,

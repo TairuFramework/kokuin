@@ -6,12 +6,13 @@ import {
   createSigningIdentity,
   getDID,
   type MethodRegistry,
+  randomIdentity,
   type SigningIdentity,
 } from '@kokuin/token'
 import { fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { HLC } from '@sozai/hlc'
 import { b64uFromJSON } from '@sozai/json'
-import { beforeEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 
 import {
   applyRecordChunk,
@@ -19,7 +20,6 @@ import {
   type VisibilityContext,
 } from '../src/apply.js'
 import {
-  clearRecordOpMemo,
   createRecordVerifier,
   signRecordOp,
   verifyRecordOp,
@@ -65,14 +65,13 @@ function gate() {
   })
   return { waiting, release }
 }
-async function record(): Promise<SignedRecord> {
+async function record(signer: SigningIdentity = randomIdentity()): Promise<SignedRecord> {
   return {
     ...claimFixture,
     payload: new Uint8Array([1, 2, 3]),
-    ...(await signRecordOp({ identity, claim: claimFixture, opKind: 'test/op' })),
+    ...(await signRecordOp({ identity: signer, claim: claimFixture, opKind: 'test/op' })),
   }
 }
-beforeEach(clearRecordOpMemo)
 
 test('canonical digest, op framing and empty fingerprint retain literal golden bytes', async () => {
   const p = provider()
@@ -434,7 +433,7 @@ test('signing snapshots nested claims and serialises hashing with hardware reque
 })
 
 test('ranges preserve golden leaf bytes, signer deduplication, lane sums and requester routing', async () => {
-  const row = await record()
+  const row = await record(identity)
   const p = provider()
   const leaf = await rangeLeaf({
     decision: {

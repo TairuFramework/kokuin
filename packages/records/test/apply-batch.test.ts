@@ -1,18 +1,17 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
-import { createSigningIdentity } from '@kokuin/token'
+import { randomIdentity } from '@kokuin/token'
 import { fromB64U, toB64U } from '@sozai/codec'
 import { HLC } from '@sozai/hlc'
-import { beforeEach, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 
 import { applyRecordChunk } from '../src/apply.js'
-import { clearRecordOpMemo, signRecordOp, verifySignedRecord } from '../src/op.js'
+import { RECORD_OP_MEMO_SIZE, signRecordOp, verifySignedRecord } from '../src/op.js'
 import type { SignedRecord } from '../src/record.js'
 import type { RecordStoreAdapter } from '../src/store.js'
 import { claimFixture } from './crypto-fixture.js'
 
-const identity = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
-
 async function records(prefix = ''): Promise<Array<SignedRecord>> {
+  const identity = randomIdentity()
   return Promise.all(
     ['a', 'b', 'c'].map(async (id) => {
       const claim = {
@@ -32,19 +31,38 @@ async function records(prefix = ''): Promise<Array<SignedRecord>> {
 function countingProvider(overrides: Partial<CryptoProvider> = {}) {
   const batches: Array<number> = []
   let singles = 0
+  let counting = true
   const crypto: CryptoProvider = {
     ...nobleCrypto,
     async verify(...args) {
-      singles++
+      if (counting) singles++
       return nobleCrypto.verify(...args)
     },
     async verifyBatch(items) {
-      batches.push(items.length)
+      if (counting) batches.push(items.length)
       return nobleCrypto.verifyBatch(items)
     },
     ...overrides,
   }
-  return { crypto, batches, singles: () => singles }
+  return {
+    crypto,
+    batches,
+    singles: () => singles,
+    async evictOps() {
+      counting = false
+      try {
+        for (let i = 0; i < RECORD_OP_MEMO_SIZE; i += 3) {
+          for (const row of await records()) {
+            expect(
+              await verifySignedRecord({ record: row, opKind: 'test/op', crypto }),
+            ).not.toBeNull()
+          }
+        }
+      } finally {
+        counting = true
+      }
+    },
+  }
 }
 
 function apply(rows: Array<SignedRecord>, crypto: CryptoProvider) {
@@ -89,8 +107,6 @@ function apply(rows: Array<SignedRecord>, crypto: CryptoProvider) {
   })
   return { pending, written }
 }
-
-beforeEach(clearRecordOpMemo)
 
 test('screening batches three cold ops and shares duplicate in-flight ops', async () => {
   const rows = await records()
@@ -227,15 +243,19 @@ test('sequential cold chunks each dispatch their own batch', async () => {
   expect(p.singles()).toBe(0)
 })
 
-test('token memo survives sequential chunks after the op memo is cleared', async () => {
+test('token memo survives sequential chunks after record ops are evicted', {
+  timeout: 30_000,
+}, async () => {
   const rows = await records('token-warm-')
   const p = countingProvider()
   expect((await apply(rows, p.crypto).pending).applied).toBe(3)
   expect(p.batches).toEqual([3])
-  clearRecordOpMemo()
+  await p.evictOps()
+
   expect((await apply(rows, p.crypto).pending).applied).toBe(3)
   expect({ batches: p.batches, singles: p.singles() }).toEqual({ batches: [3], singles: 0 })
-  clearRecordOpMemo()
+
+  await p.evictOps()
   for (const row of rows) {
     expect(
       await verifySignedRecord({ record: row, opKind: 'test/op', methods: undefined, ...p }),

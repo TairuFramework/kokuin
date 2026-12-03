@@ -4,8 +4,6 @@ import type * as SozaiAsync from '@sozai/async'
 import { fromB64U, toB64U } from '@sozai/codec'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-import { clearRecordOpMemo } from '../../records/src/op.js'
-import { clearVerifiedSignatureMemo } from '../../token/lib/verified-memo.js'
 import type { RecordStoreAdapter, RecordTypeDefinition, VisibilityContext } from '../src/index.js'
 import {
   applyRecordChunk,
@@ -20,6 +18,7 @@ import {
   visibleTo,
 } from '../src/index.js'
 import { claimFixture } from './crypto-fixture.js'
+import { decisionOf } from './decision-fixture.js'
 
 const timers = vi.hoisted(() =>
   vi.fn((callback: () => void) => {
@@ -33,12 +32,10 @@ vi.mock('@sozai/async', async (importOriginal) => {
     maybeYield: original.createYielder({ budgetMs: 0, schedule: timers }).maybeYield,
   }
 })
-function clearMemos() {
-  clearVerifiedSignatureMemo()
-  clearRecordOpMemo()
+function resetTimers() {
   timers.mockClear()
 }
-beforeEach(clearMemos)
+beforeEach(resetTimers)
 
 async function fixture() {
   const identity = randomIdentity()
@@ -73,85 +70,86 @@ test('record signing skips timers and preserves signed bytes and claim errors', 
 })
 for (const entry of ['op', 'signed', 'scoped', 'digest', 'visible', 'list', 'apply'] as const) {
   test(`${entry} forwards yield through cold verification and preserves refusals`, async () => {
-    const f = await fixture()
-    const rows: RecordStoreAdapter = {
-      get: async () => null,
-      list: async () => [],
-      putCopy: async () => {},
-      pruneCopy: async () => {},
-      transaction: async (fn) => fn(rows),
-    }
-    const definition: RecordTypeDefinition = {
-      type: f.record.type,
-      policy: { kind: 'lww' },
-      dependsOn: [],
-      dependencies: () => [],
-      authorize: async () => true,
-      visibleTo: async ({ record, ctx }) => visibleTo({ record, ctx, rules: ['ownerDevices'] }),
-    }
-    const types = new Map([[f.record.type, definition]])
-    const run = async (policy: { yield?: boolean }, invalid = false) => {
-      const record = invalid ? { ...f.record, owner: 'did:key:wrong' } : f.record
-      const options = { opKind: 'test/yield', ...policy }
-      const ctx: VisibilityContext = {
-        ...options,
-        requester: { peerDID: f.identity.id, controllerDID: null },
-        proofs: [],
-        store: rows,
-        holderTypes: new Map(),
-        authorizeProof: async () => true,
-        currentKeyVersion: async () => null,
-        isGroupMember: async () => false,
-      }
-      switch (entry) {
-        case 'op':
-          return verifyRecordOp({
-            ...options,
-            opJWT: f.signed.opJWT,
-            opKind: invalid ? 'wrong' : options.opKind,
-          })
-        case 'signed':
-          return verifySignedRecord({ ...options, record })
-        case 'scoped':
-          return createRecordVerifier(options)(record)
-        case 'digest':
-          return recordDecisionDigest({ ...options, record })
-        case 'visible':
-          return visibleTo({ record, ctx, rules: ['ownerDevices'] })
-        case 'list':
-          return filterVisibleRecords({ records: [record], ctx, types })
-        case 'apply':
-          return applyRecordChunk({
-            ...options,
-            records: [record],
-            types,
-            store: rows,
-            nowMS: Date.parse('2026-01-01'),
-            maxDriftMS: 1000,
-            receiveClock: () => {},
-            resolveController: async () => null,
-            verifyCapability: async () => false,
-          })
-      }
-    }
-    clearMemos()
-    const disabled = await run({ yield: false })
-    expect(timers).not.toHaveBeenCalled()
-    clearMemos()
-    expect(await run({})).toEqual(disabled)
-    expect(timers).toHaveBeenCalled()
-    const outcomes = []
     for (const policy of [{ yield: false }, {}]) {
-      clearMemos()
-      outcomes.push(
-        await run(policy, true).then(
+      let f = await fixture()
+      const rows: RecordStoreAdapter = {
+        get: async () => null,
+        list: async () => [],
+        putCopy: async () => {},
+        pruneCopy: async () => {},
+        transaction: async (fn) => fn(rows),
+      }
+      const definition: RecordTypeDefinition = {
+        type: f.record.type,
+        policy: { kind: 'lww' },
+        dependsOn: [],
+        dependencies: () => [],
+        authorize: async () => true,
+        visibleTo: async ({ record, ctx }) => visibleTo({ record, ctx, rules: ['ownerDevices'] }),
+      }
+      const types = new Map([[f.record.type, definition]])
+      const run = async (policy: { yield?: boolean }, invalid = false) => {
+        const record = invalid ? { ...f.record, owner: 'did:key:wrong' } : f.record
+        const options = { opKind: 'test/yield', ...policy }
+        const ctx: VisibilityContext = {
+          ...options,
+          requester: { peerDID: f.identity.id, controllerDID: null },
+          proofs: [],
+          store: rows,
+          holderTypes: new Map(),
+          authorizeProof: async () => true,
+          currentKeyVersion: async () => null,
+          isGroupMember: async () => false,
+        }
+        switch (entry) {
+          case 'op':
+            return verifyRecordOp({
+              ...options,
+              opJWT: f.signed.opJWT,
+              opKind: invalid ? 'wrong' : options.opKind,
+            })
+          case 'signed':
+            return verifySignedRecord({ ...options, record })
+          case 'scoped':
+            return createRecordVerifier(options)(record)
+          case 'digest':
+            return recordDecisionDigest({ ...options, record })
+          case 'visible':
+            return visibleTo({ record, ctx, rules: ['ownerDevices'] })
+          case 'list':
+            return filterVisibleRecords({ records: [record], ctx, types })
+          case 'apply':
+            return applyRecordChunk({
+              ...options,
+              records: [record],
+              types,
+              store: rows,
+              nowMS: Date.parse('2026-01-01'),
+              maxDriftMS: 1000,
+              receiveClock: () => {},
+              resolveController: async () => null,
+              verifyCapability: async () => false,
+            })
+        }
+      }
+      resetTimers()
+      const result = await run(policy)
+      expect(timers.mock.calls.length > 0).toBe(policy.yield !== false)
+      expect(await run({ yield: policy.yield === false })).toEqual(result)
+      f = await fixture()
+      resetTimers()
+      const outcome = await run(policy, true).then(
+        (value) => ({ value }),
+        (error) => ({ error: String(error) }),
+      )
+      expect(timers.mock.calls.length > 0).toBe(policy.yield !== false)
+      expect(
+        await run({ yield: policy.yield === false }, true).then(
           (value) => ({ value }),
           (error) => ({ error: String(error) }),
         ),
-      )
-      expect(timers.mock.calls.length > 0).toBe(policy.yield !== false)
+      ).toEqual(outcome)
     }
-    expect(outcomes[0]).toEqual(outcomes[1])
   })
 }
 
@@ -174,10 +172,10 @@ test('invalid signatures and provider failures keep their results and errors und
     },
   }
   for (const policy of [{ yield: false }, {}]) {
-    clearMemos()
+    resetTimers()
     expect(await verifyRecordOp({ opJWT: invalid, opKind: 'test/yield', ...policy })).toBeNull()
     expect(timers.mock.calls.length > 0).toBe(policy.yield !== false)
-    clearMemos()
+    resetTimers()
     await expect(
       verifyRecordOp({
         opJWT: f.signed.opJWT,
@@ -195,7 +193,7 @@ test('scoped verifier captures its policy and memo hits schedule no timer', asyn
   const options = { opKind: 'test/yield', yield: false }
   const verify = createRecordVerifier(options)
   options.yield = true
-  clearMemos()
+  resetTimers()
   const result = await verify(f.record)
   expect(result).not.toBeNull()
   expect(timers).not.toHaveBeenCalled()
@@ -204,8 +202,8 @@ test('scoped verifier captures its policy and memo hits schedule no timer', asyn
 })
 
 test('apply forwards its policy to capability verification hooks', async () => {
-  const f = await fixture()
   for (const policy of [{ yield: false }, {}]) {
+    const f = await fixture()
     const verifyCapability = vi.fn(
       async (options: { tokens: ReadonlyArray<string>; yield?: boolean }) => {
         await verifyToken({ token: f.signed.opJWT, yield: options.yield })
@@ -231,7 +229,7 @@ test('apply forwards its policy to capability verification hooks', async () => {
           issuer: f.identity.id,
         }),
     }
-    clearMemos()
+    resetTimers()
     const result = await applyRecordChunk({
       ...policy,
       opKind: 'test/yield',
@@ -252,54 +250,47 @@ test('apply forwards its policy to capability verification hooks', async () => {
 })
 
 test('holder proofs forward the policy through stored rows and dependencies', async () => {
-  const f = await fixture()
-  const payload = new Uint8Array([1])
-  const claim = {
-    ...f.claim,
-    deleted: false,
-    payloadDigest: await recordPayloadDigest({ payload }),
-    meta: { keyID: 'key', keyVersion: 1, recipient: f.identity.id },
-  }
-  const proof = {
-    ...claim,
-    payload,
-    ...(await signRecordOp({ identity: f.identity, claim, opKind: 'test/yield', yield: false })),
-  }
-  const dependencyClaim = { ...claim, id: 'dependency' }
-  const dependency = {
-    ...dependencyClaim,
-    payload,
-    ...(await signRecordOp({
-      identity: f.identity,
-      claim: dependencyClaim,
-      opKind: 'test/yield',
-      yield: false,
-    })),
-  }
-  const copies = [proof, dependency]
-  const decisions = await Promise.all(
-    copies.map(async (record) => ({
-      key: { type: record.type, owner: record.owner, id: record.id },
-      decisionHLC: record.hlc,
-      contentDigest: await recordDecisionDigest({ record, opKind: 'test/yield', yield: false }),
-      copies: [record],
-    })),
-  )
-  const store: RecordStoreAdapter = {
-    get: async (key) => decisions.find((d) => d.key.id === key.id) ?? null,
-    list: async () => decisions,
-    putCopy: async () => {},
-    pruneCopy: async () => {},
-    transaction: async (fn) => fn(store),
-  }
-  const definition: RecordTypeDefinition = {
-    type: proof.type,
-    policy: { kind: 'lww' },
-    dependsOn: [],
-    dependencies: () => [{ type: dependency.type, owner: dependency.owner, id: dependency.id }],
-    authorize: async () => true,
-  }
   for (const policy of [{ yield: false }, {}]) {
+    const f = await fixture()
+    const payload = new Uint8Array([1])
+    const claim = {
+      ...f.claim,
+      deleted: false,
+      payloadDigest: await recordPayloadDigest({ payload }),
+      meta: { keyID: 'key', keyVersion: 1, recipient: f.identity.id },
+    }
+    const proof = {
+      ...claim,
+      payload,
+      ...(await signRecordOp({ identity: f.identity, claim, opKind: 'test/yield', yield: false })),
+    }
+    const dependencyClaim = { ...claim, id: 'dependency' }
+    const dependency = {
+      ...dependencyClaim,
+      payload,
+      ...(await signRecordOp({
+        identity: f.identity,
+        claim: dependencyClaim,
+        opKind: 'test/yield',
+        yield: false,
+      })),
+    }
+    const copies = [proof, dependency]
+    const decisions = copies.map(decisionOf)
+    const store: RecordStoreAdapter = {
+      get: async (key) => decisions.find((d) => d.key.id === key.id) ?? null,
+      list: async () => decisions,
+      putCopy: async () => {},
+      pruneCopy: async () => {},
+      transaction: async (fn) => fn(store),
+    }
+    const definition: RecordTypeDefinition = {
+      type: proof.type,
+      policy: { kind: 'lww' },
+      dependsOn: [],
+      dependencies: () => [{ type: dependency.type, owner: dependency.owner, id: dependency.id }],
+      authorize: async () => true,
+    }
     const ctx: VisibilityContext = {
       ...policy,
       opKind: 'test/yield',
@@ -311,7 +302,7 @@ test('holder proofs forward the policy through stored rows and dependencies', as
       currentKeyVersion: async () => 1,
       isGroupMember: async () => false,
     }
-    clearMemos()
+    resetTimers()
     expect(await verifyHolderProof({ proof, ctx })).toBe(true)
     expect(timers.mock.calls.length > 0).toBe(policy.yield !== false)
   }

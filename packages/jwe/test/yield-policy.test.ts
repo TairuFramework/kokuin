@@ -3,8 +3,6 @@ import type * as SozaiAsync from '@sozai/async'
 import { fromB64U, toB64U } from '@sozai/codec'
 import { beforeEach, expect, test, vi } from 'vitest'
 
-import { clearRecordOpMemo } from '../../records/lib/op.js'
-import { clearVerifiedSignatureMemo } from '../../token/lib/verified-memo.js'
 import {
   createTokenEncrypter,
   decryptToken,
@@ -25,12 +23,10 @@ vi.mock('@sozai/async', async (importOriginal) => {
     maybeYield: original.createYielder({ budgetMs: 0, schedule: timers }).maybeYield,
   }
 })
-function clearMemos() {
-  clearVerifiedSignatureMemo()
-  clearRecordOpMemo()
+function resetTimers() {
   timers.mockClear()
 }
-beforeEach(clearMemos)
+beforeEach(resetTimers)
 
 for (const mode of ['jws', 'jws-in-jwe', 'jwe-in-jws'] as const) {
   test(`${mode} skips timers for signing and verification without changing results or errors`, async () => {
@@ -43,10 +39,10 @@ for (const mode of ['jws', 'jws-in-jwe', 'jwe-in-jws'] as const) {
     const normal = await wrapEnvelope(params)
     expect(timers).toHaveBeenCalled()
     if (mode === 'jws') expect(normal).toBe(message)
-    clearMemos()
+    resetTimers()
     const result = await unwrapEnvelope({ message, decrypter, yield: false })
     expect(timers).not.toHaveBeenCalled()
-    clearMemos()
+    resetTimers()
     expect(await unwrapEnvelope({ message, decrypter })).toEqual(result)
     expect(timers).toHaveBeenCalled()
     const jws =
@@ -67,7 +63,7 @@ for (const mode of ['jws', 'jws-in-jwe', 'jwe-in-jws'] as const) {
         : parts.join('.')
     const errors = []
     for (const policy of [{ yield: false }, {}]) {
-      clearMemos()
+      resetTimers()
       errors.push(
         await unwrapEnvelope({ message: corrupt, decrypter, ...policy }).then(
           () => null,
@@ -80,7 +76,7 @@ for (const mode of ['jws', 'jws-in-jwe', 'jwe-in-jws'] as const) {
     expect(errors[0]).toEqual(errors[1])
     const expired = await wrapEnvelope({ ...params, payload: { exp: 1 }, yield: false })
     for (const policy of [{ yield: false }, {}]) {
-      clearMemos()
+      resetTimers()
       // jwe-in-jws's payload is encrypted; time claims belong to its outer JWS only.
       if (mode !== 'jwe-in-jws')
         await expect(unwrapEnvelope({ message: expired, decrypter, ...policy })).rejects.toThrow(
