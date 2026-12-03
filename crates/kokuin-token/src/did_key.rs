@@ -50,6 +50,7 @@ pub fn decode_in(
     let Some(encoded) = did.strip_prefix(PREFIX) else {
         return Err(TokenError::invalid("Invalid DID format"));
     };
+    // Bound before the O(n^2) base58 decode.
     if js_length(encoded) > max_encoded_key(table) {
         return Err(TokenError::invalid("Invalid DID format: key too large"));
     }
