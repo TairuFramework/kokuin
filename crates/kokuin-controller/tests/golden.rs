@@ -10,7 +10,8 @@ use std::sync::Arc;
 
 use kokuin_controller::{
     ControllerError, ControllerLog, ControllerResolver, EpochLimits, FoldOutcome, KeyState,
-    MemoryLogStore, authoritative_log, device_revoke_indices, fold_epoch_detailed, fold_log,
+    MemoryLogStore, authoritative_log, deny_set_from, device_revoke_indices, fold_epoch_detailed,
+    fold_log,
 };
 use kokuin_token::{
     DIDMethodResolver, MemberQuery, ResolveIssuerHeader, TokenError, VerifyOptions, verify_token,
@@ -18,7 +19,7 @@ use kokuin_token::{
 use serde_json::{Value, json};
 use sozai_json::canonical;
 
-const VECTORS: &str = include_str!("../../../packages/controller/test/golden/controller.json");
+const VECTORS: &str = kokuin_controller::golden::CONTROLLER_VECTORS;
 const CONTEXT: &str = "Controller resolver";
 
 struct Case {
@@ -313,4 +314,17 @@ fn golden_controller() {
         cases.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn deny_set_from_is_public() {
+    let case = load()
+        .into_iter()
+        .find(|case| case.name == "fold: chain with the device epoch")
+        .expect("device epoch case");
+    let folded =
+        fold_log(case.input["did"].as_str().expect("did"), &case.input["log"]).expect("folds");
+    let denied = deny_set_from(&folded.head);
+    assert!(denied.contains("#zSomeRetiredKey"));
+    assert!(denied.contains("did:key:z6MkwAbZAyrnQT7H7zYbTuYgHd3ovMY9xJVsxzWWwoj4ysJR"));
 }

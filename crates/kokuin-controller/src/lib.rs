@@ -19,6 +19,8 @@ mod epoch;
 mod error;
 mod events;
 mod fold;
+#[cfg(feature = "golden-vectors")]
+pub mod golden;
 mod history;
 mod js;
 mod keys;
@@ -61,6 +63,7 @@ pub use ordered::{OrderedMap, OrderedSet};
 pub use resolver::{ControllerResolver, FrozenResolver, LoadLog};
 pub use state_resolver::{
     DID_METHOD, EPOCH_SATURATED, FoldedView, KEY_REVOKED, MEMBER_NOT_EFFECTIVE,
-    MEMBER_NOT_HISTORIC, agreement_keys_from, historic_member_from, member_from, signing_key_from,
+    MEMBER_NOT_HISTORIC, agreement_keys_from, deny_set_from, historic_member_from, member_from,
+    signing_key_from,
 };
 pub use supersede::{Duplicity, ResolveFailure, ResolveResult, resolve_branches};

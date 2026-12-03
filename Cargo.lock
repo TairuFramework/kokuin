@@ -582,6 +582,7 @@ name = "kokuin-controller"
 version = "0.0.0"
 dependencies = [
  "hex",
+ "kokuin-controller",
  "kokuin-crypto",
  "kokuin-token",
  "serde_json",
