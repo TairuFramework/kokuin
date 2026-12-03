@@ -414,10 +414,7 @@ describe('controller identity is a FullIdentity', () => {
     }
     const tampered = {
       event,
-      sigs: await signEvent(
-        event,
-        [current.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
     }
 
     await expect(async () => {

@@ -22,13 +22,10 @@ import {
   verifySignatures,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
+import { MEMBER_PIN_ALGORITHMS } from '../src/index.js'
 import { decodeKey, encodeKey, tryDecodeKey, tryDecodeKeyIn } from '../src/keys.js'
 import { memberCarriesKey } from '../src/members.js'
-import {
-  CONTROLLER_AGREEMENT_ALGORITHMS,
-  CONTROLLER_SIGNING_ALGORITHMS,
-  MEMBER_PIN_ALGORITHMS,
-} from '../src/policy.js'
+import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from '../src/policy.js'
 import { memberFrom, signingKeyFrom } from '../src/state-resolver.js'
 
 const algorithms = createSignatureAlgorithms([
@@ -93,6 +90,11 @@ test('bounds the encoded key against the role policy before decoding', () => {
   expect(tryDecodeKey(testKey)).toBeUndefined()
   expect(tryDecodeKeyIn({ value: testKey, signing: [], agreement: [], algorithms })).toBeUndefined()
   expect(decode).not.toHaveBeenCalled()
+  expect(tryDecodeKeyIn({ value: testKey, signing, agreement: [], algorithms })).toEqual({
+    alg: 'X-TEST-BLAKE3',
+    publicKey: testPublicKey,
+  })
+  expect(decode).toHaveBeenCalledOnce()
   decode.mockRestore()
 })
 
@@ -100,6 +102,7 @@ test('refuses keys outside the role policy', async () => {
   expect(CONTROLLER_SIGNING_ALGORITHMS).toEqual(['EdDSA'])
   expect(CONTROLLER_AGREEMENT_ALGORITHMS).toEqual(['X25519'])
   expect(MEMBER_PIN_ALGORITHMS).toEqual(['EdDSA'])
+  expect(MEMBER_PIN_ALGORITHMS).toBe(token.MEMBER_PIN_ALGORITHMS)
   const value = encodeMultibase(concatBytes([new Uint8Array([0x80, 0x24]), new Uint8Array(33)]))
   expect(tryDecodeKey(value)).toBeUndefined()
   expect(() => decodeKey(value)).toThrow(`Unrecognised key encoding: ${value}`)
@@ -214,3 +217,26 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
     )
   }
 })
+
+test.each([0, 1, 3])(
+  'refuses a signing batch returning %i signatures for two keys',
+  async (count) => {
+    const provider: CryptoProvider = {
+      ...nobleCrypto,
+      async signBatch(params) {
+        const signatures = await nobleCrypto.signBatch(params)
+        return [...signatures, ...signatures].slice(0, count)
+      },
+    }
+    await expect(
+      signEvent(
+        body,
+        [
+          { alg: 'EdDSA', privateKey },
+          { alg: 'EdDSA', privateKey: testSeed },
+        ],
+        { crypto: provider },
+      ),
+    ).rejects.toThrow(`Signing provider returned ${count} signatures for 2 EdDSA keys`)
+  },
+)

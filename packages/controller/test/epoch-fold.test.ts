@@ -252,10 +252,7 @@ describe('merging an epoch', () => {
   test('a copy under a forged signature does not shadow the genuine event, in either order', async () => {
     const forged = {
       event: revA.event,
-      sigs: await signEvent(
-        revA.event,
-        [b.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(revA.event, [{ alg: 'EdDSA', privateKey: b.privateKey }]),
     }
     const expected = summary(await fold([revA]))
     expect(summary(await fold([forged, revA]))).toEqual(expected)
@@ -357,10 +354,7 @@ describe('merging an epoch', () => {
     const unsigned = { event: revA.event, sigs: [] }
     const wrong = {
       event: revA.event,
-      sigs: await signEvent(
-        revA.event,
-        [b.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(revA.event, [{ alg: 'EdDSA', privateKey: b.privateKey }]),
     }
     for (const bad of [unsigned, wrong]) {
       expect(summary(await fold([bad, revB, child]))).toMatchObject({
@@ -378,10 +372,7 @@ describe('merging an epoch', () => {
     for (const event of [other, generation]) {
       const resigned = {
         event,
-        sigs: await signEvent(
-          event,
-          [a.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-        ),
+        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: a.privateKey }]),
       }
       expect(summary(await fold([resigned]))).toMatchObject({ applied: [], rejected: 1 })
     }
@@ -456,10 +447,7 @@ describe('who may sign', () => {
       },
       sigs: [] as Array<string>,
     }
-    memberAdd.sigs = await signEvent(
-      memberAdd.event,
-      [a.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-    )
+    memberAdd.sigs = await signEvent(memberAdd.event, [{ alg: 'EdDSA', privateKey: a.privateKey }])
     const memberRenew = await createRenew({
       signer: signerA,
       did,
@@ -766,10 +754,9 @@ describe('totality under hostile presentation', async () => {
           const claimed = { ...rootAdd.event, by: signer.member.add }
           event = {
             event: claimed,
-            sigs: await signEvent(
-              claimed,
-              [signer.member.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-            ),
+            sigs: await signEvent(claimed, [
+              { alg: 'EdDSA', privateKey: signer.member.privateKey },
+            ]),
           }
         } else {
           event = rootAdd
@@ -850,10 +837,7 @@ describe('totality under hostile presentation', async () => {
           if (next() < 0.3)
             entries.push({
               event: event.event,
-              sigs: await signEvent(
-                event.event,
-                [b.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-              ),
+              sigs: await signEvent(event.event, [{ alg: 'EdDSA', privateKey: b.privateKey }]),
             })
           if (next() < 0.2) entries.push({ event: event.event, sigs: [] })
         }

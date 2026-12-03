@@ -73,10 +73,7 @@ describe('foldLog()', () => {
     const forgedDID = didFromInception(event)
     const forged = {
       event,
-      sigs: await signEvent(
-        event,
-        [authorityKey.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authorityKey.privateKey }]),
     }
 
     const result = await foldLog({ did: forgedDID, input: { chain: [forged], events: [] } })

@@ -1,6 +1,6 @@
-import { MEMBER_PIN_ALGORITHMS } from '@kokuin/controller'
 import {
   findMethodResolver,
+  MEMBER_PIN_ALGORITHMS,
   type ResolvedMember,
   type ResolvedSigningKey,
   signingKeysOf,

@@ -125,8 +125,16 @@ export async function signEvent(
   const signatures: Array<string> = new Array(keys.length)
   for (const [alg, { items, indices }] of batches) {
     const signed = await (options.crypto ?? nobleCrypto).signBatch({ alg, items })
-    for (const [index, signature] of signed.entries()) {
-      const position = indices[index] as number
+    if (signed.length !== items.length) {
+      throw new Error(
+        `Signing provider returned ${signed.length} signatures for ${items.length} ${alg} keys`,
+      )
+    }
+    for (const [index, position] of indices.entries()) {
+      const signature = signed[index]
+      if (signature === undefined) {
+        throw new Error(`Signing provider omitted signature ${index} for ${alg}`)
+      }
       signatures[position] = base64urlnopad.encode(signature)
     }
   }

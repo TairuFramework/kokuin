@@ -27,13 +27,26 @@ export type TryDecodeKeyInParams = {
   algorithms?: SignatureAlgorithms
 }
 
-export function tryDecodeKeyIn({
-  value,
+type KeyDescriptor = {
+  name: KeyAlgorithm
+  multicodec: Uint8Array
+  keyLength: number
+  maxEncodedKey: number
+}
+
+type KeyPolicy = { descriptors: ReadonlyArray<KeyDescriptor>; maximum: number }
+type KeyPolicyParams = {
+  signing: ReadonlyArray<SignatureAlgorithmName>
+  agreement: ReadonlyArray<AgreementAlgorithmName>
+  algorithms?: SignatureAlgorithms
+}
+
+function createKeyPolicy({
   signing,
   agreement,
   algorithms = signatureAlgorithms,
-}: TryDecodeKeyInParams): TaggedKey | undefined {
-  const descriptors = [
+}: KeyPolicyParams): KeyPolicy {
+  const descriptors: Array<KeyDescriptor> = [
     ...signing.flatMap((alg) => {
       const descriptor = algorithms.get(alg)
       return descriptor === undefined ? [] : [{ ...descriptor, keyLength: descriptor.didKeyLength }]
@@ -49,6 +62,27 @@ export function tryDecodeKeyIn({
     (max, descriptor) => Math.max(max, descriptor.maxEncodedKey),
     0,
   )
+  return { descriptors, maximum }
+}
+
+const CONTROLLER_KEY_POLICY = createKeyPolicy({
+  signing: CONTROLLER_SIGNING_ALGORITHMS,
+  agreement: CONTROLLER_AGREEMENT_ALGORITHMS,
+})
+
+export function tryDecodeKeyIn({
+  value,
+  signing,
+  agreement,
+  algorithms = signatureAlgorithms,
+}: TryDecodeKeyInParams): TaggedKey | undefined {
+  const policy =
+    algorithms === signatureAlgorithms &&
+    signing === CONTROLLER_SIGNING_ALGORITHMS &&
+    agreement === CONTROLLER_AGREEMENT_ALGORITHMS
+      ? CONTROLLER_KEY_POLICY
+      : createKeyPolicy({ signing, agreement, algorithms })
+  const { descriptors, maximum } = policy
   if (value.length > maximum) return undefined
   let bytes: Uint8Array
   try {

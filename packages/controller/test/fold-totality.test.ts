@@ -66,13 +66,16 @@ const revokeBody = {
 }
 const revoke = {
   event: revokeBody,
-  sigs: await signEvent(
-    revokeBody as unknown as EventCommon,
-    [
-      deriveKeyPair({ seed, path: authorityPath({ profile: 0, gen: 0, seq: 0 }), alg: 'EdDSA' })
-        .privateKey,
-    ].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-  ),
+  sigs: await signEvent(revokeBody as unknown as EventCommon, [
+    {
+      alg: 'EdDSA',
+      privateKey: deriveKeyPair({
+        seed,
+        path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
+        alg: 'EdDSA',
+      }).privateKey,
+    },
+  ]),
 } as unknown as SignedEvent
 
 /** A rotate off the inception whose snapshot denies `deny`: two with different `deny` are a fork. */
@@ -345,10 +348,7 @@ describe('a malformed event its own author signed', async () => {
     const event = { ...rot.event, [member]: value } as RotateEvent
     return {
       event,
-      sigs: await signEvent(
-        event,
-        [authority(1).privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority(1).privateKey }]),
     }
   }
 
@@ -357,10 +357,7 @@ describe('a malformed event its own author signed', async () => {
     const event = { ...reset.event, [member]: value } as RotateEvent
     return {
       event,
-      sigs: await signEvent(
-        event,
-        [recovery.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }]),
       recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' }),
     }
   }
@@ -376,10 +373,9 @@ describe('a malformed event its own author signed', async () => {
     const event = { ...icp.event, [member]: value } as InceptionEvent
     const signed = {
       event,
-      sigs: await signEvent(
-        event as EventCommon,
-        [authority(0).privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(event as EventCommon, [
+        { alg: 'EdDSA', privateKey: authority(0).privateKey },
+      ]),
     }
     return [didFromInception(event), signed]
   }
@@ -604,10 +600,7 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
     return JSON.parse(
       JSON.stringify({
         event,
-        sigs: await signEvent(
-          event,
-          [authority(1).privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-        ),
+        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority(1).privateKey }]),
       }),
     ) as SignedEvent<RotateEvent>
   }

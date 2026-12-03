@@ -48,10 +48,7 @@ describe('pre-rotation bypass attempts', async () => {
     }
     const forged: SignedEvent<RotateEvent> = {
       event: body,
-      sigs: await signEvent(
-        body,
-        [thief.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(body, [{ alg: 'EdDSA', privateKey: thief.privateKey }]),
     }
     // The signature is VALID over these bytes and matches the key the event publishes — the only
     // thing wrong is that `n` never committed it.
@@ -76,10 +73,7 @@ describe('pre-rotation bypass attempts', async () => {
     const body: RotateEvent = { ...honest.event, k: [...icp.event.k] }
     const forged: SignedEvent<RotateEvent> = {
       event: body,
-      sigs: await signEvent(
-        body,
-        [current.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(body, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)
   })
@@ -244,10 +238,9 @@ describe('superseding recovery abuse', () => {
     }
     const thiefRevoke = {
       event: revokeBody,
-      sigs: await signEvent(
-        revokeBody as never,
-        [current.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(revokeBody as never, [
+        { alg: 'EdDSA', privateKey: current.privateKey },
+      ]),
     } as unknown as SignedEvent
     expect((await foldLog({ did, input: { chain: [icp, thiefRevoke], events: [] } })).ok).toBe(
       false,
@@ -302,10 +295,7 @@ describe('superseding recovery abuse', () => {
     })
     const forged: SignedEvent<RotateEvent> = {
       event: honest.event,
-      sigs: await signEvent(
-        honest.event,
-        [thief.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(honest.event, [{ alg: 'EdDSA', privateKey: thief.privateKey }]),
       recoveryKey: encodeKey({ publicKey: thief.publicKey, alg: 'EdDSA' }),
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)
@@ -324,10 +314,7 @@ describe('superseding recovery abuse', () => {
     // The revealed key matches `inception.r`; only the signature is somebody else's.
     const forged: SignedEvent<RotateEvent> = {
       event: honest.event,
-      sigs: await signEvent(
-        honest.event,
-        [thief.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(honest.event, [{ alg: 'EdDSA', privateKey: thief.privateKey }]),
       recoveryKey: honest.recoveryKey,
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)

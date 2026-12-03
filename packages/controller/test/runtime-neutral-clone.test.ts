@@ -234,10 +234,7 @@ describe.each(['available', 'removed'])('structuredClone %s', (runtime) => {
     }).privateKey
     const signed = {
       event,
-      sigs: await signEvent(
-        event,
-        [privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: privateKey }]),
     }
     const owned = snapshotEntries([signed])[0] as typeof signed
     expect(Object.hasOwn(owned.event.extra, 'optional')).toBe(true)

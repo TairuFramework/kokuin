@@ -121,6 +121,7 @@ export {
   type VerificationMethod,
   validateDIDDoc,
 } from './peer4.js'
+export { MEMBER_PIN_ALGORITHMS } from './policy.js'
 export {
   type CreateSignedHeaderValidatorParams,
   capabilitySchema,

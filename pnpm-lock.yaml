@@ -390,9 +390,6 @@ importers:
 
   packages/capability:
     dependencies:
-      '@kokuin/controller':
-        specifier: workspace:^
-        version: link:../controller
       '@kokuin/crypto':
         specifier: workspace:^
         version: link:../crypto
@@ -403,6 +400,9 @@ importers:
         specifier: 'catalog:'
         version: 0.1.0
     devDependencies:
+      '@kokuin/controller':
+        specifier: workspace:^
+        version: link:../controller
       '@kokuin/deterministic':
         specifier: workspace:^
         version: link:../deterministic

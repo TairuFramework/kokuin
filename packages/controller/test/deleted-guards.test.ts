@@ -35,10 +35,9 @@ describe('kept: `isKeyList(event.k)` in verifyInception', () => {
       didFromInception(event),
       {
         event,
-        sigs: await signEvent(
-          event as EventCommon,
-          [authority.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-        ),
+        sigs: await signEvent(event as EventCommon, [
+          { alg: 'EdDSA', privateKey: authority.privateKey },
+        ]),
       },
     ]
   }

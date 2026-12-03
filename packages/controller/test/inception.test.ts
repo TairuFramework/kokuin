@@ -127,10 +127,7 @@ describe('verifyInception()', () => {
     })
     return {
       event,
-      sigs: await signEvent(
-        event,
-        [current.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
       did: didFromInception(event),
     }
   }
@@ -212,10 +209,7 @@ describe('the published thresholds mean what the fold enforces', () => {
     })
     const signed = {
       event,
-      sigs: await signEvent(
-        event,
-        [current.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
     }
     return { signed, did: didFromInception(event) }
   }

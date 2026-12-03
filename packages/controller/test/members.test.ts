@@ -178,10 +178,7 @@ async function signedBy(
 ): Promise<SignedEvent<EpochEvent>> {
   return {
     event,
-    sigs: await signEvent(
-      event,
-      [privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-    ),
+    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: privateKey }]),
   }
 }
 
@@ -352,16 +349,16 @@ describe('adding a member', () => {
       const event = { ...(await add(d)).event, lease } as unknown as EpochEvent
       const malformed = {
         event,
-        sigs: await signEvent(
-          event,
-          [
-            deriveKeyPair({
+        sigs: await signEvent(event, [
+          {
+            alg: 'EdDSA',
+            privateKey: deriveKeyPair({
               seed,
               path: authorityPath({ profile, gen: 0, seq: 1 }),
               alg: 'EdDSA',
             }).privateKey,
-          ].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-        ),
+          },
+        ]),
       }
       expect(await summary([malformed])).toMatchObject({ applied: [], rejected: 1 })
     }

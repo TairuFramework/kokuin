@@ -515,10 +515,7 @@ describe('the copy the fold verifies', async () => {
     event: once.event,
     sigs: [
       ...once.sigs,
-      ...(await signEvent(
-        once.event,
-        [secondKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      )),
+      ...(await signEvent(once.event, [{ alg: 'EdDSA', privateKey: secondKey }])),
     ],
   }
   const joined = { event: once.event, sigs: [genuine.sigs.join(',')] }

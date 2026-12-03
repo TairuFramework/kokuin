@@ -38,10 +38,7 @@ async function resign({
   })
   return {
     event,
-    sigs: await signEvent(
-      event,
-      [key.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-    ),
+    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
   }
 }
 
@@ -119,10 +116,7 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
     const body: RotateEvent = { ...newRootReset.event, i: did, p: digestOf(icp.event) }
     const signedByNewRoot: SignedEvent<RotateEvent> = {
       event: body,
-      sigs: await signEvent(
-        body,
-        [newRecovery.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-      ),
+      sigs: await signEvent(body, [{ alg: 'EdDSA', privateKey: newRecovery.privateKey }]),
       recoveryKey: encodeKey({ publicKey: newRecovery.publicKey, alg: 'EdDSA' }),
     }
     expect(await verifyReset({ signed: signedByNewRoot, inception: icp.event })).toBe(false)

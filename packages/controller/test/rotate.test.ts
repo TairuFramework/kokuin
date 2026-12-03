@@ -267,10 +267,7 @@ describe('verifyRotate()', () => {
       ...signed.event,
       k: [encodeKey({ publicKey: current.publicKey, alg: 'X25519' })],
     }
-    const sigs = await signEvent(
-      event,
-      [current.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-    )
+    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }])
     expect(await verifySignatures({ event, sigs, keys: event.k })).toBe(false)
   })
 
@@ -292,10 +289,7 @@ describe('verifyRotate()', () => {
       alg: 'EdDSA',
     })
     const event = { ...signed.event, ka: [] }
-    const sigs = await signEvent(
-      event,
-      [current.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-    )
+    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }])
     expect(
       await verifyRotate({
         signed: { event, sigs },
@@ -319,10 +313,7 @@ describe('verifyRotate()', () => {
       alg: 'EdDSA',
     })
     const event = { ...signed.event, ka: [at(signed.event.k, 0)] }
-    const sigs = await signEvent(
-      event,
-      [current.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-    )
+    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }])
     expect(
       await verifyRotate({
         signed: { event, sigs },
@@ -411,10 +402,7 @@ describe('a rotate`s thresholds and seal are checked', () => {
     return {
       signed: {
         event,
-        sigs: await signEvent(
-          event,
-          [key.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-        ),
+        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
       },
       prior: { digest: priorDigest, n: inception.event.n },
       did,

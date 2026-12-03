@@ -108,10 +108,7 @@ async function resignedRotate(
   })
   return {
     event,
-    sigs: await signEvent(
-      event,
-      [key.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-    ),
+    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
   }
 }
 
@@ -530,10 +527,7 @@ describe('a reset', () => {
       return {
         ...full,
         event,
-        sigs: await signEvent(
-          event,
-          [recovery.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-        ),
+        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }]),
       }
     }
     expect(
@@ -570,10 +564,7 @@ describe('a reset', () => {
       return {
         ...blind,
         event,
-        sigs: await signEvent(
-          event,
-          [recovery.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
-        ),
+        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }]),
       }
     }
     // Control: the blind bytes themselves, re-signed through the same path, fold.
