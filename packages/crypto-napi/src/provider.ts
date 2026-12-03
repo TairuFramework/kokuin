@@ -1,11 +1,11 @@
-import type { CryptoAlgorithm, CryptoProvider, VerifyItem } from '@kokuin/crypto'
-import { assertUnsharedBytes } from '@kokuin/crypto'
+import type { CryptoProvider, SignatureAlgorithmName, VerifyItem } from '@kokuin/crypto'
+import { assertUnsharedBytes, signatureAlgorithms } from '@kokuin/crypto'
 import { nodeCrypto } from '@kokuin/crypto-node'
 
 import { loadNapiBinding, type NapiBinding, type NapiLoadFailure } from './binding.js'
 
 type AssertVerifyingParams = {
-  alg: CryptoAlgorithm
+  alg: SignatureAlgorithmName
   signature: Uint8Array
   message: Uint8Array
   publicKey: Uint8Array
@@ -23,15 +23,15 @@ export type NapiCryptoOptions = {
   binding?: NapiBinding | null
 }
 
-function assertSigning(alg: 'EdDSA', seed: Uint8Array, message: Uint8Array): void {
-  if (alg !== 'EdDSA') throw new TypeError('Unsupported signing algorithm')
+function assertSigning(alg: SignatureAlgorithmName, seed: Uint8Array, message: Uint8Array): void {
+  if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
   assertUnsharedBytes(seed)
   assertUnsharedBytes(message)
   if (seed.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
 }
 
 function assertVerifying({ alg, signature, message, publicKey }: AssertVerifyingParams): void {
-  if (alg !== 'EdDSA' && alg !== 'ES256') throw new TypeError('Unsupported verification algorithm')
+  if (!signatureAlgorithms.get(alg)) throw new TypeError('Unsupported verification algorithm')
   for (const bytes of [signature, message, publicKey]) assertUnsharedBytes(bytes)
 }
 
@@ -83,7 +83,7 @@ function napiProvider(binding: NapiBinding): CryptoProvider {
       return binding.sign({ seed, message })
     },
     async signBatch({ alg, items }) {
-      if (alg !== 'EdDSA') throw new TypeError('Unsupported signing algorithm')
+      if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
       for (const item of items) assertSigning(alg, item.privateKey, item.message)
       if (items.length === 0) return []
       // Signing is cheap enough that the pool hop costs more than it saves for ordinary batches,

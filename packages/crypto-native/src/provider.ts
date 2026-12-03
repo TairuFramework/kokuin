@@ -4,6 +4,7 @@ import type {
   CryptoProviderBlake3Params,
   CryptoProviderSignBatchParams,
   CryptoProviderSignParams,
+  SignatureAlgorithmDescriptor,
   SignatureAlgorithmName,
   SignItem,
   VerifyItem,
@@ -25,9 +26,7 @@ function algorithm(alg: SignatureAlgorithmName): number {
   return descriptor.abiID
 }
 
-function signingRequest(alg: SignatureAlgorithmName, item: SignItem): CryptoRequest {
-  const descriptor = signatureAlgorithms.get(alg)
-  if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
+function signingRequest(descriptor: SignatureAlgorithmDescriptor, item: SignItem): CryptoRequest {
   if (item.privateKey.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
   return {
     operation: 1,
@@ -83,7 +82,7 @@ export function providerFor(bridge: Pick<Crypto, 'abiVersion' | 'execute'>): Cry
       const descriptor = signatureAlgorithms.get(alg)
       if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
       return decode(
-        await bridge.execute([signingRequest(alg, { privateKey, message })]),
+        await bridge.execute([signingRequest(descriptor, { privateKey, message })]),
         1,
         descriptor.signatureLength,
       )[0] as Uint8Array
@@ -91,7 +90,7 @@ export function providerFor(bridge: Pick<Crypto, 'abiVersion' | 'execute'>): Cry
     async signBatch({ alg, items }: CryptoProviderSignBatchParams): Promise<Array<Uint8Array>> {
       const descriptor = signatureAlgorithms.get(alg)
       if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
-      const requests = items.map((item) => signingRequest(alg, item))
+      const requests = items.map((item) => signingRequest(descriptor, item))
       return decode(await bridge.execute(requests), requests.length, descriptor.signatureLength)
     },
     async verify({ alg, signature, message, publicKey }: VerifyItem): Promise<boolean> {

@@ -178,3 +178,15 @@ test('test signatures follow the Rust BLAKE3 construction and detect tampering',
   expect(testBlake3Verify({ publicKey, message, signature: signature.subarray(0, 95) })).toBe(false)
   expect(testBlake3Verify({ publicKey: new Uint8Array(48), message, signature })).toBe(false)
 })
+
+test('freezes shipped descriptor objects and arrays', () => {
+  for (const descriptors of [SIGNATURE_ALGORITHM_DESCRIPTORS, AGREEMENT_ALGORITHM_DESCRIPTORS]) {
+    expect(Object.isFrozen(descriptors)).toBe(true)
+    for (const descriptor of descriptors) expect(Object.isFrozen(descriptor)).toBe(true)
+  }
+  expect(Object.isFrozen(signatureAlgorithms.descriptors)).toBe(true)
+  expect(Object.isFrozen(agreementAlgorithms.descriptors)).toBe(true)
+  for (const descriptor of SIGNATURE_ALGORITHM_DESCRIPTORS) {
+    expect(Object.isFrozen(descriptor.verifyKeyLengths)).toBe(true)
+  }
+})

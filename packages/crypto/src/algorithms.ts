@@ -62,7 +62,7 @@ function descriptorMap<TDescriptor extends MulticodecDescriptor>(
 export function createSignatureAlgorithms(
   descriptors: ReadonlyArray<SignatureAlgorithmDescriptor>,
 ): SignatureAlgorithms {
-  const entries = descriptors.slice()
+  const entries = Object.freeze(descriptors.slice())
   const byName = descriptorMap(entries)
   return {
     descriptors: entries,
@@ -82,7 +82,7 @@ export function createSignatureAlgorithms(
 export function createAgreementAlgorithms(
   descriptors: ReadonlyArray<AgreementAlgorithmDescriptor>,
 ): AgreementAlgorithms {
-  const entries = descriptors.slice()
+  const entries = Object.freeze(descriptors.slice())
   const byName = descriptorMap(entries)
   return {
     descriptors: entries,
@@ -91,37 +91,39 @@ export function createAgreementAlgorithms(
   }
 }
 
-export const SIGNATURE_ALGORITHM_DESCRIPTORS: ReadonlyArray<SignatureAlgorithmDescriptor> = [
-  {
-    name: 'ES256',
-    multicodec: new Uint8Array([0x80, 0x24]),
-    didKeyLength: 33,
-    verifyKeyLengths: [33, 65],
-    signatureLength: 64,
-    maxEncodedKey: 64,
-    abiID: 2,
-    signs: false,
-  },
-  {
-    name: 'EdDSA',
-    multicodec: new Uint8Array([0xed, 0x01]),
-    didKeyLength: 32,
-    verifyKeyLengths: [32],
-    signatureLength: 64,
-    maxEncodedKey: 64,
-    abiID: 1,
-    signs: true,
-  },
-]
+export const SIGNATURE_ALGORITHM_DESCRIPTORS: ReadonlyArray<SignatureAlgorithmDescriptor> =
+  Object.freeze([
+    Object.freeze({
+      name: 'ES256',
+      multicodec: new Uint8Array([0x80, 0x24]),
+      didKeyLength: 33,
+      verifyKeyLengths: Object.freeze([33, 65]),
+      signatureLength: 64,
+      maxEncodedKey: 64,
+      abiID: 2,
+      signs: false,
+    }),
+    Object.freeze({
+      name: 'EdDSA',
+      multicodec: new Uint8Array([0xed, 0x01]),
+      didKeyLength: 32,
+      verifyKeyLengths: Object.freeze([32]),
+      signatureLength: 64,
+      maxEncodedKey: 64,
+      abiID: 1,
+      signs: true,
+    }),
+  ])
 
-export const AGREEMENT_ALGORITHM_DESCRIPTORS: ReadonlyArray<AgreementAlgorithmDescriptor> = [
-  {
-    name: 'X25519',
-    multicodec: new Uint8Array([0xec, 0x01]),
-    publicKeyLength: 32,
-    maxEncodedKey: 64,
-  },
-]
+export const AGREEMENT_ALGORITHM_DESCRIPTORS: ReadonlyArray<AgreementAlgorithmDescriptor> =
+  Object.freeze([
+    Object.freeze({
+      name: 'X25519',
+      multicodec: new Uint8Array([0xec, 0x01]),
+      publicKeyLength: 32,
+      maxEncodedKey: 64,
+    }),
+  ])
 
 export const signatureAlgorithms = createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS)
 export const agreementAlgorithms = createAgreementAlgorithms(AGREEMENT_ALGORITHM_DESCRIPTORS)
