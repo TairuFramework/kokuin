@@ -1,3 +1,10 @@
+import {
+  agreementAlgorithms,
+  SIGNATURE_ALGORITHM_DESCRIPTORS,
+  type SignatureAlgorithmName,
+  type SignatureAlgorithms,
+  signatureAlgorithms,
+} from '@kokuin/crypto'
 import { base58 } from '@scure/base'
 import { concatBytes, equalBytes } from '@sozai/bytes'
 
@@ -12,28 +19,17 @@ import {
   getPeer4ShortForm,
   isPeer4,
 } from './peer4.js'
-import type { SignatureAlgorithm } from './schemas.js'
 import type { DIDString } from './types.js'
 
 export type UnresolvableIssuerErrorParams = { message: string; options?: ErrorOptions }
 export type IssuerKeyNotFoundErrorParams = { message: string; options?: ErrorOptions }
 
 /** Multicodec prefixes form part of the published `did:key` wire format. */
-export const CODECS: Record<SignatureAlgorithm, Uint8Array> = {
-  ES256: new Uint8Array([128, 36]),
-  EdDSA: new Uint8Array([0xed, 0x01]),
-}
-
-const EXPECTED_KEY_SIZES: Record<string, number> = {
-  EdDSA: 32,
-  ES256: 33,
-}
+export const CODECS = Object.fromEntries(
+  SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ name, multicodec }) => [name, multicodec]),
+) as Record<SignatureAlgorithmName, Uint8Array> & Record<'ES256' | 'EdDSA', Uint8Array>
 
 const PREFIX = 'did:key:z'
-
-// ES256 is the largest supported did:key payload: a 2-byte codec plus a 33-byte key
-// encodes to 48 base58 characters. Bound before decoding — base58.decode is O(n^2).
-const MAX_DID_KEY_ENCODED = 64
 
 /**
  * Split multicodec-prefixed key bytes into their algorithm and the raw public key, or `null` when
@@ -43,13 +39,9 @@ const MAX_DID_KEY_ENCODED = 64
  */
 export function getAlgorithmAndPublicKey(
   bytes: Uint8Array,
-): [SignatureAlgorithm, Uint8Array] | null {
-  for (const [alg, codec] of Object.entries(CODECS)) {
-    if (equalBytes(codec, bytes.subarray(0, codec.length))) {
-      return [alg as SignatureAlgorithm, new Uint8Array(bytes.subarray(codec.length))]
-    }
-  }
-  return null
+): [SignatureAlgorithmName, Uint8Array] | null {
+  const split = signatureAlgorithms.splitMulticodec(bytes)
+  return split == null ? null : [split.descriptor.name, new Uint8Array(split.publicKey)]
 }
 
 /** @internal */
@@ -67,28 +59,43 @@ export function getDID({ publicKey, codec }: GetDIDParams): DIDString {
  *
  * Resolved signing keys support credential key checks.
  */
-export function getSignatureInfo(did: string): [SignatureAlgorithm, Uint8Array] {
-  if (!did.startsWith(PREFIX)) {
-    throw new Error('Invalid DID format')
-  }
+export function getSignatureInfo(did: string): [SignatureAlgorithmName, Uint8Array] {
+  const { alg, publicKey } = readDIDKey({ did })
+  return [alg, publicKey]
+}
 
+export type GetDIDForKeyParams = {
+  alg: SignatureAlgorithmName
+  publicKey: Uint8Array
+  algorithms?: SignatureAlgorithms
+}
+
+export function getDIDForKey({
+  alg,
+  publicKey,
+  algorithms = signatureAlgorithms,
+}: GetDIDForKeyParams): DIDString {
+  const descriptor = algorithms.get(alg)
+  if (descriptor == null) throw new Error('Unsupported DID signature codec')
+  return getDID({ codec: descriptor.multicodec, publicKey })
+}
+
+export type ReadDIDKeyParams = { did: string; algorithms?: SignatureAlgorithms }
+
+export function readDIDKey({
+  did,
+  algorithms = signatureAlgorithms,
+}: ReadDIDKeyParams): ResolvedSigningKey {
+  if (!did.startsWith(PREFIX)) throw new Error('Invalid DID format')
   const encoded = did.slice(PREFIX.length)
-  if (encoded.length > MAX_DID_KEY_ENCODED) {
+  // Bound before the O(n^2) base58 decode.
+  if (encoded.length > algorithms.maxEncodedKey)
     throw new Error('Invalid DID format: key too large')
-  }
-
-  const bytes = base58.decode(encoded)
-  const info = getAlgorithmAndPublicKey(bytes)
-  if (info == null) {
-    throw new Error('Unsupported DID signature codec')
-  }
-
-  const [alg, publicKey] = info
-  const expectedSize = EXPECTED_KEY_SIZES[alg]
-  if (expectedSize != null && publicKey.length !== expectedSize) {
+  const split = algorithms.splitMulticodec(base58.decode(encoded))
+  if (split == null) throw new Error('Unsupported DID signature codec')
+  if (split.publicKey.length !== split.descriptor.didKeyLength)
     throw new Error('Invalid public key size')
-  }
-  return info
+  return { alg: split.descriptor.name, publicKey: new Uint8Array(split.publicKey) }
 }
 
 const UNRESOLVABLE_ISSUER_BRAND = '@kokuin/token/UnresolvableIssuerError'
@@ -179,7 +186,7 @@ export function isIssuerKeyNotFoundError(value: unknown): value is IssuerKeyNotF
 export type ResolveIssuerHeader = { kid?: string }
 
 export type ResolveIssuerWithDocResult = {
-  alg: SignatureAlgorithm
+  alg: SignatureAlgorithmName
   publicKey: Uint8Array
   /** Present when iss was a peer:4 long form or resolver returned a doc — caller may use to populate a cache. */
   peer4Doc?: { shortForm: string; doc: DIDDoc }
@@ -197,6 +204,7 @@ export type ResolveIssuerMode = { historic?: boolean }
 /** Params for {@link resolveIssuer} / {@link resolveIssuerWithDoc}. */
 export type ResolveIssuerParams = {
   iss: string
+  algorithms?: SignatureAlgorithms
   header?: ResolveIssuerHeader
   resolver?: DIDResolver
   methods?: MethodRegistry
@@ -220,6 +228,7 @@ export async function resolveIssuerWithDoc({
   resolver,
   methods,
   historic = false,
+  algorithms = signatureAlgorithms,
 }: ResolveIssuerParams): Promise<ResolveIssuerWithDocResult> {
   if (methods != null) {
     const methodResolver = findMethodResolver({ registry: methods, did: iss })
@@ -266,7 +275,7 @@ export async function resolveIssuerWithDoc({
 
     if (iss !== shortForm) {
       const { doc } = decodePeer4({ longForm: iss })
-      const [alg, publicKey] = resolveKidOrAuth(doc, header.kid)
+      const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, algorithms)
       return { alg, publicKey, peer4Doc: { shortForm, doc } }
     }
 
@@ -317,7 +326,7 @@ export async function resolveIssuerWithDoc({
     if (expected !== shortForm) {
       throw new UnresolvableIssuerError({ message: 'DIDResolver: short form/doc hash mismatch' })
     }
-    const [alg, publicKey] = resolveKidOrAuth(doc, header.kid)
+    const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, algorithms)
     return { alg, publicKey, peer4Doc: { shortForm, doc } }
   }
 
@@ -326,8 +335,7 @@ export async function resolveIssuerWithDoc({
   if (!hasKeyPrefix(iss)) {
     throw new UnresolvableIssuerError({ message: `Unknown DID: ${iss}` })
   }
-  const [alg, publicKey] = getSignatureInfo(iss)
-  return { alg, publicKey }
+  return readDIDKey({ did: iss, algorithms })
 }
 
 function hasKeyPrefix(did: string): boolean {
@@ -343,18 +351,24 @@ export async function resolveIssuer({
   resolver,
   methods,
   historic = false,
-}: ResolveIssuerParams): Promise<[SignatureAlgorithm, Uint8Array]> {
+  algorithms = signatureAlgorithms,
+}: ResolveIssuerParams): Promise<[SignatureAlgorithmName, Uint8Array]> {
   const { alg, publicKey } = await resolveIssuerWithDoc({
     iss,
     header,
     resolver,
     methods,
     historic,
+    algorithms,
   })
   return [alg, publicKey]
 }
 
-function resolveKidOrAuth(doc: DIDDoc, kid: string | undefined): [SignatureAlgorithm, Uint8Array] {
+function resolveKidOrAuth(
+  doc: DIDDoc,
+  kid: string | undefined,
+  algorithms: SignatureAlgorithms,
+): [SignatureAlgorithmName, Uint8Array] {
   if (kid == null) {
     const firstAuth = doc.authentication?.[0]
     if (firstAuth == null) {
@@ -362,7 +376,7 @@ function resolveKidOrAuth(doc: DIDDoc, kid: string | undefined): [SignatureAlgor
         'resolveIssuer: did:peer:4 token missing kid and doc has no authentication entries',
       )
     }
-    return resolveKidFromDoc(doc, firstAuth)
+    return resolveKidFromDoc(doc, firstAuth, algorithms)
   }
   // A kid must reference a method the subject authorized for `authentication`. Without this
   // check a key listed only under `assertionMethod` (or any other relationship) could sign
@@ -375,23 +389,27 @@ function resolveKidOrAuth(doc: DIDDoc, kid: string | undefined): [SignatureAlgor
   if (auth == null || !auth.includes(kid)) {
     throw new Error(`resolveIssuer: kid ${kid} is not an authentication method`)
   }
-  return resolveKidFromDoc(doc, kid)
+  return resolveKidFromDoc(doc, kid, algorithms)
 }
 
-function resolveKidFromDoc(doc: DIDDoc, kid: string): [SignatureAlgorithm, Uint8Array] {
+function resolveKidFromDoc(
+  doc: DIDDoc,
+  kid: string,
+  algorithms: SignatureAlgorithms,
+): [SignatureAlgorithmName, Uint8Array] {
   const method = (doc.verificationMethod as Array<VerificationMethod>).find((m) => m.id === kid)
   if (method == null) {
     throw new Error(`KidNotFound: ${kid}`)
   }
-  if (method.publicKeyMultibase.length > MAX_DID_KEY_ENCODED) {
+  if (method.publicKeyMultibase.length > algorithms.maxEncodedKey) {
     throw new Error('Invalid verification method: key too large')
   }
   const bytes = decodeMultibase(method.publicKeyMultibase)
-  const info = getAlgorithmAndPublicKey(bytes)
-  if (info == null) {
+  const split = algorithms.splitMulticodec(bytes)
+  if (split == null) {
     throw new Error('Unsupported verification method codec')
   }
-  return info
+  return [split.descriptor.name, new Uint8Array(split.publicKey)]
 }
 
 /**
@@ -403,9 +421,6 @@ export function normalizeDID(did: string): string {
   return isPeer4(did) ? getPeer4ShortForm(did) : did
 }
 
-/** Multicodec prefix for an X25519 public key, as published in a peer:4 doc. */
-const CODEC_X25519_PUB = new Uint8Array([0xec, 0x01])
-
 /**
  * The X25519 public key a DID document publishes for key agreement, or `null` when it
  * publishes none.
@@ -415,6 +430,8 @@ const CODEC_X25519_PUB = new Uint8Array([0xec, 0x01])
  * A sender MUST use the published key: the derived one is a different key and will not decrypt.
  */
 export function getAgreementKey(doc: DIDDoc): Uint8Array | null {
+  const descriptor = agreementAlgorithms.get('X25519')
+  if (descriptor == null) return null
   const fragments = doc.keyAgreement
   if (fragments == null) {
     return null
@@ -427,7 +444,7 @@ export function getAgreementKey(doc: DIDDoc): Uint8Array | null {
       continue
     }
     // Bound before decoding — base58.decode is O(n^2) — same as resolveKidFromDoc().
-    if (method.publicKeyMultibase.length > MAX_DID_KEY_ENCODED) {
+    if (method.publicKeyMultibase.length > descriptor.maxEncodedKey) {
       continue
     }
     let bytes: Uint8Array
@@ -438,11 +455,11 @@ export function getAgreementKey(doc: DIDDoc): Uint8Array | null {
       // otherwise-good keyAgreement list — skip it, consistent with a missing method above.
       continue
     }
-    if (!equalBytes(CODEC_X25519_PUB, bytes.subarray(0, CODEC_X25519_PUB.length))) {
+    if (!equalBytes(descriptor.multicodec, bytes.subarray(0, descriptor.multicodec.length))) {
       continue
     }
-    const publicKey = bytes.slice(CODEC_X25519_PUB.length)
-    if (publicKey.length !== 32) {
+    const publicKey = bytes.slice(descriptor.multicodec.length)
+    if (publicKey.length !== descriptor.publicKeyLength) {
       // Wrong-length key: treat like any other unusable entry so the caller gets the clear
       // "no agreement key" error instead of a RangeError from noble later.
       continue
@@ -451,9 +468,6 @@ export function getAgreementKey(doc: DIDDoc): Uint8Array | null {
   }
   return null
 }
-
-/** As long as `resolveKidFromDoc` allows: base58 decoding is O(n^2). */
-const MAX_KEY_ENCODED = 64
 
 /**
  * The signing keys a DID carries in its identifier, or `null` when it carries none. `did:key` is its
@@ -464,10 +478,12 @@ const MAX_KEY_ENCODED = 64
  * Throws on an identifier that claims to carry a key and does not; the caller treats that as no
  * match.
  */
-export function signingKeysOf(did: string): Array<ResolvedSigningKey> | null {
+export function signingKeysOf(
+  did: string,
+  algorithms: SignatureAlgorithms = signatureAlgorithms,
+): Array<ResolvedSigningKey> | null {
   if (did.startsWith('did:key:')) {
-    const [alg, publicKey] = getSignatureInfo(did)
-    return [{ alg, publicKey }]
+    return [readDIDKey({ did, algorithms })]
   }
   if (!isPeer4(did) || did === getPeer4ShortForm(did)) {
     return null
@@ -476,12 +492,13 @@ export function signingKeysOf(did: string): Array<ResolvedSigningKey> | null {
   const keys: Array<ResolvedSigningKey> = []
   for (const id of doc.authentication ?? []) {
     const method = doc.verificationMethod.find((entry) => entry.id === id)
-    if (method == null || method.publicKeyMultibase.length > MAX_KEY_ENCODED) {
+    if (method == null || method.publicKeyMultibase.length > algorithms.maxEncodedKey) {
       continue
     }
     let info: [ResolvedSigningKey['alg'], Uint8Array] | null = null
     try {
-      info = getAlgorithmAndPublicKey(decodeMultibase(method.publicKeyMultibase))
+      const split = algorithms.splitMulticodec(decodeMultibase(method.publicKeyMultibase))
+      info = split == null ? null : [split.descriptor.name, new Uint8Array(split.publicKey)]
     } catch {
       // Legal-but-unsupported multibase, or another key kind: not the pin either way, and one
       // unreadable entry must not hide a readable one below.

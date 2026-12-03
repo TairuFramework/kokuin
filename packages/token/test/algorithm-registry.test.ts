@@ -1,0 +1,184 @@
+import { createSignatureAlgorithms, SIGNATURE_ALGORITHM_DESCRIPTORS } from '@kokuin/crypto'
+import { TEST_BLAKE3_DESCRIPTOR, testBlake3Sign, testBlake3Verify } from '@kokuin/test-utils'
+import { ed25519 } from '@noble/curves/ed25519.js'
+import { blake3 } from '@noble/hashes/blake3.js'
+import { base58 } from '@scure/base'
+import { fromUTF, toB64U } from '@sozai/codec'
+import { b64uFromJSON } from '@sozai/json'
+import { expect, it } from 'vitest'
+
+import {
+  getDID,
+  getDIDForKey,
+  getSignatureInfo,
+  readDIDKey,
+  resolveIssuer,
+  signingKeysOf,
+} from '../src/did.js'
+import type { SigningIdentity } from '../src/identity.js'
+import { encodeMultibase } from '../src/multibase.js'
+import { type DIDDoc, encodePeer4 } from '../src/peer4.js'
+import { verifySignedPayload, verifyToken } from '../src/token.js'
+
+const algorithms = createSignatureAlgorithms([
+  ...SIGNATURE_ALGORITHM_DESCRIPTORS,
+  TEST_BLAKE3_DESCRIPTOR,
+])
+const seed = fromUTF('test seed')
+const publicKey = blake3(seed, { dkLen: 48 })
+
+async function testToken() {
+  const identity: SigningIdentity = {
+    id: getDIDForKey({ alg: 'X-TEST-BLAKE3', publicKey, algorithms }),
+    alg: 'X-TEST-BLAKE3',
+    publicKey,
+    async signToken({ payload }) {
+      const header = { typ: 'JWT', alg: identity.alg } as const
+      const fullPayload = { ...payload, iss: identity.id }
+      const data = `${b64uFromJSON(header)}.${b64uFromJSON(fullPayload)}`
+      return {
+        header,
+        payload: fullPayload,
+        data,
+        signature: toB64U(testBlake3Sign({ seed, message: fromUTF(data) })),
+      }
+    },
+  }
+  const signed = await identity.signToken({ payload: {} })
+  return `${signed.data}.${signed.signature}`
+}
+
+function peerDID(key: Uint8Array) {
+  const bytes = new Uint8Array([...TEST_BLAKE3_DESCRIPTOR.multicodec, ...key])
+  const doc: DIDDoc = {
+    verificationMethod: [
+      { id: '#key', type: 'Multikey', publicKeyMultibase: encodeMultibase(bytes) },
+    ],
+    authentication: ['#key'],
+  }
+  return encodePeer4(doc).longForm
+}
+
+it('verifies a token from an algorithm registered only in the test registry', async () => {
+  expect(
+    (
+      await verifyToken({
+        token: await testToken(),
+        algorithms,
+        verifiers: { 'X-TEST-BLAKE3': testBlake3Verify },
+      })
+    ).verifiedPublicKey,
+  ).toEqual(publicKey)
+})
+
+it('refuses the test algorithm under the shipped registry', async () => {
+  await expect(
+    verifyToken({ token: await testToken(), verifiers: { 'X-TEST-BLAKE3': testBlake3Verify } }),
+  ).rejects.toThrow('Unsupported signature algorithm')
+})
+
+it('refuses the test algorithm when no verifier is registered for it', async () => {
+  await expect(verifyToken({ token: await testToken(), algorithms })).rejects.toThrow(
+    'Unsupported signature algorithm',
+  )
+})
+
+it('caps encoded keys at the table maximum', async () => {
+  expect(() => getSignatureInfo(`did:key:z${'2'.repeat(65)}`)).toThrow(
+    'Invalid DID format: key too large',
+  )
+  expect(() => readDIDKey({ did: `did:key:z${'2'.repeat(81)}`, algorithms })).toThrow(
+    'Invalid DID format: key too large',
+  )
+  const did = getDIDForKey({ alg: 'X-TEST-BLAKE3', publicKey, algorithms })
+  expect(did.slice('did:key:'.length)).toHaveLength(72)
+  expect(readDIDKey({ did, algorithms })).toEqual({ alg: 'X-TEST-BLAKE3', publicKey })
+  const iss = peerDID(publicKey)
+  expect(await resolveIssuer({ iss, algorithms })).toEqual(['X-TEST-BLAKE3', publicKey])
+  await expect(resolveIssuer({ iss })).rejects.toThrow('Invalid verification method: key too large')
+  await expect(resolveIssuer({ iss: peerDID(publicKey.subarray(0, 32)) })).rejects.toThrow(
+    'Unsupported verification method codec',
+  )
+  expect(signingKeysOf(iss)).toEqual([])
+  expect(signingKeysOf(iss, algorithms)).toEqual([{ alg: 'X-TEST-BLAKE3', publicKey }])
+})
+
+it("checks the signature with the resolved key's algorithm", async () => {
+  const privateKey = new Uint8Array(32).fill(7)
+  const key = ed25519.getPublicKey(privateKey)
+  const iss = getDIDForKey({ alg: 'EdDSA', publicKey: key })
+  const data = `${b64uFromJSON({ typ: 'JWT', alg: 'ES256' })}.${b64uFromJSON({ iss })}`
+  const token = `${data}.${toB64U(ed25519.sign(fromUTF(data), privateKey))}`
+  expect((await verifyToken({ token })).verifiedPublicKey).toEqual(key)
+})
+
+it('keeps an X25519 codec out of did:key', () => {
+  const did = getDID({ codec: new Uint8Array([0xec, 0x01]), publicKey: new Uint8Array(32) })
+  expect(() => readDIDKey({ did })).toThrow('Unsupported DID signature codec')
+  expect(() => getDIDForKey({ alg: 'unknown', publicKey })).toThrow(
+    'Unsupported DID signature codec',
+  )
+})
+
+it('keeps the @scure/base base58 bounds at 2048 bytes and 4096 characters', () => {
+  expect(() => base58.encode(new Uint8Array(2049))).toThrow()
+  expect(() => base58.decode('2'.repeat(4097))).toThrow()
+  expect(() => base58.encode(new Uint8Array(2048))).not.toThrow()
+  expect(() => base58.decode('2'.repeat(4096))).not.toThrow()
+})
+
+it('does not reuse verification under a different algorithm registry', async () => {
+  const verified = await verifyToken({
+    token: await testToken(),
+    algorithms,
+    verifiers: { 'X-TEST-BLAKE3': testBlake3Verify },
+  })
+  await expect(
+    verifyToken({
+      token: verified,
+      algorithms: createSignatureAlgorithms([
+        { ...TEST_BLAKE3_DESCRIPTOR, multicodec: new Uint8Array([0x81]) },
+      ]),
+      verifiers: { 'X-TEST-BLAKE3': testBlake3Verify },
+    }),
+  ).rejects.toThrow('Unsupported DID signature codec')
+})
+
+it('uses the injected registry for signed payloads', async () => {
+  const payload = { iss: getDIDForKey({ alg: 'X-TEST-BLAKE3', publicKey, algorithms }) }
+  const data = fromUTF('payload')
+  expect(
+    await verifySignedPayload({
+      payload,
+      header: { alg: 'X-TEST-BLAKE3' },
+      data,
+      signature: testBlake3Sign({ seed, message: data }),
+      algorithms,
+      verifiers: { 'X-TEST-BLAKE3': testBlake3Verify },
+    }),
+  ).toEqual(publicKey)
+})
+
+it('uses the injected registry for signed token objects', async () => {
+  const verifiers = { 'X-TEST-BLAKE3': testBlake3Verify }
+  const verified = await verifyToken({ token: await testToken(), algorithms, verifiers })
+  expect(
+    (await verifyToken({ token: { ...verified }, algorithms, verifiers })).verifiedPublicKey,
+  ).toEqual(publicKey)
+})
+
+it('checks did:key lengths per algorithm', () => {
+  for (const [alg, length] of [
+    ['EdDSA', 31],
+    ['X-TEST-BLAKE3', 47],
+  ] as const) {
+    const did = getDIDForKey({ alg, publicKey: new Uint8Array(length), algorithms })
+    expect(() => readDIDKey({ did, algorithms })).toThrow('Invalid public key size')
+  }
+  const wideAlgorithms = createSignatureAlgorithms(
+    SIGNATURE_ALGORITHM_DESCRIPTORS.map((descriptor) => ({ ...descriptor, maxEncodedKey: 100 })),
+  )
+  const did = getDIDForKey({ alg: 'ES256', publicKey: new Uint8Array(65) })
+  expect(() => readDIDKey({ did })).toThrow('Invalid DID format: key too large')
+  expect(() => readDIDKey({ did, algorithms: wideAlgorithms })).toThrow('Invalid public key size')
+})

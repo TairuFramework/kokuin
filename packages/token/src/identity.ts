@@ -1,4 +1,4 @@
-import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
+import { type CryptoProvider, nobleCrypto, type SignatureAlgorithmName } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 import { maybeYield } from '@sozai/async'
@@ -14,6 +14,7 @@ import type { SignedHeader } from './schemas.js'
 import type { DIDString, SignedToken } from './types.js'
 
 type BuildSigningIdentityParams = {
+  alg: SignatureAlgorithmName
   id: DIDString
   privateKey: Uint8Array
   publicKey: Uint8Array
@@ -65,6 +66,7 @@ export type KeyAgreementIdentityAgreeKeyParams = { ephemeralPublicKey: Uint8Arra
 export type MultiKeyIdentityAgreeKeyParams = KeyAgreementIdentityAgreeKeyParams & { kid?: string }
 
 export type SigningIdentity = Identity & {
+  alg: SignatureAlgorithmName
   publicKey: Uint8Array
   signToken: <Payload extends Record<string, unknown> = Record<string, unknown>>(
     params: SigningIdentitySignTokenParams<Payload>,
@@ -123,6 +125,7 @@ export function createSigningIdentityForDID({
   ...options
 }: CreateSigningIdentityForDIDParams): SigningIdentity {
   return buildSigningIdentity({
+    alg: 'EdDSA',
     id,
     privateKey,
     publicKey: ed25519.getPublicKey(privateKey),
@@ -133,6 +136,7 @@ export function createSigningIdentityForDID({
 // Shared body. Takes `publicKey` rather than deriving it, so `createSigningIdentity` — which
 // needs the public key anyway to build the `did:key` — derives it once instead of twice.
 function buildSigningIdentity({
+  alg,
   id,
   privateKey,
   publicKey,
@@ -148,7 +152,7 @@ function buildSigningIdentity({
       {
         attributes: {
           [KokuinAttributeKeys.AUTH_DID]: id,
-          [KokuinAttributeKeys.AUTH_ALGORITHM]: 'EdDSA',
+          [KokuinAttributeKeys.AUTH_ALGORITHM]: alg,
         },
       },
       async () => {
@@ -159,7 +163,7 @@ function buildSigningIdentity({
         const fullHeader = {
           ...(options.header ?? {}),
           typ: 'JWT',
-          alg: 'EdDSA',
+          alg,
         } as SignedHeader
         const fullPayload = { ...payload, iss: id }
         const data = `${b64uFromJSON(fullHeader)}.${b64uFromJSON(fullPayload)}`
@@ -170,7 +174,7 @@ function buildSigningIdentity({
           header: fullHeader,
           payload: fullPayload,
           signature: toB64U(
-            await crypto.sign({ alg: 'EdDSA', privateKey: signingKey, message: fromUTF(data) }),
+            await crypto.sign({ alg, privateKey: signingKey, message: fromUTF(data) }),
           ),
           data,
         }
@@ -178,7 +182,7 @@ function buildSigningIdentity({
     )
   }
 
-  return { id, publicKey, signToken }
+  return { id, alg, publicKey, signToken }
 }
 
 /**
@@ -192,6 +196,7 @@ export function createSigningIdentity({
 }: CreateSigningIdentityParams): SigningIdentity {
   const publicKey = ed25519.getPublicKey(privateKey)
   return buildSigningIdentity({
+    alg: 'EdDSA',
     id: getDID({ codec: CODECS.EdDSA, publicKey }),
     privateKey,
     publicKey,
@@ -299,6 +304,7 @@ export type ResolvedKey = {
 }
 
 export type MultiKeyIdentity = {
+  alg: SignatureAlgorithmName
   id: DIDString
   longForm: DIDString
   doc: DIDDoc
@@ -489,7 +495,7 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     const header = {
       ...(options.header ?? {}),
       typ: 'JWT',
-      alg: 'EdDSA',
+      alg: key.alg,
       ...(isPeer ? { kid: key.fragment } : {}),
     } as SignedHeader
     const fullPayload = { ...payload, iss }
@@ -519,6 +525,7 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     longForm,
     doc,
     keys,
+    alg: primarySig.alg,
     publicKey: primarySig.publicKey,
     privateKey: primarySig.privateKey,
     signToken,

@@ -15,6 +15,7 @@ import type { ConfirmationClaim } from './types.js'
  */
 export function audienceConfirmation(key: ResolvedSigningKey): ConfirmationClaim {
   const codec = CODECS[key.alg]
+  if (codec == null) throw new Error('Unsupported signature algorithm')
   const bytes = concatBytes([codec, key.publicKey])
   return { kid: encodeMultibase(bytes) }
 }

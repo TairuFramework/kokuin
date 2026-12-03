@@ -1,7 +1,8 @@
+import { SIGNATURE_ALGORITHM_DESCRIPTORS } from '@kokuin/crypto'
 import { createValidator, type FromSchema, type Schema } from '@sozai/schema'
 
 /** @internal */
-export const SUPPORTED_ALGORITHMS = ['EdDSA', 'ES256'] as const
+export const SUPPORTED_ALGORITHMS = SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ name }) => name)
 
 /** @internal */
 export const signatureAlgorithmSchema = {

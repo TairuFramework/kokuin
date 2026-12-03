@@ -23,6 +23,7 @@ import { type BrowserKeyRecord, getES256PublicKey, type LegacyES256Record } from
  * decryptable by anyone who knows only its DID.
  */
 export async function createBrowserIdentity(record: BrowserKeyRecord): Promise<FullIdentity> {
+  const alg = 'EdDSA'
   const publicKey = record.publicKey
   const id = getDID({ codec: CODECS.EdDSA, publicKey })
 
@@ -53,7 +54,7 @@ export async function createBrowserIdentity(record: BrowserKeyRecord): Promise<F
     const fullHeader = {
       ...(options.header ?? {}),
       typ: 'JWT',
-      alg: 'EdDSA',
+      alg,
     } as SignedHeader
     const fullPayload = { ...payload, iss: id }
     const data = `${b64uFromJSON(fullHeader)}.${b64uFromJSON(fullPayload)}`
@@ -91,7 +92,7 @@ export async function createBrowserIdentity(record: BrowserKeyRecord): Promise<F
     return new Uint8Array(shared)
   }
 
-  return { id, publicKey, signToken, agreeKey }
+  return { id, alg, publicKey, signToken, agreeKey }
 }
 
 // --- Legacy ES256 path ---
@@ -113,6 +114,7 @@ function normalizeSignatureToLowS(sig: Uint8Array): Uint8Array {
 export async function createLegacyES256Identity(
   record: LegacyES256Record,
 ): Promise<SigningIdentity> {
+  const alg = 'ES256'
   const publicKey = await getES256PublicKey(record)
   const id = getDID({ codec: CODECS.ES256, publicKey })
 
@@ -127,7 +129,7 @@ export async function createLegacyES256Identity(
     const fullHeader = {
       ...(options.header ?? {}),
       typ: 'JWT',
-      alg: 'ES256',
+      alg,
     } as SignedHeader
     const fullPayload = { ...payload, iss: id }
     const data = `${b64uFromJSON(fullHeader)}.${b64uFromJSON(fullPayload)}`
@@ -146,5 +148,5 @@ export async function createLegacyES256Identity(
     }
   }
 
-  return { id, publicKey, signToken }
+  return { id, alg, publicKey, signToken }
 }

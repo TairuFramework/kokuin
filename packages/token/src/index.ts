@@ -18,8 +18,10 @@ export {
   type DIDResolver,
 } from './cache.js'
 export type {
+  GetDIDForKeyParams,
   GetDIDParams,
   IssuerKeyNotFoundErrorParams,
+  ReadDIDKeyParams,
   ResolveIssuerParams,
   UnresolvableIssuerErrorParams,
 } from './did.js'
@@ -28,6 +30,7 @@ export {
   getAgreementKey,
   getAlgorithmAndPublicKey,
   getDID,
+  getDIDForKey,
   getSignatureInfo,
   IssuerKeyNotFoundError,
   isIssuerKeyNotFoundError,
@@ -36,6 +39,7 @@ export {
   type ResolveIssuerHeader,
   type ResolveIssuerMode,
   type ResolveIssuerWithDocResult,
+  readDIDKey,
   resolveIssuer,
   resolveIssuerWithDoc,
   signingKeysOf,
