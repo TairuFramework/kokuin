@@ -1,4 +1,5 @@
 import { runInNewContext } from 'node:vm'
+import { signatureAlgorithms } from '@kokuin/crypto'
 import { expect, test } from 'vitest'
 
 import type { Crypto } from '../src/Crypto.nitro.js'
@@ -123,4 +124,64 @@ test('rejects shared byte inputs from any realm', async () => {
       'Expected an unshared Uint8Array',
     )
   }
+})
+
+test('refuses unshipped verification and unsupported signing before dispatch', async () => {
+  const provider = providerFor({
+    abiVersion: 1,
+    execute: async () => {
+      throw new Error('unexpected native dispatch')
+    },
+  })
+  const message = new Uint8Array([1, 2, 3])
+  const privateKey = new Uint8Array(32).fill(7)
+  const item = {
+    alg: 'X-TEST-BLAKE3',
+    signature: new Uint8Array(96),
+    message,
+    publicKey: new Uint8Array(48),
+  }
+  await expect(provider.verify(item)).rejects.toThrow(
+    new TypeError('Unsupported verification algorithm'),
+  )
+  await expect(provider.verifyBatch([item])).rejects.toThrow(
+    new TypeError('Unsupported verification algorithm'),
+  )
+  for (const alg of ['X-TEST-BLAKE3', 'ES256']) {
+    await expect(provider.sign({ alg, privateKey, message })).rejects.toThrow(
+      new TypeError('Unsupported signing algorithm'),
+    )
+    await expect(provider.signBatch({ alg, items: [] })).rejects.toThrow(
+      new TypeError('Unsupported signing algorithm'),
+    )
+  }
+})
+
+test('dispatches signature descriptor ABI IDs and decodes signing lengths', async () => {
+  const algorithms: Array<number> = []
+  const provider = providerFor({
+    abiVersion: 1,
+    execute: async (requests) =>
+      requests.map((request) => {
+        algorithms.push(request.algorithm)
+        return request.operation === 1 ? new Uint8Array(64).buffer : new Uint8Array([1]).buffer
+      }),
+  })
+  const privateKey = new Uint8Array(32).fill(7)
+  const message = new Uint8Array([1, 2, 3])
+  expect(await provider.sign({ alg: 'EdDSA', privateKey, message })).toHaveLength(64)
+  expect(await provider.signBatch({ alg: 'EdDSA', items: [{ privateKey, message }] })).toEqual([
+    new Uint8Array(64),
+  ])
+  for (const alg of ['EdDSA', 'ES256']) {
+    expect(
+      await provider.verify({ alg, signature: new Uint8Array(64), message, publicKey: privateKey }),
+    ).toBe(true)
+  }
+  expect(algorithms).toEqual([
+    signatureAlgorithms.get('EdDSA')?.abiID,
+    signatureAlgorithms.get('EdDSA')?.abiID,
+    signatureAlgorithms.get('EdDSA')?.abiID,
+    signatureAlgorithms.get('ES256')?.abiID,
+  ])
 })

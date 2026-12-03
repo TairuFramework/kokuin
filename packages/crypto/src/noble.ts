@@ -3,11 +3,12 @@ import { p256 } from '@noble/curves/nist.js'
 import { blake3 } from '@noble/hashes/blake3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 
+import { type SignatureAlgorithmName, signatureAlgorithms } from './algorithms.js'
 import { assertUnsharedBytes } from './bytes.js'
 import type { CryptoProvider, VerifyItem } from './types.js'
 
-function sign(alg: 'EdDSA', seed: Uint8Array, message: Uint8Array): Uint8Array {
-  if (alg !== 'EdDSA') throw new TypeError('Unsupported signing algorithm')
+function sign(alg: SignatureAlgorithmName, seed: Uint8Array, message: Uint8Array): Uint8Array {
+  if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
   assertUnsharedBytes(seed)
   assertUnsharedBytes(message)
   if (seed.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
@@ -41,13 +42,17 @@ function strictPublicKey(bytes: Uint8Array): boolean {
 }
 
 function verify({ alg, signature, message, publicKey }: VerifyItem): boolean {
-  if (alg !== 'EdDSA' && alg !== 'ES256') throw new TypeError('Unsupported verification algorithm')
+  const descriptor = signatureAlgorithms.get(alg)
+  if (!descriptor) throw new TypeError('Unsupported verification algorithm')
   for (const bytes of [signature, message, publicKey]) assertUnsharedBytes(bytes)
-  if (signature.length !== 64) return false
+  if (
+    signature.length !== descriptor.signatureLength ||
+    !descriptor.verifyKeyLengths.includes(publicKey.length)
+  )
+    return false
   try {
     if (alg === 'EdDSA') {
       return (
-        publicKey.length === 32 &&
         strictPublicKey(publicKey) &&
         strictPoint(signature.subarray(0, 32)) &&
         ed25519.verify(signature, message, publicKey, { zip215: false })
@@ -87,7 +92,7 @@ export const nobleCrypto: CryptoProvider = {
     return sign(alg, seed, message)
   },
   async signBatch({ alg, items }) {
-    if (alg !== 'EdDSA') throw new TypeError('Unsupported signing algorithm')
+    if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
     return items.map((item) => sign(alg, item.privateKey, item.message))
   },
   async verify({ alg, signature, message, publicKey }: VerifyItem) {

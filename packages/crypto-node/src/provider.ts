@@ -8,13 +8,14 @@ import {
 import type { VerifyItem } from '@kokuin/crypto'
 import {
   assertUnsharedBytes,
-  type CryptoAlgorithm,
   type CryptoProvider,
   nobleCrypto,
+  type SignatureAlgorithmName,
+  signatureAlgorithms,
 } from '@kokuin/crypto'
 
 type VerifyOneParams = {
-  alg: CryptoAlgorithm
+  alg: SignatureAlgorithmName
   signature: Uint8Array
   message: Uint8Array
   publicKey: Uint8Array
@@ -31,8 +32,8 @@ const SPKI_P256_PREFIX = Uint8Array.from([
 ])
 const P256_HALF_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n >> 1n
 
-function sign(alg: 'EdDSA', seed: Uint8Array, message: Uint8Array): Uint8Array {
-  if (alg !== 'EdDSA') throw new TypeError('Unsupported signing algorithm')
+function sign(alg: SignatureAlgorithmName, seed: Uint8Array, message: Uint8Array): Uint8Array {
+  if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
   assertUnsharedBytes(seed)
   assertUnsharedBytes(message)
   if (seed.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
@@ -96,7 +97,7 @@ function verifyOne({ alg, signature, message, publicKey }: VerifyOneParams): Pro
   // Never throw synchronously: in a batch, an earlier item's rejected Promise would then never
   // reach Promise.all and would surface as an unhandled rejection.
   try {
-    if (alg !== 'EdDSA' && alg !== 'ES256') {
+    if (!signatureAlgorithms.get(alg)) {
       throw new TypeError('Unsupported verification algorithm')
     }
     if (alg === 'ES256') return Promise.resolve(verifyES256(signature, message, publicKey))
@@ -124,7 +125,7 @@ export const nodeCrypto: CryptoProvider = {
     return sign(alg, seed, message)
   },
   async signBatch({ alg, items }) {
-    if (alg !== 'EdDSA') throw new TypeError('Unsupported signing algorithm')
+    if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
     return items.map((item) => sign(alg, item.privateKey, item.message))
   },
   async verify({ alg, signature, message, publicKey }: VerifyItem) {

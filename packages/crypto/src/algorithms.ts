@@ -1,0 +1,127 @@
+export type SignatureAlgorithmName = string
+export type AgreementAlgorithmName = string
+
+export type SignatureAlgorithmDescriptor = {
+  name: SignatureAlgorithmName
+  multicodec: Uint8Array
+  didKeyLength: number
+  verifyKeyLengths: ReadonlyArray<number>
+  signatureLength: number
+  maxEncodedKey: number
+  abiID: number
+  signs: boolean
+}
+
+export type AgreementAlgorithmDescriptor = {
+  name: AgreementAlgorithmName
+  multicodec: Uint8Array
+  publicKeyLength: number
+  maxEncodedKey: number
+}
+
+export type SplitKey = { descriptor: SignatureAlgorithmDescriptor; publicKey: Uint8Array }
+
+export type SignatureAlgorithms = {
+  descriptors: ReadonlyArray<SignatureAlgorithmDescriptor>
+  get(name: string): SignatureAlgorithmDescriptor | undefined
+  splitMulticodec(bytes: Uint8Array): SplitKey | null
+  maxEncodedKey: number
+}
+
+export type AgreementAlgorithms = {
+  descriptors: ReadonlyArray<AgreementAlgorithmDescriptor>
+  get(name: string): AgreementAlgorithmDescriptor | undefined
+  maxEncodedKey: number
+}
+
+type MulticodecDescriptor = { name: string; multicodec: Uint8Array; maxEncodedKey: number }
+
+function startsWith(bytes: Uint8Array, prefix: Uint8Array): boolean {
+  return bytes.length >= prefix.length && prefix.every((byte, index) => bytes[index] === byte)
+}
+
+function descriptorMap<TDescriptor extends MulticodecDescriptor>(
+  descriptors: ReadonlyArray<TDescriptor>,
+): Map<string, TDescriptor> {
+  const byName = new Map<string, TDescriptor>()
+  for (const descriptor of descriptors) {
+    if (byName.has(descriptor.name)) throw new Error('Duplicate algorithm name')
+    for (const previous of byName.values()) {
+      if (
+        startsWith(descriptor.multicodec, previous.multicodec) ||
+        startsWith(previous.multicodec, descriptor.multicodec)
+      ) {
+        throw new Error('Overlapping multicodec prefix')
+      }
+    }
+    byName.set(descriptor.name, descriptor)
+  }
+  return byName
+}
+
+export function createSignatureAlgorithms(
+  descriptors: ReadonlyArray<SignatureAlgorithmDescriptor>,
+): SignatureAlgorithms {
+  const entries = descriptors.slice()
+  const byName = descriptorMap(entries)
+  return {
+    descriptors: entries,
+    get: (name) => byName.get(name),
+    splitMulticodec(bytes) {
+      for (const descriptor of entries) {
+        if (startsWith(bytes, descriptor.multicodec)) {
+          return { descriptor, publicKey: bytes.subarray(descriptor.multicodec.length) }
+        }
+      }
+      return null
+    },
+    maxEncodedKey: entries.reduce((max, descriptor) => Math.max(max, descriptor.maxEncodedKey), 0),
+  }
+}
+
+export function createAgreementAlgorithms(
+  descriptors: ReadonlyArray<AgreementAlgorithmDescriptor>,
+): AgreementAlgorithms {
+  const entries = descriptors.slice()
+  const byName = descriptorMap(entries)
+  return {
+    descriptors: entries,
+    get: (name) => byName.get(name),
+    maxEncodedKey: entries.reduce((max, descriptor) => Math.max(max, descriptor.maxEncodedKey), 0),
+  }
+}
+
+export const SIGNATURE_ALGORITHM_DESCRIPTORS: ReadonlyArray<SignatureAlgorithmDescriptor> = [
+  {
+    name: 'ES256',
+    multicodec: new Uint8Array([0x80, 0x24]),
+    didKeyLength: 33,
+    verifyKeyLengths: [33, 65],
+    signatureLength: 64,
+    maxEncodedKey: 64,
+    abiID: 2,
+    signs: false,
+  },
+  {
+    name: 'EdDSA',
+    multicodec: new Uint8Array([0xed, 0x01]),
+    didKeyLength: 32,
+    verifyKeyLengths: [32],
+    signatureLength: 64,
+    maxEncodedKey: 64,
+    abiID: 1,
+    signs: true,
+  },
+]
+
+export const AGREEMENT_ALGORITHM_DESCRIPTORS: ReadonlyArray<AgreementAlgorithmDescriptor> = [
+  {
+    name: 'X25519',
+    multicodec: new Uint8Array([0xec, 0x01]),
+    publicKeyLength: 32,
+    maxEncodedKey: 64,
+  },
+]
+
+export const signatureAlgorithms = createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS)
+export const agreementAlgorithms = createAgreementAlgorithms(AGREEMENT_ALGORITHM_DESCRIPTORS)

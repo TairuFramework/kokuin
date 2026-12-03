@@ -1,14 +1,14 @@
 import type {
-  CryptoAlgorithm,
   CryptoProvider,
   CryptoProviderBlake3BatchParams,
   CryptoProviderBlake3Params,
   CryptoProviderSignBatchParams,
   CryptoProviderSignParams,
+  SignatureAlgorithmName,
   SignItem,
   VerifyItem,
 } from '@kokuin/crypto'
-import { assertUnsharedBytes } from '@kokuin/crypto'
+import { assertUnsharedBytes, signatureAlgorithms } from '@kokuin/crypto'
 
 import type { ByteView, Crypto, CryptoRequest } from './Crypto.nitro.js'
 
@@ -19,18 +19,19 @@ function view(value: Uint8Array): ByteView {
   return { buffer: value.buffer, offset: value.byteOffset, length: value.byteLength }
 }
 
-function algorithm(alg: CryptoAlgorithm): number {
-  if (alg === 'EdDSA') return 1
-  if (alg === 'ES256') return 2
-  throw new TypeError('Unsupported verification algorithm')
+function algorithm(alg: SignatureAlgorithmName): number {
+  const descriptor = signatureAlgorithms.get(alg)
+  if (!descriptor) throw new TypeError('Unsupported verification algorithm')
+  return descriptor.abiID
 }
 
-function signingRequest(alg: 'EdDSA', item: SignItem): CryptoRequest {
-  if (alg !== 'EdDSA') throw new TypeError('Unsupported signing algorithm')
+function signingRequest(alg: SignatureAlgorithmName, item: SignItem): CryptoRequest {
+  const descriptor = signatureAlgorithms.get(alg)
+  if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
   if (item.privateKey.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
   return {
     operation: 1,
-    algorithm: 1,
+    algorithm: descriptor.abiID,
     key: view(item.privateKey),
     message: view(item.message),
     signature: view(EMPTY),
@@ -79,16 +80,19 @@ export function providerFor(bridge: Pick<Crypto, 'abiVersion' | 'execute'>): Cry
   if (bridge.abiVersion !== 1) throw new Error('Native crypto ABI mismatch')
   return {
     async sign({ alg, privateKey, message }: CryptoProviderSignParams): Promise<Uint8Array> {
+      const descriptor = signatureAlgorithms.get(alg)
+      if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
       return decode(
         await bridge.execute([signingRequest(alg, { privateKey, message })]),
         1,
-        64,
+        descriptor.signatureLength,
       )[0] as Uint8Array
     },
     async signBatch({ alg, items }: CryptoProviderSignBatchParams): Promise<Array<Uint8Array>> {
-      if (alg !== 'EdDSA') throw new TypeError('Unsupported signing algorithm')
+      const descriptor = signatureAlgorithms.get(alg)
+      if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
       const requests = items.map((item) => signingRequest(alg, item))
-      return decode(await bridge.execute(requests), requests.length, 64)
+      return decode(await bridge.execute(requests), requests.length, descriptor.signatureLength)
     },
     async verify({ alg, signature, message, publicKey }: VerifyItem): Promise<boolean> {
       return verified(
