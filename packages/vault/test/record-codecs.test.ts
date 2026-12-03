@@ -1,6 +1,7 @@
 import { recordPayloadDigest } from '@kokuin/records'
 import { randomIdentity } from '@kokuin/token'
-import { canonicalStringify, fromUTF, toB64U } from '@sozai/codec'
+import { fromUTF, toB64U } from '@sozai/codec'
+import { canonicalStringify } from '@sozai/json'
 import { expect, test } from 'vitest'
 
 import {

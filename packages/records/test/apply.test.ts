@@ -8,8 +8,9 @@ import {
   verifyToken,
 } from '@kokuin/token'
 import { blake3 } from '@noble/hashes/blake3.js'
-import { canonicalStringify, fromUTF, toB64U } from '@sozai/codec'
+import { fromUTF, toB64U } from '@sozai/codec'
 import { HLC, type HLCTimestamp } from '@sozai/hlc'
+import { canonicalStringify } from '@sozai/json'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {

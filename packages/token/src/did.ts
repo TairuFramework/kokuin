@@ -1,4 +1,5 @@
 import { base58 } from '@scure/base'
+import { concatBytes, equalBytes } from '@sozai/bytes'
 
 import type { DIDResolver } from './cache.js'
 import { findMethodResolver, type MethodRegistry, type ResolvedSigningKey } from './method.js'
@@ -34,16 +35,6 @@ const PREFIX = 'did:key:z'
 // encodes to 48 base58 characters. Bound before decoding — base58.decode is O(n^2).
 const MAX_DID_KEY_ENCODED = 64
 
-function isCodecMatch(codec: Uint8Array, bytes: Uint8Array): boolean {
-  if (bytes.length < codec.length) return false
-  for (let i = 0; i < codec.length; i++) {
-    if (bytes[i] !== codec[i]) {
-      return false
-    }
-  }
-  return true
-}
-
 /**
  * Split multicodec-prefixed key bytes into their algorithm and the raw public key, or `null` when
  * the prefix names no algorithm this package knows.
@@ -54,7 +45,7 @@ export function getAlgorithmAndPublicKey(
   bytes: Uint8Array,
 ): [SignatureAlgorithm, Uint8Array] | null {
   for (const [alg, codec] of Object.entries(CODECS)) {
-    if (isCodecMatch(codec, bytes)) {
+    if (equalBytes(codec, bytes.subarray(0, codec.length))) {
       return [alg as SignatureAlgorithm, new Uint8Array(bytes.subarray(codec.length))]
     }
   }
@@ -65,11 +56,7 @@ export function getAlgorithmAndPublicKey(
 export type GetDIDParams = { codec: Uint8Array; publicKey: Uint8Array }
 
 export function getDID({ publicKey, codec }: GetDIDParams): DIDString {
-  const bytes = new Uint8Array(codec.length + publicKey.length)
-  codec.forEach((v, i) => {
-    bytes[i] = v
-  })
-  bytes.set(publicKey, codec.length)
+  const bytes = concatBytes([codec, publicKey])
   return `${PREFIX}${base58.encode(bytes)}`
 }
 
@@ -451,7 +438,7 @@ export function getAgreementKey(doc: DIDDoc): Uint8Array | null {
       // otherwise-good keyAgreement list — skip it, consistent with a missing method above.
       continue
     }
-    if (!isCodecMatch(CODEC_X25519_PUB, bytes)) {
+    if (!equalBytes(CODEC_X25519_PUB, bytes.subarray(0, CODEC_X25519_PUB.length))) {
       continue
     }
     const publicKey = bytes.slice(CODEC_X25519_PUB.length)

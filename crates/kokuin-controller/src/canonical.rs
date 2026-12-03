@@ -2,7 +2,7 @@
 
 use kokuin_token::multibase;
 use serde_json::Value;
-use sozai_codec::canonical;
+use sozai_json::canonical;
 
 /// Deepest nesting the canonicalizer encodes; the top-level value is depth 1 (`MAX_CANONICAL_DEPTH`).
 pub const MAX_CANONICAL_DEPTH: usize = 64;
@@ -55,12 +55,12 @@ pub(crate) fn digest_of(value: &Value) -> String {
 }
 
 /// Shared JSON input bound; retained as part of the controller's public API.
-pub use sozai_codec::json::MAX_DEPTH as MAX_INPUT_DEPTH;
-pub(crate) use sozai_codec::json::dismantle;
+pub use sozai_json::json::MAX_DEPTH as MAX_INPUT_DEPTH;
+pub(crate) use sozai_json::json::dismantle;
 
 /// Bound caller-provided JSON before any recursive processing.
 pub(crate) fn within_input_depth(value: &Value) -> bool {
-    sozai_codec::json::check_value_depth(value, MAX_INPUT_DEPTH)
+    sozai_json::json::check_value_depth(value, MAX_INPUT_DEPTH)
 }
 
 /// [`digest_of`] a JSON string, as `digestOf(key)` reads an encoded key.

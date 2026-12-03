@@ -40,7 +40,9 @@
     "@noble/ciphers": "catalog:",
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
-    "@sozai/codec": "catalog:"
+    "@sozai/bytes": "catalog:",
+    "@sozai/codec": "catalog:",
+    "@sozai/json": "catalog:"
   },
   "publishConfig": {
     "access": "public"

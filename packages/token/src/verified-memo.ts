@@ -1,3 +1,5 @@
+import { equalBytes } from '@sozai/bytes'
+
 import type { SignatureAlgorithm } from './schemas.js'
 import type { Verifier } from './verifier.js'
 
@@ -39,14 +41,6 @@ function bytesKey(bytes: Uint8Array): string {
  */
 function memoKey(alg: SignatureAlgorithm, signature: Uint8Array, publicKey: Uint8Array): string {
   return `${alg}:${publicKey.length}:${bytesKey(publicKey)}${bytesKey(signature)}`
-}
-
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false
-  }
-  return true
 }
 
 /** Store `message`, which the caller hands over: it must be a private copy. */
@@ -95,7 +89,7 @@ export function memoizeVerifier(alg: SignatureAlgorithm, verify: Verifier): Veri
     const key = cacheable ? `${scope}:${memoKey(alg, signature, publicKey)}` : undefined
     if (key !== undefined) {
       const known = verified.get(key)
-      if (known !== undefined && sameBytes(known, message)) {
+      if (known !== undefined && equalBytes(known, message)) {
         // Refreshed, so the least recently *used* entry is the one evicted.
         verified.delete(key)
         verified.set(key, known)

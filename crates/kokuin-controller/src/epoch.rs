@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
-use sozai_codec::compare_utf16;
+use sozai_json::compare_utf16;
 
 use crate::canonical::{canonical_text, digest_of};
 use crate::events::{MemberEntry, key_from_target, verify_signatures};

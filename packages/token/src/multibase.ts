@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { base58 } from '@scure/base'
+import { concatBytes, equalBytes } from '@sozai/bytes'
 
 const MULTIBASE_BASE58BTC = 'z'
 const MULTIHASH_SHA256_CODE = 0x12
@@ -22,11 +23,7 @@ export function decodeMultibase(value: string): Uint8Array {
 
 export function multihashSHA256(bytes: Uint8Array): Uint8Array {
   const digest = sha256(bytes)
-  const out = new Uint8Array(2 + digest.length)
-  out[0] = MULTIHASH_SHA256_CODE
-  out[1] = MULTIHASH_SHA256_LENGTH
-  out.set(digest, 2)
-  return out
+  return concatBytes([new Uint8Array([MULTIHASH_SHA256_CODE, MULTIHASH_SHA256_LENGTH]), digest])
 }
 
 export type VerifyMultihashParams = { multihash: Uint8Array; bytes: Uint8Array }
@@ -36,8 +33,5 @@ export function verifyMultihash({ bytes, multihash }: VerifyMultihashParams): bo
   if (multihash[0] !== MULTIHASH_SHA256_CODE) return false
   if (multihash[1] !== MULTIHASH_SHA256_LENGTH) return false
   const expected = sha256(bytes)
-  for (let i = 0; i < MULTIHASH_SHA256_LENGTH; i++) {
-    if (multihash[2 + i] !== expected[i]) return false
-  }
-  return true
+  return equalBytes(multihash.subarray(2), expected)
 }

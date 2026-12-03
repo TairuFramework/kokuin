@@ -1,3 +1,4 @@
+import { concatBytes } from '@sozai/bytes'
 import type { Runtime } from '@sozai/runtime'
 
 import { assertSecureURL } from './secure-url.js'
@@ -153,17 +154,7 @@ async function readCappedText(response: Response, maxBytes: number): Promise<str
     }
   }
 
-  return new TextDecoder().decode(concat(chunks, total))
-}
-
-function concat(chunks: Array<Uint8Array>, total: number): Uint8Array {
-  const out = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    out.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return out
+  return new TextDecoder().decode(concatBytes(chunks))
 }
 
 function byteLength(text: string): number {

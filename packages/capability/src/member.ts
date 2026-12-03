@@ -4,6 +4,7 @@ import {
   type ResolvedSigningKey,
   signingKeysOf,
 } from '@kokuin/token'
+import { equalBytes } from '@sozai/bytes'
 
 import { assertAudienceNotRevoked } from './audience.js'
 import { assertNonExpired, assertValidIssuedAt, assertValidNotBefore } from './time.js'
@@ -52,10 +53,6 @@ export function isMemberClaim(value: unknown): value is MemberClaim {
   return typeof add === 'string' && add !== '' && Number.isSafeInteger(g) && (g as number) >= 0
 }
 
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, i) => byte === b[i])
-}
-
 /**
  * Whether `iss` carries exactly `pinned` as its signing key: one key, Ed25519, byte-equal. Total:
  * an identifier that claims to carry a key and does not (`signingKeysOf` throws, a `did:peer:4` long
@@ -76,7 +73,7 @@ function carriesExactly(iss: string, pinned: ResolvedSigningKey): boolean {
     key != null &&
     key.alg === 'EdDSA' &&
     pinned.alg === 'EdDSA' &&
-    bytesEqual(key.publicKey, pinned.publicKey)
+    equalBytes(key.publicKey, pinned.publicKey)
   )
 }
 

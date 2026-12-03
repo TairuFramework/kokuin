@@ -42,7 +42,9 @@
     "@noble/hashes": "catalog:",
     "@scure/base": "catalog:",
     "@sozai/async": "catalog:",
+    "@sozai/bytes": "catalog:",
     "@sozai/codec": "catalog:",
+    "@sozai/json": "catalog:",
     "@sozai/otel": "catalog:",
     "@sozai/schema": "catalog:"
   },

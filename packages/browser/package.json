@@ -40,6 +40,7 @@
     "@noble/curves": "catalog:",
     "@sozai/async": "catalog:",
     "@sozai/codec": "catalog:",
+    "@sozai/json": "catalog:",
     "@sozai/log": "catalog:",
     "@sozai/otel": "catalog:"
   },

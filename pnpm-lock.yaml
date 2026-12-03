@@ -237,9 +237,12 @@ catalogs:
     '@sozai/async':
       specifier: ^0.4.4
       version: 0.4.4
+    '@sozai/bytes':
+      specifier: ^0.1.0
+      version: 0.1.0
     '@sozai/codec':
-      specifier: ^0.4.4
-      version: 0.4.4
+      specifier: ^0.5.0
+      version: 0.5.0
     '@sozai/hlc':
       specifier: ^0.1.2
       version: 0.1.2
@@ -247,8 +250,8 @@ catalogs:
       specifier: ^0.1.0
       version: 0.1.0
     '@sozai/json':
-      specifier: ^0.3.0
-      version: 0.3.0
+      specifier: ^0.4.0
+      version: 0.4.0
     '@sozai/lock':
       specifier: ^0.1.2
       version: 0.1.2
@@ -367,7 +370,10 @@ importers:
         version: 0.4.4
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
+      '@sozai/json':
+        specifier: 'catalog:'
+        version: 0.4.0
       '@sozai/log':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -390,6 +396,9 @@ importers:
       '@kokuin/token':
         specifier: workspace:^
         version: link:../token
+      '@sozai/bytes':
+        specifier: 'catalog:'
+        version: 0.1.0
     devDependencies:
       '@kokuin/controller':
         specifier: workspace:^
@@ -400,6 +409,12 @@ importers:
       '@kokuin/test-utils':
         specifier: workspace:^
         version: link:../test-utils
+      '@sozai/codec':
+        specifier: 'catalog:'
+        version: 0.5.0
+      '@sozai/json':
+        specifier: 'catalog:'
+        version: 0.4.0
 
   packages/controller:
     dependencies:
@@ -418,9 +433,12 @@ importers:
       '@scure/base':
         specifier: 'catalog:'
         version: 2.4.0
+      '@sozai/bytes':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.3.0
+        version: 0.4.0
       micro-key-producer:
         specifier: 'catalog:'
         version: 0.10.2
@@ -604,7 +622,7 @@ importers:
         version: link:../token
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
       '@sozai/lock':
         specifier: 'catalog:'
         version: 0.1.2
@@ -638,7 +656,7 @@ importers:
         version: link:../token
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
       '@sozai/log':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -673,9 +691,15 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.4.0
+      '@sozai/bytes':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
+      '@sozai/json':
+        specifier: 'catalog:'
+        version: 0.4.0
 
   packages/keystore-conformance:
     dependencies:
@@ -691,9 +715,15 @@ importers:
       '@kokuin/token':
         specifier: workspace:^
         version: link:../token
+      '@sozai/bytes':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
+      '@sozai/json':
+        specifier: 'catalog:'
+        version: 0.4.0
       '@sozai/log':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -727,7 +757,7 @@ importers:
         version: 2.1.2
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
       '@sozai/lock':
         specifier: 'catalog:'
         version: 0.1.2
@@ -747,9 +777,12 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.4.0
+      '@sozai/bytes':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
       '@sozai/http-util':
         specifier: 'catalog:'
         version: 0.1.0
@@ -777,15 +810,18 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.4.0
+      '@sozai/bytes':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
       '@sozai/hlc':
         specifier: 'catalog:'
         version: 0.1.2
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.3.0
+        version: 0.4.0
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -855,10 +891,16 @@ importers:
       '@kokuin/vault':
         specifier: workspace:^
         version: link:../vault
+      '@sozai/bytes':
+        specifier: 'catalog:'
+        version: 0.1.0
     devDependencies:
       '@hozon/node-sqlite':
         specifier: 'catalog:'
         version: 0.3.1
+      '@sozai/codec':
+        specifier: 'catalog:'
+        version: 0.5.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.9
@@ -892,9 +934,15 @@ importers:
       '@sozai/async':
         specifier: 'catalog:'
         version: 0.4.4
+      '@sozai/bytes':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
+      '@sozai/json':
+        specifier: 'catalog:'
+        version: 0.4.0
       '@sozai/otel':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -937,13 +985,13 @@ importers:
         version: 2.4.0
       '@sozai/codec':
         specifier: 'catalog:'
-        version: 0.4.4
+        version: 0.5.0
       '@sozai/hlc':
         specifier: 'catalog:'
         version: 0.1.2
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.3.0
+        version: 0.4.0
       '@sozai/runtime':
         specifier: 'catalog:'
         version: 0.1.1
@@ -3246,8 +3294,11 @@ packages:
   '@sozai/async@0.4.4':
     resolution: {integrity: sha512-M4Qp5BVkz+P8muWPvgiapVo/eT6k95/EB79F2G9sn9SoCImE1sFDd2o74A/KmmYbkQeiMOFKN0mJs6nxgMs7Sw==}
 
-  '@sozai/codec@0.4.4':
-    resolution: {integrity: sha512-B4vSVd1XDC8hkeOQz48Q3ND8+CQsY5LEmnVbn36QKj5EnB5Oy3H9fWlctZxrtEtycdDa44fSD2fekkC5RnlStA==}
+  '@sozai/bytes@0.1.0':
+    resolution: {integrity: sha512-ADQhbN6mHjc7XePBh2W1Bo/fyTHSITRGlzgWmldcrbdmWIfNrf7LUpkrhB5b2u1rN/ijy8MFlEnl0ZRXwnwskg==}
+
+  '@sozai/codec@0.5.0':
+    resolution: {integrity: sha512-yhZYnhdHFmT+qGLe3C43DQe6vu0VJUJXHWtBiDcT3Sl+0X5y8fAXTfzclPXE8j6wCNMXqlsew5LZbFfZwos1Yw==}
 
   '@sozai/hlc@0.1.2':
     resolution: {integrity: sha512-Vhpt/Fl3bJ3vlVa1gABY+6crxQQox1BlgX49kF/5OOh19ojw7AqloK38ppr6wq1IxNsSv6CNTRnQ2/BoP6LV1g==}
@@ -3257,6 +3308,9 @@ packages:
 
   '@sozai/json@0.3.0':
     resolution: {integrity: sha512-ArThPadz4kZjDqVnHI+UROwervbL9riIEYQ4b0g9e9mtA22EZ54lvNgsNvEUHL+oK53tlhgmHsgO2w5FwCTrhg==}
+
+  '@sozai/json@0.4.0':
+    resolution: {integrity: sha512-9x89FjWwdlftCp844MtQc/B40Hej/NghRFXcDhp0iIWGPy0PGYIsBJqELaYH1LDxyWAgo1UkgKhootyTjn4hvw==}
 
   '@sozai/lock@0.1.2':
     resolution: {integrity: sha512-OiC2CI9KULPQhlrIBJ6OcGbvIh5CD45gcVU+4YNs52tkzJtCb3jC2ThhPea3CLkpBbOnByJoqRRoZouqQKucfw==}
@@ -8622,15 +8676,19 @@ snapshots:
 
   '@sozai/async@0.4.4': {}
 
-  '@sozai/codec@0.4.4':
-    dependencies:
-      '@sozai/json': 0.3.0
+  '@sozai/bytes@0.1.0': {}
+
+  '@sozai/codec@0.5.0': {}
 
   '@sozai/hlc@0.1.2': {}
 
   '@sozai/http-util@0.1.0': {}
 
   '@sozai/json@0.3.0': {}
+
+  '@sozai/json@0.4.0':
+    dependencies:
+      '@sozai/codec': 0.5.0
 
   '@sozai/lock@0.1.2':
     dependencies:

@@ -1,6 +1,7 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { CODECS, createSigningIdentity, getDID, stringifyToken } from '@kokuin/token'
-import { b64uFromJSON, toB64U } from '@sozai/codec'
+import { toB64U } from '@sozai/codec'
+import { b64uFromJSON } from '@sozai/json'
 import { expect, test } from 'vitest'
 
 import { checkCapability, checkDelegationChain, createCapability } from '../src/delegation.js'

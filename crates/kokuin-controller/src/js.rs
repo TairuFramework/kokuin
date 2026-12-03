@@ -4,7 +4,7 @@
 //! it with these rules rather than rejecting it.
 
 use serde_json::Value;
-use sozai_codec::canonical::format_number;
+use sozai_json::canonical::format_number;
 
 /// `value[key]` for a JSON value: only an object has named properties here. An array's are its
 /// indices and `length`, which the fold never reads.

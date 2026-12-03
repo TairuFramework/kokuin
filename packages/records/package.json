@@ -37,6 +37,7 @@
     "@kokuin/crypto": "workspace:^",
     "@kokuin/token": "workspace:^",
     "@noble/hashes": "catalog:",
+    "@sozai/bytes": "catalog:",
     "@sozai/codec": "catalog:",
     "@sozai/hlc": "catalog:",
     "@sozai/json": "catalog:"

@@ -58,10 +58,11 @@ catalog:
   '@opentelemetry/api': ^1.10.0
   '@opentelemetry/sdk-trace': ^3.1.1
   '@sozai/async': ^0.4.4
-  '@sozai/codec': ^0.4.4
+  '@sozai/bytes': ^0.1.0
+  '@sozai/codec': ^0.5.0
   '@sozai/hlc': ^0.1.2
   '@sozai/http-util': ^0.1.0
-  '@sozai/json': ^0.3.0
+  '@sozai/json': ^0.4.0
   '@sozai/lock': ^0.1.2
   '@sozai/log': ^0.4.0
   '@sozai/otel': ^0.4.0

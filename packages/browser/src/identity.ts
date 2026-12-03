@@ -12,7 +12,8 @@ import {
 } from '@kokuin/token'
 import { x25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
-import { b64uFromJSON, fromUTF, toB64U } from '@sozai/codec'
+import { fromUTF, toB64U } from '@sozai/codec'
+import { b64uFromJSON } from '@sozai/json'
 
 import { type BrowserKeyRecord, getES256PublicKey, type LegacyES256Record } from './utils.js'
 
