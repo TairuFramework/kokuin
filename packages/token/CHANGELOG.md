@@ -1,5 +1,11 @@
 # @kokuin/token
 
+## 0.8.1
+
+### Patch Changes
+
+- Remove the unused internal memo reset helpers.
+
 ## 0.8.0
 
 ### Minor Changes

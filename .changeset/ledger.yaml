@@ -271,6 +271,10 @@
   dir: packages/records
   intents:
     - sozai-package-split
+"@kokuin/records@0.7.4":
+  dir: packages/records
+  intents:
+    - remove-memo-clear-helpers
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -409,6 +413,10 @@
   dir: packages/token
   intents:
     - sozai-package-split
+"@kokuin/token@0.8.1":
+  dir: packages/token
+  intents:
+    - remove-memo-clear-helpers
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:
