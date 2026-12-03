@@ -1,7 +1,6 @@
 {
   "name": "@kokuin/keystore-conformance",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Framework-agnostic conformance suite for KeyStore/KeyEntry backends",
   "license": "MIT",
   "sideEffects": false,
@@ -25,5 +24,8 @@
   },
   "dependencies": {
     "@kokuin/token": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

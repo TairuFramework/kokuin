@@ -1,7 +1,6 @@
 {
   "name": "@kokuin/controller-conformance",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Contract suite for did:kokuin controller implementations",
   "license": "MIT",
   "sideEffects": false,
@@ -20,5 +19,8 @@
     "build:js": "del-cli 'lib/**/*.js' && swc src -d ./lib --config-file ../../node_modules/@kigu/dev/swc.json --strip-leading-paths",
     "build:types": "del-cli 'lib/**/*.d.ts' 'lib/**/*.d.ts.map' && tsc --emitDeclarationOnly --skipLibCheck",
     "test:types": "tsc --noEmit --skipLibCheck -p tsconfig.test.json"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
