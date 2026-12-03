@@ -2,7 +2,7 @@ import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { randomIdentity } from '@kokuin/token'
 import { fromB64U, toB64U } from '@sozai/codec'
 import { HLC } from '@sozai/hlc'
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 
 import { applyRecordChunk } from '../src/apply.js'
 import { RECORD_OP_MEMO_SIZE, signRecordOp, verifySignedRecord } from '../src/op.js'
@@ -28,27 +28,25 @@ async function records(prefix = ''): Promise<Array<SignedRecord>> {
   )
 }
 
-let fillerRows: Promise<Array<SignedRecord>> | undefined
-function filler(): Promise<Array<SignedRecord>> {
-  fillerRows ??= (async () => {
-    const identity = randomIdentity()
-    const rows: Array<SignedRecord> = []
-    for (let index = 0; index < RECORD_OP_MEMO_SIZE; index++) {
+// Signed once up front: a thousand signatures is slow on CI runners.
+let filler: Array<SignedRecord> = []
+beforeAll(async () => {
+  const identity = randomIdentity()
+  filler = await Promise.all(
+    Array.from({ length: RECORD_OP_MEMO_SIZE }, async (_, index) => {
       const claim = {
         ...claimFixture,
         id: `filler-${index}`,
         hlc: HLC.serialize({ wallTime: Date.parse('2026-01-01'), counter: 0, nodeID: 'node' }),
       }
-      rows.push({
+      return {
         ...claim,
         payload: new Uint8Array([1, 2, 3]),
         ...(await signRecordOp({ identity, claim, opKind: 'test/op' })),
-      })
-    }
-    return rows
-  })()
-  return fillerRows
-}
+      }
+    }),
+  )
+}, 120_000)
 
 function countingProvider(overrides: Partial<CryptoProvider> = {}) {
   const batches: Array<number> = []
@@ -80,7 +78,7 @@ function countingProvider(overrides: Partial<CryptoProvider> = {}) {
           return items.map(() => true)
         },
       }
-      for (const row of await filler()) {
+      for (const row of filler) {
         expect(
           await verifySignedRecord({ record: row, opKind: 'test/op', crypto: accepting }),
         ).not.toBeNull()
@@ -267,7 +265,9 @@ test('sequential cold chunks each dispatch their own batch', async () => {
   expect(p.singles()).toBe(0)
 })
 
-test('token memo survives sequential chunks after record ops are evicted', async () => {
+test('token memo survives sequential chunks after record ops are evicted', {
+  timeout: 60_000,
+}, async () => {
   const rows = await records('token-warm-')
   const p = countingProvider()
   expect((await apply(rows, p.crypto).pending).applied).toBe(3)
