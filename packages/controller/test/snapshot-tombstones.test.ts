@@ -49,13 +49,16 @@ async function folded(members: Array<MemberEntry>, removed: unknown) {
         icp,
         {
           event,
-          sigs: await signEvent(event, [
-            deriveKeyPair({
-              seed,
-              path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-              alg: 'EdDSA',
-            }).privateKey,
-          ]),
+          sigs: await signEvent(
+            event,
+            [
+              deriveKeyPair({
+                seed,
+                path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
+                alg: 'EdDSA',
+              }).privateKey,
+            ].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+          ),
         },
       ],
       events: [],
@@ -223,9 +226,12 @@ describe('tombstones in resets', () => {
       const signed = {
         ...reset,
         event,
-        sigs: await signEvent(event, [
-          deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey,
-        ]),
+        sigs: await signEvent(
+          event,
+          [deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey].map(
+            (privateKey) => ({ alg: 'EdDSA', privateKey }),
+          ),
+        ),
       }
       expect(
         await verifyReset({ signed: signed as SignedEvent<RotateEvent>, inception: icp.event }),
@@ -250,9 +256,12 @@ describe('tombstones in resets', () => {
     const signed = {
       ...reset,
       event,
-      sigs: await signEvent(event, [
-        deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey,
-      ]),
+      sigs: await signEvent(
+        event,
+        [deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey].map(
+          (privateKey) => ({ alg: 'EdDSA', privateKey }),
+        ),
+      ),
     }
     expect(await verifyReset({ signed, inception: icp.event })).toBe(false)
     expect(await verifyReset({ signed: reset, inception: icp.event })).toBe(true)
@@ -273,13 +282,16 @@ describe('tombstones in resets', () => {
               icp,
               {
                 event: half,
-                sigs: await signEvent(half, [
-                  deriveKeyPair({
-                    seed,
-                    path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-                    alg: 'EdDSA',
-                  }).privateKey,
-                ]),
+                sigs: await signEvent(
+                  half,
+                  [
+                    deriveKeyPair({
+                      seed,
+                      path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
+                      alg: 'EdDSA',
+                    }).privateKey,
+                  ].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+                ),
               },
             ],
             events: [],

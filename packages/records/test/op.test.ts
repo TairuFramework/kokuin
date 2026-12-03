@@ -1,10 +1,13 @@
 import {
   createIdentity,
+  getDIDForKey,
   normalizeDID,
   randomIdentity,
   type SigningIdentity,
   stringifyToken,
+  verifyToken,
 } from '@kokuin/token'
+import { p256 } from '@noble/curves/nist.js'
 import { blake3 } from '@noble/hashes/blake3.js'
 import { b64uFromUTF, fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { HLC } from '@sozai/hlc'
@@ -15,6 +18,7 @@ import {
   canonicalRecordClaim,
   isRecordClaim,
   MAX_RECORD_ID_LENGTH,
+  RECORD_OP_ALGORITHMS,
   type RecordClaim,
   RecordClaimError,
   rangeLeaf,
@@ -724,4 +728,19 @@ test('record ops verify only in their signing replay domain', async () => {
   const signed = await signRecordOp({ identity, claim, opKind: 'a/op' })
   expect(await verifyRecordOp({ opJWT: signed.opJWT, opKind: 'a/op' })).not.toBeNull()
   expect(await verifyRecordOp({ opJWT: signed.opJWT, opKind: 'b/op' })).toBeNull()
+})
+
+test('refuses a record op whose header names an algorithm outside the record op policy', async () => {
+  expect(RECORD_OP_ALGORITHMS).toEqual(['EdDSA'])
+  const privateKey = new Uint8Array(32).fill(3)
+  const iss = getDIDForKey({ alg: 'ES256', publicKey: p256.getPublicKey(privateKey) })
+  const claim = await liveClaim(randomIdentity(), new Uint8Array([1]))
+  const header = b64uFromUTF(JSON.stringify({ alg: 'ES256', typ: 'JWT' }))
+  const payload = b64uFromUTF(
+    JSON.stringify({ iss, kind: TEST_OP_KIND, claim: toB64U(canonicalRecordClaim(claim)) }),
+  )
+  const data = `${header}.${payload}`
+  const opJWT = `${data}.${toB64U(p256.sign(fromUTF(data), privateKey))}`
+  expect(await verifyToken({ token: opJWT })).toHaveProperty('verifiedPublicKey')
+  expect(await verifyRecordOp({ opJWT, opKind: TEST_OP_KIND })).toBeNull()
 })

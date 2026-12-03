@@ -232,7 +232,13 @@ describe.each(['available', 'removed'])('structuredClone %s', (runtime) => {
       path: authorityPath({ profile, gen: 0, seq: 0 }),
       alg: 'EdDSA',
     }).privateKey
-    const signed = { event, sigs: await signEvent(event, [privateKey]) }
+    const signed = {
+      event,
+      sigs: await signEvent(
+        event,
+        [privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+      ),
+    }
     const owned = snapshotEntries([signed])[0] as typeof signed
     expect(Object.hasOwn(owned.event.extra, 'optional')).toBe(true)
     expect(owned.event.extra.optional).toBeUndefined()

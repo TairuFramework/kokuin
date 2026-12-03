@@ -1,5 +1,6 @@
 import type { ResolvedSigningKey } from '@kokuin/token'
 import { normalizeDID, signingKeysOf } from '@kokuin/token'
+import { equalBytes } from '@sozai/bytes'
 
 import { digestOf } from './canonical.js'
 import {
@@ -9,7 +10,8 @@ import {
   type MemberEntry,
   type StateSnapshot,
 } from './events.js'
-import { encodeKey, tryDecodeKey } from './keys.js'
+import { tryDecodeKeyIn } from './keys.js'
+import { MEMBER_PIN_ALGORITHMS } from './policy.js'
 
 /** What a non-reset rotate missing either half of its state snapshot fails with. */
 export const ROTATE_NEEDS_SNAPSHOT = 'rotate carries no state snapshot'
@@ -49,11 +51,14 @@ export function memberCarriesKey(did: string, key: string): boolean {
   if (keys == null || keys.length !== 1) {
     return false
   }
+  const pinned = tryDecodeKeyIn({ value: key, signing: MEMBER_PIN_ALGORITHMS, agreement: [] })
   const [carried] = keys
   return (
     carried != null &&
-    carried.alg === 'EdDSA' &&
-    encodeKey({ publicKey: carried.publicKey, alg: 'EdDSA' }) === key
+    pinned != null &&
+    carried.alg === pinned.alg &&
+    MEMBER_PIN_ALGORITHMS.includes(carried.alg) &&
+    equalBytes(carried.publicKey, pinned.publicKey)
   )
 }
 
@@ -189,7 +194,10 @@ export function validateSnapshot(params: ValidateSnapshotParams): string | null 
   const adds = new Set<string>()
   const pins = new Set<string>()
   for (const entry of members) {
-    if (!isMemberEntry(entry) || tryDecodeKey(entry.key)?.alg !== 'EdDSA') {
+    if (
+      !isMemberEntry(entry) ||
+      tryDecodeKeyIn({ value: entry.key, signing: MEMBER_PIN_ALGORITHMS, agreement: [] }) == null
+    ) {
       return SNAPSHOT_MALFORMED
     }
     if (adds.has(entry.add) || pins.has(entry.key)) {
@@ -199,7 +207,11 @@ export function validateSnapshot(params: ValidateSnapshotParams): string | null 
     pins.add(entry.key)
   }
   for (const entry of removed) {
-    if (!isMemberEntry(entry) || tryDecodeKey(entry.key)?.alg !== 'EdDSA' || adds.has(entry.add)) {
+    if (
+      !isMemberEntry(entry) ||
+      tryDecodeKeyIn({ value: entry.key, signing: MEMBER_PIN_ALGORITHMS, agreement: [] }) == null ||
+      adds.has(entry.add)
+    ) {
       return SNAPSHOT_MALFORMED
     }
     adds.add(entry.add)

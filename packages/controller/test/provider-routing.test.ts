@@ -76,7 +76,11 @@ test('signing and verification use ordered provider batches over canonical bytes
   expect(p.signed).toHaveLength(1)
   expect(p.signed[0]?.[0]?.message).toEqual(canonicalBytes(icp.event))
   const keys = [new Uint8Array(32).fill(1), new Uint8Array(32).fill(2)]
-  const sigs = await signEvent(icp.event, keys, p)
+  const sigs = await signEvent(
+    icp.event,
+    keys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+    p,
+  )
   expect(sigs).toEqual(
     await Promise.all(
       keys.map(async (key) => {
@@ -252,7 +256,10 @@ test('root signature sets verify in bounded ordered batches', async () => {
   const keys = privateKeys.map((key) =>
     encodeKey({ publicKey: ed25519.getPublicKey(key), alg: 'EdDSA' }),
   )
-  const sigs = await signEvent(icp.event, privateKeys)
+  const sigs = await signEvent(
+    icp.event,
+    privateKeys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+  )
   const p = provider()
   expect(await verifySignatures({ event: icp.event, sigs, keys, crypto: p.crypto })).toBe(true)
   expect(p.verified.map((items) => items.length)).toEqual([4, 4, 4, 4, 1])
@@ -507,7 +514,10 @@ for (const invalidFirst of [true, false]) {
     const keys = privateKeys.map((key) =>
       encodeKey({ publicKey: ed25519.getPublicKey(key), alg: 'EdDSA' }),
     )
-    const sigs = await signEvent(icp.event, privateKeys)
+    const sigs = await signEvent(
+      icp.event,
+      privateKeys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+    )
     if (invalidFirst) sigs[0] = base64urlnopad.encode(new Uint8Array(64))
     const p = provider()
     expect(await verifySignatures({ event: icp.event, sigs, keys, crypto: p.crypto })).toBe(

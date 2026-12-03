@@ -69,6 +69,7 @@ export type {
   CreateInceptionParams,
   CreateResetParams,
   DidForParams,
+  SigningKey,
   VerifyInceptionParams,
   VerifyResetParams,
   VerifyRotateParams,
@@ -133,13 +134,14 @@ export {
   createControllerIdentity,
   createControllerIdentityWithKey,
 } from './identity.js'
-export type { EncodeKeyParams } from './keys.js'
+export type { EncodeKeyParams, TryDecodeKeyInParams } from './keys.js'
 export {
   decodeKey,
   encodeKey,
   type KeyAlgorithm,
   type TaggedKey,
   tryDecodeKey,
+  tryDecodeKeyIn,
 } from './keys.js'
 export {
   type ProvideControllerIdentityParams,
@@ -167,6 +169,11 @@ export {
   mergeLogs,
   pruneLog,
 } from './log.js'
+export {
+  CONTROLLER_AGREEMENT_ALGORITHMS,
+  CONTROLLER_SIGNING_ALGORITHMS,
+  MEMBER_PIN_ALGORITHMS,
+} from './policy.js'
 export type { EnumerateProfilesParams } from './profiles.js'
 export { enumerateProfiles, handleForDID, type ProfileEntry } from './profiles.js'
 export {

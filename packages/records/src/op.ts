@@ -1,4 +1,4 @@
-import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
+import { type CryptoProvider, nobleCrypto, type SignatureAlgorithmName } from '@kokuin/crypto'
 import {
   type CryptoOptions,
   findMethodResolver,
@@ -140,6 +140,8 @@ function isCanonicalCompactToken(opJWT: string): boolean {
   }
 }
 
+export const RECORD_OP_ALGORITHMS: ReadonlyArray<SignatureAlgorithmName> = ['EdDSA']
+
 function hasRecordOpEnvelope(
   payload: Record<string, unknown>,
   header: Record<string, unknown>,
@@ -164,7 +166,8 @@ function hasRecordOpEnvelope(
   const headerKeys = Object.keys(header).sort()
   const kid = header.kid
   return !(
-    header.alg !== 'EdDSA' ||
+    typeof header.alg !== 'string' ||
+    !RECORD_OP_ALGORITHMS.includes(header.alg) ||
     header.typ !== 'JWT' ||
     (kid === undefined
       ? headerKeys.length !== 2 || headerKeys[0] !== 'alg' || headerKeys[1] !== 'typ'

@@ -58,6 +58,7 @@ export type {
 } from './op.js'
 export {
   createRecordVerifier,
+  RECORD_OP_ALGORITHMS,
   RECORD_OP_MEMO_SIZE,
   RecordOpSigningError,
   signRecordOp,

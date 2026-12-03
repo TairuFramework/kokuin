@@ -135,7 +135,10 @@ const implementation = {
   memberKeyPair,
   memberPeerDID,
   signEvent: async ({ event, privateKeys }: SignEventParams) => {
-    return await signEvent(event, privateKeys)
+    return await signEvent(
+      event,
+      privateKeys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+    )
   },
 }
 

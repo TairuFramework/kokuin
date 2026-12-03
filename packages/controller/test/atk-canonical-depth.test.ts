@@ -61,7 +61,10 @@ describe('MAX_CANONICAL_DEPTH: both directions', () => {
     const did = didFromInception(event)
     const signed: SignedEvent<InceptionEvent> = {
       event,
-      sigs: await signEvent(event, [authorityPrivateKey]),
+      sigs: await signEvent(
+        event,
+        [authorityPrivateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+      ),
     }
     const r = await foldLog({ did, input: { chain: [signed], events: [] } })
     expect(r.ok).toBe(true)

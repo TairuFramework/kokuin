@@ -34,12 +34,12 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@kokuin/controller": "workspace:^",
     "@kokuin/crypto": "workspace:^",
     "@kokuin/token": "workspace:^",
     "@sozai/bytes": "catalog:"
   },
   "devDependencies": {
-    "@kokuin/controller": "workspace:^",
     "@kokuin/deterministic": "workspace:^",
     "@kokuin/test-utils": "workspace:^",
     "@sozai/codec": "catalog:",

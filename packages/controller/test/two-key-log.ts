@@ -85,7 +85,13 @@ export async function buildTwoKeyLog(seed: Uint8Array, profile = 0): Promise<Two
   // Positional against `k`, so the co-signer signs first.
   const inception: SignedEvent<InceptionEvent> = {
     event,
-    sigs: await signEvent(event, [cosigner.privateKey, controller.privateKey]),
+    sigs: await signEvent(
+      event,
+      [cosigner.privateKey, controller.privateKey].map((privateKey) => ({
+        alg: 'EdDSA',
+        privateKey,
+      })),
+    ),
   }
 
   return {

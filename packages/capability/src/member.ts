@@ -1,3 +1,4 @@
+import { MEMBER_PIN_ALGORITHMS } from '@kokuin/controller'
 import {
   findMethodResolver,
   type ResolvedMember,
@@ -71,8 +72,8 @@ function carriesExactly(iss: string, pinned: ResolvedSigningKey): boolean {
   const [key] = keys
   return (
     key != null &&
-    key.alg === 'EdDSA' &&
-    pinned.alg === 'EdDSA' &&
+    key.alg === pinned.alg &&
+    MEMBER_PIN_ALGORITHMS.includes(key.alg) &&
     equalBytes(key.publicKey, pinned.publicKey)
   )
 }

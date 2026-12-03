@@ -18,8 +18,13 @@ import {
 
 import { DID_PREFIX, keyTarget } from './events.js'
 import type { KeyState } from './fold.js'
-import { decodeKey } from './keys.js'
+import { decodeKey, tryDecodeKeyIn } from './keys.js'
 import { denialTargetsMember } from './members.js'
+import {
+  CONTROLLER_AGREEMENT_ALGORITHMS,
+  CONTROLLER_SIGNING_ALGORITHMS,
+  MEMBER_PIN_ALGORITHMS,
+} from './policy.js'
 
 /** The method segment of {@link DID_PREFIX}, so the two cannot drift. */
 export const DID_METHOD = DID_PREFIX.slice('did:'.length, -1)
@@ -188,7 +193,7 @@ export function signingKeyFrom({
     })
   }
   const key = decodeKey(selected)
-  if (key.alg === 'X25519') {
+  if (!CONTROLLER_SIGNING_ALGORITHMS.includes(key.alg)) {
     throw new Error(`Controller ${did} signing key is not a signature algorithm: ${key.alg}`)
   }
   return { alg: key.alg, publicKey: key.publicKey }
@@ -209,7 +214,7 @@ export function agreementKeysFrom(did: string, head: KeyState): Array<ResolvedAg
       return []
     }
     const key = decodeKey(value)
-    if (key.alg !== 'X25519') {
+    if (!CONTROLLER_AGREEMENT_ALGORITHMS.includes(key.alg)) {
       throw new Error(`Controller ${did} publishes an unsupported agreement key: ${key.alg}`)
     }
     return { alg: key.alg, publicKey: key.publicKey }
@@ -255,10 +260,15 @@ export function memberFrom(did: string, head: KeyState, query: MemberQuery): Res
   if (normalizeDID(member.did) !== normalizeDID(query.did)) {
     throw refuse(`incarnation ${query.add} is another DID`)
   }
-  const key = decodeKey(member.key)
+  const key = tryDecodeKeyIn({
+    value: member.key,
+    signing: MEMBER_PIN_ALGORITHMS,
+    agreement: CONTROLLER_AGREEMENT_ALGORITHMS,
+  })
+  if (key === undefined) throw new Error(`Unrecognised key encoding: ${member.key}`)
   // Unreachable from a log this package folded (a member pin is Ed25519, adds and snapshots alike),
   // but `head` may be caller-built, and an agreement key must never come back as a signing one.
-  if (key.alg !== 'EdDSA') {
+  if (!MEMBER_PIN_ALGORITHMS.includes(key.alg)) {
     throw refuse(`pinned key is not Ed25519: ${key.alg}`)
   }
   return { key: { alg: key.alg, publicKey: key.publicKey }, lease: member.lease }
@@ -299,8 +309,13 @@ export function historicMemberFrom(
   if (!member.removed && !member.effective) throw refuse()
   try {
     if (normalizeDID(member.did) !== normalizeDID(query.did)) throw refuse()
-    const key = decodeKey(member.key)
-    if (key.alg !== 'EdDSA') throw refuse()
+    const key = tryDecodeKeyIn({
+      value: member.key,
+      signing: MEMBER_PIN_ALGORITHMS,
+      agreement: CONTROLLER_AGREEMENT_ALGORITHMS,
+    })
+    if (key === undefined) throw new Error(`Unrecognised key encoding: ${member.key}`)
+    if (!MEMBER_PIN_ALGORITHMS.includes(key.alg)) throw refuse()
     return {
       key: { alg: key.alg, publicKey: key.publicKey },
       lease: member.lease,

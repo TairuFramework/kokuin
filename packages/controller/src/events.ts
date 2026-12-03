@@ -1,4 +1,10 @@
-import { nobleCrypto, type VerifyItem } from '@kokuin/crypto'
+import {
+  nobleCrypto,
+  type SignatureAlgorithmName,
+  type SignatureAlgorithms,
+  type SignItem,
+  type VerifyItem,
+} from '@kokuin/crypto'
 import type { CryptoOptions, DIDString } from '@kokuin/token'
 import { base64urlnopad } from '@scure/base'
 
@@ -6,9 +12,12 @@ import { canonicalBytes, digestOf, isCanonicalizable } from './canonical.js'
 import { cloneData } from './clone-data.js'
 import { agreementPath, authorityPath, deriveKeyPair, recoveryPath } from './derivation.js'
 import type { EpochEventCommon } from './epoch-events.js'
-import { encodeKey, tryDecodeKey } from './keys.js'
+import { encodeKey, tryDecodeKeyIn } from './keys.js'
+import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from './policy.js'
 
 export type VerifySignaturesParams = {
+  signing?: ReadonlyArray<SignatureAlgorithmName>
+  algorithms?: SignatureAlgorithms
   event: EventCommon | EpochEventCommon
   sigs: Array<string>
   keys: Array<string>
@@ -83,7 +92,7 @@ export type InceptionEvent = EventCommon & {
  */
 export type SignedEvent<TEvent extends EventCommon | EpochEventCommon = EventCommon> = {
   event: TEvent
-  /** base64url ed25519 signatures over the canonical event bytes, positional against `event.k`. */
+  /** Signatures stay positional against the published keys, even when algorithms differ. */
   sigs: Array<string>
   /**
    * The revealed recovery public key, present only on a reset. The recovery key is committed as a
@@ -92,21 +101,36 @@ export type SignedEvent<TEvent extends EventCommon | EpochEventCommon = EventCom
   recoveryKey?: string
 }
 
+export type SigningKey = { alg: SignatureAlgorithmName; privateKey: Uint8Array }
+
 export async function signEvent(
   event: EventCommon | EpochEventCommon,
-  privateKeys: Array<Uint8Array>,
+  keys: Array<SigningKey>,
   options: CryptoOptions = {},
 ): Promise<Array<string>> {
   const bytes = canonicalBytes(event)
-  const items = privateKeys.map((privateKey) => {
-    return {
-      privateKey: privateKey.slice(),
-      message: bytes,
+  const batches = new Map<
+    SignatureAlgorithmName,
+    { items: Array<SignItem>; indices: Array<number> }
+  >()
+  for (const [index, { alg, privateKey }] of keys.entries()) {
+    let batch = batches.get(alg)
+    if (batch === undefined) {
+      batch = { items: [], indices: [] }
+      batches.set(alg, batch)
     }
-  })
-  return (await (options.crypto ?? nobleCrypto).signBatch({ alg: 'EdDSA', items })).map((sig) => {
-    return base64urlnopad.encode(sig)
-  })
+    batch.items.push({ privateKey: privateKey.slice(), message: bytes })
+    batch.indices.push(index)
+  }
+  const signatures: Array<string> = new Array(keys.length)
+  for (const [alg, { items, indices }] of batches) {
+    const signed = await (options.crypto ?? nobleCrypto).signBatch({ alg, items })
+    for (const [index, signature] of signed.entries()) {
+      const position = indices[index] as number
+      signatures[position] = base64urlnopad.encode(signature)
+    }
+  }
+  return signatures
 }
 
 /**
@@ -143,8 +167,12 @@ function verifyAgreementKeys(ka: Array<string>): boolean {
     return false
   }
   for (const entry of ka) {
-    const key = tryDecodeKey(entry)
-    if (key == null || key.alg !== 'X25519') {
+    const key = tryDecodeKeyIn({
+      value: entry,
+      signing: [],
+      agreement: CONTROLLER_AGREEMENT_ALGORITHMS,
+    })
+    if (key == null) {
       return false
     }
   }
@@ -159,6 +187,8 @@ export async function verifySignatures({
   event,
   sigs,
   keys,
+  signing = CONTROLLER_SIGNING_ALGORITHMS,
+  algorithms,
   ...options
 }: VerifySignaturesParams): Promise<boolean> {
   if (!Array.isArray(sigs) || !Array.isArray(keys)) {
@@ -178,12 +208,12 @@ export async function verifySignatures({
       if (encodedKey == null) {
         return false
       }
-      const key = tryDecodeKey(encodedKey)
-      if (key == null || key.alg !== 'EdDSA') {
+      const key = tryDecodeKeyIn({ value: encodedKey, signing, agreement: [], algorithms })
+      if (key == null) {
         return false
       }
       items.push({
-        alg: 'EdDSA',
+        alg: key.alg,
         signature: base64urlnopad.decode(sig),
         message: bytes,
         publicKey: key.publicKey,
@@ -219,7 +249,10 @@ export async function createInception({
     path: authorityPath({ profile, gen: 0, seq: 0 }),
     alg: 'EdDSA',
   })
-  return { event, sigs: await signEvent(event, [current.privateKey], options) }
+  return {
+    event,
+    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }], options),
+  }
 }
 
 /**
@@ -501,7 +534,10 @@ export async function createRotate({
     d: [...snapshot.deny],
   }
 
-  return { event, sigs: await signEvent(event, [current.privateKey], { crypto }) }
+  return {
+    event,
+    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }], { crypto }),
+  }
 }
 
 /**
@@ -649,7 +685,7 @@ export async function createReset({
 
   return {
     event,
-    sigs: await signEvent(event, [recovery.privateKey], options),
+    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }], options),
     recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' }),
   }
 }

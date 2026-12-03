@@ -68,7 +68,13 @@ async function twoKeyInception(kt: unknown, nt: unknown, signers: 'both' | 'firs
   } as unknown as InceptionEvent
 
   const keys = signers === 'both' ? [a.privateKey, b.privateKey] : [a.privateKey]
-  const signed: SignedEvent<InceptionEvent> = { event, sigs: await signEvent(event, keys) }
+  const signed: SignedEvent<InceptionEvent> = {
+    event,
+    sigs: await signEvent(
+      event,
+      keys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+    ),
+  }
   return { signed, did: didFromInception(event) }
 }
 
