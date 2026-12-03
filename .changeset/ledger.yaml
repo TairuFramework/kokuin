@@ -6,6 +6,10 @@
   dir: packages/browser
   intents:
     - browser-crypto-provider
+"@kokuin/browser@0.7.1":
+  dir: packages/browser
+  intents:
+    - sozai-package-split
 "@kokuin/capability@0.2.2":
   dir: packages/capability
   intents:
@@ -47,6 +51,11 @@
   dir: packages/capability
   intents:
     - runtime-clock
+"@kokuin/capability@0.7.3":
+  dir: packages/capability
+  intents:
+    - capability-malformed-claims
+    - sozai-package-split
 "@kokuin/controller@0.1.0":
   dir: packages/controller
   intents:
@@ -79,6 +88,10 @@
   dir: packages/controller
   intents:
     - trusted-log-digest
+"@kokuin/controller@0.7.3":
+  dir: packages/controller
+  intents:
+    - sozai-package-split
 "@kokuin/crypto-napi@0.7.0":
   dir: packages/crypto-napi
   intents:
@@ -140,6 +153,10 @@
   dir: packages/electron
   intents:
     - electron-crypto-provider
+"@kokuin/electron@0.7.1":
+  dir: packages/electron
+  intents:
+    - sozai-package-split
 "@kokuin/expo@0.4.2":
   dir: packages/expo
   intents:
@@ -148,6 +165,10 @@
   dir: packages/expo
   intents:
     - expo-crypto-provider
+"@kokuin/expo@0.7.1":
+  dir: packages/expo
+  intents:
+    - sozai-package-split
 "@kokuin/jwe@0.7.0":
   dir: packages/jwe
   intents:
@@ -156,6 +177,10 @@
   dir: packages/jwe
   intents:
     - jwe-envelope-yield-policy
+"@kokuin/jwe@0.7.2":
+  dir: packages/jwe
+  intents:
+    - sozai-package-split
 "@kokuin/ledger-device@0.2.5":
   dir: packages/ledger-device
   intents:
@@ -164,6 +189,10 @@
   dir: packages/ledger-device
   intents:
     - ledger-device-crypto-provider
+"@kokuin/ledger-device@0.7.1":
+  dir: packages/ledger-device
+  intents:
+    - sozai-package-split
 "@kokuin/node@0.4.0":
   dir: packages/node
   intents:
@@ -176,6 +205,10 @@
   dir: packages/node
   intents:
     - node-crypto-provider
+"@kokuin/node@0.7.1":
+  dir: packages/node
+  intents:
+    - sozai-package-split
 "@kokuin/oauth@0.7.0":
   dir: packages/oauth
   intents:
@@ -209,6 +242,10 @@
   dir: packages/oauth
   intents:
     - oauth-assertion-lifetime
+"@kokuin/oauth@0.7.8":
+  dir: packages/oauth
+  intents:
+    - sozai-package-split
 "@kokuin/otel@0.3.1":
   dir: packages/otel
   intents:
@@ -230,6 +267,10 @@
   intents:
     - records-scope-yield
     - records-yield-forwarding
+"@kokuin/records@0.7.3":
+  dir: packages/records
+  intents:
+    - sozai-package-split
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -321,6 +362,10 @@
   intents:
     - store-vault-scope-yield
     - store-vault-yield-policy
+"@kokuin/store-vault@0.7.4":
+  dir: packages/store-vault
+  intents:
+    - sozai-package-split
 "@kokuin/token@0.4.0":
   dir: packages/token
   intents:
@@ -360,6 +405,10 @@
   dir: packages/token
   intents:
     - token-yield-policy
+"@kokuin/token@0.8.0":
+  dir: packages/token
+  intents:
+    - sozai-package-split
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:
@@ -370,3 +419,7 @@
     - store-delegation-revocation-yield-override
     - vault-record-yield-policy
     - vault-scope-yield
+"@kokuin/vault@0.7.2":
+  dir: packages/vault
+  intents:
+    - sozai-package-split

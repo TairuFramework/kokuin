@@ -52,12 +52,12 @@ catalog:
   '@electron-forge/cli': ^8.0.1
   '@electron-forge/plugin-vite': ^8.0.1
   '@hozon/adapter': ^0.3.4
-  '@hozon/db': ^0.5.4
-  '@hozon/node-sqlite': ^0.3.1
+  '@hozon/db': ^0.5.6
+  '@hozon/node-sqlite': ^0.3.2
   '@hozon/postgres': ^0.3.0
   '@opentelemetry/api': ^1.10.0
   '@opentelemetry/sdk-trace': ^3.1.1
-  '@sozai/async': ^0.4.4
+  '@sozai/async': ^0.4.6
   '@sozai/bytes': ^0.1.0
   '@sozai/codec': ^0.5.0
   '@sozai/hlc': ^0.1.2
@@ -68,38 +68,38 @@ catalog:
   '@sozai/otel': ^0.4.0
   '@sozai/runtime': ^0.1.1
   '@sozai/runtime-expo': ^0.3.1
-  '@sozai/schema': ^0.1.6
+  '@sozai/schema': ^0.1.7
   '@napi-rs/cli': ^3.10.12
   '@napi-rs/keyring': ^2.1.2
   '@noble/ciphers': ^2.4.0
   '@noble/curves': ^2.4.0
   '@noble/hashes': ^2.4.0
-  '@playwright/test': 1.65.1
+  '@playwright/test': 1.65.2
   '@scure/base': ^2.4.0
   '@scure/bip39': ^2.4.0
   '@testcontainers/postgresql': ^12.2.2
-  '@types/node': ^26.6.9
+  '@types/node': ^26.6.11
   '@types/react': ^19.3.0
   '@types/react-dom': ^19.3.0
-  '@vitejs/plugin-react': ^6.3.0
-  electron: ^45.5.0
+  '@vitejs/plugin-react': ^6.3.1
+  electron: ^45.6.0
   electron-store: ^12.0.0
-  expo: ^58.0.26
-  expo-crypto: ^58.0.8
-  expo-file-system: ~58.0.14
-  expo-sharing: ~58.0.23
+  expo: ^58.1.0
+  expo-crypto: ^58.0.9
+  expo-file-system: ~58.0.15
+  expo-sharing: ~58.0.24
   expo-secure-store: ^58.0.3
   expo-status-bar: ^58.0.5
   kysely: ^0.29.9
   micro-key-producer: ^0.10.2
-  postgres: ^4.1.1
+  postgres: ^4.2.0
   react: 19.3.0
   react-dom: 19.3.0
   react-native: 0.88.1
   react-native-web: 0.21.4
   typescript: ^6.0.3
   uint8arrays: ^6.1.1
-  vite: ^8.3.8
+  vite: ^8.4.1
   '@kigu/dev': ^0.3.5
   nitrogen: 0.37.1
   react-native-nitro-modules: 0.37.1

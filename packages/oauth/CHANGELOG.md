@@ -1,5 +1,11 @@
 # @kokuin/oauth
 
+## 0.7.8
+
+### Patch Changes
+
+- Adopt the published Sozai package split. Remove the token concatBytes export - import concatBytes from @sozai/bytes and pass an array of parts.
+
 ## 0.7.7
 
 ### Patch Changes

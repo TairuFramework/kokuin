@@ -1,5 +1,14 @@
 # @kokuin/ledger-device
 
+## 0.7.1
+
+### Patch Changes
+
+- Adopt the published Sozai package split. Remove the token concatBytes export - import concatBytes from @sozai/bytes and pass an array of parts.
+
+- Updated dependencies:
+  - @kokuin/token@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes
