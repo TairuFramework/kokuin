@@ -1,9 +1,8 @@
 //! Chain roots issued by a management member of the subject: `src/member.ts`.
 
-use kokuin_controller::MEMBER_PIN_ALGORITHMS;
 use kokuin_token::{
-    DIDMethodResolver, MemberQuery, ResolvedSigningKey, SignatureAlgorithm, did_key,
-    find_method_resolver, multibase, peer4,
+    DIDMethodResolver, MEMBER_PIN_ALGORITHMS, MemberQuery, ResolvedSigningKey, SignatureAlgorithm,
+    did_key, find_method_resolver, multibase, peer4,
 };
 use serde_json::Value;
 

@@ -34,3 +34,5 @@ pub use token::{
 };
 
 pub type SignatureAlgorithm = kokuin_crypto::Algorithm;
+
+pub const MEMBER_PIN_ALGORITHMS: &[SignatureAlgorithm] = &[SignatureAlgorithm::Ed25519];

@@ -12,7 +12,7 @@ use crate::ControllerError;
 use crate::events::key_target;
 use crate::fold::{KeyState, MemberState};
 use crate::js::number_string;
-use crate::keys::{KeyAlgorithm, decode_key};
+use crate::keys::{KeyAlgorithm, decode_key, try_decode_key_in};
 use crate::members::denial_targets_member;
 use crate::policy::{
     CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS,
@@ -187,7 +187,15 @@ fn ed25519_member(
     member: &MemberState,
     refuse: impl Fn(String) -> ControllerError,
 ) -> Result<ResolvedMember, ControllerError> {
-    match decode_key(&member.entry.key).map_err(ControllerError::plain)? {
+    let decoded = try_decode_key_in(
+        &member.entry.key,
+        MEMBER_PIN_ALGORITHMS,
+        CONTROLLER_AGREEMENT_ALGORITHMS,
+    )
+    .ok_or_else(|| {
+        ControllerError::plain(format!("Unrecognised key encoding: {}", member.entry.key))
+    })?;
+    match decoded {
         (KeyAlgorithm::Signature(alg), public_key) if MEMBER_PIN_ALGORITHMS.contains(&alg) => {
             Ok(ResolvedMember {
                 key: ResolvedSigningKey { alg, public_key },

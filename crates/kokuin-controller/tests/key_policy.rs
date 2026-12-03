@@ -1,12 +1,13 @@
 use kokuin_controller::{
     CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, FoldedView, KeyAlgorithm,
-    MEMBER_PIN_ALGORITHMS, SNAPSHOT_MALFORMED, did_from_inception, encode_key, fold_log,
-    signing_key_from, try_decode_key, try_decode_key_in, try_digest_of, verify_signatures,
+    MEMBER_PIN_ALGORITHMS, MemberEntry, MemberState, SNAPSHOT_MALFORMED, did_from_inception,
+    encode_key, fold_log, member_from, signing_key_from, try_decode_key, try_decode_key_in,
+    try_digest_of, verify_signatures,
 };
 use kokuin_crypto::{
     AgreementAlgorithm, Algorithm, SignatureDescriptor, hash_blake3, sign_ed25519,
 };
-use kokuin_token::{ResolveIssuerHeader, did_key};
+use kokuin_token::{MemberQuery, ResolveIssuerHeader, did_key};
 use serde_json::{Value, json};
 use sozai_codec::base64url;
 use sozai_json::canonical;
@@ -168,6 +169,7 @@ fn verifies_an_event_whose_k_holds_keys_of_two_algorithms() {
 #[test]
 fn keeps_member_pins_ed25519_only() {
     assert_eq!(MEMBER_PIN_ALGORITHMS, &[Algorithm::Ed25519]);
+    assert_eq!(MEMBER_PIN_ALGORITHMS, kokuin_token::MEMBER_PIN_ALGORITHMS);
     let event = inception(&[ed_key()]);
     let did = did_from_inception(&event);
     for (algorithm, key) in [
@@ -199,6 +201,76 @@ fn keeps_member_pins_ed25519_only() {
             } else {
                 assert_eq!(result.unwrap_err().reason, SNAPSHOT_MALFORMED);
             }
+        }
+    }
+}
+
+#[test]
+fn resolves_member_pins_and_preserves_refusal_messages() {
+    let event = inception(&[ed_key()]);
+    let did = did_from_inception(&event);
+    let mut head = fold_log(
+        &did,
+        &json!({"chain": [{"event": event, "sigs": [ed_signature(&event)]}], "events": []}),
+    )
+    .unwrap()
+    .head;
+    let query = MemberQuery {
+        did: "did:key:member".into(),
+        add: "member-add".into(),
+        generation: 0,
+    };
+    let agreement_pin = encode_key(
+        KeyAlgorithm::Agreement(AgreementAlgorithm::X25519),
+        &[3; 32],
+    );
+    let es256_pin = encode_key(KeyAlgorithm::Signature(Algorithm::Es256), &[2; 33]);
+    let test_pin = encode_key(
+        KeyAlgorithm::Signature(TEST),
+        &hash_blake3(b"member", 48).unwrap(),
+    );
+    for (pin, expected) in [
+        (
+            agreement_pin,
+            format!(
+                "Controller {did} did:key:member is not an effective management member: pinned key is not Ed25519: X25519"
+            ),
+        ),
+        (
+            es256_pin.clone(),
+            format!("Unrecognised key encoding: {es256_pin}"),
+        ),
+        (
+            test_pin.clone(),
+            format!("Unrecognised key encoding: {test_pin}"),
+        ),
+        (
+            "malformed".into(),
+            "Unrecognised key encoding: malformed".into(),
+        ),
+        (ed_key(), String::new()),
+    ] {
+        head.members.insert(
+            &query.add,
+            MemberState {
+                entry: MemberEntry {
+                    did: query.did.clone(),
+                    key: pin,
+                    add: query.add.clone(),
+                    lease: 1000.0,
+                },
+                removed: false,
+                effective: true,
+            },
+        );
+        let result = member_from(&did, &head, &query);
+        if expected.is_empty() {
+            let member = result.unwrap();
+            assert_eq!(member.key.alg, Algorithm::Ed25519);
+            assert_eq!(member.key.public_key, try_decode_key(&ed_key()).unwrap().1);
+            assert_eq!(member.lease, 1000);
+        } else {
+            assert_eq!(result.unwrap_err().message(), expected);
         }
     }
 }
