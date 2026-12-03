@@ -1,4 +1,5 @@
 import { CODECS, encodeMultibase, type ResolvedSigningKey } from '@kokuin/token'
+import { concatBytes } from '@sozai/bytes'
 
 import type { ConfirmationClaim } from './types.js'
 
@@ -14,8 +15,6 @@ import type { ConfirmationClaim } from './types.js'
  */
 export function audienceConfirmation(key: ResolvedSigningKey): ConfirmationClaim {
   const codec = CODECS[key.alg]
-  const bytes = new Uint8Array(codec.length + key.publicKey.length)
-  bytes.set(codec, 0)
-  bytes.set(key.publicKey, codec.length)
+  const bytes = concatBytes([codec, key.publicKey])
   return { kid: encodeMultibase(bytes) }
 }

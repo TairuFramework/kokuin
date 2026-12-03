@@ -5,7 +5,7 @@ import {
   randomPrivateKey,
 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { b64uFromJSON } from '@sozai/codec'
+import { b64uFromJSON } from '@sozai/json'
 import { describe, expect, test } from 'vitest'
 
 import { concatKDF, createTokenEncrypter, decryptToken, encryptToken } from '../src/index.js'

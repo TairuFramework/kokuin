@@ -1,4 +1,5 @@
 import { decodeMultibase, encodeMultibase } from '@kokuin/token'
+import { concatBytes } from '@sozai/bytes'
 
 export type KeyAlgorithm = 'EdDSA' | 'X25519'
 
@@ -30,9 +31,7 @@ export type EncodeKeyParams = { publicKey: Uint8Array; alg: KeyAlgorithm }
 
 export function encodeKey({ alg, publicKey }: EncodeKeyParams): string {
   const codec = CODECS[alg]
-  const bytes = new Uint8Array(codec.length + publicKey.length)
-  bytes.set(codec, 0)
-  bytes.set(publicKey, codec.length)
+  const bytes = concatBytes([codec, publicKey])
   return encodeMultibase(bytes)
 }
 

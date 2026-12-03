@@ -1,6 +1,7 @@
 import { blake3 } from '@noble/hashes/blake3.js'
-import { canonicalStringify, fromUTF, toB64U } from '@sozai/codec'
+import { fromUTF, toB64U } from '@sozai/codec'
 import { HLC } from '@sozai/hlc'
+import { canonicalStringify } from '@sozai/json'
 import { describe, expect, test } from 'vitest'
 
 import {

@@ -1,13 +1,7 @@
 import { nobleCrypto } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
-import {
-  b64uFromJSON,
-  b64uToJSON,
-  canonicalStringify,
-  fromB64U,
-  fromUTF,
-  toB64U,
-} from '@sozai/codec'
+import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
+import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
 import { assertType, isType } from '@sozai/schema'
 

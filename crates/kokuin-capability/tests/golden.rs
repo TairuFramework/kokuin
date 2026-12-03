@@ -20,7 +20,7 @@ use kokuin_token::{
     ResolvedSigningKey, SignatureAlgorithm, VerifiedToken, decode_signed_token, peer4,
 };
 use serde_json::{Map, Value, json};
-use sozai_codec::canonical;
+use sozai_json::canonical;
 
 const VECTORS: &str = include_str!("../../../packages/capability/test/golden/capability.json");
 

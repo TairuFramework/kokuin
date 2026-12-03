@@ -1,10 +1,11 @@
-//! JSON text decoding as `@sozai/codec` `b64uToJSON` and `JSON.parse` do it.
+//! JSON text decoding as `@sozai/json` `b64uToJSON` and `JSON.parse` do it.
 
 use serde_json::Value;
-use sozai_codec::{base64url, json};
+use sozai_codec::base64url;
+use sozai_json::json;
 
-use sozai_codec::json::MAX_DEPTH;
-pub(crate) use sozai_codec::json::dismantle;
+use sozai_json::json::MAX_DEPTH;
+pub(crate) use sozai_json::json::dismantle;
 
 use crate::TokenError;
 
@@ -58,7 +59,7 @@ pub(crate) fn b64u_from_json(value: &Value) -> Result<String, TokenError> {
 
 /// `canonicalStringify`.
 pub(crate) fn canonical(value: &Value) -> Result<String, TokenError> {
-    sozai_codec::canonical::stringify(value).map_err(|error| TokenError::Invalid(error.to_string()))
+    sozai_json::canonical::stringify(value).map_err(|error| TokenError::Invalid(error.to_string()))
 }
 
 #[cfg(test)]

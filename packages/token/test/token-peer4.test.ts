@@ -1,5 +1,6 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { b64uFromJSON, fromUTF, toB64U } from '@sozai/codec'
+import { fromUTF, toB64U } from '@sozai/codec'
+import { b64uFromJSON } from '@sozai/json'
 import { describe, expect, it } from 'vitest'
 
 import { createInMemoryDIDCache } from '../src/cache.js'

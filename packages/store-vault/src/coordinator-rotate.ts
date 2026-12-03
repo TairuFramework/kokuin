@@ -9,6 +9,7 @@ import {
   satisfiableFactors,
   vaultRevocationRecordID,
 } from '@kokuin/vault'
+import { constantTimeEqual } from '@sozai/bytes'
 
 import type { CoordinatorContext, KeyBranch, WrappingEvidence } from './coordinator-context.js'
 import {
@@ -327,7 +328,7 @@ export function createRotateFunctions(
         for (const [a, b] of compared)
           if (
             (a === null) !== (b === null) ||
-            (a !== null && b !== null && (a.length !== b.length || !a.every((v, i) => v === b[i])))
+            (a !== null && b !== null && !constantTimeEqual(a, b))
           )
             addsEntry = true
 

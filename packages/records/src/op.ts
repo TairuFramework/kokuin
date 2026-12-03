@@ -12,6 +12,7 @@ import {
   verifyToken,
   type YieldOptions,
 } from '@kokuin/token'
+import { equalBytes } from '@sozai/bytes'
 import { fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
 
 import {
@@ -144,10 +145,6 @@ function isCanonicalCompactToken(opJWT: string): boolean {
   }
 }
 
-function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
-  return left.length === right.length && left.every((byte, index) => byte === right[index])
-}
-
 function hasRecordOpEnvelope(
   payload: Record<string, unknown>,
   header: Record<string, unknown>,
@@ -257,7 +254,7 @@ function decodeClaim(encoded: string): RecordClaim | null {
   }
   // One spelling per claim: bytes that parse to a valid claim but are not its canonical
   // encoding are refused, so two tokens can never sign the same claim in different bytes.
-  return bytesEqual(canonicalRecordClaim(parsed), bytes) ? parsed : null
+  return equalBytes(canonicalRecordClaim(parsed), bytes) ? parsed : null
 }
 
 /**

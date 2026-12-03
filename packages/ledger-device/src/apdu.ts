@@ -1,3 +1,5 @@
+import { concatBytes } from '@sozai/bytes'
+
 import { LedgerAppNotOpenError, LedgerError, LedgerUserRejectedError } from './errors.js'
 
 export const CLA = 0xe0
@@ -53,9 +55,7 @@ export function encodeSignMessageChunks({
   // First chunk: derivation path + as much message as fits
   const firstDataCapacity = MAX_APDU_DATA - pathBytes.length
   const firstMessageSlice = message.slice(0, firstDataCapacity)
-  const firstData = new Uint8Array(pathBytes.length + firstMessageSlice.length)
-  firstData.set(pathBytes)
-  firstData.set(firstMessageSlice, pathBytes.length)
+  const firstData = concatBytes([pathBytes, firstMessageSlice])
 
   const isOnly = firstMessageSlice.length >= message.length
   // P2: 0x00 = last/only chunk (sign now), 0x80 = more chunks follow

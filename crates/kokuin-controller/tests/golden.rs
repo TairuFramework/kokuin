@@ -16,7 +16,7 @@ use kokuin_token::{
     DIDMethodResolver, MemberQuery, ResolveIssuerHeader, TokenError, VerifyOptions, verify_token,
 };
 use serde_json::{Value, json};
-use sozai_codec::canonical;
+use sozai_json::canonical;
 
 const VECTORS: &str = include_str!("../../../packages/controller/test/golden/controller.json");
 const CONTEXT: &str = "Controller resolver";

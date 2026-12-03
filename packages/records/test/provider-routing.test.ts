@@ -8,8 +8,9 @@ import {
   type MethodRegistry,
   type SigningIdentity,
 } from '@kokuin/token'
-import { b64uFromJSON, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { HLC } from '@sozai/hlc'
+import { b64uFromJSON } from '@sozai/json'
 import { beforeEach, expect, test } from 'vitest'
 
 import {
