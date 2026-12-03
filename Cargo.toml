@@ -31,7 +31,7 @@ kokuin-crypto = { path = "crates/kokuin-crypto" }
 kokuin-token = { path = "crates/kokuin-token" }
 kokuin-controller = { path = "crates/kokuin-controller" }
 kokuin-capability = { path = "crates/kokuin-capability" }
-sozai-codec = { git = "https://github.com/TairuFramework/sozai" }
+sozai-codec = { git = "https://github.com/TairuFramework/sozai", rev = "11b4a3f015e5613e1763886c265882d87a92af21" }
 
 [profile.release]
 lto = "thin"
