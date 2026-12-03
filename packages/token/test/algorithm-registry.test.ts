@@ -15,10 +15,17 @@ import {
   resolveIssuer,
   signingKeysOf,
 } from '../src/did.js'
-import type { SigningIdentity } from '../src/identity.js'
+import { createSigningIdentity, type SigningIdentity } from '../src/identity.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { type DIDDoc, encodePeer4 } from '../src/peer4.js'
-import { verifySignedPayload, verifyToken } from '../src/token.js'
+import {
+  createTokenGuards,
+  isSignedToken,
+  isVerifiedToken,
+  signToken,
+  verifySignedPayload,
+  verifyToken,
+} from '../src/token.js'
 
 const algorithms = createSignatureAlgorithms([
   ...SIGNATURE_ALGORITHM_DESCRIPTORS,
@@ -100,7 +107,7 @@ it('caps encoded keys at the table maximum', async () => {
     'Unsupported verification method codec',
   )
   expect(signingKeysOf(iss)).toEqual([])
-  expect(signingKeysOf(iss, algorithms)).toEqual([{ alg: 'X-TEST-BLAKE3', publicKey }])
+  expect(signingKeysOf({ did: iss, algorithms })).toEqual([{ alg: 'X-TEST-BLAKE3', publicKey }])
 })
 
 it("checks the signature with the resolved key's algorithm", async () => {
@@ -181,4 +188,30 @@ it('checks did:key lengths per algorithm', () => {
   const did = getDIDForKey({ alg: 'ES256', publicKey: new Uint8Array(65) })
   expect(() => readDIDKey({ did })).toThrow('Invalid DID format: key too large')
   expect(() => readDIDKey({ did, algorithms: wideAlgorithms })).toThrow('Invalid public key size')
+})
+
+it('passes through a registry-only signed token without signing it again', async () => {
+  const verifiers = { 'X-TEST-BLAKE3': testBlake3Verify }
+  const token = await verifyToken({ token: await testToken(), algorithms, verifiers })
+  const signer = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
+  expect(await signToken({ token, signer, algorithms })).toBe(token)
+  await expect(signToken({ token, signer })).rejects.toThrow(
+    'Invalid payload: issuer does not match signer',
+  )
+})
+
+it('keeps token predicates safe as array callbacks', async () => {
+  const identity = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
+  const signed = await identity.signToken({ payload: {} })
+  const verified = await verifyToken({ token: signed })
+  expect([null, signed, verified].filter(isSignedToken)).toEqual([signed, verified])
+  expect([null, signed, verified].filter(isVerifiedToken)).toEqual([verified])
+  const custom = await verifyToken({
+    token: await testToken(),
+    algorithms,
+    verifiers: { 'X-TEST-BLAKE3': testBlake3Verify },
+  })
+  const guards = createTokenGuards({ algorithms })
+  expect([null, custom].filter(guards.isSignedToken)).toEqual([custom])
+  expect([null, custom].filter(guards.isVerifiedToken)).toEqual([custom])
 })

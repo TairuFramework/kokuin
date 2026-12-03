@@ -23,6 +23,7 @@ export type {
   IssuerKeyNotFoundErrorParams,
   ReadDIDKeyParams,
   ResolveIssuerParams,
+  SigningKeysOfParams,
   UnresolvableIssuerErrorParams,
 } from './did.js'
 export {
@@ -121,7 +122,9 @@ export {
   validateDIDDoc,
 } from './peer4.js'
 export {
+  type CreateSignedHeaderValidatorParams,
   capabilitySchema,
+  createSignedHeaderValidator,
   type SignatureAlgorithm,
   type SignedHeader,
   type SignedPayload,
@@ -148,8 +151,15 @@ export {
   type TimeClaimsPayload,
   type TimeValidationOptions,
 } from './time.js'
-export type { CreateUnsignedTokenParams, SignTokenParams, VerifyTokenParams } from './token.js'
+export type {
+  CreateTokenGuardsParams,
+  CreateUnsignedTokenParams,
+  SignTokenParams,
+  TokenGuards,
+  VerifyTokenParams,
+} from './token.js'
 export {
+  createTokenGuards,
   createUnsignedToken,
   isSignedToken,
   isUnsignedToken,

@@ -431,7 +431,7 @@ export function normalizeDID(did: string): string {
  */
 export function getAgreementKey(doc: DIDDoc): Uint8Array | null {
   const descriptor = agreementAlgorithms.get('X25519')
-  if (descriptor == null) return null
+  if (descriptor == null) throw new Error('Unsupported key agreement algorithm')
   const fragments = doc.keyAgreement
   if (fragments == null) {
     return null
@@ -469,6 +469,8 @@ export function getAgreementKey(doc: DIDDoc): Uint8Array | null {
   return null
 }
 
+export type SigningKeysOfParams = { did: string; algorithms?: SignatureAlgorithms }
+
 /**
  * The signing keys a DID carries in its identifier, or `null` when it carries none. `did:key` is its
  * key; a `did:peer:4` long form embeds the document, so its `authentication` keys (signing is what
@@ -479,9 +481,10 @@ export function getAgreementKey(doc: DIDDoc): Uint8Array | null {
  * match.
  */
 export function signingKeysOf(
-  did: string,
-  algorithms: SignatureAlgorithms = signatureAlgorithms,
+  input: string | SigningKeysOfParams,
 ): Array<ResolvedSigningKey> | null {
+  const { did, algorithms = signatureAlgorithms } =
+    typeof input === 'string' ? { did: input } : input
   if (did.startsWith('did:key:')) {
     return [readDIDKey({ did, algorithms })]
   }

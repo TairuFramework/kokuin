@@ -3,16 +3,16 @@ import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel
 import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
-import { assertType, createValidator, isType } from '@sozai/schema'
+import { assertType, isType } from '@sozai/schema'
 
 import type { DIDCache, DIDResolver } from './cache.js'
 import { resolveIssuerWithDoc } from './did.js'
 import type { CryptoOptions, SigningIdentity, YieldOptions } from './identity.js'
 import type { DIDMethodResolver, MethodRegistry } from './method.js'
 import {
+  createSignedHeaderValidator,
   type SignatureAlgorithm,
   type SignedPayload,
-  signedHeaderSchema,
   validateSignedPayload,
   validateUnsignedHeader,
 } from './schemas.js'
@@ -269,29 +269,45 @@ export async function verifySignedPayload<
   return (await verifySignedPayloadWithPolicy(input)).publicKey
 }
 
-const validateRegistryHeader = createValidator({
-  ...signedHeaderSchema,
-  properties: { ...signedHeaderSchema.properties, alg: { type: 'string' } },
-} as const)
+export type CreateTokenGuardsParams = { algorithms?: SignatureAlgorithms }
 
-/**
- * Check if a token is signed.
- */
-export function isSignedToken<Payload extends SignedPayload = SignedPayload>(
-  token: unknown,
-  algorithms: SignatureAlgorithms = signatureAlgorithms,
-): token is SignedToken<Payload> {
-  if (typeof token !== 'object' || token === null) {
-    return false
-  }
-  const t = token as SignedToken<Payload>
-  return (
-    isType(validateRegistryHeader, t.header) &&
-    algorithms.get(t.header.alg) != null &&
-    isType(validateSignedPayload, t.payload) &&
-    t.signature != null
-  )
+export type TokenGuards = {
+  isSignedToken<Payload extends SignedPayload = SignedPayload>(
+    token: unknown,
+  ): token is SignedToken<Payload>
+  isVerifiedToken<Payload extends SignedPayload = SignedPayload>(
+    token: unknown,
+  ): token is VerifiedToken<Payload>
 }
+
+export function createTokenGuards({
+  algorithms = signatureAlgorithms,
+}: CreateTokenGuardsParams): TokenGuards {
+  const validateHeader = createSignedHeaderValidator({ algorithms })
+  function isSignedToken<Payload extends SignedPayload = SignedPayload>(
+    token: unknown,
+  ): token is SignedToken<Payload> {
+    if (typeof token !== 'object' || token === null) return false
+    const t = token as SignedToken<Payload>
+    return (
+      isType(validateHeader, t.header) &&
+      isType(validateSignedPayload, t.payload) &&
+      t.signature != null
+    )
+  }
+  function isVerifiedToken<Payload extends SignedPayload = SignedPayload>(
+    token: unknown,
+  ): token is VerifiedToken<Payload> {
+    return (
+      isSignedToken(token) &&
+      (token as VerifiedToken<Payload>).verifiedPublicKey != null &&
+      verifiedTokens.has(token)
+    )
+  }
+  return { isSignedToken, isVerifiedToken }
+}
+
+export const { isSignedToken, isVerifiedToken } = createTokenGuards({})
 
 /**
  * Check if a token is unsigned.
@@ -303,21 +319,6 @@ export function isUnsignedToken<Payload extends Record<string, unknown>>(
     return false
   }
   return isType(validateUnsignedHeader, (token as UnsignedToken<Payload>).header)
-}
-
-/**
- * Check if a token was verified by `verifyToken` in this process.
- * A `verifiedPublicKey` property on a deserialized token is never trusted.
- */
-export function isVerifiedToken<Payload extends SignedPayload>(
-  token: unknown,
-  algorithms: SignatureAlgorithms = signatureAlgorithms,
-): token is VerifiedToken<Payload> {
-  return (
-    isSignedToken(token, algorithms) &&
-    (token as VerifiedToken<Payload>).verifiedPublicKey != null &&
-    verifiedTokens.has(token as object)
-  )
 }
 
 /**
@@ -341,7 +342,11 @@ export function createUnsignedToken<
 export type SignTokenParams<
   Payload extends Record<string, unknown>,
   Header extends Record<string, unknown>,
-> = { signer: SigningIdentity; token: Token<Payload, Header> } & YieldOptions
+> = {
+  signer: SigningIdentity
+  token: Token<Payload, Header>
+  algorithms?: SignatureAlgorithms
+} & YieldOptions
 
 export async function signToken<
   Payload extends Record<string, unknown>,
@@ -349,9 +354,10 @@ export async function signToken<
 >({
   token,
   signer,
+  algorithms = signatureAlgorithms,
   ...options
 }: SignTokenParams<Payload, Header>): Promise<SignedToken<Payload, Header>> {
-  return isSignedToken(token)
+  return createTokenGuards({ algorithms }).isSignedToken(token)
     ? (token as SignedToken<Payload, Header>)
     : ((await signer.signToken({
         payload: token.payload,
@@ -424,6 +430,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     cacheSet: _cacheSet,
     ...timeOptions
   } = { ...options, ...policy }
+  const guards = createTokenGuards({ algorithms })
   const audience = Array.isArray(inputAudience) ? inputAudience.slice() : inputAudience
   if (typeof token !== 'string') {
     if (isUnsignedToken(token)) {
@@ -432,13 +439,13 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       assertTimeClaimsValid({ payload: token.payload as Record<string, unknown>, ...timeOptions })
       return token
     }
-    if (isVerifiedToken(token, algorithms)) assertVerifiedDataUnchanged(token)
+    if (guards.isVerifiedToken(token)) assertVerifiedDataUnchanged(token)
     const known = typeof token === 'object' ? provenance.get(token) : undefined
     // The `historic` arm is what keeps the fast path from weakening the check: a token verified
     // against a rotated-away key must not satisfy a later caller who asked for the issuer's current
     // keys. It falls through to the full verification below rather than being rejected.
     if (
-      isVerifiedToken(token, algorithms) &&
+      guards.isVerifiedToken(token) &&
       known !== undefined &&
       samePolicy(known, policy) &&
       known.signature === token.signature &&
@@ -449,7 +456,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       assertAudienceValid(token.payload as Record<string, unknown>, audience)
       return token
     }
-    if (isSignedToken(token, algorithms)) {
+    if (guards.isSignedToken(token)) {
       const data = getVerifiableData(token)
       const [headerPart, payloadPart] = data.split('.')
       if (headerPart === undefined || payloadPart === undefined)
@@ -586,7 +593,7 @@ export async function verifyToken<
 >({ token, ...options }: VerifyTokenParams<Payload>): Promise<Token<Payload>> {
   return withSpan(tokenTracer, KokuinSpanNames.TOKEN_VERIFY, {}, async (span) => {
     const result = await verifyTokenInner(token, options)
-    if (isSignedToken(result)) {
+    if (createTokenGuards({ algorithms: options.algorithms }).isSignedToken(result)) {
       span.setAttribute(
         KokuinAttributeKeys.AUTH_DID,
         (result.payload as Record<string, unknown>).iss as string,
