@@ -1,3 +1,18 @@
+export {
+  AGREEMENT_ALGORITHM_DESCRIPTORS,
+  type AgreementAlgorithmDescriptor,
+  type AgreementAlgorithmName,
+  type AgreementAlgorithms,
+  agreementAlgorithms,
+  createAgreementAlgorithms,
+  createSignatureAlgorithms,
+  SIGNATURE_ALGORITHM_DESCRIPTORS,
+  type SignatureAlgorithmDescriptor,
+  type SignatureAlgorithmName,
+  type SignatureAlgorithms,
+  type SplitKey,
+  signatureAlgorithms,
+} from './algorithms.js'
 export { assertUnsharedBytes } from './bytes.js'
 export { nobleCrypto } from './noble.js'
 export type {

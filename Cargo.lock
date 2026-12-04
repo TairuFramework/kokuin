@@ -572,6 +572,7 @@ name = "kokuin-capability"
 version = "0.0.0"
 dependencies = [
  "kokuin-controller",
+ "kokuin-crypto",
  "kokuin-token",
  "serde_json",
  "sozai-json",

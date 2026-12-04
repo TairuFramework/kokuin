@@ -1,4 +1,9 @@
-import { type CryptoAlgorithm, type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
+import {
+  type CryptoAlgorithm,
+  type CryptoProvider,
+  nobleCrypto,
+  type VerifyItem,
+} from '@kokuin/crypto'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import {
@@ -12,13 +17,6 @@ import { concatBytes, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, test } from 'vitest'
 
 import { corpus, cryptoConformance, externalConformance, externalVectors } from '../src/index.js'
-
-type CheckParams = {
-  alg: CryptoAlgorithm
-  signature: Uint8Array
-  message: Uint8Array
-  publicKey: Uint8Array
-}
 
 test('runs the complete provider contract against strict noble', async () => {
   for (const entry of cryptoConformance(nobleCrypto)) await entry.run()
@@ -171,7 +169,7 @@ function weakened(name: string): CryptoProvider {
   const weakening = weakenings[name]
   if (weakening == null) throw new Error(`No weakened verifier ${name}`)
   const verify = guarded(weakening.verify)
-  const check = ({ alg, signature, message, publicKey }: CheckParams) => {
+  const check = ({ alg, signature, message, publicKey }: VerifyItem) => {
     return alg === weakening.alg
       ? Promise.resolve(verify(signature, message, publicKey))
       : nobleCrypto.verify({

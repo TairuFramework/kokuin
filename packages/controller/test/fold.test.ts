@@ -71,7 +71,10 @@ describe('foldLog()', () => {
     // `verifyInception` refuses it, and `keySeq` and `seq` never disagree at the inception.
     const event = { ...(await createInception({ seed, profile: 0 })).event, s: 3 }
     const forgedDID = didFromInception(event)
-    const forged = { event, sigs: await signEvent(event, [authorityKey.privateKey]) }
+    const forged = {
+      event,
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authorityKey.privateKey }]),
+    }
 
     const result = await foldLog({ did: forgedDID, input: { chain: [forged], events: [] } })
     expect(result).toEqual({ ok: false, reason: 'invalid inception', index: 0 })

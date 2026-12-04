@@ -3,12 +3,14 @@
 //! Events are read as the JSON values they arrived as: a field may hold any JSON type, and each
 //! check is the TS one applied to that value.
 
+use kokuin_crypto::Algorithm;
 use serde_json::Value;
 use sozai_codec::base64url;
 
 use crate::canonical::{canonical_text, digest_of, digest_of_str};
 use crate::js::{is_safe_integer, prop, prop_is, strict_eq_number, to_number};
-use crate::keys::{KeyAlgorithm, try_decode_key};
+use crate::keys::{KeyAlgorithm, try_decode_key_in};
+use crate::policy::{CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS};
 
 /// The did:kokuin method prefix (`DID_PREFIX`).
 pub const DID_PREFIX: &str = "did:kokuin:";
@@ -76,9 +78,12 @@ fn is_enforced_threshold(threshold: Option<&Value>, keys: &[String]) -> bool {
 /// A non-empty list of X25519-tagged keys (`verifyAgreementKeys`).
 fn verify_agreement_keys(ka: Option<&Value>) -> bool {
     match key_list(ka) {
-        Some(keys) if !keys.is_empty() => keys
-            .iter()
-            .all(|key| matches!(try_decode_key(key), Some((KeyAlgorithm::X25519, _)))),
+        Some(keys) if !keys.is_empty() => keys.iter().all(|key| {
+            matches!(
+                try_decode_key_in(key, &[], CONTROLLER_AGREEMENT_ALGORITHMS),
+                Some((KeyAlgorithm::Agreement(_), _))
+            )
+        }),
         _ => false,
     }
 }
@@ -94,7 +99,12 @@ fn decode_signature(sig: &Value) -> Option<Vec<u8>> {
 
 /// Whether `sigs` verify n-of-n over `event`'s canonical bytes under `keys` (`verifySignatures`).
 /// Malformed signatures, keys and non-canonical bodies yield false.
-pub(crate) fn verify_signatures(event: &Value, sigs: &[Value], keys: &[String]) -> bool {
+pub fn verify_signatures(
+    event: &Value,
+    sigs: &[Value],
+    keys: &[String],
+    signing: &[Algorithm],
+) -> bool {
     if sigs.len() != keys.len() || sigs.is_empty() {
         return false;
     }
@@ -103,21 +113,18 @@ pub(crate) fn verify_signatures(event: &Value, sigs: &[Value], keys: &[String]) 
     };
     let mut items = Vec::with_capacity(sigs.len());
     for (sig, key) in sigs.iter().zip(keys) {
-        let Some((KeyAlgorithm::EdDSA, public_key)) = try_decode_key(key) else {
+        let Some((KeyAlgorithm::Signature(algorithm), public_key)) =
+            try_decode_key_in(key, signing, &[])
+        else {
             return false;
         };
         let Some(signature) = decode_signature(sig) else {
             return false;
         };
-        items.push((signature, public_key));
+        items.push((algorithm, signature, public_key));
     }
-    items.iter().all(|(signature, public_key)| {
-        kokuin_crypto::verify(
-            kokuin_crypto::Algorithm::Ed25519,
-            signature,
-            text.as_bytes(),
-            public_key,
-        )
+    items.iter().all(|(algorithm, signature, public_key)| {
+        kokuin_crypto::verify(*algorithm, signature, text.as_bytes(), public_key)
     })
 }
 
@@ -164,7 +171,7 @@ pub(crate) fn verify_inception(event: &Value, sigs: &[Value], did: &str) -> bool
     if !verify_agreement_keys(prop(event, "ka")) {
         return false;
     }
-    verify_signatures(event, sigs, &k)
+    verify_signatures(event, sigs, &k, CONTROLLER_SIGNING_ALGORITHMS)
 }
 
 /// Whether a rotate chains to `prior_digest`, reveals what `prior_next` committed and is signed by
@@ -193,7 +200,7 @@ pub(crate) fn verify_rotate(
     if !verify_agreement_keys(prop(event, "ka")) {
         return false;
     }
-    verify_signatures(event, sigs, &k)
+    verify_signatures(event, sigs, &k, CONTROLLER_SIGNING_ALGORITHMS)
 }
 
 fn is_nullish(value: Option<&Value>) -> bool {
@@ -249,5 +256,10 @@ pub(crate) fn verify_reset(
     if prop(inception, "r").and_then(Value::as_str) != Some(digest_of_str(revealed).as_str()) {
         return false;
     }
-    verify_signatures(event, sigs, &[revealed.to_owned()])
+    verify_signatures(
+        event,
+        sigs,
+        &[revealed.to_owned()],
+        CONTROLLER_SIGNING_ALGORITHMS,
+    )
 }

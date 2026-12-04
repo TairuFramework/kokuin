@@ -127,7 +127,7 @@ describe('verifyInception()', () => {
     })
     return {
       event,
-      sigs: await signEvent(event, [current.privateKey]),
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
       did: didFromInception(event),
     }
   }
@@ -207,7 +207,10 @@ describe('the published thresholds mean what the fold enforces', () => {
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
       alg: 'EdDSA',
     })
-    const signed = { event, sigs: await signEvent(event, [current.privateKey]) }
+    const signed = {
+      event,
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
+    }
     return { signed, did: didFromInception(event) }
   }
 

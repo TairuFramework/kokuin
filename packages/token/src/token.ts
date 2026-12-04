@@ -1,4 +1,4 @@
-import { nobleCrypto } from '@kokuin/crypto'
+import { nobleCrypto, type SignatureAlgorithms, signatureAlgorithms } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
@@ -10,10 +10,9 @@ import { resolveIssuerWithDoc } from './did.js'
 import type { CryptoOptions, SigningIdentity, YieldOptions } from './identity.js'
 import type { DIDMethodResolver, MethodRegistry } from './method.js'
 import {
+  createSignedHeaderValidator,
   type SignatureAlgorithm,
   type SignedPayload,
-  validateAlgorithm,
-  validateSignedHeader,
   validateSignedPayload,
   validateUnsignedHeader,
 } from './schemas.js'
@@ -57,6 +56,7 @@ type MethodPolicy = Pick<DIDMethodResolver, 'method' | 'resolve' | 'resolveHisto
 }
 
 type VerificationPolicy = {
+  algorithms: SignatureAlgorithms
   crypto: NonNullable<CryptoOptions['crypto']>
   verifiers: Verifiers
   resolver: DIDResolver | undefined
@@ -76,6 +76,7 @@ const provenance = new WeakMap<object, Provenance>()
 
 function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
   return {
+    algorithms: options.algorithms ?? signatureAlgorithms,
     crypto: options.crypto ?? nobleCrypto,
     verifiers: { ...options.verifiers },
     resolver: options.resolver,
@@ -97,6 +98,7 @@ function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
 function samePolicy(known: Provenance, policy: VerificationPolicy): boolean {
   const prior = known.policy
   return (
+    prior.algorithms === policy.algorithms &&
     prior.crypto === policy.crypto &&
     prior.verifiers[known.alg] === policy.verifiers[known.alg] &&
     prior.resolver === policy.resolver &&
@@ -120,6 +122,7 @@ function samePolicy(known: Provenance, policy: VerificationPolicy): boolean {
 export type VerifyTokenOptions = TimeValidationOptions &
   CryptoOptions &
   YieldOptions & {
+    algorithms?: SignatureAlgorithms
     verifiers?: Verifiers
     resolver?: DIDResolver
     cache?: DIDCache
@@ -200,6 +203,7 @@ export type VerifySignedPayloadInput<
     payload: Payload
     header: { alg?: string; kid?: string }
     data: Uint8Array | string
+    algorithms?: SignatureAlgorithms
     verifiers?: Verifiers
     resolver?: DIDResolver
     cache?: DIDCache
@@ -216,7 +220,7 @@ async function verifySignedPayloadWithPolicy<
 >(
   input: VerifySignedPayloadInput<Payload>,
 ): Promise<{ publicKey: Uint8Array; alg: SignatureAlgorithm }> {
-  const { payload, header, resolver, historic } = input
+  const { payload, header, resolver, historic, algorithms = signatureAlgorithms } = input
   const sourceCache = input.cache
   const cache =
     sourceCache == null
@@ -245,8 +249,9 @@ async function verifySignedPayloadWithPolicy<
     resolver: effectiveResolver,
     methods,
     historic,
+    algorithms,
   })
-  const verify = getVerifier({ algorithm: alg, verifiers, crypto, yield: input.yield })
+  const verify = getVerifier({ algorithm: alg, algorithms, verifiers, crypto, yield: input.yield })
   const key = new Uint8Array(publicKey)
   const verified = await verify({ signature, message, publicKey: key })
   if (!verified) {
@@ -264,22 +269,45 @@ export async function verifySignedPayload<
   return (await verifySignedPayloadWithPolicy(input)).publicKey
 }
 
-/**
- * Check if a token is signed.
- */
-export function isSignedToken<Payload extends SignedPayload = SignedPayload>(
-  token: unknown,
-): token is SignedToken<Payload> {
-  if (typeof token !== 'object' || token === null) {
-    return false
-  }
-  const t = token as SignedToken<Payload>
-  return (
-    isType(validateSignedHeader, t.header) &&
-    isType(validateSignedPayload, t.payload) &&
-    t.signature != null
-  )
+export type CreateTokenGuardsParams = { algorithms?: SignatureAlgorithms }
+
+export type TokenGuards = {
+  isSignedToken<Payload extends SignedPayload = SignedPayload>(
+    token: unknown,
+  ): token is SignedToken<Payload>
+  isVerifiedToken<Payload extends SignedPayload = SignedPayload>(
+    token: unknown,
+  ): token is VerifiedToken<Payload>
 }
+
+export function createTokenGuards({
+  algorithms = signatureAlgorithms,
+}: CreateTokenGuardsParams): TokenGuards {
+  const validateHeader = createSignedHeaderValidator({ algorithms })
+  function isSignedToken<Payload extends SignedPayload = SignedPayload>(
+    token: unknown,
+  ): token is SignedToken<Payload> {
+    if (typeof token !== 'object' || token === null) return false
+    const t = token as SignedToken<Payload>
+    return (
+      isType(validateHeader, t.header) &&
+      isType(validateSignedPayload, t.payload) &&
+      t.signature != null
+    )
+  }
+  function isVerifiedToken<Payload extends SignedPayload = SignedPayload>(
+    token: unknown,
+  ): token is VerifiedToken<Payload> {
+    return (
+      isSignedToken(token) &&
+      (token as VerifiedToken<Payload>).verifiedPublicKey != null &&
+      verifiedTokens.has(token)
+    )
+  }
+  return { isSignedToken, isVerifiedToken }
+}
+
+export const { isSignedToken, isVerifiedToken } = createTokenGuards({})
 
 /**
  * Check if a token is unsigned.
@@ -291,20 +319,6 @@ export function isUnsignedToken<Payload extends Record<string, unknown>>(
     return false
   }
   return isType(validateUnsignedHeader, (token as UnsignedToken<Payload>).header)
-}
-
-/**
- * Check if a token was verified by `verifyToken` in this process.
- * A `verifiedPublicKey` property on a deserialized token is never trusted.
- */
-export function isVerifiedToken<Payload extends SignedPayload>(
-  token: unknown,
-): token is VerifiedToken<Payload> {
-  return (
-    isSignedToken(token) &&
-    (token as VerifiedToken<Payload>).verifiedPublicKey != null &&
-    verifiedTokens.has(token as object)
-  )
 }
 
 /**
@@ -328,7 +342,11 @@ export function createUnsignedToken<
 export type SignTokenParams<
   Payload extends Record<string, unknown>,
   Header extends Record<string, unknown>,
-> = { signer: SigningIdentity; token: Token<Payload, Header> } & YieldOptions
+> = {
+  signer: SigningIdentity
+  token: Token<Payload, Header>
+  algorithms?: SignatureAlgorithms
+} & YieldOptions
 
 export async function signToken<
   Payload extends Record<string, unknown>,
@@ -336,9 +354,10 @@ export async function signToken<
 >({
   token,
   signer,
+  algorithms = signatureAlgorithms,
   ...options
 }: SignTokenParams<Payload, Header>): Promise<SignedToken<Payload, Header>> {
-  return isSignedToken(token)
+  return createTokenGuards({ algorithms }).isSignedToken(token)
     ? (token as SignedToken<Payload, Header>)
     : ((await signer.signToken({
         payload: token.payload,
@@ -397,6 +416,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
   const policy = capturePolicy(options)
   const {
     crypto,
+    algorithms,
     verifiers,
     resolver,
     cache,
@@ -410,6 +430,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     cacheSet: _cacheSet,
     ...timeOptions
   } = { ...options, ...policy }
+  const guards = createTokenGuards({ algorithms })
   const audience = Array.isArray(inputAudience) ? inputAudience.slice() : inputAudience
   if (typeof token !== 'string') {
     if (isUnsignedToken(token)) {
@@ -418,13 +439,13 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       assertTimeClaimsValid({ payload: token.payload as Record<string, unknown>, ...timeOptions })
       return token
     }
-    if (isVerifiedToken(token)) assertVerifiedDataUnchanged(token)
+    if (guards.isVerifiedToken(token)) assertVerifiedDataUnchanged(token)
     const known = typeof token === 'object' ? provenance.get(token) : undefined
     // The `historic` arm is what keeps the fast path from weakening the check: a token verified
     // against a rotated-away key must not satisfy a later caller who asked for the issuer's current
     // keys. It falls through to the full verification below rather than being rejected.
     if (
-      isVerifiedToken(token) &&
+      guards.isVerifiedToken(token) &&
       known !== undefined &&
       samePolicy(known, policy) &&
       known.signature === token.signature &&
@@ -435,7 +456,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       assertAudienceValid(token.payload as Record<string, unknown>, audience)
       return token
     }
-    if (isSignedToken(token)) {
+    if (guards.isSignedToken(token)) {
       const data = getVerifiableData(token)
       const [headerPart, payloadPart] = data.split('.')
       if (headerPart === undefined || payloadPart === undefined)
@@ -451,6 +472,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
         header: snapshot.header as { alg?: string; kid?: string },
         data,
         crypto,
+        algorithms,
         verifiers,
         resolver,
         cache,
@@ -501,7 +523,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     return { header, payload } as UnsignedToken<Payload>
   }
 
-  if (isType(validateAlgorithm, header.alg)) {
+  if (typeof header.alg === 'string' && algorithms.get(header.alg) != null) {
     if (signature == null) {
       throw new Error('Missing signature for token with signed header')
     }
@@ -514,6 +536,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       header: header as { alg?: string; kid?: string },
       data,
       crypto,
+      algorithms,
       verifiers,
       resolver,
       cache,
@@ -570,7 +593,7 @@ export async function verifyToken<
 >({ token, ...options }: VerifyTokenParams<Payload>): Promise<Token<Payload>> {
   return withSpan(tokenTracer, KokuinSpanNames.TOKEN_VERIFY, {}, async (span) => {
     const result = await verifyTokenInner(token, options)
-    if (isSignedToken(result)) {
+    if (createTokenGuards({ algorithms: options.algorithms }).isSignedToken(result)) {
       span.setAttribute(
         KokuinAttributeKeys.AUTH_DID,
         (result.payload as Record<string, unknown>).iss as string,

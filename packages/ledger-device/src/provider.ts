@@ -138,7 +138,7 @@ export function createLedgerIdentityProvider({
               const fullHeader = {
                 ...(options.header ?? {}),
                 typ: 'JWT',
-                alg: 'EdDSA',
+                alg: identity.alg,
               } as SignedHeader
               const fullPayload = { ...payload, iss: id }
               const data = `${b64uFromJSON(fullHeader)}.${b64uFromJSON(fullPayload)}`
@@ -184,7 +184,7 @@ export function createLedgerIdentityProvider({
           return parseSharedSecretResponse(response)
         }
 
-        const identity: FullIdentity = { id, publicKey, signToken, agreeKey }
+        const identity: FullIdentity = { id, alg: 'EdDSA', publicKey, signToken, agreeKey }
         cache.set(path, identity)
         return identity
       },

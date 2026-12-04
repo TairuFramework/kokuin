@@ -1,5 +1,7 @@
 //! Issuer resolution, as `resolveIssuerWithDoc` in `packages/token/src/did.ts`.
 
+use kokuin_crypto::SIGNATURE_ALGORITHMS;
+
 use serde_json::Value;
 
 use crate::json::dismantle;
@@ -33,6 +35,8 @@ pub struct ResolvedIssuer {
 /// What [`resolve_issuer`] resolves against.
 #[derive(Clone, Copy, Default)]
 pub struct ResolveIssuerParams<'a> {
+    /// None selects the shipped table for did:key and peer:4 decoding.
+    pub algorithms: Option<&'a [SignatureAlgorithm]>,
     /// Resolves did:peer:4 short forms.
     pub resolver: Option<&'a dyn DIDResolver>,
     /// DID methods resolved by injection (`did:kokuin:`).
@@ -56,6 +60,7 @@ pub fn resolve_issuer(
     header: &ResolveIssuerHeader,
     params: &ResolveIssuerParams<'_>,
 ) -> Result<ResolvedIssuer, TokenError> {
+    let table = params.algorithms.unwrap_or(SIGNATURE_ALGORITHMS);
     if let Some(method) = find_method_resolver(params.methods, iss) {
         let resolved = if params.historic {
             method.resolve_historic(iss, header).ok_or_else(|| {
@@ -79,7 +84,7 @@ pub fn resolve_issuer(
         let short_form = peer4::short_form(iss)?;
         if iss != short_form {
             let doc = peer4::decode(iss, None)?.doc;
-            let (alg, public_key) = resolve_kid_or_auth(&doc, header.kid.as_ref())?;
+            let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref())?;
             return Ok(ResolvedIssuer {
                 alg,
                 public_key,
@@ -111,7 +116,7 @@ pub fn resolve_issuer(
             ));
         }
         let doc = DIDDoc::new(doc).map_err(unusable)?;
-        let (alg, public_key) = resolve_kid_or_auth(&doc, header.kid.as_ref())?;
+        let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref())?;
         return Ok(ResolvedIssuer {
             alg,
             public_key,
@@ -124,7 +129,7 @@ pub fn resolve_issuer(
             "Unknown DID: {iss}"
         )));
     }
-    let (alg, public_key) = did_key::decode(iss)?;
+    let (alg, public_key) = did_key::decode_in(table, iss)?;
     Ok(ResolvedIssuer {
         alg,
         public_key,
@@ -155,6 +160,7 @@ fn js_string(value: &Value) -> String {
 }
 
 fn resolve_kid_or_auth(
+    table: &[SignatureAlgorithm],
     doc: &DIDDoc,
     kid: Option<&Value>,
 ) -> Result<(SignatureAlgorithm, Vec<u8>), TokenError> {
@@ -164,7 +170,7 @@ fn resolve_kid_or_auth(
                 "resolveIssuer: did:peer:4 token missing kid and doc has no authentication entries",
             ));
         };
-        return resolve_kid_from_doc(doc, &Value::String(first.to_owned()));
+        return resolve_kid_from_doc(table, doc, &Value::String(first.to_owned()));
     };
     // A kid must name a method the subject authorized for `authentication`, else a key listed only
     // under `assertionMethod` could sign tokens. An absent kid is reported as such first.
@@ -184,10 +190,11 @@ fn resolve_kid_or_auth(
             js_string(kid)
         )));
     }
-    resolve_kid_from_doc(doc, kid)
+    resolve_kid_from_doc(table, doc, kid)
 }
 
 fn resolve_kid_from_doc(
+    table: &[SignatureAlgorithm],
     doc: &DIDDoc,
     kid: &Value,
 ) -> Result<(SignatureAlgorithm, Vec<u8>), TokenError> {
@@ -197,13 +204,13 @@ fn resolve_kid_from_doc(
             js_string(kid)
         )));
     };
-    if js_length(key) > did_key::MAX_DID_KEY_ENCODED {
+    if js_length(key) > did_key::max_encoded_key(table) {
         return Err(TokenError::invalid(
             "Invalid verification method: key too large",
         ));
     }
     // Unlike did:key, the key length is not checked here: a wrong-length key fails verification.
-    did_key::algorithm_and_public_key(&multibase::decode(key)?)
+    did_key::algorithm_and_public_key_in(table, &multibase::decode(key)?)
         .ok_or_else(|| TokenError::invalid("Unsupported verification method codec"))
 }
 

@@ -513,7 +513,10 @@ describe('the copy the fold verifies', async () => {
   const once = await revoke({ target: 'did:key:zTwoKeys' })
   const genuine = {
     event: once.event,
-    sigs: [...once.sigs, ...(await signEvent(once.event, [secondKey]))],
+    sigs: [
+      ...once.sigs,
+      ...(await signEvent(once.event, [{ alg: 'EdDSA', privateKey: secondKey }])),
+    ],
   }
   const joined = { event: once.event, sigs: [genuine.sigs.join(',')] }
 

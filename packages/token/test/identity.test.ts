@@ -23,6 +23,7 @@ describe('identity type guards', () => {
   test('isSigningIdentity returns true for signing identity', () => {
     const identity: SigningIdentity = {
       id: 'did:key:z123',
+      alg: 'EdDSA',
       publicKey: new Uint8Array(),
       signToken: async () => ({}) as never,
     }
@@ -45,6 +46,7 @@ describe('identity type guards', () => {
   test('isKeyAgreementIdentity returns false for signing-only identity', () => {
     const identity: SigningIdentity = {
       id: 'did:key:z123',
+      alg: 'EdDSA',
       publicKey: new Uint8Array(),
       signToken: async () => ({}) as never,
     }
@@ -54,6 +56,7 @@ describe('identity type guards', () => {
   test('isFullIdentity returns true for full identity', () => {
     const identity: FullIdentity = {
       id: 'did:key:z123',
+      alg: 'EdDSA',
       publicKey: new Uint8Array(),
       signToken: async () => ({}) as never,
       agreeKey: async () => new Uint8Array(),
@@ -64,6 +67,7 @@ describe('identity type guards', () => {
   test('isFullIdentity returns false for signing-only identity', () => {
     const identity: SigningIdentity = {
       id: 'did:key:z123',
+      alg: 'EdDSA',
       publicKey: new Uint8Array(),
       signToken: async () => ({}) as never,
     }
@@ -280,4 +284,13 @@ describe('createKeyAgreementIdentityForDID', () => {
     const recipientSecret = await identity.agreeKey({ ephemeralPublicKey: senderPub })
     expect(recipientSecret).toEqual(senderSecret)
   })
+})
+
+it('names its algorithm on every signing identity', async () => {
+  const signing = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
+  const multi = await createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }] })
+  for (const identity of [signing, multi]) {
+    expect(identity.alg).toBe('EdDSA')
+    expect((await identity.signToken({ payload: {} })).header.alg).toBe(identity.alg)
+  }
 })

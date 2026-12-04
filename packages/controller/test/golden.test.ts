@@ -308,7 +308,13 @@ async function tokenCase(name: string, params: TokenInput): Promise<GoldenCase> 
 
 /** Sign `event` with `keys`: for bodies no builder writes (a malformed or unauthorised event). */
 async function signed(event: unknown, keys: Array<Uint8Array>): Promise<SignedEvent> {
-  return { event, sigs: await signEvent(event as never, keys) } as SignedEvent
+  return {
+    event,
+    sigs: await signEvent(
+      event as never,
+      keys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+    ),
+  } as SignedEvent
 }
 
 async function controllerCases(): Promise<Array<GoldenCase>> {

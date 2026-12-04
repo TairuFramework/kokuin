@@ -412,7 +412,10 @@ describe('controller identity is a FullIdentity', () => {
       nt: 1,
       r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' })),
     }
-    const tampered = { event, sigs: await signEvent(event, [current.privateKey]) }
+    const tampered = {
+      event,
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
+    }
 
     await expect(async () => {
       return await createControllerIdentity({

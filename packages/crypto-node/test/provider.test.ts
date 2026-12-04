@@ -209,3 +209,29 @@ test('rejects shared byte inputs from any realm', async () => {
     ).rejects.toThrow('Expected an unshared Uint8Array')
   }
 })
+
+test('refuses unshipped verification and unsupported signing before dispatch', async () => {
+  const provider = nodeCrypto
+  const message = new Uint8Array([1, 2, 3])
+  const privateKey = new Uint8Array(32).fill(7)
+  const item = {
+    alg: 'X-TEST-BLAKE3',
+    signature: new Uint8Array(96),
+    message,
+    publicKey: new Uint8Array(48),
+  }
+  await expect(provider.verify(item)).rejects.toThrow(
+    new TypeError('Unsupported verification algorithm'),
+  )
+  await expect(provider.verifyBatch([item])).rejects.toThrow(
+    new TypeError('Unsupported verification algorithm'),
+  )
+  for (const alg of ['X-TEST-BLAKE3', 'ES256']) {
+    await expect(provider.sign({ alg, privateKey, message })).rejects.toThrow(
+      new TypeError('Unsupported signing algorithm'),
+    )
+    await expect(provider.signBatch({ alg, items: [] })).rejects.toThrow(
+      new TypeError('Unsupported signing algorithm'),
+    )
+  }
+})

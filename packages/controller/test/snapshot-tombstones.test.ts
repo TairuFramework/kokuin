@@ -50,11 +50,14 @@ async function folded(members: Array<MemberEntry>, removed: unknown) {
         {
           event,
           sigs: await signEvent(event, [
-            deriveKeyPair({
-              seed,
-              path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
+            {
               alg: 'EdDSA',
-            }).privateKey,
+              privateKey: deriveKeyPair({
+                seed,
+                path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
+                alg: 'EdDSA',
+              }).privateKey,
+            },
           ]),
         },
       ],
@@ -224,7 +227,10 @@ describe('tombstones in resets', () => {
         ...reset,
         event,
         sigs: await signEvent(event, [
-          deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey,
+          {
+            alg: 'EdDSA',
+            privateKey: deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey,
+          },
         ]),
       }
       expect(
@@ -251,7 +257,10 @@ describe('tombstones in resets', () => {
       ...reset,
       event,
       sigs: await signEvent(event, [
-        deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey,
+        {
+          alg: 'EdDSA',
+          privateKey: deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey,
+        },
       ]),
     }
     expect(await verifyReset({ signed, inception: icp.event })).toBe(false)
@@ -274,11 +283,14 @@ describe('tombstones in resets', () => {
               {
                 event: half,
                 sigs: await signEvent(half, [
-                  deriveKeyPair({
-                    seed,
-                    path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
+                  {
                     alg: 'EdDSA',
-                  }).privateKey,
+                    privateKey: deriveKeyPair({
+                      seed,
+                      path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
+                      alg: 'EdDSA',
+                    }).privateKey,
+                  },
                 ]),
               },
             ],

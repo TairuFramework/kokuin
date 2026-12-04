@@ -3,12 +3,13 @@ export type DIDMethodResolverResolveHistoricParams = { did: string; header: Reso
 export type DIDMethodResolverResolveMemberParams = { subject: string; member: MemberQuery }
 export type DIDMethodResolverResolveMemberHistoricParams = { subject: string; member: MemberQuery }
 
+import type { AgreementAlgorithmName, SignatureAlgorithmName } from '@kokuin/crypto'
+
 import type { ResolveIssuerHeader } from './did.js'
-import type { SignatureAlgorithm } from './schemas.js'
 
 /** The signing key a DID method resolved for a given issuer and header. */
 export type ResolvedSigningKey = {
-  alg: SignatureAlgorithm
+  alg: SignatureAlgorithmName
   publicKey: Uint8Array
 }
 
@@ -21,7 +22,7 @@ export type ResolvedMember = { key: ResolvedSigningKey; lease: number }
 /** Historic incarnation evidence, marked removed unless the incarnation is effective in the head. */
 export type ResolvedHistoricMember = ResolvedMember & { removed: boolean }
 
-export type AgreementAlgorithm = 'X25519'
+export type AgreementAlgorithm = AgreementAlgorithmName
 
 /** A key agreement key a DID method resolved for a recipient. */
 export type ResolvedAgreementKey = {

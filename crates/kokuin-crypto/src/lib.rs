@@ -1,24 +1,25 @@
-#[derive(Clone, Copy, Debug)]
-pub enum Algorithm {
-    Ed25519,
-    Es256,
-}
-
 #[derive(Debug, PartialEq)]
 pub enum CryptoError {
     InvalidSeed,
     InvalidOutputLength,
+    UnsupportedAlgorithm,
 }
 
+pub use algorithm::{
+    AGREEMENT_ALGORITHMS, AgreementAlgorithm, AgreementDescriptor, Algorithm, SIGNATURE_ALGORITHMS,
+    SignFn, SignatureDescriptor, VerifyFn, from_abi_id, max_encoded_key, parse_jose, sign,
+    split_multicodec,
+};
 pub use ed25519::sign_ed25519;
 pub use hash::hash_blake3;
 
 pub fn verify(algorithm: Algorithm, signature: &[u8], message: &[u8], public_key: &[u8]) -> bool {
-    match algorithm {
-        Algorithm::Ed25519 => ed25519::verify(signature, message, public_key),
-        Algorithm::Es256 => p256::verify(signature, message, public_key),
-    }
+    let descriptor = algorithm.descriptor();
+    signature.len() == descriptor.signature_length
+        && descriptor.verify_key_lengths.contains(&public_key.len())
+        && (descriptor.verify)(signature, message, public_key)
 }
+mod algorithm;
 mod ed25519;
 mod hash;
 mod p256;

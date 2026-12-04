@@ -18,9 +18,12 @@ export {
   type DIDResolver,
 } from './cache.js'
 export type {
+  GetDIDForKeyParams,
   GetDIDParams,
   IssuerKeyNotFoundErrorParams,
+  ReadDIDKeyParams,
   ResolveIssuerParams,
+  SigningKeysOfParams,
   UnresolvableIssuerErrorParams,
 } from './did.js'
 export {
@@ -28,6 +31,7 @@ export {
   getAgreementKey,
   getAlgorithmAndPublicKey,
   getDID,
+  getDIDForKey,
   getSignatureInfo,
   IssuerKeyNotFoundError,
   isIssuerKeyNotFoundError,
@@ -36,6 +40,7 @@ export {
   type ResolveIssuerHeader,
   type ResolveIssuerMode,
   type ResolveIssuerWithDocResult,
+  readDIDKey,
   resolveIssuer,
   resolveIssuerWithDoc,
   signingKeysOf,
@@ -116,8 +121,11 @@ export {
   type VerificationMethod,
   validateDIDDoc,
 } from './peer4.js'
+export { MEMBER_PIN_ALGORITHMS } from './policy.js'
 export {
+  type CreateSignedHeaderValidatorParams,
   capabilitySchema,
+  createSignedHeaderValidator,
   type SignatureAlgorithm,
   type SignedHeader,
   type SignedPayload,
@@ -144,8 +152,15 @@ export {
   type TimeClaimsPayload,
   type TimeValidationOptions,
 } from './time.js'
-export type { CreateUnsignedTokenParams, SignTokenParams, VerifyTokenParams } from './token.js'
+export type {
+  CreateTokenGuardsParams,
+  CreateUnsignedTokenParams,
+  SignTokenParams,
+  TokenGuards,
+  VerifyTokenParams,
+} from './token.js'
 export {
+  createTokenGuards,
   createUnsignedToken,
   isSignedToken,
   isUnsignedToken,

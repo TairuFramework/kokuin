@@ -33,7 +33,12 @@ describe('kept: `isKeyList(event.k)` in verifyInception', () => {
     const event = { ...icp.event, k: value } as unknown as InceptionEvent
     return [
       didFromInception(event),
-      { event, sigs: await signEvent(event as EventCommon, [authority.privateKey]) },
+      {
+        event,
+        sigs: await signEvent(event as EventCommon, [
+          { alg: 'EdDSA', privateKey: authority.privateKey },
+        ]),
+      },
     ]
   }
 

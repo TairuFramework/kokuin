@@ -176,7 +176,10 @@ async function signedBy(
   event: EpochEvent,
   privateKey: Uint8Array,
 ): Promise<SignedEvent<EpochEvent>> {
-  return { event, sigs: await signEvent(event, [privateKey]) }
+  return {
+    event,
+    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: privateKey }]),
+  }
 }
 
 /** Why each event of `log` was refused, by digest: what the head alone cannot say. */
@@ -347,11 +350,14 @@ describe('adding a member', () => {
       const malformed = {
         event,
         sigs: await signEvent(event, [
-          deriveKeyPair({
-            seed,
-            path: authorityPath({ profile, gen: 0, seq: 1 }),
+          {
             alg: 'EdDSA',
-          }).privateKey,
+            privateKey: deriveKeyPair({
+              seed,
+              path: authorityPath({ profile, gen: 0, seq: 1 }),
+              alg: 'EdDSA',
+            }).privateKey,
+          },
         ]),
       }
       expect(await summary([malformed])).toMatchObject({ applied: [], rejected: 1 })

@@ -1,7 +1,12 @@
-import { createValidator, type FromSchema, type Schema } from '@sozai/schema'
+import {
+  SIGNATURE_ALGORITHM_DESCRIPTORS,
+  type SignatureAlgorithms,
+  signatureAlgorithms,
+} from '@kokuin/crypto'
+import { createValidator, type FromSchema, type Schema, type Validator } from '@sozai/schema'
 
 /** @internal */
-export const SUPPORTED_ALGORITHMS = ['EdDSA', 'ES256'] as const
+export const SUPPORTED_ALGORITHMS = SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ name }) => name)
 
 /** @internal */
 export const signatureAlgorithmSchema = {
@@ -32,8 +37,31 @@ export const signedHeaderSchema = {
 /** @internal */
 export type SignedHeader = FromSchema<typeof signedHeaderSchema>
 
+const signedHeaderValidators = new WeakMap<SignatureAlgorithms, Validator<SignedHeader>>()
+
 /** @internal */
-export const validateSignedHeader = createValidator(signedHeaderSchema)
+export const validateSignedHeader = createSignedHeaderValidator({})
+
+export type CreateSignedHeaderValidatorParams = { algorithms?: SignatureAlgorithms }
+
+export function createSignedHeaderValidator({
+  algorithms = signatureAlgorithms,
+}: CreateSignedHeaderValidatorParams): Validator<SignedHeader> {
+  const cached = signedHeaderValidators.get(algorithms)
+  if (cached != null) return cached
+  const validator = createValidator({
+    ...signedHeaderSchema,
+    properties: {
+      ...signedHeaderSchema.properties,
+      alg:
+        algorithms.descriptors.length === 0
+          ? false
+          : { type: 'string', enum: algorithms.descriptors.map(({ name }) => name) },
+    },
+  } as const)
+  signedHeaderValidators.set(algorithms, validator)
+  return validator
+}
 
 /**
  * The header of an unsigned token. See {@link signedHeaderSchema} for why this is supported.

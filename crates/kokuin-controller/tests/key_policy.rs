@@ -1,0 +1,276 @@
+use kokuin_controller::{
+    CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, FoldedView, KeyAlgorithm,
+    MEMBER_PIN_ALGORITHMS, MemberEntry, MemberState, SNAPSHOT_MALFORMED, did_from_inception,
+    encode_key, fold_log, member_from, signing_key_from, try_decode_key, try_decode_key_in,
+    try_digest_of, verify_signatures,
+};
+use kokuin_crypto::{
+    AgreementAlgorithm, Algorithm, SignatureDescriptor, hash_blake3, sign_ed25519,
+};
+use kokuin_token::{MemberQuery, ResolveIssuerHeader, did_key};
+use serde_json::{Value, json};
+use sozai_codec::base64url;
+use sozai_json::canonical;
+
+fn test_verify(signature: &[u8], message: &[u8], public_key: &[u8]) -> bool {
+    signature == hash_blake3(&[public_key, message].concat(), 96).unwrap()
+}
+
+static TEST_BLAKE3: SignatureDescriptor = SignatureDescriptor {
+    jose: "X-TEST-BLAKE3",
+    multicodec: &[0x80, 0x80, 0xc0, 0x01],
+    did_key_length: 48,
+    verify_key_lengths: &[48],
+    signature_length: 96,
+    max_encoded_key: 80,
+    abi_id: 0x7f00,
+    verify: test_verify,
+    sign: None,
+};
+
+const TEST: Algorithm = Algorithm::new(&TEST_BLAKE3);
+
+fn ed_key() -> String {
+    encode_key(
+        KeyAlgorithm::Signature(Algorithm::Ed25519),
+        &hex::decode("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a").unwrap(),
+    )
+}
+
+fn ed_signature(event: &Value) -> Value {
+    let seed =
+        hex::decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60").unwrap();
+    json!(base64url::encode(
+        &sign_ed25519(&seed, canonical::stringify(event).unwrap().as_bytes()).unwrap()
+    ))
+}
+
+fn test_signature(event: &Value, public_key: &[u8]) -> Value {
+    json!(base64url::encode(
+        &hash_blake3(
+            &[public_key, canonical::stringify(event).unwrap().as_bytes()].concat(),
+            96
+        )
+        .unwrap()
+    ))
+}
+
+fn inception(keys: &[String]) -> Value {
+    json!({"v": 1, "t": "icp", "g": 0, "s": 0, "k": keys, "kt": keys.len(),
+        "n": [try_digest_of(&json!(ed_key())).unwrap()], "nt": 1, "r": "recovery",
+        "ka": [encode_key(KeyAlgorithm::Agreement(AgreementAlgorithm::X25519), &[3; 32])]})
+}
+
+#[test]
+fn decodes_a_key_whose_codec_is_longer_than_two_bytes() {
+    let key = hash_blake3(b"test seed", 48).unwrap();
+    let encoded = encode_key(KeyAlgorithm::Signature(TEST), &key);
+    assert!(encoded.len() > 64 && encoded.len() <= 80);
+    assert_eq!(
+        try_decode_key_in(
+            &encoded,
+            &[Algorithm::Ed25519, TEST],
+            CONTROLLER_AGREEMENT_ALGORITHMS
+        ),
+        Some((KeyAlgorithm::Signature(TEST), key))
+    );
+    for length in [47, 49] {
+        assert_eq!(
+            try_decode_key_in(
+                &encode_key(KeyAlgorithm::Signature(TEST), &vec![1; length]),
+                &[TEST],
+                &[]
+            ),
+            None
+        );
+    }
+}
+
+#[test]
+fn refuses_keys_outside_the_role_policy() {
+    let event = inception(&[ed_key()]);
+    let did = did_from_inception(&event);
+    let folded = fold_log(
+        &did,
+        &json!({"chain": [{"event": event, "sigs": [ed_signature(&event)]}], "events": []}),
+    )
+    .unwrap();
+    let mut view = FoldedView {
+        states: folded.states,
+        head: folded.head,
+    };
+    for (algorithm, key) in [
+        (Algorithm::Es256, vec![2; 33]),
+        (TEST, hash_blake3(b"seed", 48).unwrap()),
+    ] {
+        let encoded = encode_key(KeyAlgorithm::Signature(algorithm), &key);
+        assert_eq!(try_decode_key(&encoded), None);
+        view.head.keys = vec![encoded.clone()];
+        assert_eq!(
+            signing_key_from(&did, &view, &ResolveIssuerHeader::default(), false)
+                .unwrap_err()
+                .message(),
+            format!("Unrecognised key encoding: {encoded}")
+        );
+    }
+    let event = inception(&[encode_key(
+        KeyAlgorithm::Agreement(AgreementAlgorithm::X25519),
+        &[3; 32],
+    )]);
+    assert_eq!(
+        fold_log(
+            &did_from_inception(&event),
+            &json!({"chain": [{"event": event, "sigs": [ed_signature(&event)]}], "events": []})
+        )
+        .unwrap_err()
+        .reason,
+        "invalid inception"
+    );
+}
+
+#[test]
+fn verifies_an_inception_signed_by_a_test_algorithm_key_under_its_policy() {
+    let key = hash_blake3(b"test seed", 48).unwrap();
+    let keys = [encode_key(KeyAlgorithm::Signature(TEST), &key)];
+    let event = inception(&keys);
+    let sigs = [test_signature(&event, &key)];
+    assert!(verify_signatures(&event, &sigs, &keys, &[TEST]));
+    assert!(!verify_signatures(
+        &event,
+        &sigs,
+        &keys,
+        CONTROLLER_SIGNING_ALGORITHMS
+    ));
+}
+
+#[test]
+fn verifies_an_event_whose_k_holds_keys_of_two_algorithms() {
+    let key = hash_blake3(b"test seed", 48).unwrap();
+    let keys = [ed_key(), encode_key(KeyAlgorithm::Signature(TEST), &key)];
+    let event = inception(&keys);
+    let sigs = [ed_signature(&event), test_signature(&event, &key)];
+    let policy = [Algorithm::Ed25519, TEST];
+    assert!(verify_signatures(&event, &sigs, &keys, &policy));
+    assert!(!verify_signatures(&event, &sigs[..1], &keys, &policy));
+    assert!(!verify_signatures(
+        &event,
+        &[sigs[1].clone(), sigs[0].clone()],
+        &keys,
+        &policy
+    ));
+    assert!(!verify_signatures(
+        &event,
+        &[sigs[0].clone(), sigs[0].clone()],
+        &keys,
+        &policy
+    ));
+}
+
+#[test]
+fn keeps_member_pins_ed25519_only() {
+    assert_eq!(MEMBER_PIN_ALGORITHMS, &[Algorithm::Ed25519]);
+    assert_eq!(MEMBER_PIN_ALGORITHMS, kokuin_token::MEMBER_PIN_ALGORITHMS);
+    let event = inception(&[ed_key()]);
+    let did = did_from_inception(&event);
+    for (algorithm, key) in [
+        (
+            KeyAlgorithm::Agreement(AgreementAlgorithm::X25519),
+            vec![3; 32],
+        ),
+        (KeyAlgorithm::Signature(Algorithm::Es256), vec![2; 33]),
+        (KeyAlgorithm::Signature(Algorithm::Ed25519), vec![4; 32]),
+    ] {
+        let pin = encode_key(algorithm, &key);
+        for member_field in ["m", "u"] {
+            let mut rotate = json!({"v": 1, "t": "rot", "i": did, "g": 0, "s": 1,
+            "p": try_digest_of(&event).unwrap(), "k": [ed_key()], "kt": 1,
+            "n": [], "nt": 0, "ka": event["ka"], "m": [{"did": did_key::encode(Algorithm::Ed25519, &[4; 32]).unwrap(),
+                "key": pin, "add": "member-add", "lease": 1000}], "d": []});
+            if member_field == "u" {
+                rotate["u"] = rotate["m"].take();
+                rotate["m"] = json!([]);
+            }
+            let result = fold_log(
+                &did,
+                &json!({"chain": [
+            {"event": event, "sigs": [ed_signature(&event)]},
+            {"event": rotate, "sigs": [ed_signature(&rotate)]}], "events": []}),
+            );
+            if algorithm == KeyAlgorithm::Signature(Algorithm::Ed25519) {
+                assert!(result.is_ok(), "{result:?}");
+            } else {
+                assert_eq!(result.unwrap_err().reason, SNAPSHOT_MALFORMED);
+            }
+        }
+    }
+}
+
+#[test]
+fn resolves_member_pins_and_preserves_refusal_messages() {
+    let event = inception(&[ed_key()]);
+    let did = did_from_inception(&event);
+    let mut head = fold_log(
+        &did,
+        &json!({"chain": [{"event": event, "sigs": [ed_signature(&event)]}], "events": []}),
+    )
+    .unwrap()
+    .head;
+    let query = MemberQuery {
+        did: "did:key:member".into(),
+        add: "member-add".into(),
+        generation: 0,
+    };
+    let agreement_pin = encode_key(
+        KeyAlgorithm::Agreement(AgreementAlgorithm::X25519),
+        &[3; 32],
+    );
+    let es256_pin = encode_key(KeyAlgorithm::Signature(Algorithm::Es256), &[2; 33]);
+    let test_pin = encode_key(
+        KeyAlgorithm::Signature(TEST),
+        &hash_blake3(b"member", 48).unwrap(),
+    );
+    for (pin, expected) in [
+        (
+            agreement_pin,
+            format!(
+                "Controller {did} did:key:member is not an effective management member: pinned key is not Ed25519: X25519"
+            ),
+        ),
+        (
+            es256_pin.clone(),
+            format!("Unrecognised key encoding: {es256_pin}"),
+        ),
+        (
+            test_pin.clone(),
+            format!("Unrecognised key encoding: {test_pin}"),
+        ),
+        (
+            "malformed".into(),
+            "Unrecognised key encoding: malformed".into(),
+        ),
+        (ed_key(), String::new()),
+    ] {
+        head.members.insert(
+            &query.add,
+            MemberState {
+                entry: MemberEntry {
+                    did: query.did.clone(),
+                    key: pin,
+                    add: query.add.clone(),
+                    lease: 1000.0,
+                },
+                removed: false,
+                effective: true,
+            },
+        );
+        let result = member_from(&did, &head, &query);
+        if expected.is_empty() {
+            let member = result.unwrap();
+            assert_eq!(member.key.alg, Algorithm::Ed25519);
+            assert_eq!(member.key.public_key, try_decode_key(&ed_key()).unwrap().1);
+            assert_eq!(member.lease, 1000);
+        } else {
+            assert_eq!(result.unwrap_err().message(), expected);
+        }
+    }
+}

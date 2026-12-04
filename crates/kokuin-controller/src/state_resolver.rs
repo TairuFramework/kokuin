@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use kokuin_token::{
-    AgreementAlgorithm, MemberQuery, ResolveIssuerHeader, ResolvedAgreementKey,
-    ResolvedHistoricMember, ResolvedMember, ResolvedSigningKey, SignatureAlgorithm, normalize_did,
+    MemberQuery, ResolveIssuerHeader, ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember,
+    ResolvedSigningKey, normalize_did,
 };
 use serde_json::Value;
 
@@ -12,8 +12,11 @@ use crate::ControllerError;
 use crate::events::key_target;
 use crate::fold::{KeyState, MemberState};
 use crate::js::number_string;
-use crate::keys::{KeyAlgorithm, decode_key};
+use crate::keys::{KeyAlgorithm, decode_key, try_decode_key_in};
 use crate::members::denial_targets_member;
+use crate::policy::{
+    CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS,
+};
 
 /// The method segment of `did:kokuin:` (`DID_METHOD`).
 pub const DID_METHOD: &str = "kokuin";
@@ -125,10 +128,11 @@ pub fn signing_key_from(
         )));
     }
     match decode_key(&selected).map_err(ControllerError::plain)? {
-        (KeyAlgorithm::EdDSA, public_key) => Ok(ResolvedSigningKey {
-            alg: SignatureAlgorithm::EdDSA,
-            public_key,
-        }),
+        (KeyAlgorithm::Signature(alg), public_key)
+            if CONTROLLER_SIGNING_ALGORITHMS.contains(&alg) =>
+        {
+            Ok(ResolvedSigningKey { alg, public_key })
+        }
         (alg, _) => Err(ControllerError::plain(format!(
             "Controller {did} signing key is not a signature algorithm: {}",
             alg.as_str()
@@ -147,10 +151,11 @@ pub fn agreement_keys_from(
             continue;
         }
         match decode_key(value).map_err(ControllerError::plain)? {
-            (KeyAlgorithm::X25519, public_key) => keys.push(ResolvedAgreementKey {
-                alg: AgreementAlgorithm::X25519,
-                public_key,
-            }),
+            (KeyAlgorithm::Agreement(alg), public_key)
+                if CONTROLLER_AGREEMENT_ALGORITHMS.contains(&alg) =>
+            {
+                keys.push(ResolvedAgreementKey { alg, public_key })
+            }
             (alg, _) => {
                 return Err(ControllerError::plain(format!(
                     "Controller {did} publishes an unsupported agreement key: {}",
@@ -182,14 +187,21 @@ fn ed25519_member(
     member: &MemberState,
     refuse: impl Fn(String) -> ControllerError,
 ) -> Result<ResolvedMember, ControllerError> {
-    match decode_key(&member.entry.key).map_err(ControllerError::plain)? {
-        (KeyAlgorithm::EdDSA, public_key) => Ok(ResolvedMember {
-            key: ResolvedSigningKey {
-                alg: SignatureAlgorithm::EdDSA,
-                public_key,
-            },
-            lease: lease_seconds(member.entry.lease),
-        }),
+    let decoded = try_decode_key_in(
+        &member.entry.key,
+        MEMBER_PIN_ALGORITHMS,
+        CONTROLLER_AGREEMENT_ALGORITHMS,
+    )
+    .ok_or_else(|| {
+        ControllerError::plain(format!("Unrecognised key encoding: {}", member.entry.key))
+    })?;
+    match decoded {
+        (KeyAlgorithm::Signature(alg), public_key) if MEMBER_PIN_ALGORITHMS.contains(&alg) => {
+            Ok(ResolvedMember {
+                key: ResolvedSigningKey { alg, public_key },
+                lease: lease_seconds(member.entry.lease),
+            })
+        }
         (alg, _) => Err(refuse(format!(
             "pinned key is not Ed25519: {}",
             alg.as_str()

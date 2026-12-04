@@ -86,7 +86,7 @@ describe('verifyReset()', () => {
     const signed = await createReset({ seed, profile: 0, gen: 1 })
     const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
     const event = { ...signed.event, ka: [] }
-    const sigs = await signEvent(event, [recovery.privateKey])
+    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -102,7 +102,7 @@ describe('verifyReset()', () => {
     const signingKey = signed.event.k[0]
     if (signingKey === undefined) throw new Error('expected a signing key')
     const event = { ...signed.event, ka: [signingKey] }
-    const sigs = await signEvent(event, [recovery.privateKey])
+    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -121,7 +121,7 @@ describe('verifyReset()', () => {
     const signed = await createReset({ seed, profile: 0, gen: 1 })
     const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
     const event = { ...signed.event, d: ['did:key:zStillDenied'] }
-    const sigs = await signEvent(event, [recovery.privateKey])
+    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -141,7 +141,7 @@ describe('verifyReset()', () => {
     const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
     const { d: _d, ...event } = signed.event
     expect(event.m).toEqual([])
-    const sigs = await signEvent(event, [recovery.privateKey])
+    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -168,7 +168,7 @@ describe('verifyReset()', () => {
     const signed = await createReset({ seed, profile: 0, gen: 1 })
     const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
     const event = { ...signed.event, a: digestOf('an anchored grant') }
-    const sigs = await signEvent(event, [recovery.privateKey])
+    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -205,7 +205,10 @@ describe('the recovery commitment is fixed at inception', () => {
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
       alg: 'EdDSA',
     })
-    const forged = { event: withRecovery, sigs: await signEvent(withRecovery, [key.privateKey]) }
+    const forged = {
+      event: withRecovery,
+      sigs: await signEvent(withRecovery, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
+    }
 
     expect(
       await verifyRotate({
@@ -221,7 +224,10 @@ describe('the recovery commitment is fixed at inception', () => {
 
     // Control: the identical body without `r`, signed by the same key. The rejection is the member.
     const plain = { ...rot.event }
-    const control = { event: plain, sigs: await signEvent(plain, [key.privateKey]) }
+    const control = {
+      event: plain,
+      sigs: await signEvent(plain, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
+    }
     expect(
       await verifyRotate({
         signed: control,
@@ -238,7 +244,7 @@ describe('the recovery commitment is fixed at inception', () => {
     const signed = await createReset({ seed, profile: 0, gen: 1 })
     const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
     const event = { ...signed.event, r: digestOf('anything at all') }
-    const sigs = await signEvent(event, [recovery.privateKey])
+    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
 
     expect(
       await verifyReset({

@@ -1,8 +1,8 @@
 //! Chain roots issued by a management member of the subject: `src/member.ts`.
 
 use kokuin_token::{
-    DIDMethodResolver, MemberQuery, ResolvedSigningKey, SignatureAlgorithm, did_key,
-    find_method_resolver, multibase, peer4,
+    DIDMethodResolver, MEMBER_PIN_ALGORITHMS, MemberQuery, ResolvedSigningKey, SignatureAlgorithm,
+    did_key, find_method_resolver, multibase, peer4,
 };
 use serde_json::Value;
 
@@ -36,9 +36,6 @@ pub const MEMBER_GRANT_TOO_LONG: &str =
 
 /// The grant has no `iat`, so its lifetime cannot be bounded.
 pub const MEMBER_GRANT_NO_IAT: &str = "Invalid capability: member grant has no iat";
-
-/// As long as `resolveKidFromDoc` allows (`MAX_KEY_ENCODED` in `@kokuin/token`).
-const MAX_KEY_ENCODED: usize = 64;
 
 /// `Number.MAX_SAFE_INTEGER`.
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
@@ -82,7 +79,9 @@ fn signing_keys_of(did: &str) -> Option<Vec<(SignatureAlgorithm, Vec<u8>)>> {
         let Some(method) = doc.verification_method(&Value::String(id.to_owned())) else {
             continue;
         };
-        if method.encode_utf16().count() > MAX_KEY_ENCODED {
+        if method.encode_utf16().count()
+            > did_key::max_encoded_key(kokuin_crypto::SIGNATURE_ALGORITHMS)
+        {
             continue;
         }
         let Ok(bytes) = multibase::decode(method) else {
@@ -101,8 +100,8 @@ fn carries_exactly(iss: Option<&Value>, pinned: &ResolvedSigningKey) -> bool {
         return false;
     };
     match keys.as_slice() {
-        [(SignatureAlgorithm::EdDSA, public_key)] => {
-            pinned.alg == SignatureAlgorithm::EdDSA && *public_key == pinned.public_key
+        [(algorithm, public_key)] if MEMBER_PIN_ALGORITHMS.contains(algorithm) => {
+            pinned.alg == *algorithm && *public_key == pinned.public_key
         }
         _ => false,
     }

@@ -43,6 +43,7 @@
     "@sozai/json": "catalog:"
   },
   "devDependencies": {
+    "@noble/curves": "catalog:",
     "@types/node": "catalog:"
   },
   "publishConfig": {

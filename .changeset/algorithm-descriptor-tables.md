@@ -1,0 +1,18 @@
+---
+"@kokuin/crypto": patch
+"@kokuin/token": patch
+"@kokuin/controller": patch
+"@kokuin/records": patch
+"@kokuin/capability": patch
+"@kokuin/browser": patch
+"@kokuin/ledger-device": patch
+"@kokuin/crypto-node": patch
+"@kokuin/crypto-native": patch
+"@kokuin/crypto-napi": patch
+---
+
+Centralise signature and agreement algorithm descriptors and make controller, record-op and management-member algorithm policies explicit. Controller event signing batches each key under its own algorithm while preserving signature order.
+
+Two TypeScript type breaks accompany this change: SigningIdentity now requires alg, and algorithm value fields (including VerifyItem.alg and ResolvedSigningKey.alg) and Verifiers keys widen to SignatureAlgorithmName (string). The controller types KeyAlgorithm and TaggedKey.alg also widen to string. The shipped SignatureAlgorithm union remains available. Implementers of SigningIdentity and consumers that assumed a closed algorithm union must update their types.
+
+The new optional algorithms registry options on token verification, issuer resolution, did:key helpers and controller key decoding and signature verification allow isolated registries. No new algorithm is enabled, and no accepted or refused input changes under the shipped policies. Existing errors and wire representations are preserved.

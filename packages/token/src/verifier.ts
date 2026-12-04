@@ -1,8 +1,14 @@
-import { type CryptoProvider, nobleCrypto, type VerifyItem } from '@kokuin/crypto'
+import {
+  type CryptoProvider,
+  nobleCrypto,
+  type SignatureAlgorithmName,
+  type SignatureAlgorithms,
+  signatureAlgorithms,
+  type VerifyItem,
+} from '@kokuin/crypto'
 import { maybeYield } from '@sozai/async'
 
 import type { CryptoOptions, YieldOptions } from './identity.js'
-import type { SignatureAlgorithm } from './schemas.js'
 import { memoizeVerifier } from './verified-memo.js'
 
 /** @internal */
@@ -11,7 +17,7 @@ export type VerifierParams = { signature: Uint8Array; message: Uint8Array; publi
 export type Verifier = (params: VerifierParams) => boolean | Promise<boolean>
 
 /** @internal */
-export type Verifiers = Partial<Record<SignatureAlgorithm, Verifier>>
+export type Verifiers = Partial<Record<SignatureAlgorithmName, Verifier>>
 
 const providers = new WeakMap<CryptoProvider, Verifiers>()
 // Separate batches so disabled calls never wait for another caller's cooperative yield.
@@ -58,7 +64,7 @@ function providerVerifiers(crypto: CryptoProvider, shouldYield = true): Verifier
       if (shouldYield) pending.yields.push(maybeYield())
       return pending.result.then((results) => results[index] === true)
     }
-    for (const alg of ['EdDSA', 'ES256'] as const) {
+    for (const { name: alg } of signatureAlgorithms.descriptors) {
       verifiers[alg] = memoizeVerifier(alg, ({ signature, message, publicKey }) => {
         return enqueue({ alg, signature, message, publicKey })
       })
@@ -73,7 +79,8 @@ export const defaultVerifiers: Verifiers = providerVerifiers(nobleCrypto)
 
 /** Custom overrides own their algorithm's policy and bypass the signature memo. */
 export type GetVerifierParams = {
-  algorithm: SignatureAlgorithm
+  algorithm: SignatureAlgorithmName
+  algorithms?: SignatureAlgorithms
   verifiers?: Verifiers
 } & CryptoOptions &
   YieldOptions
@@ -81,8 +88,10 @@ export type GetVerifierParams = {
 export function getVerifier({
   verifiers = {},
   algorithm,
+  algorithms = signatureAlgorithms,
   ...options
 }: GetVerifierParams): Verifier {
+  if (algorithms.get(algorithm) == null) throw new Error('Unsupported signature algorithm')
   const verifier =
     verifiers[algorithm] ??
     providerVerifiers(options.crypto ?? nobleCrypto, options.yield !== false)[algorithm]

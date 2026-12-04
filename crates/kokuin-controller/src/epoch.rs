@@ -17,6 +17,7 @@ use crate::limits::{
 use crate::log::snapshot_entries;
 use crate::members::{RootKeySet, denial_targets_member, is_root_key, member_carries_key};
 use crate::ordered::{OrderedMap, OrderedSet};
+use crate::policy::{CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS};
 
 /// A member-signed add (`ADD_NOT_ROOT`).
 pub const ADD_NOT_ROOT: &str = "only root may add a member";
@@ -161,12 +162,13 @@ fn verify_epoch_signature(signed: &Value, signer: &EpochSigner<'_>) -> bool {
     }
     match signer {
         EpochSigner::Root(keys) => {
-            prop(event, "by").is_none() && verify_signatures(event, sigs, keys)
+            prop(event, "by").is_none()
+                && verify_signatures(event, sigs, keys, CONTROLLER_SIGNING_ALGORITHMS)
         }
         EpochSigner::Member(key) => {
             sigs.len() == 1
                 && is_string(prop(event, "by"))
-                && verify_signatures(event, sigs, &[(*key).to_owned()])
+                && verify_signatures(event, sigs, &[(*key).to_owned()], MEMBER_PIN_ALGORITHMS)
         }
     }
 }

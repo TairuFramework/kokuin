@@ -67,8 +67,14 @@ const revokeBody = {
 const revoke = {
   event: revokeBody,
   sigs: await signEvent(revokeBody as unknown as EventCommon, [
-    deriveKeyPair({ seed, path: authorityPath({ profile: 0, gen: 0, seq: 0 }), alg: 'EdDSA' })
-      .privateKey,
+    {
+      alg: 'EdDSA',
+      privateKey: deriveKeyPair({
+        seed,
+        path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
+        alg: 'EdDSA',
+      }).privateKey,
+    },
   ]),
 } as unknown as SignedEvent
 
@@ -340,7 +346,10 @@ describe('a malformed event its own author signed', async () => {
   /** The rotate, mutated and re-signed by the next key it legitimately reveals. */
   async function signedRotate(member: string, value: unknown): Promise<SignedEvent<RotateEvent>> {
     const event = { ...rot.event, [member]: value } as RotateEvent
-    return { event, sigs: await signEvent(event, [authority(1).privateKey]) }
+    return {
+      event,
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority(1).privateKey }]),
+    }
   }
 
   /** The reset, mutated and re-signed by the recovery key it reveals. */
@@ -348,7 +357,7 @@ describe('a malformed event its own author signed', async () => {
     const event = { ...reset.event, [member]: value } as RotateEvent
     return {
       event,
-      sigs: await signEvent(event, [recovery.privateKey]),
+      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }]),
       recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' }),
     }
   }
@@ -362,7 +371,12 @@ describe('a malformed event its own author signed', async () => {
     value: unknown,
   ): Promise<[string, SignedEvent<InceptionEvent>]> {
     const event = { ...icp.event, [member]: value } as InceptionEvent
-    const signed = { event, sigs: await signEvent(event as EventCommon, [authority(0).privateKey]) }
+    const signed = {
+      event,
+      sigs: await signEvent(event as EventCommon, [
+        { alg: 'EdDSA', privateKey: authority(0).privateKey },
+      ]),
+    }
     return [didFromInception(event), signed]
   }
 
@@ -584,7 +598,10 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
   async function rotateWithDeepMember(value: unknown): Promise<SignedEvent<RotateEvent>> {
     const event = { ...rot.event, zz: value } as unknown as RotateEvent
     return JSON.parse(
-      JSON.stringify({ event, sigs: await signEvent(event, [authority(1).privateKey]) }),
+      JSON.stringify({
+        event,
+        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority(1).privateKey }]),
+      }),
     ) as SignedEvent<RotateEvent>
   }
 

@@ -177,7 +177,7 @@ async function buildEvent<TEvent extends EpochEvent>({
   } as TEvent
   const signed: SignedEvent<TEvent> = {
     event,
-    sigs: await signEvent(event, [privateKey], { crypto }),
+    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey }], { crypto }),
   }
   if (!isEpochEventShape(signed)) {
     throw new Error(
