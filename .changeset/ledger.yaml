@@ -10,6 +10,10 @@
   dir: packages/browser
   intents:
     - sozai-package-split
+"@kokuin/browser@0.7.2":
+  dir: packages/browser
+  intents:
+    - algorithm-descriptor-tables
 "@kokuin/capability@0.2.2":
   dir: packages/capability
   intents:
@@ -56,6 +60,14 @@
   intents:
     - capability-malformed-claims
     - sozai-package-split
+"@kokuin/capability@0.7.4":
+  dir: packages/capability
+  intents:
+    - algorithm-descriptor-tables
+"@kokuin/controller-conformance@0.1.1":
+  dir: packages/controller-conformance
+  intents:
+    - conformance-package-metadata
 "@kokuin/controller@0.1.0":
   dir: packages/controller
   intents:
@@ -92,6 +104,14 @@
   dir: packages/controller
   intents:
     - sozai-package-split
+"@kokuin/controller@0.7.4":
+  dir: packages/controller
+  intents:
+    - algorithm-descriptor-tables
+"@kokuin/crypto-conformance@0.1.1":
+  dir: packages/crypto-conformance
+  intents:
+    - conformance-package-metadata
 "@kokuin/crypto-napi@0.7.0":
   dir: packages/crypto-napi
   intents:
@@ -112,6 +132,11 @@
   dir: packages/crypto-napi
   intents:
     - crypto-napi-cross-realm-bytes
+"@kokuin/crypto-napi@0.7.5":
+  dir: packages/crypto-napi
+  intents:
+    - algorithm-descriptor-tables
+    - native-dependency-updates
 "@kokuin/crypto-native@0.7.0":
   dir: packages/crypto-native
   intents:
@@ -120,6 +145,11 @@
   dir: packages/crypto-native
   intents:
     - crypto-native-cross-realm-bytes
+"@kokuin/crypto-native@0.7.2":
+  dir: packages/crypto-native
+  intents:
+    - algorithm-descriptor-tables
+    - native-dependency-updates
 "@kokuin/crypto-node@0.7.0":
   dir: packages/crypto-node
   intents:
@@ -128,6 +158,10 @@
   dir: packages/crypto-node
   intents:
     - crypto-node-cross-realm-bytes
+"@kokuin/crypto-node@0.7.2":
+  dir: packages/crypto-node
+  intents:
+    - algorithm-descriptor-tables
 "@kokuin/crypto@0.7.0":
   dir: packages/crypto
   intents:
@@ -137,6 +171,10 @@
   dir: packages/crypto
   intents:
     - crypto-cross-realm-bytes
+"@kokuin/crypto@0.7.2":
+  dir: packages/crypto
+  intents:
+    - algorithm-descriptor-tables
 "@kokuin/deterministic@0.2.4":
   dir: packages/deterministic
   intents:
@@ -181,6 +219,10 @@
   dir: packages/jwe
   intents:
     - sozai-package-split
+"@kokuin/keystore-conformance@0.1.1":
+  dir: packages/keystore-conformance
+  intents:
+    - conformance-package-metadata
 "@kokuin/ledger-device@0.2.5":
   dir: packages/ledger-device
   intents:
@@ -193,6 +235,10 @@
   dir: packages/ledger-device
   intents:
     - sozai-package-split
+"@kokuin/ledger-device@0.7.2":
+  dir: packages/ledger-device
+  intents:
+    - algorithm-descriptor-tables
 "@kokuin/node@0.4.0":
   dir: packages/node
   intents:
@@ -275,6 +321,10 @@
   dir: packages/records
   intents:
     - remove-memo-clear-helpers
+"@kokuin/records@0.7.5":
+  dir: packages/records
+  intents:
+    - algorithm-descriptor-tables
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -417,6 +467,10 @@
   dir: packages/token
   intents:
     - remove-memo-clear-helpers
+"@kokuin/token@0.8.2":
+  dir: packages/token
+  intents:
+    - algorithm-descriptor-tables
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:

@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/records",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Signed, owner-authorized replicated records with merge policies and range reconciliation",
   "keywords": [
     "records",
