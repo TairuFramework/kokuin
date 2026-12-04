@@ -9,7 +9,6 @@ describe('attenuation at the last hop (independent reproduction)', () => {
     const manager = await randomIdentity()
     const device = await randomIdentity()
 
-    // The profile grants the manager everything.
     const parent = await createCapability({
       signer: profile,
       payload: {
@@ -21,7 +20,6 @@ describe('attenuation at the last hop (independent reproduction)', () => {
     })
     const parentRaw = stringifyToken(parent)
 
-    // The manager delegates a DELIBERATELY NARROW capability to the device: read one document.
     const narrow = await createCapability({
       signer: manager,
       payload: { sub: profile.id, aud: device.id, act: 'read', res: 'doc:A', cap: parentRaw },
@@ -29,7 +27,6 @@ describe('attenuation at the last hop (independent reproduction)', () => {
       parentCapability: parentRaw,
     })
 
-    // The device presents its narrow capability and asks to revoke someone.
     let refused: string | undefined
     try {
       await checkCapability({
@@ -40,7 +37,6 @@ describe('attenuation at the last hop (independent reproduction)', () => {
       refused = (err as Error).message
     }
 
-    // Control: the same capability used for what it actually grants must still work.
     let allowed = true
     try {
       await checkCapability({

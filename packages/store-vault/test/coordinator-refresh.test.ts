@@ -22,7 +22,6 @@ const bytes = (value: string) => new TextEncoder().encode(value)
 const metadata = { kind: 'blob', label: 'Grant', attributes: { device: 'self' } }
 const types = ['vault.key', 'vault.key-branch', 'vault.wrapping', 'vault.entry', 'vault.revocation']
 let counter = 1000
-// Two full repair exchanges across every survivor exceed the default 5 s on CI runners.
 const REPAIR_EXCHANGE_TIMEOUT = 30_000
 
 const databases: Array<VaultTestDB> = []
@@ -185,7 +184,6 @@ describe('SQLite coordinator refresh', () => {
     }
     if (!variant || !losingVariant)
       throw new Error('Missing opposite projection/candidate ordering')
-    // Admission selects the winning branch, while repair compares the losing branch's plaintext.
     const incoming = [...fromA, ...fromB].filter((record) => record.id !== entry.entryID)
     incoming.push(variant, losingVariant)
     const f = await fixture(a.identity)
@@ -217,7 +215,6 @@ describe('SQLite coordinator refresh', () => {
         reissue: [{ entryID: entry.entryID, action: 'preserve', consumer: { caller: 'current' } }],
       })
       expect(result).toEqual({ status: 'not-needed' })
-      // SQLite's key lock reserves the writer with a zero-row DELETE.
       const writes = f.queries.filter((query) => {
         return /^(insert|update|delete)/i.test(query.sql) && !/where 1 = 0$/i.test(query.sql)
       })

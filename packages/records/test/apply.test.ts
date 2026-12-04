@@ -41,7 +41,6 @@ type ApplyWithParams = {
 
 const TEST_OP_KIND = 'test/record-op'
 
-// Pass-through spy on token verification, so a test can prove the signature check never ran.
 vi.mock('@kokuin/token', async (importOriginal) => {
   const actual = await importOriginal<typeof TokenModule>()
   return { ...actual, verifyToken: vi.fn(actual.verifyToken) }
@@ -61,10 +60,6 @@ function rowKey(type: string, owner: string, id: string): string {
   return JSON.stringify([type, owner, id])
 }
 
-/**
- * A store whose transaction works on a copy and swaps it in on success, so a throw rolls
- * the whole chunk back. `writes` records every `put`, committed or not.
- */
 function memoryStore(initial: ReadonlyArray<SignedRecord> = []) {
   let rows = new Map(
     initial.map((record) => [rowKey(record.type, record.owner, record.id), record]),
@@ -148,11 +143,6 @@ async function makeRecord(identity: TestIdentity, draft: Draft = {}): Promise<Si
   return { type: claim.type, id: claim.id, owner: claim.owner, hlc: claim.hlc, payload, ...signed }
 }
 
-/**
- * The owner-binding rule every type follows: the stored owner (or, on a first
- * write, the claimed one) wrote it, a device acting for it through its controller did, or the
- * op carries a capability chain from it.
- */
 async function ownerBinding({
   op,
   ctx,
@@ -202,8 +192,6 @@ function applyWith({ records, store, types, params = {} }: ApplyWithParams) {
   })
 }
 
-// 64 noble signatures plus up to 128 verifications: about 0.3s locally, but a loaded CI runner
-// stretched it past the 5s default.
 test('same-decision chunk verifies 64 incoming signers at most twice each', async () => {
   const owner = randomIdentity()
   const claim = await claimFor(owner)
@@ -392,7 +380,6 @@ describe('the clock gate runs before anything else', () => {
 describe('the five checks run in order', () => {
   test('an id past MAX_RECORD_ID_LENGTH is refused at the signature check', async () => {
     const identity = randomIdentity()
-    // Hand-signed, since signing refuses the long id: only the claim check can reject it.
     const handSigned = async (id: string): Promise<SignedRecord> => {
       const claim = { ...(await claimFor(identity)), id }
       const signed = await identity.signToken({
@@ -582,8 +569,6 @@ describe('authorization', () => {
     expect(op?.issuer).toBe(normalizeDID(identity.id))
     expect(ctx?.record).toEqual(incoming)
     expect(ctx?.stored).toEqual(stored)
-    // The chunk's transaction, not the store outside it: a read through it sees the
-    // chunk's own write of the record.
     expect(ctx?.store).not.toBe(store)
     expect((await ctx?.store.get(stored))?.copies).toEqual([incoming])
     expect(await ctx?.resolveController(normalizeDID(identity.id))).toBeNull()
@@ -684,7 +669,6 @@ describe('authorization', () => {
     const [header, , signature] = stored.opJWT.split('.')
     const [, body] = other.opJWT.split('.')
     const corrupt = { ...stored, opJWT: `${header}.${body}.${signature}` }
-    // An older write would lose against a row that verified.
     const incoming = await makeRecord(owner, { offsetMS: 0 })
     const authorize = vi.fn(ownerBinding)
     const { store, read } = memoryStore([corrupt])
@@ -839,7 +823,6 @@ describe('dependencies and parking', () => {
     const session1 = await applyWith({ records: [leaf], store, types })
     expect(session1.parked).toEqual([leaf])
 
-    // Still missing in the next session: parked again, not rejected.
     const session2 = await applyWith({
       records: session1.parked,
       store,
@@ -848,7 +831,6 @@ describe('dependencies and parking', () => {
     })
     expect(session2).toEqual({ applied: 0, parked: [leaf], rejected: [], conflicts: [] })
 
-    // A later session supplies the dependencies from another peer, then replays the queue.
     const session3 = await applyWith({
       records: [root, child],
       store,

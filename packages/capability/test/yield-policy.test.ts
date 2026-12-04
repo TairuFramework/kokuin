@@ -61,7 +61,6 @@ for (const entry of ['capability', 'chain'] as const) {
       const capabilities = [leaf, middle, root].map((token) => stringifyToken(token))
       const payload = { iss: holder.id, sub: owner.id, aud: owner.id, ...permission, exp: 150 }
       const run = (chain: Array<string>, atTime = 100) => {
-        // A fresh real provider scope forces cache misses on every run.
         const options: DelegationChainOptions = {
           crypto: { ...nobleCrypto },
           atTime,
@@ -78,7 +77,6 @@ for (const entry of ['capability', 'chain'] as const) {
       await expect(run(capabilities)).resolves.toBeUndefined()
       expectYieldCalls(policy.yield === false ? 0 : 3)
 
-      // Each position must still be cryptographically checked, including recursive ancestors.
       for (const [index, token] of [leaf, middle, root].entries()) {
         const invalid = [...capabilities]
         invalid[index] = stringifyToken({ ...token, signature: toB64U(new Uint8Array(64)) })

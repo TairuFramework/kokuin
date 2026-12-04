@@ -25,10 +25,6 @@ type SettleParams = {
   members?: Array<MemberEntry>
 }
 
-// The 2026-08-15 design round. Each row is the attack that found the defect, kept with the
-// assertion flipped to the fixed behaviour, and each carries the control that shows the guard under
-// test is the one deciding.
-
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
   if (v === undefined) throw new Error(`expected element at ${i}`)
@@ -37,7 +33,6 @@ const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
 
 const seed = new Uint8Array(32).fill(11)
 
-/** The member is optional on the interface; every controller resolver publishes one. */
 async function denySet(
   resolver: { resolveDenySet?: (did: string) => Promise<ReadonlySet<string>> },
   did: string,
@@ -53,12 +48,10 @@ async function build() {
   return { inception, did: didFromInception(inception.event) }
 }
 
-/** A rotate on `prior` whose snapshot denies `deny` and carries `members`. */
 async function settle({ did, prior, deny, members = [] }: SettleParams): Promise<SignedEvent> {
   return await createRotate({ seed, profile: 0, did, prior, snapshot: { members, deny } })
 }
 
-/** An event of a type no version understands, unsigned, declaring itself skippable. */
 function padding(did: string, prior: SignedEvent, index: number): SignedEvent {
   return {
     event: {
@@ -77,21 +70,16 @@ function padding(did: string, prior: SignedEvent, index: number): SignedEvent {
 describe('a keyless peer cannot switch duplicity detection off', () => {
   test('a forged unsigned branch is filtered, not fatal', async () => {
     const { inception, did } = await build()
-    // Two honest, conflicting settlements at position 1: a genuine fork, and the finding that
-    // matters.
     const honest = [
       [inception, await settle({ did, prior: inception.event, deny: ['did:key:zA'] })],
       [inception, await settle({ did, prior: inception.event, deny: ['did:key:zB'] })],
     ]
 
-    // CONTROL — the fork alone. This is what must survive the attacker's presence.
     const control = await resolveBranches({ did, chains: honest })
     expect(control.ok).toBe(false)
     if (control.ok) return
     expect(control.failure).toBe('duplicity')
 
-    // ATTACK — no key material at all. The inception is public, so a peer can append an event with
-    // no signatures to a copy of it and present the result as a branch.
     const forged: SignedEvent = {
       event: {
         v: 1,
@@ -148,8 +136,6 @@ describe('unsigned padding cannot grow a log without limit', () => {
   test('a padded log is refused, and the same log within budget is not', async () => {
     const { inception, did } = await build()
 
-    // CONTROL — padding within the slack folds, which is what keeps a v1 verifier able to read a
-    // later version's non-critical events.
     const within = [
       inception,
       ...Array.from({ length: MAX_SKIPPED_SLACK }, (_, i) => padding(did, inception, i)),
@@ -157,7 +143,6 @@ describe('unsigned padding cannot grow a log without limit', () => {
     const controlResult = await foldLog({ did, input: { chain: within, events: [] } })
     expect(controlResult.ok, 'padding within the slack still folds').toBe(true)
 
-    // ATTACK — the same events, past the budget. Before this bound, 500 of them folded clean.
     const beyond = [
       inception,
       ...Array.from({ length: MAX_SKIPPED_SLACK + 2 }, (_, i) => padding(did, inception, i)),
@@ -169,8 +154,6 @@ describe('unsigned padding cannot grow a log without limit', () => {
   })
 
   test('the budget grows with the log’s own real length', async () => {
-    // The ceiling is proportional to work the verifier was going to do anyway, so a long honest log
-    // is not held to the same absolute count as a two-event one.
     const { inception, did } = await build()
     const rot = await createRotate({
       seed,
@@ -219,10 +202,6 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
     const state = at(folded.states, 1)
     expect([...state.deny].sort()).toEqual([device, leaked].sort())
 
-    // THE HAZARD — a caller who reads the snapshot as "also do this" writes only what they mean to
-    // change. The checkpointed retirement cannot be lost that way (the fold refuses the rotate), but
-    // the member and every other denial can: this is a legal event that dismisses the management
-    // tier and un-revokes nothing it meant to.
     const byHand = await settle({ did, prior: settled.event, deny: [leaked] })
     const lost = await foldLog({
       did,
@@ -239,7 +218,6 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
       reason: 'snapshot drops a retired key denial',
     })
 
-    // THE FIX — built from the fold's own answer, so only what was named is dropped.
     const pruned = await createRotate({
       seed,
       profile: 0,
@@ -276,7 +254,6 @@ describe('signing as the profile without the root seed', () => {
         snapshot: { members: [], deny: [] },
       }),
     ]
-    // What a device is given: one private key, no seed, no profile index.
     const current = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
@@ -293,7 +270,6 @@ describe('signing as the profile without the root seed', () => {
     const verified = await verifyToken({ token, methods: [resolver] })
     expect(verified.payload.iss).toBe(did)
 
-    // CONTROL — a key the head does not publish is refused at construction, not at verification.
     const retired = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
@@ -328,14 +304,10 @@ describe('a truncated log is refused when one further along has been seen', () =
 
     const resolver = await resolverOver([full, truncated])
     expect([...(await denySet(resolver, did))].includes(device)).toBe(true)
-    // The peer now serves the prefix that stops just before the denying rotate. It folds, it verifies, and
-    // its deny set is missing exactly the entry that matters.
     await expect(resolver.resolveDenySet?.(did)).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
   })
 
   test('CONTROL — the same log served again is not a truncation', async () => {
-    // The commonest call there is. Comparing by array identity rather than by folded head would
-    // reject this, which is a resolver that stops working after its first answer.
     const { inception, did } = await build()
     const full = [
       inception,

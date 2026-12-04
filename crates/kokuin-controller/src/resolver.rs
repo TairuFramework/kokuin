@@ -1,5 +1,3 @@
-//! The `did:kokuin:` resolver, as `packages/controller/src/resolver.ts`.
-
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
@@ -25,18 +23,8 @@ use crate::state_resolver::{
 
 const CONTEXT: &str = "Controller resolver";
 
-/// Loads a controller's whole log as JSON, `None` when the DID is unknown (`loadLog`). An error is
-/// reported as a plain error carrying its message.
-///
-/// The value may be untrusted: one nesting deeper than `MAX_INPUT_DEPTH` containers is taken apart
-/// without recursion and refused as `malformed log`, before anything clones, compares or drops it.
 pub type LoadLog = Box<dyn Fn(&str) -> Result<Option<Value>, String>>;
 
-/// A `did:kokuin:` resolver (`createControllerResolver`).
-///
-/// Every answer re-reads and re-folds the log, so a revoke landing between two resolutions takes
-/// effect. With a [`LogStore`], a log behind the one accepted before is refused. Every answer comes
-/// from the head except `resolve_historic`; while the epoch is saturated, every answer refuses.
 pub struct ControllerResolver {
     load_log: LoadLog,
     history: Option<Arc<dyn LogStore>>,
@@ -44,7 +32,6 @@ pub struct ControllerResolver {
 }
 
 impl ControllerResolver {
-    /// A resolver over `load_log`, with no memory.
     pub fn new(load_log: LoadLog) -> Self {
         Self {
             load_log,
@@ -53,20 +40,16 @@ impl ControllerResolver {
         }
     }
 
-    /// Remember the last log accepted for each DID in `history`, and refuse one behind it.
     pub fn with_history(mut self, history: Arc<dyn LogStore>) -> Self {
         self.history = Some(history);
         self
     }
 
-    /// Fold under lowered epoch limits. Test-only in TS (`createControllerResolverWithin`).
     pub fn with_limits(mut self, limits: EpochLimits) -> Self {
         self.limits = limits;
         self
     }
 
-    /// A view that loads and folds each DID at most once and answers every question from that
-    /// fold (`frozen`). Use one per verification.
     pub fn frozen(&self) -> FrozenResolver<'_> {
         FrozenResolver {
             parent: self,
@@ -74,14 +57,11 @@ impl ControllerResolver {
         }
     }
 
-    /// Load, fold and check the log for `did` (`loadView`, `computeView`).
     fn compute_view(&self, did: &str) -> Result<FoldedView, ControllerError> {
         let unknown = || ControllerError::plain(format!("Unknown DID: {did}"));
         if !did.starts_with(DID_PREFIX) {
             return Err(unknown());
         }
-        // This resolver owns the loaded value, and it is untrusted: held in a guard that takes it
-        // apart without recursion however this function returns, the early returns included.
         let log = match (self.load_log)(did).map_err(ControllerError::plain)? {
             None | Some(Value::Null) => return Err(unknown()),
             Some(log) => Dismantled(log),
@@ -94,7 +74,6 @@ impl ControllerResolver {
         {
             return Err(unknown());
         }
-        // Refused as `authoritative_log` refuses it, before anything recurses over it.
         if !within_input_depth(log) {
             return Err(ControllerError::plain(format!(
                 "{CONTEXT}: invalid log for {did}: {MALFORMED_LOG} at event 0"
@@ -124,7 +103,6 @@ impl ControllerResolver {
     }
 }
 
-/// An untrusted JSON value this crate owns, dropped without recursion on every path.
 struct Dismantled(Value);
 
 impl Drop for Dismantled {
@@ -133,17 +111,14 @@ impl Drop for Dismantled {
     }
 }
 
-/// A view of a [`ControllerResolver`] that folds each DID at most once (`frozen()`).
 pub struct FrozenResolver<'a> {
     parent: &'a ControllerResolver,
     views: RefCell<HashMap<String, Rc<FoldedView>>>,
 }
 
-/// Where a resolver's views come from: folded afresh, or frozen at the first fold.
 trait Views {
     fn view(&self, did: &str) -> Result<Rc<FoldedView>, ControllerError>;
 
-    /// The view, refused while the epoch is saturated (`resolverOver`'s `live`).
     fn live(&self, did: &str) -> Result<Rc<FoldedView>, ControllerError> {
         let view = self.view(did)?;
         if view.head.saturated {
@@ -164,7 +139,6 @@ impl Views for FrozenResolver<'_> {
         if let Some(view) = self.views.borrow().get(did) {
             return Ok(Rc::clone(view));
         }
-        // A failed load is no answer to freeze: nothing is kept, so a later call loads afresh.
         let view = Rc::new(self.parent.compute_view(did)?);
         self.views
             .borrow_mut()
@@ -173,12 +147,9 @@ impl Views for FrozenResolver<'_> {
     }
 }
 
-/// The answers [`ControllerResolver`] and [`FrozenResolver`] share (`resolverOver`).
 macro_rules! answers {
     ($type:ty) => {
         impl $type {
-            /// The key `header` names: the head's for `historic: false` (`resolve`), any of the
-            /// current generation's for `historic: true` (`resolveHistoric`).
             pub fn signing_key(
                 &self,
                 did: &str,
@@ -188,12 +159,10 @@ macro_rules! answers {
                 signing_key_from(did, &*self.live(did)?, header, historic)
             }
 
-            /// What the head denies, raw and in canonical DID form (`resolveDenySet`).
             pub fn deny_set(&self, did: &str) -> Result<BTreeSet<String>, ControllerError> {
                 Ok(deny_set_from(&self.live(did)?.head))
             }
 
-            /// The head's unrevoked key agreement keys (`resolveAgreementKey`).
             pub fn agreement_keys(
                 &self,
                 did: &str,
@@ -201,7 +170,6 @@ macro_rules! answers {
                 agreement_keys_from(did, &self.live(did)?.head)
             }
 
-            /// The key and lease the head pins for a live member (`resolveMember`).
             pub fn member(
                 &self,
                 subject: &str,
@@ -210,8 +178,6 @@ macro_rules! answers {
                 member_from(subject, &self.live(subject)?.head, query)
             }
 
-            /// Incarnation evidence for a member of the current generation
-            /// (`resolveMemberHistoric`).
             pub fn member_historic(
                 &self,
                 subject: &str,
@@ -290,13 +256,11 @@ mod tests {
     use crate::canonical::MAX_INPUT_DEPTH;
     use crate::fold::fold_log;
 
-    /// A log whose one chain entry nests `depth` arrays deep, built without recursion.
     fn deep_log(depth: usize) -> Value {
         let mut inner = json!(0);
         for _ in 0..depth {
             inner = Value::Array(vec![inner]);
         }
-        // Not `json!`: it serializes an interpolated value, recursively.
         let mut log = serde_json::Map::new();
         log.insert("chain".into(), Value::Array(vec![inner]));
         log.insert("events".into(), json!([]));
@@ -328,7 +292,6 @@ mod tests {
         inner
     }
 
-    /// A log with an empty chain and one over-deep value under `key`.
     fn empty_chain_with_deep(key: &str) -> Value {
         let mut log = serde_json::Map::new();
         log.insert("chain".into(), json!([]));
@@ -341,7 +304,6 @@ mod tests {
         Value::Object(log)
     }
 
-    /// Run `body` on a 512 KiB stack, where a recursive drop of a 200 000-deep value overflows.
     fn on_small_stack(body: impl FnOnce() + Send + 'static) {
         std::thread::Builder::new()
             .stack_size(512 * 1024)
@@ -385,7 +347,6 @@ mod tests {
 
     #[test]
     fn a_log_within_the_bound_refuses_only_its_over_deep_entry() {
-        // Object, chain array and entry use three levels, so this nests exactly to the bound.
         let log = deep_log(MAX_INPUT_DEPTH - 2);
         let failure = fold_log("did:kokuin:zX", &log).unwrap_err();
         assert_eq!(

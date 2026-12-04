@@ -1,8 +1,3 @@
-//! Root-chain event verification, as the verifying half of `packages/controller/src/events.ts`.
-//!
-//! Events are read as the JSON values they arrived as: a field may hold any JSON type, and each
-//! check is the TS one applied to that value.
-
 use kokuin_crypto::Algorithm;
 use serde_json::Value;
 use sozai_codec::base64url;
@@ -12,28 +7,22 @@ use crate::js::{is_safe_integer, prop, prop_is, strict_eq_number, to_number};
 use crate::keys::{KeyAlgorithm, try_decode_key_in};
 use crate::policy::{CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS};
 
-/// The did:kokuin method prefix (`DID_PREFIX`).
 pub const DID_PREFIX: &str = "did:kokuin:";
 
-/// How a deny entry names a key rather than a DID (`KEY_TARGET_PREFIX`).
 pub const KEY_TARGET_PREFIX: &str = "#";
 
-/// The deny-set spelling of `key` (`keyTarget`).
 pub fn key_target(key: &str) -> String {
     format!("{KEY_TARGET_PREFIX}{key}")
 }
 
-/// The key a deny entry names, or `None` when it names a DID (`keyFromTarget`).
 pub fn key_from_target(target: &str) -> Option<&str> {
     target.strip_prefix(KEY_TARGET_PREFIX)
 }
 
-/// The DID an inception body hashes to (`didFromInception`).
 pub fn did_from_inception(event: &Value) -> String {
     format!("{DID_PREFIX}{}", digest_of(event))
 }
 
-/// A published key list: an array of strings (`isKeyList`).
 pub(crate) fn key_list(value: Option<&Value>) -> Option<Vec<String>> {
     value?
         .as_array()?
@@ -42,20 +31,14 @@ pub(crate) fn key_list(value: Option<&Value>) -> Option<Vec<String>> {
         .collect()
 }
 
-/// A management member as a snapshot carries it (`MemberEntry`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemberEntry {
-    /// The DID the member acts as.
     pub did: String,
-    /// The pinned Ed25519 key, encoded as a key in `k` is.
     pub key: String,
-    /// The digest of the add that admitted it: its incarnation.
     pub add: String,
-    /// Lease end, unix seconds.
     pub lease: f64,
 }
 
-/// The shape of one snapshot member (`isMemberEntry`).
 pub(crate) fn member_entry(value: &Value) -> Option<MemberEntry> {
     let entry = value.as_object()?;
     let lease = entry.get("lease");
@@ -70,12 +53,10 @@ pub(crate) fn member_entry(value: &Value) -> Option<MemberEntry> {
     })
 }
 
-/// `threshold === keys.length` (`isEnforcedThreshold`).
 fn is_enforced_threshold(threshold: Option<&Value>, keys: &[String]) -> bool {
     strict_eq_number(threshold, keys.len() as f64)
 }
 
-/// A non-empty list of X25519-tagged keys (`verifyAgreementKeys`).
 fn verify_agreement_keys(ka: Option<&Value>) -> bool {
     match key_list(ka) {
         Some(keys) if !keys.is_empty() => keys.iter().all(|key| {
@@ -88,7 +69,6 @@ fn verify_agreement_keys(ka: Option<&Value>) -> bool {
     }
 }
 
-/// Unpadded base64url, as `base64urlnopad.decode`: padding is refused, not ignored.
 fn decode_signature(sig: &Value) -> Option<Vec<u8>> {
     let text = sig.as_str()?;
     if text.contains('=') {
@@ -97,8 +77,6 @@ fn decode_signature(sig: &Value) -> Option<Vec<u8>> {
     base64url::decode(text).ok()
 }
 
-/// Whether `sigs` verify n-of-n over `event`'s canonical bytes under `keys` (`verifySignatures`).
-/// Malformed signatures, keys and non-canonical bodies yield false.
 pub fn verify_signatures(
     event: &Value,
     sigs: &[Value],
@@ -128,7 +106,6 @@ pub fn verify_signatures(
     })
 }
 
-/// `event.r === undefined` and the rest of `isPublishedRotate`.
 fn is_published_rotate(event: &Value) -> Option<(Vec<String>, Vec<String>)> {
     let k = key_list(prop(event, "k"))?;
     let n = key_list(prop(event, "n"))?;
@@ -143,13 +120,10 @@ fn is_published_rotate(event: &Value) -> Option<(Vec<String>, Vec<String>)> {
     .then_some((k, n))
 }
 
-/// Whether an inception is well formed, hashes to `did` and is signed by its keys
-/// (`verifyInception`).
 pub(crate) fn verify_inception(event: &Value, sigs: &[Value], did: &str) -> bool {
     if !prop_is(event, "t", "icp") || prop(event, "i").is_some() {
         return false;
     }
-    // Every inception is at (0, 0); any other position, or a non-number, is refused.
     if !strict_eq_number(prop(event, "g"), 0.0) || !strict_eq_number(prop(event, "s"), 0.0) {
         return false;
     }
@@ -174,8 +148,6 @@ pub(crate) fn verify_inception(event: &Value, sigs: &[Value], did: &str) -> bool
     verify_signatures(event, sigs, &k, CONTROLLER_SIGNING_ALGORITHMS)
 }
 
-/// Whether a rotate chains to `prior_digest`, reveals what `prior_next` committed and is signed by
-/// the revealed keys (`verifyRotate`).
 pub(crate) fn verify_rotate(
     event: &Value,
     sigs: &[Value],
@@ -207,8 +179,6 @@ fn is_nullish(value: Option<&Value>) -> bool {
     matches!(value, None | Some(Value::Null))
 }
 
-/// Whether a reset chains to the inception and is signed by the recovery key it reveals
-/// (`verifyReset`).
 pub(crate) fn verify_reset(
     event: &Value,
     sigs: &[Value],

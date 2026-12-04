@@ -52,22 +52,18 @@ export function encodeSignMessageChunks({
 }: EncodeSignMessageChunksParams): Array<APDUChunk> {
   const chunks: Array<APDUChunk> = []
 
-  // First chunk: derivation path + as much message as fits
   const firstDataCapacity = MAX_APDU_DATA - pathBytes.length
   const firstMessageSlice = message.slice(0, firstDataCapacity)
   const firstData = concatBytes([pathBytes, firstMessageSlice])
 
   const isOnly = firstMessageSlice.length >= message.length
-  // P2: 0x00 = last/only chunk (sign now), 0x80 = more chunks follow
   chunks.push({ p1: 0x00, p2: isOnly ? 0x00 : 0x80, data: firstData })
 
-  // Continuation chunks
   let offset = firstDataCapacity
   while (offset < message.length) {
     const slice = message.slice(offset, offset + MAX_APDU_DATA)
     offset += slice.length
     const isFinal = offset >= message.length
-    // P2: 0x00 = last chunk (sign now), 0x80 = more chunks follow
     chunks.push({ p1: 0x80, p2: isFinal ? 0x00 : 0x80, data: slice })
   }
 

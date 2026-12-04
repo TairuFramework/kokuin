@@ -35,7 +35,6 @@ const methods: MethodRegistry = [
   }),
 ]
 
-/** A rotate on the inception whose snapshot denies `target`. */
 async function revokeOf(target: string): Promise<SignedEvent> {
   return await createRotate({
     seed,
@@ -75,8 +74,6 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
     await invoke(delegate, cap).catch((e) => {
       before = e
     })
-    // Before the revoke the same capability is accepted, so the refusal below is caused by the
-    // revoke and not by anything incidental to the capability.
     expect(before).toBe('accepted')
 
     log = [inception, await revokeOf(delegate.id)]
@@ -92,7 +89,6 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
     log = [inception]
     const capB = await mintFor(bystander.id)
     log = [inception, await revokeOf(delegate.id)]
-    // The SAME log, the SAME revoke event — only the audience differs.
     let outcome: unknown = 'accepted'
     await invoke(bystander, capB).catch((e) => {
       outcome = e
@@ -100,12 +96,6 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
     expect(outcome).toBe('accepted')
   })
 
-  // CLOSED by a stronger guard than this row was written against, and only visible once
-  // `@kokuin/controller` was rebuilt: a skipped event must now occupy the *next* sequence position,
-  // so the forged `s: 99` makes the whole log unfoldable instead of being carried forward. The
-  // revoked device is still refused, which is what this row exists to assert; the reason moved from
-  // "the deny set survived the tail" to "the tail is not a log". Construction untouched, assertion
-  // corrected, and a control added below for the deny path itself.
   test('ROW 3: a forged unsigned non-critical event appended after the revoke does NOT clear it', async () => {
     log = [inception]
     const cap = await mintFor(delegate.id)
@@ -137,9 +127,6 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
     expect(outcome).not.toBe('accepted')
     expect(String(outcome)).toMatch(/sequence gap at event 2/)
 
-    // ROW 3 control: drop the forged event and nothing else. The same device, the same capability,
-    // the same registry — and the refusal is the deny set, so the rejection above is the forged
-    // tail being refused and not the deny path having stopped working.
     log = [inception, revoke]
     let control: unknown = 'accepted'
     await invoke(delegate, cap).catch((e) => {
@@ -168,7 +155,6 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
     const long = device.id
     const short = normalizeDID(long)
 
-    // (a) revoke recorded in the SHORT form, capability audience in the LONG form.
     log = [inception]
     const capLong = await mintFor(long)
     log = [inception, await revokeOf(short)]
@@ -177,7 +163,6 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
       a = e
     })
 
-    // (b) revoke recorded in the LONG form, capability audience in the SHORT form.
     log = [inception]
     const capShort = await mintFor(short)
     log = [inception, await revokeOf(long)]
@@ -185,7 +170,6 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
     await invoke(device, capShort).catch((e) => {
       b = e
     })
-    // Both spellings are refused: the deny check matches the audience in either form.
     expect(String(a)).toMatch(/audience is revoked/)
     expect(String(b)).toMatch(/audience is revoked/)
   })

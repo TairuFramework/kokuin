@@ -61,7 +61,6 @@ async function transactionDatabase(provider: StoreProvider): Promise<Kysely<Vaul
   return db
 }
 
-// The vault record lock's key is already framed as [owner, keyID]. Keep that identity intact.
 function lockTuple(address: KeyAddress): Array<string> {
   return [JSON.stringify([address.ownerDID, address.keyID])]
 }
@@ -181,7 +180,6 @@ export function createVaultStore({ context, adapter, db }: CreateVaultStoreParam
   const localMode = ({ trx, type, owner, id }: LocalModeParams): Promise<void> => {
     return localModes(trx, type, [{ owner, id }])
   }
-  // One lock per key, however many rows name it.
   const keysOf = (rows: ReadonlyArray<KeyAddress>): Array<KeyAddress> => {
     return [
       ...new Map(
@@ -194,9 +192,6 @@ export function createVaultStore({ context, adapter, db }: CreateVaultStoreParam
       ).values(),
     ]
   }
-  // The last write of each address wins, as sequential writes would. One address written under
-  // two keys is reported, so the caller can fail as the second sequential write would, after the
-  // mode checks that write would have passed first.
   const lastWrites = <Row extends KeyAddress>(
     rows: ReadonlyArray<Row>,
     address: (row: Row) => string,
@@ -483,7 +478,6 @@ export function createVaultStore({ context, adapter, db }: CreateVaultStoreParam
       const addresses = snapshotData(source)
       if (addresses.length === 0) return
 
-      // Discover each key before locking, then qualify deletion so a changed association survives.
       const rows = (
         await read((trx) => {
           return settleAll(
@@ -599,7 +593,6 @@ export function createVaultStore({ context, adapter, db }: CreateVaultStoreParam
 
       await locked([source, row], async (trx) => {
         await localMode({ trx, type: 'vault.entry', owner: row.ownerDID, id: row.entryID })
-        // UPDATE-only plus the source predicate prevents resurrection and stale reassociation.
         await trx
           .updateTable('vault_entries')
           .set(entryValues(row))
@@ -652,7 +645,6 @@ export function createVaultStore({ context, adapter, db }: CreateVaultStoreParam
         if (filter.label !== undefined) query = query.where('label', '=', filter.label)
 
         if (filter.attributes !== undefined) {
-          // One JSON bind handles arbitrary attribute sets without dynamic paths or bind growth.
           const attributes = JSON.stringify(filter.attributes)
           const column = sql.ref('vault_entries.attributes')
 

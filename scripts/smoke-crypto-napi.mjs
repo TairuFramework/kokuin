@@ -1,6 +1,3 @@
-// Installs the packed packages into an empty directory, as a consumer would, and checks the backend
-// on this host: `napi` with the platform package, `node` when optional dependencies are omitted.
-// Needs this host's binary in packages/crypto-napi/native (pnpm run build:native).
 import { execSync } from 'node:child_process'
 import {
   copyFileSync,
@@ -42,7 +39,6 @@ copyFileSync(
 const binary = pack(platformDirectory)
 rmSync(join(platformDirectory, binaryName))
 
-// The other platforms' packages are not on the registry until this version is released.
 const napiSource = join(work, 'napi-source')
 mkdirSync(napiSource)
 const napiManifest = JSON.parse(

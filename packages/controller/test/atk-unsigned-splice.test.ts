@@ -16,7 +16,6 @@ const deviceX = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 async function build() {
   const icp = await createInception({ seed, profile: 0 })
   const did = didFromInception(icp.event)
-  // The honest history: rotate once, then rotate again denying deviceX.
   const rot = await createRotate({
     seed,
     profile: 0,
@@ -34,12 +33,6 @@ async function build() {
   return { icp, did, rot, denying, honest: [icp, rot, denying] }
 }
 
-/**
- * A completely unsigned event of an unknown type. When this attack worked, only `i`, `p` and a
- * falsy `crit` were needed for the fold to skip it: `g` and `s` were never validated for a skipped
- * event, and `sigs` was empty. The default `g`/`s` below are the fabricated ones the attack used;
- * the rows that need a truthful position override them.
- */
 function forged(did: string, priorDigest: string, over: Record<string, unknown> = {}): SignedEvent {
   return {
     event: {
@@ -64,25 +57,15 @@ async function digestOfPrefix(did: string, events: Array<SignedEvent>): Promise<
   return head.digest
 }
 
-// The attack this file records is closed. The constructions below are untouched — the same
-// keyless forgery, the same control rows — and only the assertions moved, from "the attack
-// succeeds" to "the attack is rejected", so the file keeps working as the regression that would
-// notice it reopening. Two guards close it, and the rows below pin each separately: the fold now
-// requires a skipped event to sit at the next sequence position, and `resolveBranches` orders
-// branches by their folded position rather than by the raw head event.
 describe('ATTACK (closed): an unsigned, unknown, non-critical event carries an unchecked (g, s)', () => {
   test('ROW 1 (attack): a truncated log + one unsigned event no longer beats the honest branch', async () => {
     const { icp, did, honest } = await build()
-    // The attacker holds NO key material at all. They take the public inception (or any prefix of
-    // the public log), truncate everything after it, and append one forged event.
     const attackBranch = [icp, forged(did, await digestOfPrefix(did, [icp]))]
 
     const attackFolds = await foldLog({ did, input: { chain: attackBranch, events: [] } })
 
     const result = await resolveBranches({ did, chains: [honest, attackBranch] })
 
-    // The fabricated position is now a `sequence gap`: a skipped event may only sit at the next
-    // sequence position, so the branch does not fold at all and never reaches comparison.
     expect(attackFolds.ok).toBe(false)
     expect(result.ok).toBe(true)
     if (!result.ok) return
@@ -105,7 +88,6 @@ describe('ATTACK (closed): an unsigned, unknown, non-critical event carries an u
 
   test('ROW 3 (control: the spoofed (g,s) is the lever): honest (g,s) on the same event loses', async () => {
     const { icp, did, honest } = await build()
-    // Byte-for-byte the same forged, unsigned, non-critical event — only `g`/`s` are truthful.
     const tameBranch = [icp, forged(did, await digestOfPrefix(did, [icp]), { g: 0, s: 1 })]
     const folds = await foldLog({ did, input: { chain: tameBranch, events: [] } })
 
@@ -141,11 +123,6 @@ describe('ATTACK (closed): an unsigned, unknown, non-critical event carries an u
   })
 
   test('ROW 6: no signature is checked at all — an arbitrary `sigs` blob is still accepted', async () => {
-    // Unchanged and deliberately still true: the fold cannot check the signature of a type whose
-    // rules it does not know, so a skipped event is accepted with any `sigs` at all. What changed
-    // is the reach of that: a skipped event no longer moves state (it never did) and no longer
-    // carries a position (it now must sit at the next one), so this buys an attacker a no-op entry
-    // in a branch and nothing else.
     const { icp, did } = await build()
     const junkSigs = {
       ...forged(did, await digestOfPrefix(did, [icp]), { g: 0, s: 1 }),
@@ -154,7 +131,6 @@ describe('ATTACK (closed): an unsigned, unknown, non-critical event carries an u
     const r = await foldLog({ did, input: { chain: [icp, junkSigs], events: [] } })
     expect(r.ok).toBe(true)
 
-    // At the fabricated position the same blob is rejected — the position check, not a signature.
     const atFabricatedPosition = {
       ...forged(did, await digestOfPrefix(did, [icp])),
       sigs: ['AAAA', 'not-base64url-at-all', ''],
@@ -168,8 +144,6 @@ describe('ATTACK (closed): an unsigned, unknown, non-critical event carries an u
 
   test('ROW 7: the forged event is also splice-able into the middle of the honest log', async () => {
     const { icp, did, rot, denying, honest } = await build()
-    // A skipped event carries `digest: prior.digest` forward, so the *next* honest event still
-    // chains. The log grows, every position after the splice shifts, and the fold is still `ok`.
     const spliced = [
       icp,
       forged(did, await digestOfPrefix(did, [icp]), { g: 0, s: 1 }),
@@ -185,9 +159,6 @@ describe('ATTACK (closed): an unsigned, unknown, non-critical event carries an u
 
   test('ROW 8: a forged event no longer outranks a legitimate reset', async () => {
     const { icp, did, honest } = await build()
-    // `g` is `Number.MAX_SAFE_INTEGER`. A reset must carry `g > prior.gen` to be a reset at all,
-    // and `resolveBranches` orders by `(gen, seq)` — so no branch the root can ever author outranks
-    // this one.
     const attackBranch = [icp, forged(did, await digestOfPrefix(did, [icp]))]
     const reset = await createReset({ seed, profile: 0, gen: 1 })
     const recovered = [icp, reset]

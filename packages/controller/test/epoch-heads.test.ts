@@ -62,7 +62,6 @@ describe('epochHeads', () => {
   test('a pending or rejected event is never a head', async () => {
     const applied = await revoke([head.epoch], 'did:example:one')
     const pending = await revoke([digestOf('an event nobody holds')], 'did:example:two')
-    // The head publishes this key, so the fold refuses to deny it.
     const rejected = await revoke([head.epoch], keyTarget(head.keys[0] as string))
     const log = logOf([applied, pending, rejected])
     const result = await foldLog({ did, input: log })
@@ -80,11 +79,9 @@ describe('epochHeads', () => {
     const tips = events.map((event) => digestOf(event.event)).sort()
     const heads = await epochHeads({ did, log: logOf(events) })
     expect(heads).toEqual(tips.slice(0, MAX_EVENT_PARENTS))
-    // The documented use, `parents: epochHeads(did, log)`, builds and applies.
     const merge = await revoke(heads, 'did:example:merge')
     const after = await foldLog({ did, input: logOf([...events, merge]) })
     expect(after.ok && after.applied).toContain(digestOf(merge.event))
-    // The tips it left out are still tips, beside it, so the next event folds them in.
     const next = await epochHeads({ did, log: logOf([...events, merge]) })
     expect(next).toEqual([...tips.slice(MAX_EVENT_PARENTS), digestOf(merge.event)].sort())
     const last = await revoke(next, 'did:example:last')
@@ -110,7 +107,6 @@ describe('epochHeads', () => {
     await expect(
       async () => await mergeLogs({ did, left: logOf([]), right: logOf(events) }),
     ).rejects.toThrow(LOG_TOO_LARGE)
-    // One short of the limit is only junk: dropped, never refused.
     const within = events.slice(1)
     expect(await epochHeads({ did, log: logOf(within) })).toEqual([head.epoch])
     expect((await pruneLog({ did, input: logOf(within) })).events).toEqual([])

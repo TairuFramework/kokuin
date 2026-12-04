@@ -1,22 +1,3 @@
-/**
- * Integration tests: Ledger app (via Speculos) + @kokuin/ledger-device.
- *
- * Run with: ./test-speculos.sh (or pnpm run test:speculos)
- *
- * These tests validate the full APDU round-trip between the TypeScript
- * client and the BOLOS C app running in the Speculos emulator.
- *
- * Speculos must be started with seed:
- *   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
- *
- * The signing and key-agreement flows now gate on an on-device NBGL review.
- * The tests drive that review unattended via a Speculos /automation ruleset
- * (see APPROVE_RULES / REJECT_RULES): rules match the on-screen page titles and
- * advance or confirm with button presses so no manual input is required.
- *
- * Tests auto-skip if Speculos is not available.
- */
-
 import { HDKeyStore } from '@kokuin/deterministic'
 import { createTokenEncrypter, decryptToken } from '@kokuin/jwe'
 import {
@@ -55,17 +36,6 @@ async function checkSpeculosAvailable(): Promise<boolean> {
   }
 }
 
-// -- NBGL review automation --
-//
-// A Speculos automation action is a [device-event, button, pressed] tuple.
-// Button 1 is the left key, button 2 the right key; a page advance is a
-// press-and-release of the right key, a confirm is a simultaneous press of
-// both keys. The NBGL review paginates the info screens (title, Account,
-// Digest, Peer key) as separate pages that must each be advanced past before
-// the confirm ("Sign message" / "Agree key") or reject ("Reject message" /
-// "Reject operation") page is reached. The ECDH title wraps onto two lines, so
-// the pattern matches its first line ("Review key") rather than the full text.
-
 type AutomationAction = [string, number, boolean]
 type AutomationRule = { regexp: string; actions: Array<AutomationAction> }
 type AutomationRuleset = { version: number; rules: Array<AutomationRule> }
@@ -92,7 +62,6 @@ function confirmRule(pattern: string): AutomationRule {
   return { regexp: pattern, actions: CONFIRM }
 }
 
-// Advance through every info page, then press both keys on the confirm page.
 const APPROVE_RULES: AutomationRuleset = {
   version: 1,
   rules: [
@@ -102,8 +71,6 @@ const APPROVE_RULES: AutomationRuleset = {
   ],
 }
 
-// Advance through every info page and past the confirm page, then press both
-// keys on the reject page.
 const REJECT_RULES: AutomationRuleset = {
   version: 1,
   rules: [
@@ -126,8 +93,6 @@ async function setAutomation(ruleset: AutomationRuleset): Promise<void> {
   }
 }
 
-// -- Raw APDU exchange --
-
 function encodeAPDU({ cla, ins, p1, p2, data }: EncodeAPDUParams): string {
   const dataHex = data != null ? Buffer.from(data).toString('hex') : ''
   const lc = data != null ? data.length : 0
@@ -148,8 +113,6 @@ function hexToBytes(hex: string): Uint8Array {
 
 type APDUResponse = { data: Uint8Array; sw: number }
 
-// Posts a raw APDU and returns the response bytes and status word without
-// throwing on a non-0x9000 status, so rejection paths can be asserted.
 async function exchangeAPDU(apduHex: string): Promise<APDUResponse> {
   const response = await fetch(`${SPECULOS_API_URL}/apdu`, {
     method: 'POST',
@@ -168,11 +131,6 @@ async function exchangeAPDU(apduHex: string): Promise<APDUResponse> {
   return { data: hexToBytes(responseHex.slice(0, -4)), sw }
 }
 
-/**
- * Transport that sends APDUs to Speculos via its REST API and throws on any
- * non-0x9000 status word. On-device reviews are approved unattended by the
- * APPROVE_RULES automation installed before each test.
- */
 function createSpeculosTransport(): LedgerTransport {
   return {
     async send(
@@ -191,24 +149,19 @@ function createSpeculosTransport(): LedgerTransport {
   }
 }
 
-// Install the approve automation before every test so the default flow runs
-// unattended; rejection tests override the ruleset within their own body, and
-// this restores the approve default for whatever test runs next.
 beforeEach(async () => {
   if (!SPECULOS_AVAILABLE) return
   await setAutomation(APPROVE_RULES)
 })
-
-// -- Ledger App Tests (raw APDU) --
 
 describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: APDU protocol', () => {
   test('GET_APP_VERSION returns 3 bytes', async () => {
     const transport = createSpeculosTransport()
     const response = await transport.send(CLA, INS.GET_APP_VERSION, 0x00, 0x00)
     expect(response.length).toBe(3)
-    expect(response[0]).toBe(0) // major
-    expect(response[1]).toBe(1) // minor
-    expect(response[2]).toBe(0) // patch
+    expect(response[0]).toBe(0)
+    expect(response[1]).toBe(1)
+    expect(response[2]).toBe(0)
   })
 
   test('GET_PUBLIC_KEY returns 32-byte Ed25519 public key', async () => {
@@ -235,8 +188,6 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: APDU protocol', () => {
     expect(a).not.toEqual(b)
   })
 })
-
-// -- On-device review: rejection and stale-state guards --
 
 describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', () => {
   test('SIGN_MESSAGE returns 0x6985 when the review is rejected', async () => {
@@ -272,7 +223,6 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
   })
 
   test('SIGN_MESSAGE continuation after a completed signature returns 0x6A80', async () => {
-    // Complete a full signature so the app clears its pending request state.
     const pathBytes = encodeDerivationPath(TEST_PATH)
     const message = new TextEncoder().encode('done')
     const first = new Uint8Array(pathBytes.length + message.length)
@@ -284,8 +234,6 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
     expect(completed.sw).toBe(SW_OK)
     expect(completed.data.length).toBe(64)
 
-    // A stray one-byte continuation (P1=0x80) must fail the request-type guard
-    // rather than append to now-cleared state.
     const stale = await exchangeAPDU(
       encodeAPDU({
         cla: CLA,
@@ -299,8 +247,6 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
     expect(stale.data.length).toBe(0)
   })
 })
-
-// -- IdentityProvider Integration Tests --
 
 describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app + ledger-identity integration', () => {
   test('provideIdentity() returns FullIdentity with valid DID', async () => {
@@ -339,8 +285,6 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app + ledger-identity integration',
     expect(decrypted).toEqual(plaintext)
   })
 })
-
-// -- Cross-compatibility: Ledger app vs HD keystore --
 
 describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app + hd-keystore cross-compatibility', () => {
   test('same mnemonic produces same DID', async () => {
@@ -394,12 +338,10 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app + hd-keystore cross-compatibili
     const hdStore = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
     const hdIdentity = await hdStore.provideIdentity('0')
 
-    // Encrypt with HD identity's DID
     const encrypter = createTokenEncrypter({ recipient: hdIdentity.id })
     const plaintext = new TextEncoder().encode('cross-compat secret')
     const jwe = await encrypter.encrypt(plaintext)
 
-    // Decrypt with Ledger identity (same underlying key)
     const decrypted = await decryptToken({ decrypter: ledgerIdentity, jwe })
     expect(decrypted).toEqual(plaintext)
   })

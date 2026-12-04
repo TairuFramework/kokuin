@@ -113,12 +113,6 @@ describe('verifyInception()', () => {
     expect(await verifyInception({ signed: { ...signed, sigs: ['zzz'] }, did })).toBe(false)
   })
 
-  // Each case below rebuilds the inception event with one field tampered, then re-signs the
-  // tampered event with the real authority key and recomputes the DID from it. That makes the DID
-  // check and the signature check pass on the tampered event itself, so the only thing left that
-  // can reject is the guard under test — a naive tamper-and-reuse-the-old-signature-and-DID test
-  // would fail at the DID check (events.ts, the `didFromInception(signed.event) !== did` line)
-  // before ever reaching these guards, certifying nothing about them.
   async function resign(event: InceptionEvent) {
     const current = deriveKeyPair({
       seed: seedA,
@@ -140,17 +134,12 @@ describe('verifyInception()', () => {
 
   test('rejects an inception whose ka holds a key that is not X25519-tagged', async () => {
     const { event } = await createInception({ seed: seedA, profile: 0 })
-    // A genuine, correctly-sized key, tagged as the wrong algorithm.
     const signingKey = event.k[0]
     if (signingKey === undefined) throw new Error('expected a signing key')
     const { did, ...tampered } = await resign({ ...event, ka: [signingKey] })
     expect(await verifyInception({ signed: tampered, did })).toBe(false)
   })
 
-  // `g` and `s` seed the folded state's generation and sequence, and every later event is judged
-  // against them. Every inception this package builds is at (0, 0), so nothing else is one: a
-  // self-certifying body naming another position, or a non-number, is refused here rather than
-  // folded into a `KeyState` whose `gen`/`seq` are not numbers.
   for (const [label, patch] of [
     ['a string generation', { g: '0' }],
     ['an object generation', { g: {} }],
@@ -180,9 +169,6 @@ describe('verifyInception()', () => {
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
       alg: 'EdDSA',
     })
-    // The real authority key, mistagged as key agreement rather than substituted for a different
-    // key — a genuine signature by this exact key over these exact bytes verifies cleanly, so this
-    // only fails if verification checks the tag, not just the signature.
     const { did, ...tampered } = await resign({
       ...event,
       k: [encodeKey({ publicKey: current.publicKey, alg: 'X25519' })],
@@ -192,13 +178,6 @@ describe('verifyInception()', () => {
 })
 
 describe('the published thresholds mean what the fold enforces', () => {
-  // `kt` and `nt` were published, digested into the event — and therefore into the DID — declared
-  // in the type with real semantics, and read by nothing. The fold enforces n-of-n and only n-of-n:
-  // `verifySignatures` wants one valid signature per published key, and `verifyRotate` wants every
-  // committed key revealed and signing. So the only threshold these can truthfully carry is the
-  // size of the set they govern, and anything else is an event whose own declaration contradicts
-  // the rule it will be judged by. Inside a wire format the DID derivation freezes, a field nothing
-  // reads is a trap for the next reader.
   async function inceptionWith(patch: Record<string, unknown>) {
     const base = await createInception({ seed: seedA, profile: 0 })
     const event = { ...base.event, ...patch } as unknown as InceptionEvent
@@ -235,8 +214,6 @@ describe('the published thresholds mean what the fold enforces', () => {
   }
 
   test('control: the same re-signing path with truthful thresholds verifies', async () => {
-    // Every rejection above is the threshold and not the rebuild — the body goes through the same
-    // spread, the same signature and the same DID derivation.
     const { signed, did } = await inceptionWith({ kt: 1, nt: 1 })
     expect(await verifyInception({ signed, did })).toBe(true)
   })

@@ -11,7 +11,6 @@ describe('keyless branch hijack, independent reproduction', () => {
     const inception = await createInception({ seed, profile: 0 })
     const did = didFromInception(inception.event)
 
-    // The honest history: rotate, then rotate again denying a device.
     const rotate = await createRotate({
       seed,
       profile: 0,
@@ -28,8 +27,6 @@ describe('keyless branch hijack, independent reproduction', () => {
     })
     const honest = [inception, rotate, denying]
 
-    // The attacker holds NO key material. It takes the public inception and appends one
-    // unsigned event of an unknown type, with a fabricated position.
     const forged = {
       event: {
         v: 1,
@@ -40,13 +37,11 @@ describe('keyless branch hijack, independent reproduction', () => {
         p: digestOf(inception.event),
         crit: false,
       },
-      // Not a signature over anything.
       sigs: ['zzzznotasignature'],
     } as unknown as SignedEvent
     const attack = [inception, forged]
 
     const resolved = await resolveBranches({ did, chains: [honest, attack] })
-    // The honest branch must win, and its winner folds.
     expect(resolved.ok).toBe(true)
     if (resolved.ok) {
       const head = resolved.winner[resolved.winner.length - 1]

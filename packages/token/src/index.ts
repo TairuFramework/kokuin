@@ -1,15 +1,3 @@
-/**
- * JWT signing and verification.
- *
- * ## Installation
- *
- * ```sh
- * npm install @kokuin/token
- * ```
- *
- * @module token
- */
-
 export type { DIDCacheSetParams } from './cache.js'
 export {
   type CreateInMemoryDIDCacheOptions,

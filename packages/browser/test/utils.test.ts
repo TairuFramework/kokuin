@@ -18,9 +18,6 @@ describe('generateKeyRecord', () => {
   test('the agreement secret is the one a sender derives from the DID — not an independent key', async () => {
     const record = await generateKeyRecord()
 
-    // A sender knows only the Ed25519 public key (from the did:key DID) and derives the
-    // agreement key from it. If the agreement secret were independent, this ECDH would not
-    // agree and nothing addressed to the DID could ever be decrypted.
     const senderPrivate = x25519.utils.randomSecretKey()
     const senderPublic = x25519.getPublicKey(senderPrivate)
     const senderShared = x25519.getSharedSecret(
@@ -59,8 +56,6 @@ describe('assertEd25519Available', () => {
       .spyOn(crypto.subtle, 'generateKey')
       .mockRejectedValue(new Error('Unrecognized algorithm name'))
 
-    // A silent fallback to P-256 would mint a DIFFERENT DID for the same keyID. That is
-    // identity loss, not degradation.
     await expect(assertEd25519Available()).rejects.toThrow(/Ed25519/)
     generateKey.mockRestore()
   })

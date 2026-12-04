@@ -100,8 +100,6 @@ describe('parseBoundedHLC', () => {
   })
 
   test('an unparseable stamp answers null rather than throwing', () => {
-    // Serializing a NaN wall time throws, so the finite-field check has to run before the
-    // round trip.
     expect(() => parseBoundedHLC({ hlc: 'Z', nowMS: NOW, maxDriftMS: DRIFT })).not.toThrow()
     expect(parseBoundedHLC({ hlc: 'Z', nowMS: NOW, maxDriftMS: DRIFT })).toBeNull()
     expect(() =>
@@ -127,7 +125,6 @@ describe('parseBoundedHLC', () => {
   })
 
   test('a non-finite now rejects every stamp, since no bound can be measured from it', () => {
-    // Every comparison against NaN is false, so an unchecked NaN now would admit any future.
     const future = stamp(NOW + 365 * 24 * 3600 * 1000)
     expect(parseBoundedHLC({ hlc: future, nowMS: Number.NaN, maxDriftMS: DRIFT })).toBeNull()
     expect(

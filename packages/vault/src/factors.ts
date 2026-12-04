@@ -4,7 +4,6 @@ import { normalizeDID } from '@kokuin/token'
 import { NoAvailableFactor, VaultTampered } from './errors.js'
 import type { FactorInput, FactorInputs, SecretFactorKind } from './suite.js'
 
-/** Ordered public descriptors. Unknown kinds are retained for fail-closed suite dispatch. */
 export type FactorDescriptor = {
   kind: string
   params: Record<string, unknown>
@@ -97,7 +96,6 @@ export function factorsFromDescriptors({
   })
 }
 
-/** Public recipient metadata uses equality form. Descriptors retain resolvable long forms. */
 export function recipientDIDForFactors(factors: ReadonlyArray<FactorInput>): string | null {
   const factor = factors[0]
 

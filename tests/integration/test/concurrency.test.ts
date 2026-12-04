@@ -16,13 +16,10 @@ import { backendsNamed } from '../src/backends.js'
 
 const ROUNDS = 20
 
-// Zero-padded so lexical order matches numeric order, as the store requires.
 function hlc(counter: number): string {
   return counter.toString().padStart(12, '0')
 }
 
-// Rounds cycle through which instance writes the higher hlc and which call is issued first.
-// With one fixed order the higher write tends to land last, so last-writer-wins would pass too.
 function race(round: number, write: (store: 0 | 1, counter: number) => Promise<unknown>) {
   const highStore = round % 2 === 0 ? 1 : 0
   const lowStore = highStore === 0 ? 1 : 0
@@ -35,7 +32,6 @@ function race(round: number, write: (store: 0 | 1, counter: number) => Promise<u
 
 const postgresBackends = backendsNamed('postgres')
 
-// Vitest fails a file that registers no test, so a run without Postgres reports a skip.
 if (postgresBackends.length === 0) {
   test.skip('concurrent writers need Postgres', () => {})
 }
@@ -48,7 +44,6 @@ describe.each(postgresBackends)('$name', (b) => {
   beforeAll(async () => {
     first = new HozonDB({ adapter: await b.createAdapter() })
     first.register(delegationStoreDefinition)
-    // Migrate before the second instance opens, so the writers contend on rows only.
     const firstStore = await getDelegationStore(first)
     second = new HozonDB({ adapter: await b.reopen() })
     second.register(delegationStoreDefinition)
@@ -123,13 +118,10 @@ describe.each(postgresBackends)('$name controller log merges', (b) => {
     await b.cleanup()
   })
 
-  // The store checks only the log's shape, so a marker stands in for a signed event.
   const marker = (name: string) => {
     return { event: { name }, sigs: [] } as unknown as SignedEvent<EpochEvent>
   }
 
-  // Holds the row between reading it and writing, so a merge that does not lock the existing row
-  // lets the other connection read the same one and the later write drops the earlier event.
   function append(name: string) {
     return async (current: ControllerLog | undefined): Promise<ControllerLog> => {
       await new Promise((resolve) => setTimeout(resolve, 20))

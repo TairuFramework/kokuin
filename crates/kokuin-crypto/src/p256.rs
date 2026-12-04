@@ -9,7 +9,6 @@ pub fn verify(signature: &[u8], message: &[u8], public_key: &[u8]) -> bool {
     let Ok(signature) = Signature::from_slice(signature) else {
         return false;
     };
-    // Reject malleable input instead of accepting a normalised replacement.
     if signature != signature.normalize_s() {
         return false;
     }

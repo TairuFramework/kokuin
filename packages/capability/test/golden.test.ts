@@ -65,26 +65,6 @@ import {
 } from '../src/index.js'
 import { tokenObject } from './token-object.js'
 
-// Golden vectors for the Rust port of `@kokuin/capability`. Every identity comes from a fixed seed
-// (`did:key` from `fill(n)`, management devices from a `@kokuin/deterministic` HD key store,
-// `did:kokuin` logs from the controller builders) and every check runs at a fixed `atTime`, so the
-// file is byte-stable. Each case names its `kind`, the function the Rust runner calls with `input`.
-//
-// Resolution inputs, shared by the chain kinds and `revocationCheck`:
-// - `controllerLogs`: absent means no method registry at all. Present, it is the only registry: one
-//   stateless `did:kokuin` resolver (no log history) answering each DID from this map, an unknown DID
-//   being one the map does not hold. One frozen view serves the whole check.
-// - `stripMethods`: absent means the frozen view as it is. Present, the view without the listed
-//   methods (`resolveMember`, `resolveDenySet`), as a wrapper such as a root-only resolver leaves it.
-// - `cache`: absent means no DID cache. Present, a fresh in-memory cache seeded with the document of
-//   each `did:peer:4` long form listed.
-// - `peerResolver`: absent means no resolver. Present, a `did:peer:4` resolver answering each DID key
-//   with the document of the long form it maps to, and nothing for any other DID.
-// - `revocations`: absent means no revocation hook. Present, `createRevocationChecker` over the same
-//   registry, cache and resolver, with a backend answering `{ jti, issuer }` with the record filed
-//   under exactly that pair. `revocationFault` makes that backend throw
-//   `Error('revocation backend unavailable')` instead.
-
 const file = fileURLToPath(new URL('./golden/capability.json', import.meta.url))
 const T = 1_800_000_000
 const HOUR = 3600
@@ -128,8 +108,6 @@ function errorOf(error: unknown): Json {
   if (!(error instanceof Error)) throw error
   return { error: error.name, message: error.message }
 }
-
-// ── The runner: what the Rust side mirrors ──────────────────────────────────────────────────────
 
 type Resolved = { methods?: MethodRegistry; cache?: DIDCache; resolver?: DIDResolver }
 
@@ -250,9 +228,6 @@ async function run(input: Input): Promise<Json> {
   }
 }
 
-// ── Case builders ───────────────────────────────────────────────────────────────────────────────
-
-/** A 32-byte key of one repeated byte; refuses values `fill` would silently wrap. */
 function filled(byte: number): Uint8Array {
   if (!Number.isInteger(byte) || byte < 0 || byte > 255) {
     throw new Error(`not a byte: ${byte}`)
@@ -271,7 +246,6 @@ async function peer4(byte: number): Promise<MultiKeyIdentity> {
   })
 }
 
-/** Sign `payload` as `signer`, dropping every claim set to `undefined`. */
 async function jwt(signer: SigningIdentity, payload: Fields, header?: Fields): Promise<string> {
   const defined = Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== undefined))
   return stringifyToken(await signer.signToken({ payload: defined, header }))
@@ -285,7 +259,6 @@ function b64(value: unknown): string {
   return Buffer.from(JSON.stringify(value)).toString('base64url')
 }
 
-/** `token` with its signature replaced. */
 function resigned(token: string, signature: string): string {
   const [header, payload] = token.split('.')
   return `${header}.${payload}.${signature}`
@@ -299,7 +272,6 @@ async function revocation(signer: SigningIdentity, jti: string): Promise<string>
   return stringifyToken(await createRevocationRecord({ signer, jti, atTime: T }))
 }
 
-/** File `record` under `jti` and the normalised `issuer`, as the checker asks for it. */
 function filed(record: string, jti: string, issuer: string): Revocation {
   return { jti, issuer: normalizeDID(issuer), record }
 }
@@ -334,7 +306,6 @@ function revocationCase(
   return { name, input: { kind: 'revocationCheck', token, revocations, ...options } }
 }
 
-/** `cap` may hold non-strings: a received payload is untyped. */
 function invocation(holder: string, sub: string, cap: Array<unknown>): Fields {
   return { iss: holder, sub, cap }
 }
@@ -363,8 +334,6 @@ function asPeerDID(value: string): DIDString {
   }
   return `did:peer:${value.slice(prefix.length)}`
 }
-
-// ── pattern ─────────────────────────────────────────────────────────────────────────────────────
 
 function permissionCase(name: string, expected: Permission, granted: Permission): Case {
   return { name, input: { kind: 'hasPermission', expected, granted } }
@@ -480,7 +449,6 @@ function patternCases(): Array<Case> {
     patternCase('pattern: empty array', []),
   ]
 
-  // Every row of the `hasPermission` and `assertValidPattern` tables in lib.test.ts.
   const rows: Array<[string, Permission, Permission]> = [
     ['single', { act: 'test/read', res: 'foo/bar' }, { act: 'test/read', res: 'foo/bar' }],
     ['single', { act: 'test/read', res: 'foo/bar' }, { act: 'test/read', res: 'foo/baz' }],
@@ -632,8 +600,6 @@ function patternCases(): Array<Case> {
   return cases
 }
 
-// ── chain ───────────────────────────────────────────────────────────────────────────────────────
-
 async function chainCases(): Promise<Array<Case>> {
   const root = key(1)
   const a = key(2)
@@ -709,14 +675,12 @@ async function chainCases(): Promise<Array<Case>> {
       invocation(c.id, root.id, [aToB, rootToA]),
     ),
     capCase('chain: no capability', { iss: a.id, sub: root.id }),
-    // A permission that is not a string or an array of strings matches nothing, even under `*`.
     ...malformed.flatMap(([label, shape]) => [
       chainCase(`chain: ${label} under write/* (checkDelegationChain)`, leafOf(shape), [rootToA]),
       chainCase(`chain: ${label} under */* (checkDelegationChain)`, leafOf(shape), [rootToAny]),
     ]),
     capCase('chain: self-issued, a non-string act entry', { ...selfIssued, act: ['*', 5] }),
     capCase('chain: self-issued, a number act', { ...selfIssued, act: 5 }),
-    // `cap` entries that are not strings: the depth bound first, then each link in turn.
     capCase('chain: a number cap', { iss: a.id, sub: root.id, cap: 5 }),
     capCase('chain: a number link', invocation(a.id, root.id, [5])),
     capCase('chain: a null link', invocation(a.id, root.id, [null])),
@@ -738,12 +702,9 @@ async function chainCases(): Promise<Array<Case>> {
   ]
 }
 
-// ── depth ───────────────────────────────────────────────────────────────────────────────────────
-
 async function depthCases(): Promise<Array<Case>> {
   const root = key(1)
   const holders = [root]
-  // Leaf first, as `cap` carries them.
   const links: Array<string> = []
   for (let i = 1; i <= 6; i++) {
     const from = holders[i - 1]
@@ -789,8 +750,6 @@ async function depthCases(): Promise<Array<Case>> {
   ]
 }
 
-// ── time ────────────────────────────────────────────────────────────────────────────────────────
-
 async function timeCases(): Promise<Array<Case>> {
   const root = key(1)
   const a = key(2)
@@ -821,8 +780,6 @@ async function timeCases(): Promise<Array<Case>> {
   return cases
 }
 
-// A present time claim that is not a number is refused, never coerced. Non-finite numbers have no
-// JSON spelling, so only the unit tests cover them.
 async function timeTypeCases(): Promise<Array<Case>> {
   const root = key(1)
   const a = key(2)
@@ -884,8 +841,6 @@ async function timeTypeCases(): Promise<Array<Case>> {
   }
   return cases
 }
-
-// ── deny ────────────────────────────────────────────────────────────────────────────────────────
 
 async function denyCases(): Promise<Array<Case>> {
   const seed = new Uint8Array(32).fill(81)
@@ -966,7 +921,6 @@ async function denyCases(): Promise<Array<Case>> {
       invocation(delegate.id, did, [managerToDelegate, toManager]),
       base,
     ),
-    // A registered method without `resolveDenySet` enforces no deny set.
     capCase(
       'deny: a revoked audience, no resolveDenySet',
       invocation(delegate.id, did, [toDelegate]),
@@ -981,8 +935,6 @@ async function denyCases(): Promise<Array<Case>> {
     }),
   ]
 }
-
-// ── member ──────────────────────────────────────────────────────────────────────────────────────
 
 type Member = { signer: SigningIdentity; key: string; did: string }
 
@@ -1058,7 +1010,6 @@ async function memberCases(): Promise<Array<Case>> {
   })
   const afterReset = { controllerLogs: logsOf(did, [icp, reset]) }
 
-  // A long form sharing the peer member's short prefix but embedding the attacker's document.
   const attackerLong = peerDID(attacker.key)
   const forged = asPeerDID(
     `${getPeer4ShortForm(peer.did)}${attackerLong.slice(getPeer4ShortForm(attackerLong).length)}`,
@@ -1122,7 +1073,6 @@ async function memberCases(): Promise<Array<Case>> {
       afterReset,
     ),
     ...both('MEMBER_GRANT_NO_RESOLVER', await grant(), {}),
-    // A registered method without `resolveMember`, as a root-only wrapper leaves it.
     ...both('MEMBER_GRANT_NO_RESOLVER, root-only', await grant(), rootOnly),
     chainCase(
       'member: MEMBER_GRANT_NO_RESOLVER, root-only (checkDelegationChain)',
@@ -1135,7 +1085,6 @@ async function memberCases(): Promise<Array<Case>> {
       await grant({ mbr: undefined }, root),
       rootOnly,
     ),
-    // `String(n)` in the refusal: exponent form past 1e21 and below 1e-6.
     ...both('MEMBER_GRANT_TOO_LONG under a limit of -1e21', await grant(), {
       ...base,
       maxMemberGrantLifetime: -1e21,
@@ -1146,8 +1095,6 @@ async function memberCases(): Promise<Array<Case>> {
     }),
   ]
 }
-
-// ── peer4 ───────────────────────────────────────────────────────────────────────────────────────
 
 async function peer4Cases(): Promise<Array<Case>> {
   const alice = await peer4(101)
@@ -1212,8 +1159,6 @@ async function peer4Cases(): Promise<Array<Case>> {
   ]
 }
 
-// ── revocation ──────────────────────────────────────────────────────────────────────────────────
-
 async function revocationCases(): Promise<Array<Case>> {
   const issuer = key(121)
   const holder = key(122)
@@ -1232,7 +1177,6 @@ async function revocationCases(): Promise<Array<Case>> {
   const own = (record: string): Revocation => filed(record, 'grant-1', issuer.id)
   const genuine = await revocation(issuer, 'grant-1')
 
-  // An issuer only a registry can resolve: a did:kokuin profile on a fixed seed.
   const seed = new Uint8Array(32).fill(124)
   const inception = await createInception({ seed, profile: 0 })
   const did = didFromInception(inception.event)
@@ -1282,7 +1226,6 @@ async function revocationCases(): Promise<Array<Case>> {
 
   const unsignedRecord = `${b64({ alg: 'EdDSA', typ: 'JWT' })}.${b64({ jti: 'grant-1', rev: true, iat: T })}.AAAA`
 
-  // A chain whose intermediate carries the revoked jti.
   const third = key(126)
   const parent = await capOf('grant-1')
   const child = await jwt(holder, {
@@ -1304,7 +1247,6 @@ async function revocationCases(): Promise<Array<Case>> {
     jti: 7,
   })
 
-  // Only a token handed to the hook unverified can lack a string `iss`.
   const unsigned = (payload: Fields): string => {
     return `${b64({ alg: 'EdDSA', typ: 'JWT' })}.${b64(payload)}.AAAA`
   }
@@ -1360,7 +1302,6 @@ async function revocationCases(): Promise<Array<Case>> {
       rotated,
     ),
     revocationCase('revocation: a record signed by a denied key', profileToken, [byThief], denied),
-    // Without `resolveDenySet` the denied key cannot be told apart from a key never published.
     revocationCase(
       'revocation: a record signed by a denied key, no resolveDenySet',
       profileToken,
@@ -1399,8 +1340,6 @@ async function revocationCases(): Promise<Array<Case>> {
     ),
   ]
 }
-
-// ── unit ────────────────────────────────────────────────────────────────────────────────────────
 
 async function unitLibCases(): Promise<Array<Case>> {
   const name = (test: string) => `unit: lib: ${test}`
@@ -1964,7 +1903,6 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
   return cases
 }
 
-/** The did:kokuin fixture atk-deny-enforcement.test.ts and controller-deny.test.ts share. */
 async function sharedProfile(fill: number) {
   const seed = new Uint8Array(32).fill(fill)
   const inception = await createInception({ seed, profile: 0 })
@@ -3077,7 +3015,6 @@ async function unitOwnCases(): Promise<Array<Case>> {
 }
 
 async function unitRegistryCases(): Promise<Array<Case>> {
-  // Rebuilt on a real did:kokuin log where the original uses a hand-built single-key resolver.
   const name = (test: string) => `unit: method-registry: DelegationChainOptions.methods ${test}`
   const cases: Array<Case> = []
   const seed = new Uint8Array(32).fill(21)
@@ -3160,8 +3097,6 @@ async function unitRevocationCases(): Promise<Array<Case>> {
     const test = name(
       'a foreign-issuer record for the same jti does not displace the real revocation',
     )
-    // The backend answers the exact (jti, issuer) pair, so the order the records are filed in
-    // cannot matter: one case.
     cases.push(revocationCase(test, cap, [foreign, genuine]))
   }
   {
@@ -3265,7 +3200,6 @@ async function unitRevocationCases(): Promise<Array<Case>> {
     )
   }
 
-  // The did:kokuin cases, rebuilt on a real log where the original uses a hand-built resolver.
   const seed = new Uint8Array(32).fill(186)
   const inception = await createInception({ seed, profile: 0 })
   const did = didFromInception(inception.event)
@@ -3393,7 +3327,6 @@ async function unitRevocationCases(): Promise<Array<Case>> {
       ]),
     )
 
-    // On the denied-key path, rebuilt on a real log whose second rotate denies the inception key.
     const deniedSeed = new Uint8Array(32).fill(192)
     const icp = await createInception({ seed: deniedSeed, profile: 0 })
     const profileDID = didFromInception(icp.event)
@@ -3493,8 +3426,6 @@ async function unitRevocationCases(): Promise<Array<Case>> {
 }
 
 function unitProviderRoutingCases(): Array<Case> {
-  // A small-order public key with a signature only ZIP-215 (cofactored) verification accepts: the
-  // strict default refuses it as a capability, and ignores it as a revocation record.
   const test =
     'unit: provider-routing: ZIP-215-only capabilities and revocations fail strict default verification'
   const publicKey = new Uint8Array(32)
@@ -3520,8 +3451,6 @@ function unitProviderRoutingCases(): Array<Case> {
   ]
 }
 
-// ── Assembly ────────────────────────────────────────────────────────────────────────────────────
-
 async function capabilityCases(): Promise<Array<GoldenCase>> {
   const cases: Array<Case> = [
     ...patternCases(),
@@ -3545,8 +3474,6 @@ async function capabilityCases(): Promise<Array<GoldenCase>> {
   ]
   const golden: Array<GoldenCase> = []
   for (const { name, input } of cases) {
-    // The recorded input is the JSON the Rust runner reads, and the expected value is computed from
-    // that same JSON, so nothing JSON drops can make the two disagree.
     const recorded: Fields = json(input)
     golden.push({ name, input: recorded, expected: await run(json(recorded)) })
   }

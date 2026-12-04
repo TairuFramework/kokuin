@@ -3,10 +3,8 @@ import type { CryptoOptions } from '@kokuin/token'
 import { concatBytes } from '@noble/hashes/utils.js'
 import { fromUTF, toB64U } from '@sozai/codec'
 
-// Unsigned varints: namespace 0xb6, key type 31, BLAKE3 digest length 32.
 const KEY_ID_PREFIX = new Uint8Array([0xb6, 0x01, 31, 32])
 
-/** Owner binding uses the exact owner bytes; callers normalise equality DIDs before minting. */
 export type CreateVaultKeyIDParams = {
   owner: string | Uint8Array
   unique: Uint8Array
@@ -30,7 +28,6 @@ export async function createVaultKeyID({
   return `k${value.toString(36)}`
 }
 
-/** Pair the owner commitment with the canonical unique bytes used by signed key metadata. */
 export type CreateVaultKeyReferenceParams = { owner: string; unique: Uint8Array } & CryptoOptions
 
 export async function createVaultKeyReference({

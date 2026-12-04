@@ -26,10 +26,6 @@ export type CreateWebCryptoAssertionSignerParams = {
   kid?: string
 }
 
-/**
- * Signer backed by `crypto.subtle`: Ed25519 for `EdDSA`, ECDSA P-256 with SHA-256 for `ES256`
- * (WebCrypto returns the raw r||s signature JWS expects).
- */
 export function createWebCryptoAssertionSigner(
   params: CreateWebCryptoAssertionSignerParams,
 ): ClientAssertionSigner {
@@ -54,16 +50,12 @@ export type CreateClientAssertionParams = {
   signer: ClientAssertionSigner
   clientID: string
   audience: string
-  /** Seconds from `iat` to `exp`: a positive integer, default `60`. */
   lifetimeSeconds?: number
-  /** Current time in seconds since epoch. */
   now?: () => number
   typ?: string
-  /** Source of randomness for the `jti` claim, defaults to `globalThis.crypto`. */
   runtime?: Pick<Runtime, 'getRandomValues'>
 }
 
-/** Build a signed JWT client assertion for `private_key_jwt` client authentication. */
 export async function createClientAssertion(params: CreateClientAssertionParams): Promise<string> {
   const {
     signer,
@@ -76,7 +68,6 @@ export async function createClientAssertion(params: CreateClientAssertionParams)
   } = params
 
   assertSupportedAlgorithm(signer.alg)
-  // Anything else gives an assertion that is already expired or has a malformed `exp`.
   if (!Number.isInteger(lifetimeSeconds) || lifetimeSeconds <= 0) {
     throw new Error(
       `Client assertion lifetimeSeconds must be a positive integer, got: ${lifetimeSeconds}`,

@@ -50,17 +50,12 @@ import {
   MEMBER_GRANT_TOO_LONG,
 } from '../src/index.js'
 
-// Everything here is real: a real inception, real root-signed epoch events, the real controller
-// resolver folding them, and grants signed by the member's own key. A stub `resolveMember` once
-// agreed with a verifier that checked no signature at all, which is what this file exists to stop.
-
 const seed = new Uint8Array(32).fill(71)
 const profile = 0
 const icp = await createInception({ seed, profile })
 const did = didFromInception(icp.event)
 const root: EpochSigner = { root: { seed, profile } }
 
-/** The verification time every test pins, and a lease a month past it. */
 const T = 1_800_000_000
 const LEASE = T + 30 * 86_400
 
@@ -76,7 +71,6 @@ const head = await headOf({ chain: [icp], events: [] })
 
 type Member = { signer: SigningIdentity; key: string; did: string }
 
-/** `value` typed as the DID it is, refused if it is not one. */
 function asDID(value: string): DIDString {
   if (!/^did:[^:]+:./.test(value)) {
     throw new Error(`not a DID: ${value}`)
@@ -84,7 +78,6 @@ function asDID(value: string): DIDString {
   return value as DIDString
 }
 
-/** A long-form `did:peer:4` carrying exactly `key` as its one signing key. */
 function peerDID(key: string): string {
   const doc = {
     '@context': ['https://www.w3.org/ns/did/v1'],
@@ -134,7 +127,6 @@ const edge = createSigningIdentity({ privateKey: new Uint8Array(32).fill(61) })
 const third = createSigningIdentity({ privateKey: new Uint8Array(32).fill(62) })
 const stranger = memberOf(63)
 
-/** A registry over `log`, frozen for one verification as `member.ts` asks callers to do. */
 function serving(log: ControllerLog): { options: DelegationChainOptions; loads: () => number } {
   let count = 0
   const resolver = createControllerResolver({
@@ -153,7 +145,6 @@ const options = (log: ControllerLog = base): DelegationChainOptions => serving(l
 
 type Claims = Omit<Partial<CapabilityPayload>, 'mbr'> & { mbr?: unknown; [claim: string]: unknown }
 
-/** The valid grant every refusal below is one claim away from. */
 function claims(overrides: Claims = {}): Claims {
   return {
     sub: did,
@@ -167,7 +158,6 @@ function claims(overrides: Claims = {}): Claims {
   }
 }
 
-/** Sign `payload` as `signer`, dropping every claim set to `undefined`. */
 async function grantOf(signer: SigningIdentity, payload: Claims): Promise<string> {
   const defined = Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== undefined))
   return stringifyToken(await signer.signToken({ payload: defined }))
@@ -177,18 +167,15 @@ const grant = async (overrides: Claims = {}, signer = m.signer) => {
   return grantOf(signer, claims(overrides))
 }
 
-/** The signed payload of `raw`, as a caller that verified it would hand to `checkCapability`. */
 async function payloadOf(raw: string): Promise<CapabilityPayload> {
   return (await verifyToken<CapabilityPayload>({ token: raw, atTime: T })).payload
 }
 
-/** The unverified payload of `raw` — what a caller that skipped `verifyToken` would hand over. */
 function rawPayloadOf(raw: string): CapabilityPayload {
   const [, body] = raw.split('.')
   return JSON.parse(Buffer.from(body ?? '', 'base64url').toString('utf8')) as CapabilityPayload
 }
 
-/** The edge holder's invocation of `chain`, the chain-root path. */
 async function invocation(chain: Array<string>, holder = edge): Promise<CapabilityPayload> {
   const signed = await holder.signToken({ payload: { sub: did, cap: chain } })
   return signed.payload as unknown as CapabilityPayload
@@ -196,16 +183,11 @@ async function invocation(chain: Array<string>, holder = edge): Promise<Capabili
 
 const permission = { act: 'write', res: 'doc/1' }
 
-/**
- * Mark `check` handled, so a rejection is not reported as unhandled while an earlier check in the
- * same list is still being awaited. `expect` still sees it reject.
- */
 function quiet(check: Promise<void>): Promise<void> {
   check.catch(() => undefined)
   return check
 }
 
-/** Both entry points: the grant presented directly, and the grant at the root of an invocation. */
 async function bothPaths(
   raw: string,
   opts: () => DelegationChainOptions = () => options(),
@@ -232,7 +214,6 @@ describe('member-issued grants', () => {
         checkDelegationChain({ payload: await payloadOf(raw), capabilities: [], ...options() }),
       ).resolves.toBe(undefined)
     }
-    // The full default lifetime is inside the bound.
     const longest = await grant({ iat: T - 60, exp: T - 60 + DEFAULT_MEMBER_GRANT_LIFETIME })
     for (const check of await bothPaths(longest)) {
       await expect(check).resolves.toBeUndefined()
@@ -276,29 +257,24 @@ describe('member-issued grants', () => {
         )
       }
     }
-    // A null claim is no claim: the payload is what it was before member grants existed.
     const [direct, chained] = await bothPaths(await grant({ mbr: null }))
     await expect(direct).rejects.toThrow('Invalid payload: no capability')
     await expect(chained).rejects.toThrow('Invalid capability: issuer should be subject')
   })
 
   test('a member grant past the issuer lease is refused', async () => {
-    // Placed where `exp` can reach the lease while `exp - iat` stays within 12 hours.
     const at = (): DelegationChainOptions => ({ ...options(), atTime: LEASE - 3600 })
     const pastLease = await grant({ iat: LEASE - 3600, exp: LEASE + 1 })
     for (const check of await bothPaths(pastLease, at)) {
       await expect(check).rejects.toThrow(MEMBER_GRANT_PAST_LEASE)
     }
-    // CONTROL — ending on the lease itself verifies.
     const onLease = await grant({ iat: LEASE - 3600, exp: LEASE })
     for (const check of await bothPaths(onLease, at)) {
       await expect(check).resolves.toBeUndefined()
     }
-    // A grant with no `exp` has no end to bound, so it is past every lease.
     for (const check of await bothPaths(await grant({ exp: undefined }))) {
       await expect(check).rejects.toThrow(MEMBER_GRANT_PAST_LEASE)
     }
-    // The lease is read from the log: a renewal extends it with no new grant.
     const renewed: ControllerLog = {
       chain: [icp],
       events: [
@@ -322,7 +298,6 @@ describe('member-issued grants', () => {
     for (const check of await bothPaths(tooLong)) {
       await expect(check).rejects.toThrow(MEMBER_GRANT_TOO_LONG)
     }
-    // A wider limit admits it, a narrower one refuses a grant the default admits.
     const wider = () => ({ ...options(), maxMemberGrantLifetime: 86_400 })
     for (const check of await bothPaths(tooLong, wider)) {
       await expect(check).resolves.toBeUndefined()
@@ -331,7 +306,6 @@ describe('member-issued grants', () => {
     for (const check of await bothPaths(await grant(), narrower)) {
       await expect(check).rejects.toThrow(MEMBER_GRANT_TOO_LONG)
     }
-    // CONTROL — the same narrower limit admits a grant within it.
     for (const check of await bothPaths(await grant({ exp: T + 1740 }), narrower)) {
       await expect(check).resolves.toBeUndefined()
     }
@@ -342,8 +316,6 @@ describe('member-issued grants', () => {
       await expect(check).rejects.toThrow(MEMBER_GRANT_NO_IAT)
     }
     const future = await grant({ iat: T + 60, exp: T + 3600 })
-    // The signed token itself, as a caller presenting it directly holds it: `payloadOf` would
-    // already refuse it.
     await expect(
       checkCapability({ permission, payload: rawPayloadOf(future), ...options() }),
     ).rejects.toThrow('Invalid token: issued in the future')
@@ -360,7 +332,6 @@ describe('member-issued grants', () => {
   })
 
   test('a member grant is held to its own time claims', async () => {
-    // Raw payloads, since `payloadOf` would refuse them first: the arm must not lean on the caller.
     const cases: Array<[Claims, string]> = [
       [{ iat: T - 7200, exp: T - 60 }, 'Invalid token: expired'],
       [{ nbf: T + 60 }, 'Invalid token: not yet valid'],
@@ -413,14 +384,12 @@ describe('member-issued grants', () => {
         await expect(check, label).rejects.toThrow(MEMBER_GRANT_NOT_MEMBER)
       }
     }
-    // The reset kills the generation-0 grant, not the member: a grant naming generation 1 verifies.
     const carried = at(cases, 4)[1]
     for (const check of await bothPaths(await grant({ mbr: { add, g: 1 } }), () => {
       return options(carried)
     })) {
       await expect(check).resolves.toBeUndefined()
     }
-    // Another member's incarnation, and a generation the head is not at, name nobody.
     for (const mbr of [
       { add: peerAdd, g: 0 },
       { add, g: 1 },
@@ -459,9 +428,6 @@ describe('member-issued grants', () => {
   test('a grant signed by a did:peer:4 that is not the pinned key is refused', async () => {
     const mbr = { add: peerAdd, g: 0 }
     const attacker = memberOf(64)
-    // A long form sharing the member's short prefix but embedding the attacker's document, so its
-    // one key is the attacker's. Canonical DID equality reads only the prefix, so the log answers
-    // for the real member with the real pin.
     const attackerLong = peerDID(attacker.key)
     const forged = `${getPeer4ShortForm(peer.did)}${attackerLong.slice(getPeer4ShortForm(attackerLong).length)}`
     const { options: forgedOptions } = serving(base)
@@ -479,16 +445,12 @@ describe('member-issued grants', () => {
       createSigningIdentityForDID({ id: asDID(forged), privateKey: new Uint8Array(32).fill(64) }),
       claims({ mbr }),
     )
-    // A caller handing over the payload without checking the document's hash still gets a refusal:
-    // the key the forged document carries is not the pin.
     await expect(
       checkCapability({ permission, payload: rawPayloadOf(forgery), ...options() }),
     ).rejects.toThrow(MEMBER_GRANT_KEY_MISMATCH)
     await expect(
       checkDelegationChain({ payload: rawPayloadOf(forgery), capabilities: [], ...options() }),
     ).rejects.toThrow(MEMBER_GRANT_KEY_MISMATCH)
-    // As a chain root the signature is checked against the issuer before membership is asked, and
-    // the forged document does not hash to the prefix.
     await expect(
       checkCapability({
         permission,
@@ -497,8 +459,6 @@ describe('member-issued grants', () => {
       }),
     ).rejects.toThrow('did:peer:4 hash mismatch')
 
-    // The member's own short form carries no key: what signed it cannot be compared with the pin,
-    // even when a cache supplies the document and the signature verifies.
     const short = getPeer4ShortForm(peer.did)
     const shortGrant = await grantOf(
       createSigningIdentityForDID({ id: asDID(short), privateKey: new Uint8Array(32).fill(52) }),
@@ -527,12 +487,10 @@ describe('member-issued grants', () => {
     ]) {
       await expect(check).rejects.toThrow(MEMBER_GRANT_KEY_MISMATCH)
     }
-    // CONTROL — the long form, signed by the pinned key, verifies.
     for (const check of await bothPaths(await grant({ mbr }, peer.signer))) {
       await expect(check).resolves.toBeUndefined()
     }
 
-    // A member's `did:key` issuer whose token another key signed never reaches membership.
     const impostor = createSigningIdentityForDID({
       id: asDID(m.did),
       privateKey: new Uint8Array(32).fill(64),
@@ -544,16 +502,12 @@ describe('member-issued grants', () => {
         ...options(),
       }),
     ).rejects.toThrow('Invalid signature')
-    // Another DID claiming the member's incarnation is not that member.
     for (const check of await bothPaths(await grant({}, stranger.signer))) {
       await expect(check).rejects.toThrow(MEMBER_GRANT_NOT_MEMBER)
     }
   })
 
   test('the key check does not lean on the resolver comparing DIDs', async () => {
-    // A method whose member answer ignores the asked DID — a resolver bug, or a method where a
-    // member's DID does not determine its key. The real resolver is wrapped, not replaced: the pin
-    // and lease are still the log's.
     const live = serving(base).options.methods?.[0]
     if (live?.resolveMember == null) {
       throw new Error('no member resolver')
@@ -565,11 +519,9 @@ describe('member-issued grants', () => {
         resolveMember({ subject, member: { ...query, did: m.did } }),
     }
     const lax = (): DelegationChainOptions => ({ atTime: T, methods: [careless] })
-    // One Ed25519 key, well formed, just not the pinned one.
     for (const check of await bothPaths(await grant({}, stranger.signer), lax)) {
       await expect(check).rejects.toThrow(MEMBER_GRANT_KEY_MISMATCH)
     }
-    // CONTROL — the member itself verifies through the same resolver.
     for (const check of await bothPaths(await grant(), lax)) {
       await expect(check).resolves.toBeUndefined()
     }
@@ -613,11 +565,8 @@ describe('member-issued grants', () => {
         ...once,
       }),
     ).resolves.toBeUndefined()
-    // Membership, lease and every link's denial come from one fold of the log.
     expect(loads()).toBe(1)
 
-    // Wider than the parent, or outliving it, is refused as for any delegation: at mint, and — signed
-    // directly, past the mint check — at verification.
     await expect(delegate({ act: ['write', 'admin'] })).rejects.toThrow(
       'Invalid capability: delegated permission exceeds parent capability',
     )
@@ -650,7 +599,6 @@ describe('member-issued grants', () => {
         ...options(),
       }),
     ).rejects.toThrow('Invalid capability: child expiry exceeds parent capability')
-    // CONTROL — the same directly-signed child within the parent verifies.
     await expect(
       checkCapability({
         permission,
@@ -659,7 +607,6 @@ describe('member-issued grants', () => {
       }),
     ).resolves.toBeUndefined()
 
-    // Denying either holder on the chain refuses it.
     for (const target of [edge.id, third.id]) {
       const log: ControllerLog = {
         chain: [icp],
@@ -675,8 +622,6 @@ describe('member-issued grants', () => {
       ).rejects.toThrow(AUDIENCE_REVOKED)
     }
 
-    // A member grant confers no management power: the holder copying the issuer's `mbr` onto a root
-    // of its own is not a member, since membership comes only from a root add.
     const usurped = await grantOf(edge, claims({ aud: third.id }))
     const usurpedPayload = await payloadOf(usurped)
     const usurpedInvocation = await invocation([usurped], third)
@@ -707,7 +652,6 @@ describe('member-issued grants', () => {
     for (const check of await bothPaths(stringifyToken(minted))) {
       await expect(check).resolves.toBeUndefined()
     }
-    // A member root is bounded at mint, so it carries both ends.
     for (const missing of ['exp', 'iat'] as const) {
       const { [missing]: _, ...partial } = payload
       await expect(
@@ -720,7 +664,6 @@ describe('member-issued grants', () => {
         missing,
       ).rejects.toThrow('Invalid capability: a member grant requires exp and iat')
     }
-    // A malformed claim, or one with extra fields, is refused before signing.
     for (const member of [
       { add, g: -1 },
       { add, g: 0, by: 'root' },
@@ -735,7 +678,6 @@ describe('member-issued grants', () => {
         JSON.stringify(member),
       ).rejects.toThrow('Invalid capability: malformed mbr claim')
     }
-    // So is a grant that expires before it is issued.
     await expect(
       createCapability({
         signer: m.signer,
@@ -744,7 +686,6 @@ describe('member-issued grants', () => {
         member: { add, g: 0 },
       }),
     ).rejects.toThrow('Invalid capability: a member grant expires before it is issued')
-    // CONTROL — without the option, a non-subject signer still needs a parent.
     await expect(createCapability({ signer: m.signer, payload })).rejects.toThrow(
       'parentCapability required',
     )

@@ -14,9 +14,6 @@ import {
   type Permission,
 } from '../src/index.js'
 
-// A grant or request that is not a string or an array of strings matches nothing. A missing `act`
-// read as `undefined` matched a `*` grant, and a non-string entry matched one too.
-
 const T = 1_800_000_000
 const HOUR = 3600
 const PERMISSION: Permission = { act: 'write', res: 'doc/1' }
@@ -30,7 +27,6 @@ async function jwt(signer: SigningIdentity, payload: Record<string, unknown>): P
   return stringifyToken(await signer.signToken({ payload }))
 }
 
-/** `claims` as signed by `signer`, untyped as a received payload is. */
 async function payloadOf(params: {
   signer: SigningIdentity
   claims: Record<string, unknown>

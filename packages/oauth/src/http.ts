@@ -7,21 +7,14 @@ import { OAuthTokenError, type RequestOptions } from './types.js'
 export type FetchOAuthJSONParams = {
   runtime: Pick<Runtime, 'fetch'>
   url: string
-  /**
-   * Accept an empty (or whitespace-only) success body, resolving `undefined`. Defaults to `true`:
-   * RFC 7009 token revocation answers `200` with no content. Set `false` to reject it as invalid
-   * JSON.
-   */
   allowEmpty?: boolean
 } & (
   | {
-      /** Defaults to `POST`. */
       method?: 'POST'
       body: string
       contentType: string
     }
   | {
-      /** A metadata read: no body and no content type. */
       method: 'GET'
       body?: undefined
       contentType?: undefined
@@ -30,27 +23,17 @@ export type FetchOAuthJSONParams = {
   RequestOptions
 
 export type RequestOAuthJSONParams = FetchOAuthJSONParams & {
-  /**
-   * Extra request headers, such as `authorization: Basic …`. `accept` and, when there is a body,
-   * `content-type` are always set from the other params and win over the same names here
-   * (case-insensitive).
-   */
   headers?: Record<string, string>
 }
 
 export type OAuthJSONResponse = {
   status: number
-  /** The parsed JSON body, or `undefined` for an empty body or a non-JSON non-2xx body. */
   body: unknown
 }
 
 const DEFAULT_MAX_BYTES = 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 30_000
 
-/**
- * Send an OAuth request and return the status with the parsed JSON body. Unlike `fetchOAuthJSON`,
- * it does not throw on a non-2xx status.
- */
 export async function requestOAuthJSON(params: RequestOAuthJSONParams): Promise<OAuthJSONResponse> {
   const {
     runtime,

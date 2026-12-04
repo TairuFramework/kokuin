@@ -15,19 +15,6 @@ export type CompareRecordOpsParams = {
   onEqual?: (params: CompareRecordOpsParamsOnEqualParams) => EqualVersionDecision
 }
 
-/**
- * How a record type orders two ops for one record.
- *
- * - `lww`: the greater `hlc` wins; a tie goes to the greater content digest. A delete orders like
- *   any other op.
- * - `monotonic`: the greater numeric version tuple wins. A type may explicitly choose
- *   `versionOrder: 'hlc'` to compare canonical string `meta.version` stamps instead. An equal
- *   version is decided by the `onEqual` hook, or by default goes to the greater content digest
- *   with a conflict reported.
- * - `immutable`: never replaced by an ordinary update. Two different ops under one id — a
- *   different payload, owner, meta, deletion flag or stamp — settle on the greater content digest
- *   with a conflict reported, since an id may be a natural key rather than a payload digest.
- */
 export type MergePolicy =
   | { kind: 'lww' }
   | {
@@ -37,23 +24,8 @@ export type MergePolicy =
     }
   | { kind: 'immutable' }
 
-/**
- * What a type's hook answers for two different ops at one version: `resolve` takes the
- * default greater-content-digest winner, `fork` keeps both as branches.
- */
 export type EqualVersionDecision = 'resolve' | 'fork'
 
-/**
- * The outcome of comparing an incoming op against a stored one.
- *
- * - `apply`: the incoming op replaces the stored one.
- * - `noop`: the stored op stays; the incoming one lost, or is the same op.
- * - `reject`: the incoming op is unusable against this record, whatever arrives later.
- * - `fork`: both ops are retained as branches.
- *
- * `conflict` names both ops whenever two different ops met at one version — whichever wins,
- * a rolled-back or duplicated counter must be visible rather than silently resolved.
- */
 export type MergeDecision = {
   status: 'apply' | 'noop' | 'reject' | 'fork'
   reason?: string
@@ -64,14 +36,11 @@ function compareStrings(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0
 }
 
-/** Greater content digest wins, so every arrival order stores the same decision. */
 function byContentDigest(incoming: VerifiedRecordOp, stored: VerifiedRecordOp): 'apply' | 'noop' {
   return compareStrings(incoming.contentDigest, stored.contentDigest) > 0 ? 'apply' : 'noop'
 }
 
 function compareLWW(incoming: VerifiedRecordOp, stored: VerifiedRecordOp): MergeDecision {
-  // A stamp that parses but is not canonical could carry any wall time its author liked past
-  // a gate that only read the fields, so it never takes part in the ordering.
   const incomingStamp = parseCanonicalHLC(incoming.claim.hlc)
   if (incomingStamp === null) {
     return { status: 'reject', reason: 'hlc-not-canonical' }
@@ -87,11 +56,6 @@ function compareLWW(incoming: VerifiedRecordOp, stored: VerifiedRecordOp): Merge
   return { status: byContentDigest(incoming, stored) }
 }
 
-/**
- * A monotonic op's version tuple, or `null` when the type's hook throws or answers anything
- * but finite numbers. Range order reads versions through this too, so it can never order an
- * op that apply would refuse.
- */
 export function readVersion(
   version: (claim: RecordClaim) => ReadonlyArray<number>,
   claim: RecordClaim,
@@ -122,7 +86,6 @@ function readMonotonicVersion(
   return tuple
 }
 
-/** Lexicographic over numbers; a tuple extending an equal prefix is the greater. */
 function compareTuples(left: ReadonlyArray<number>, right: ReadonlyArray<number>): number {
   const length = Math.min(left.length, right.length)
   for (let index = 0; index < length; index++) {
@@ -159,30 +122,17 @@ function compareMonotonic({
     return { status: order > 0 ? 'apply' : 'noop' }
   }
   const conflict = { storedOpHash: stored.opHash, incomingOpHash: incoming.opHash }
-  // The hook sees the pair in arrival order, so it must answer the same for (a, b) as for
-  // (b, a): a hook that forks one way and resolves the other leaves one peer with both
-  // branches and another with one.
   if (onEqual?.({ incoming, stored }) === 'fork') {
     return { status: 'fork', reason: 'equal-version-fork', conflict }
   }
   return { status: byContentDigest(incoming, stored), reason: 'equal-version-conflict', conflict }
 }
 
-/**
- * Rejecting the second op would keep whichever arrived first, so peers would diverge — and
- * peers syncing by decision digest must hold the same content even when rows read the same, or their
- * range fingerprints never agree. Callers get here only with two different ops.
- */
 function compareImmutable(incoming: VerifiedRecordOp, stored: VerifiedRecordOp): MergeDecision {
   const conflict = { storedOpHash: stored.opHash, incomingOpHash: incoming.opHash }
   return { status: byContentDigest(incoming, stored), reason: 'immutable-conflict', conflict }
 }
 
-/**
- * A first write has nothing to lose to, but it must still be an op the policy can order: one
- * stored with a stamp or version no later op can compare against would yield to anything, and
- * so could be replaced by an op that would have lost to it.
- */
 function admitFirstWrite(incoming: VerifiedRecordOp, policy: MergePolicy): MergeDecision {
   switch (policy.kind) {
     case 'lww':
@@ -198,23 +148,6 @@ function admitFirstWrite(incoming: VerifiedRecordOp, policy: MergePolicy): Merge
   }
 }
 
-/**
- * Decide whether an incoming op replaces the stored op for the same record, or, with no
- * stored op, whether it may be the record's first. Both must already be verified; this reads
- * only their claims and `opHash`, and assumes they address the same record. The same op
- * (equal `opHash`) is always a no-op, before any policy runs.
- *
- * Every policy is a total order over valid ops, so any arrival order of a set of ops — with
- * duplicates — leaves the same op stored. An incoming op the policy cannot order is rejected;
- * a stored one it cannot order yields to any incoming op it can.
- *
- * No drift bound applies here: each op is assumed to have already passed `parseBoundedHLC`.
- * This only refuses a non-canonical stamp, so a canonical far-future stamp that skipped that
- * gate would win every `lww` comparison.
- *
- * `onEqual` must be symmetric — the same answer for (a, b) as for (b, a) — or peers that saw
- * the two ops in opposite orders split.
- */
 export function compareRecordOps({
   incoming,
   stored,

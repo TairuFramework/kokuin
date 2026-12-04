@@ -178,7 +178,6 @@ const entryMetadata = {
   },
 }
 
-/** Structural metadata only. Consumer evidence is checked by the injected validator. */
 export function parseVaultRecordMeta<Type extends VaultRecordType>(
   type: Type,
   claim: RecordClaim,
@@ -285,7 +284,6 @@ function wire(type: VaultRecordType, payload: VaultRecordPayloads[VaultRecordTyp
   return payload
 }
 
-/** Canonical JSON with binary fields encoded as unpadded base64url. */
 export type EncodeVaultRecordPayloadParams<Type extends VaultRecordType> = {
   type: Type
   payload: VaultRecordPayloads[Type]
@@ -370,7 +368,6 @@ function payloadOf(type: VaultRecordType, data: Uint8Array): VaultRecordPayloads
   }
 }
 
-/** Pure codec. Signature and payload-digest verification belong to the caller. */
 export type DecodeVaultRecordParams = {
   record: Pick<SignedRecord, 'type' | 'id' | 'owner' | 'hlc' | 'payload'>
   recordMeta: Record<string, unknown>

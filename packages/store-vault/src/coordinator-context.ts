@@ -163,13 +163,11 @@ export type CoordinatorContext = {
   signed<Type extends VaultRecordType>(params: SignedParams<Type>): Promise<SignedRecord>
   verified(record: SignedRecord, store: VaultStoreAPI): Promise<VerifiedRecordOp>
   stored(address: RecordKey, store?: VaultStoreAPI): Promise<StoredRecordEvidence>
-  /** One batched read. Throws the first missing or unverifiable record in address order. */
   storedMany(
     addresses: ReadonlyArray<RecordKey>,
     store?: VaultStoreAPI,
   ): Promise<Array<StoredRecordEvidence>>
   wrappingEvidence(row: WrappingRow, store?: VaultStoreAPI): Promise<WrappingEvidence | undefined>
-  /** Replicated evidence for each row, in row order, from one batched read. Empty in local mode. */
   wrappingEvidences(
     rows: ReadonlyArray<WrappingRow>,
     store?: VaultStoreAPI,
@@ -215,7 +213,6 @@ export function createCoordinatorContext(input: VaultCoordinatorParams): Coordin
   const generations = new Map<string, { ownerDID: string; value: number }>()
   const cacheID = (address: KeyAddress) => JSON.stringify([address.ownerDID, address.keyID])
   const methodsFor = (store: VaultStoreAPI) => storeMethods(store, params)
-  // Track the actual handle supplied by an owned transaction, without ambient mutable state.
   const ownedStores = new WeakSet<VaultStoreAPI>()
   const yieldFor = (store: VaultStoreAPI) =>
     ownedStores.has(store)
@@ -230,8 +227,6 @@ export function createCoordinatorContext(input: VaultCoordinatorParams): Coordin
       if (owns) ownedStores.delete(store)
     }
   }
-  // One records object per store handle. It holds no per-call state: its adapter reads through the
-  // handle's own database, and lock state lives only on adapters built inside `transaction`.
   const recordsByStore = new WeakMap<VaultStoreAPI, VaultRecords>()
   const recordsFor = (store: VaultStoreAPI): VaultRecords => {
     if (params.mode !== 'replicated') throw new TypeError('Local coordinator has no records path')
@@ -478,14 +473,11 @@ export function createCoordinatorContext(input: VaultCoordinatorParams): Coordin
     if (proofs.length === 0) throw new VaultRepairPending()
 
     const adapter = recordsFor(store).adapter
-    // A projection row that names no matching record is local corruption. `repairFork` rebuilds it.
     const corrupt = (id: string, reason: string): void => {
       params.records.onCorruptRow?.({ type: 'vault.key-branch', id, error: new Error(reason) })
     }
 
     const keys = proofs.map((id) => ({ type: 'vault.key-branch', owner: address.ownerDID, id }))
-    // One batched read. A corrupt row fails the whole batch, so then each proof is read alone and
-    // only the corrupt one is reported.
     const read = async (): Promise<Array<RecordDecision | null | VaultRecordRowError>> => {
       try {
         const decisions = await getRecordDecisions({ store: adapter, keys })
@@ -510,8 +502,6 @@ export function createCoordinatorContext(input: VaultCoordinatorParams): Coordin
       return each
     }
     const decisions = await read()
-    // Verify every proof together, then consume the results in proof order, as a sequential
-    // scan would: the first failure reached is the one thrown.
     const checks = await Promise.allSettled(
       decisions.map((decision) => {
         const record = decision instanceof VaultRecordRowError ? undefined : decision?.copies[0]
@@ -520,7 +510,6 @@ export function createCoordinatorContext(input: VaultCoordinatorParams): Coordin
       }),
     )
 
-    // Read only the projected proof records. Any mismatch fails closed, as a full scan would.
     for (const [index, id] of proofs.entries()) {
       const decision = decisions[index] ?? null
 
@@ -536,7 +525,6 @@ export function createCoordinatorContext(input: VaultCoordinatorParams): Coordin
         continue
       }
 
-      // A present record was checked by `verified`, which throws rather than yield null.
       const op = settledValue(checks[index] as PromiseSettledResult<VerifiedRecordOp>)
 
       if (

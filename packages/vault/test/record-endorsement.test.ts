@@ -8,7 +8,6 @@ import { expect, test } from 'vitest'
 import type { CredentialAuthority } from '../src/index.js'
 import { chain, memoryStore, OP_KIND, resign } from './record-fixture.js'
 
-// Models the consumer's historic membership contract, including pinned signature verification.
 test('removed own copies refuse new receipt and effective members re-endorse identical content', async () => {
   const origin = randomIdentity()
   const survivor = randomIdentity()

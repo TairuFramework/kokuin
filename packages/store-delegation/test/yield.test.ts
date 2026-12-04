@@ -102,7 +102,6 @@ describe.each(backends())('stored revocation yield ($name)', (harness) => {
                   yield: override,
                   verifyToken: async (params) => {
                     calls += 1
-                    // Observe only stored revocation verification, after the capability verifies.
                     timers.mockClear()
                     if (path === 'checker') await checker(params)
                     else expect(await checker.verdict(params)).toBe(revoked)

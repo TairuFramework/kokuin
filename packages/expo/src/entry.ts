@@ -16,8 +16,6 @@ export type ExpoKeyEntryParams = {
 export class ExpoKeyEntry implements MutableKeyEntry<Uint8Array> {
   #keyID: string
   #options?: StoreEntryOptions
-  // Serializes provideAsync within this process. Expo runs a single app process, so there is
-  // no cross-process race to guard — unlike node and electron.
   #provideLock: Promise<unknown> = Promise.resolve()
 
   constructor(params: ExpoKeyEntryParams) {
@@ -72,10 +70,6 @@ export class ExpoKeyEntry implements MutableKeyEntry<Uint8Array> {
     return run
   }
 
-  /**
-   * Delete the key. `expo-secure-store` has no synchronous delete, so this starts the deletion
-   * and returns immediately — use {@link removeAsync} when you need to know it completed.
-   */
   remove(): void {
     SecureStore.deleteItemAsync(this.#keyID, this.#options).catch((error: unknown) => {
       logger.warn('Failed to remove key {keyID}: {error}', { keyID: this.#keyID, error })

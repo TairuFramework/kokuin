@@ -64,7 +64,6 @@ function memberOf(fill: number): Member {
   return { privateKey, key, did: `did:key:${key}` }
 }
 
-/** A long-form `did:peer:4` carrying exactly `key` as its one signing key. */
 function peerDID(key: string): string {
   const doc = {
     '@context': ['https://www.w3.org/ns/did/v1'],
@@ -145,7 +144,6 @@ describe('resolveMember()', () => {
       expect(isIssuerKeyNotFoundError(error), label).toBe(true)
       expect(String(error), label).toContain(MEMBER_NOT_EFFECTIVE)
     }
-    // CONTROL — each case's log and query are one change away from resolving.
     await expect(
       serving(withMember).resolveMember?.({ subject: did, member: { did: m.did, add, gen: 0 } }),
     ).resolves.toMatchObject({ lease: LEASE })
@@ -164,7 +162,6 @@ describe('resolveMember()', () => {
         }),
       ).resolves.toMatchObject({ lease: LEASE })
     }
-    // Another key's peer DID is a different member, however it is spelled.
     const stranger = peerDID(memberOf(34).key)
     for (const spelling of [stranger, getPeer4ShortForm(stranger)]) {
       await expect(
@@ -174,7 +171,6 @@ describe('resolveMember()', () => {
         }),
       ).rejects.toThrow(MEMBER_NOT_EFFECTIVE)
     }
-    // A denial in the short form reaches the long-form member.
     const denied = serving({
       chain,
       events: [peerAdd, await revokeOf(getPeer4ShortForm(long), [digest(peerAdd)])],
@@ -195,7 +191,6 @@ describe('resolveMember()', () => {
       },
     })
     const recovered: ControllerLog = { chain: [icp, reset], events: [] }
-    // The snapshot keeps the incarnation's add reference: only the generation tells the two apart.
     expect((await headOf(recovered)).members.get(add)?.effective).toBe(true)
     const resolver = serving(recovered)
     await expect(
@@ -206,7 +201,6 @@ describe('resolveMember()', () => {
     ).toMatchObject({
       lease: LEASE,
     })
-    // A blind reset carries no one: the member is gone in every generation.
     const blind = serving({
       chain: [icp, await createReset({ seed, profile, gen: 1 })],
       events: [],
@@ -234,8 +228,6 @@ describe('epoch-aware resolution', () => {
       history: createMemoryLogStore(),
     })
     expect((await resolver.resolveDenySet?.(did))?.has(audience)).toBe(true)
-    // The same chain with the epoch withheld: the answer is the union with memory, not the
-    // presentation alone.
     served = { chain, events: [] }
     expect((await resolver.resolveDenySet?.(did))?.has(audience)).toBe(true)
     await expect(
@@ -254,7 +246,6 @@ describe('epoch-aware resolution', () => {
     const rotatedChain = [icp, rotated]
     const settled = await headOf({ chain: rotatedChain, events: [] })
     const retired = icp.event.k[0] ?? ''
-    // CONTROL — a rotate alone keeps the retired key good for past-issued material.
     await expect(
       serving({ chain: rotatedChain, events: [] }).resolveHistoric?.({
         did,
@@ -372,12 +363,10 @@ describe('frozen()', () => {
     await view.resolveHistoric?.({ did, header: {} })
     await view.resolveAgreementKey?.(did)
     expect(store.loads()).toBe(1)
-    // The live resolver re-reads.
     expect((await resolver.resolveDenySet?.(did))?.has(audience)).toBe(true)
     await expect(resolver.resolveMember?.({ subject: did, member: query })).rejects.toThrow(
       MEMBER_NOT_EFFECTIVE,
     )
-    // A fresh view sees the new state.
     expect((await resolver.frozen().resolveDenySet?.(did))?.has(audience)).toBe(true)
   })
 
@@ -401,7 +390,6 @@ describe('frozen()', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    // The load reads the store, then stalls: the second call arrives while the first is in flight.
     const view = createControllerResolver({
       loadLog: async (asked) => {
         const read = await store.loadLog(asked)
@@ -590,7 +578,6 @@ describe('historic management membership', async () => {
         member: query,
       }),
     ).resolves.toMatchObject({ lease: LEASE })
-    // A previous chain snapshot remains evidence even if root later prunes the member.
     const pruned = await createRotate({
       seed,
       profile,
@@ -621,7 +608,6 @@ describe('historic management membership', async () => {
       prior: rot.event,
       snapshot: { members: [], deny: [] },
     })
-    // CONTROL: fallback to the same checkpoint works within its generation.
     await expect(
       serving({ chain: [icp, rot, pruned], events: [] }).resolveMemberHistoric?.({
         subject: did,
@@ -707,7 +693,6 @@ describe('historic management membership', async () => {
       expect(isIssuerKeyNotFoundError(error)).toBe(true)
       expect(String(error)).toContain('not a historic management member')
     }
-    // CONTROL: the admitted incarnation without denial resolves.
     await expect(
       serving(withMember).resolveMemberHistoric?.({ subject: did, member: query }),
     ).resolves.toMatchObject({
@@ -759,7 +744,6 @@ describe('historic management membership', async () => {
         member: query,
       }),
     ).resolves.toMatchObject({ lease: LEASE })
-    // CONTROL: without removal the concurrent denial refuses historic authority.
     await expect(
       serving({ chain, events: [added, denial] }).resolveMemberHistoric?.({
         subject: did,

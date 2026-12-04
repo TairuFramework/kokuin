@@ -52,11 +52,9 @@ describe('did:peer:4 keyAgreement', () => {
     const kem = identity.keys.find((key) => key.purpose === 'kem')
     if (sig == null || kem == null) throw new Error('expected a sig and a kem key')
 
-    // The two candidate keys are genuinely different, so this test can distinguish them.
     const derived = ed25519.utils.toMontgomery(sig.publicKey)
     expect(derived).not.toEqual(kem.publicKey)
 
-    // A JWE built from the published key decrypts; one built from the derived key does not.
     const good = await encryptToken({
       encrypter: createTokenEncrypter({ recipient: identity.longForm }),
       plaintext: encoder.encode('ok'),
@@ -106,7 +104,6 @@ describe('did:key EdDSA identities are decryptable', () => {
     const identity = await createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }] })
     expect(isPeer4(identity.id)).toBe(false)
 
-    // A sender knows only the DID, from which it montgomery-derives the agreement key.
     const jwe = await encryptToken({
       encrypter: createTokenEncrypter({ recipient: identity.id }),
       plaintext: encoder.encode('hello'),
@@ -134,9 +131,6 @@ describe('getAgreementKey() bounds and skips bad entries', () => {
   }
 
   test('an oversized publicKeyMultibase is rejected fast, not decoded', () => {
-    // base58.decode is O(n^2): if this were decoded rather than length-checked away, a string
-    // this size would burn tens to hundreds of milliseconds of synchronous CPU (measured ~79ms
-    // for a 3.8 KiB key). Bounded, resolving it costs nothing.
     const doc: DIDDoc = {
       '@context': ['https://www.w3.org/ns/did/v1'],
       verificationMethod: [
@@ -157,7 +151,6 @@ describe('getAgreementKey() bounds and skips bad entries', () => {
     const doc: DIDDoc = {
       '@context': ['https://www.w3.org/ns/did/v1'],
       verificationMethod: [
-        // 'm' is a legal DID Core multibase prefix (base64) that this codebase doesn't support.
         { id: '#key-bad', type: 'Multikey', publicKeyMultibase: 'mAAAA' },
         { id: '#key-good', type: 'Multikey', publicKeyMultibase: x25519Multibase() },
       ],
@@ -169,7 +162,7 @@ describe('getAgreementKey() bounds and skips bad entries', () => {
 
   test('a wrong-length X25519 key is skipped, not returned or thrown', () => {
     const codec = new Uint8Array([0xec, 0x01])
-    const shortKey = new Uint8Array(16) // half the expected 32 bytes
+    const shortKey = new Uint8Array(16)
     const tagged = new Uint8Array(codec.length + shortKey.length)
     tagged.set(codec, 0)
     tagged.set(shortKey, codec.length)
@@ -187,7 +180,7 @@ describe('getAgreementKey() bounds and skips bad entries', () => {
 
   test('createTokenEncrypter surfaces the wrong-length case as "no keyAgreement key", not a noble RangeError', () => {
     const codec = new Uint8Array([0xec, 0x01])
-    const shortKey = new Uint8Array(16) // half the expected 32 bytes
+    const shortKey = new Uint8Array(16)
     const tagged = new Uint8Array(codec.length + shortKey.length)
     tagged.set(codec, 0)
     tagged.set(shortKey, codec.length)

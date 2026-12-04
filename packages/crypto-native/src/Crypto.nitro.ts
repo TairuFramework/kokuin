@@ -10,7 +10,6 @@ export type CryptoRequest = {
   outputLength: number
 }
 
-// Nitrogen requires interface declarations for Hybrid Objects.
 export interface Crypto extends HybridObject<{ ios: 'c++'; android: 'c++' }> {
   readonly abiVersion: number
   execute(requests: Array<CryptoRequest>): Promise<Array<ArrayBuffer>>

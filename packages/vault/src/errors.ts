@@ -90,7 +90,6 @@ export class VaultTampered extends VaultError {
   }
 }
 
-/** Authentication failed. The original GCM error is retained as cause. */
 export class VaultSecretRejected extends VaultError {
   #kinds: Array<string>
 

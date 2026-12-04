@@ -38,11 +38,9 @@ export type EntryInfo = {
 }
 
 export type RecordFunctions = {
-  /** Signs at `hlc` when given, or at a newly allocated one. */
   wrapping(params: WrappingParams): Promise<SignedRecord>
   entry(params: EntryParams): Promise<SignedRecord>
   entryInfo(row: EntryRow, store: VaultStoreAPI): Promise<EntryInfo>
-  /** Batched {@link entryInfo}: one record read, results and the first failure in row order. */
   entryInfos(rows: ReadonlyArray<EntryRow>, store: VaultStoreAPI): Promise<Array<EntryInfo>>
   reendorse(
     request: {
@@ -190,13 +188,10 @@ export function createRecordFunctions(ctx: CoordinatorContext): RecordFunctions 
         keys: request.records,
       })
 
-      // A task that fails before reading the decisions must not leave this rejection unhandled.
       decisionsRead.catch(() => {})
 
       const keyRead = tx.getKey(request)
       const branchesRead = keyRead.then((key) => ctx.branches(request, key?.version ?? 0, tx))
-      // All reads run together. Results are checked in the old order: key, then each record,
-      // then, after signing, the branches.
       const [keyResult, opsResult, branchesResult] = await Promise.allSettled([
         keyRead,
         settleAll(
@@ -220,14 +215,11 @@ export function createRecordFunctions(ctx: CoordinatorContext): RecordFunctions 
       const ops = settledValue(opsResult)
       const output: Array<SignedRecord> = []
 
-      // Signing stays sequential: signer calls follow the caller's record order, and a failure
-      // stops the rest.
       for (const [index, record] of request.records.entries()) {
         const op = ops[index]
 
         if (op === undefined) throw new VaultNotFound()
 
-        // Re-sign the entire original claim. Consumer evidence and content intent stay authenticated.
         output.push({
           ...record,
           ...(await signRecordOp({

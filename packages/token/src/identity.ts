@@ -35,24 +35,12 @@ export type CryptoOptions = { crypto?: CryptoProvider }
 export type Identity = { readonly id: DIDString }
 
 export type YieldOptions = {
-  /** Set false to skip cooperative yields for this call. Defaults to true. */
   yield?: boolean
 }
 
 export type SignTokenOptions = YieldOptions & {
-  /** Extra header fields merged into the signed JWS header. */
   header?: Record<string, unknown>
-  /** Pick a non-primary signing key by fragment (e.g. "#key-1"). */
   kid?: string
-  /**
-   * Override the long-form policy for did:peer:4 identities.
-   * - true: always use long form (no-op for did:key, where longForm === id).
-   * - false: always use short form.
-   * - undefined (default): long form on the first token to a given `payload.aud`, short form
-   *   thereafter; and always long form when the payload names no single string audience, since
-   *   there is then no audience to key first contact on and the recipient may hold no cached
-   *   document for this DID.
-   */
   embedLongForm?: boolean
 }
 
@@ -105,15 +93,6 @@ export function isOwnIdentity(identity: Identity): identity is OwnIdentity {
   return isFullIdentity(identity) && 'privateKey' in identity
 }
 
-/**
- * Create a signing identity for an Ed25519 private key under a caller-supplied DID.
- *
- * `createSigningIdentity` derives the DID *from* the key, which only works for `did:key`. A method
- * whose identifier is not a function of the current key — `did:kokuin:`, where the key rotates under
- * a fixed inception digest — must supply its own `id`, so `iss` is the method's DID, not the key's
- * `did:key`. The caller owns the pairing: nothing here checks `id` resolves to `privateKey`'s public
- * key, and a mismatch produces tokens that verify nowhere.
- */
 export type CreateSigningIdentityForDIDParams = {
   id: DIDString
   privateKey: Uint8Array
@@ -133,8 +112,6 @@ export function createSigningIdentityForDID({
   })
 }
 
-// Shared body. Takes `publicKey` rather than deriving it, so `createSigningIdentity` — which
-// needs the public key anyway to build the `did:key` — derives it once instead of twice.
 function buildSigningIdentity({
   alg,
   id,
@@ -185,9 +162,6 @@ function buildSigningIdentity({
   return { id, alg, publicKey, signToken }
 }
 
-/**
- * Create a signing identity from an Ed25519 private key.
- */
 export type CreateSigningIdentityParams = { privateKey: Uint8Array } & CryptoOptions
 
 export function createSigningIdentity({
@@ -204,10 +178,6 @@ export function createSigningIdentity({
   })
 }
 
-/**
- * Create a key-agreement identity from an Ed25519 private key.
- * Uses X25519 key derivation for ECDH key agreement.
- */
 export function createKeyAgreementIdentity(privateKey: Uint8Array): KeyAgreementIdentity {
   const publicKey = ed25519.getPublicKey(privateKey)
   const id = getDID({ codec: CODECS.EdDSA, publicKey })
@@ -222,15 +192,6 @@ export function createKeyAgreementIdentity(privateKey: Uint8Array): KeyAgreement
   return { id, agreeKey }
 }
 
-/**
- * A key-agreement identity for a **raw X25519 private key** under a caller-supplied DID.
- *
- * The counterpart of {@link createSigningIdentityForDID} for the agreement half. Two differences from
- * {@link createKeyAgreementIdentity}: the identifier is supplied (a `did:kokuin:` key rotates under a
- * fixed inception digest, so `id` cannot be a function of the key), and the input is the X25519 scalar
- * itself rather than an Ed25519 key to Montgomery-convert — a controller derives an independent
- * agreement keypair, not the Montgomery form of its signing key.
- */
 export type CreateKeyAgreementIdentityForDIDParams = { id: DIDString; x25519PrivateKey: Uint8Array }
 
 export function createKeyAgreementIdentityForDID({
@@ -245,9 +206,6 @@ export function createKeyAgreementIdentityForDID({
   return { id, agreeKey }
 }
 
-/**
- * Create a full identity (signing + key agreement) from an Ed25519 private key.
- */
 export type CreateFullIdentityParams = { privateKey: Uint8Array } & CryptoOptions
 
 export function createFullIdentity({
@@ -259,15 +217,10 @@ export function createFullIdentity({
   return { ...signing, ...keyAgreement }
 }
 
-/**
- * Generate a random identity with a new Ed25519 private key.
- */
 export function randomIdentity(options: CryptoOptions = {}): OwnIdentity {
   const privateKey = ed25519.utils.randomSecretKey()
   return { ...createFullIdentity({ ...options, privateKey }), privateKey }
 }
-
-// ─── createIdentity builder ────────────────────────────────────────────────
 
 export type KeyPurpose = 'sig' | 'kem'
 export type KeyAlg = 'EdDSA' | 'X25519'
@@ -275,18 +228,6 @@ export type KeyAlg = 'EdDSA' | 'X25519'
 export type IdentityKeySpec = {
   purpose: KeyPurpose
   alg: KeyAlg
-  /**
-   * Optional caller-supplied private key bytes.
-   *
-   * - When provided, the key pair is derived deterministically from these bytes.
-   *   For a single-key spec on `did:peer:4`, this means the resulting short form
-   *   is also deterministic — useful for reproducible identities (tests, seed-based
-   *   recovery, restoring an identity from a stored secret).
-   * - When omitted, a fresh random key is generated via the algorithm's
-   *   `randomSecretKey()` utility (Ed25519 or X25519).
-   *
-   * The caller owns the lifecycle of the supplied bytes.
-   */
   privateKey?: Uint8Array
 }
 
@@ -425,21 +366,8 @@ function pickSigningKey(keys: Array<ResolvedKey>, kid?: string): ResolvedKey {
   return first
 }
 
-/**
- * The X25519 private scalar this identity agrees with, for `kid` or by default.
- *
- * A peer:4 identity uses its published `keyAgreement` key. A `did:key` EdDSA identity has no
- * published agreement key — a sender derives one from its signing key via the birational map —
- * so it must derive the matching secret the same way, exactly as `createKeyAgreementIdentity` does.
- */
 function pickAgreementSecret(keys: Array<ResolvedKey>, isPeer: boolean, kid?: string): Uint8Array {
   if (kid != null) {
-    // No birational fallback here, unlike the no-kid branch below: a kid names one specific
-    // key, so falling back to a *different*, derived key would silently agree with the wrong
-    // secret. For did:key, agreeKey({ ephemeralPublicKey, kid: '#key-0' }) throws while
-    // agreeKey({ ephemeralPublicKey }) succeeds. This asymmetry is unreachable through
-    // decryptToken (@kokuin/jwe): it never supplies kid, and KeyAgreementIdentity's params
-    // do not include it.
     const found = keys.find((key) => key.fragment === kid)
     if (found == null) throw new Error(`KidNotFound: ${kid}`)
     if (found.purpose !== 'kem' || found.alg !== 'X25519') {
@@ -476,12 +404,9 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     if (embedLongForm === true) return longForm
     if (embedLongForm === false) return id
     const aud = payload.aud
-    // No single named audience: there is nothing to key first-contact on, and the recipient may
-    // never have seen this doc. Embed the long form so the token resolves standalone.
     if (typeof aud !== 'string') return longForm
     const normalizedAud = normalizeDID(aud)
     if (sentTo.has(normalizedAud)) return id
-    // Concurrent sign() calls with the same new aud may both emit long-form; recipient cache writes are idempotent so this is acceptable.
     sentTo.add(normalizedAud)
     return longForm
   }
@@ -533,29 +458,6 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
   }
 }
 
-/**
- * Build a multi-key identity from one or more key specs.
- *
- * DID method selection:
- * - Single classical (`EdDSA` / `X25519`) signing key with no override → `did:key`.
- * - Anything else (multiple keys, KEM-only, any non-classical algorithm) → `did:peer:4`.
- * - Caller may force a method via `input.didMethod`. Invalid combinations throw
- *   `IdentityError.InvalidMethod` (e.g. forcing `did:key` with multiple keys).
- *
- * Key resolution:
- * - Each `IdentityKeySpec.privateKey` is honored when present (deterministic), otherwise
- *   a fresh random key is generated. See {@link IdentityKeySpec.privateKey}.
- * - At least one signing key (`purpose: 'sig'`) is required; the first becomes the
- *   identity's primary signing key and seeds `publicKey` / `privateKey` on the result.
- *
- * For `did:peer:4`, the returned `id` is the short form (hash of the doc) and is
- * deterministic with respect to the resolved keys — providing the same `privateKey`
- * bytes across runs yields the same short form. `longForm` carries the full doc and
- * is what peers exchange for first contact (see `signToken({ embedLongForm })`).
- *
- * @throws `Error` when `input.keys` is empty or no `sig` key is provided.
- * @throws `IdentityError.InvalidMethod` when `didMethod` cannot satisfy the key set.
- */
 export async function createIdentity(
   input: CreateIdentityInput & CryptoOptions,
 ): Promise<MultiKeyIdentity> {

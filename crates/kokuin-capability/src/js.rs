@@ -1,15 +1,10 @@
-//! The JavaScript semantics the checks lean on, for payload claims TS never type-checks.
-
 use kokuin_token::normalize_did;
 use serde_json::Value;
 
-/// A claim that is neither absent nor `null` (`claim != null`).
 pub(crate) fn defined<'a>(payload: &'a Value, key: &str) -> Option<&'a Value> {
     payload.get(key).filter(|value| !value.is_null())
 }
 
-/// `normalizeDID(a) === normalizeDID(b)`, `None` being `undefined`. Strings compare canonically,
-/// other primitives by value; objects and arrays are never identical.
 pub(crate) fn same_did(a: Option<&Value>, b: Option<&Value>) -> bool {
     match (a, b) {
         (None, None) => true,
@@ -21,8 +16,6 @@ pub(crate) fn same_did(a: Option<&Value>, b: Option<&Value>) -> bool {
     }
 }
 
-/// `String(value)` for a number: the shortest round-trip digits, in exponent form below 1e-6 and
-/// from 1e21 up.
 pub(crate) fn number_string(value: f64) -> String {
     if value.is_nan() {
         return "NaN".into();
@@ -31,7 +24,6 @@ pub(crate) fn number_string(value: f64) -> String {
         return if value > 0.0 { "Infinity" } else { "-Infinity" }.into();
     }
     if value == 0.0 {
-        // `String(-0)` is "0".
         return "0".into();
     }
     let magnitude = value.abs();
@@ -45,7 +37,6 @@ pub(crate) fn number_string(value: f64) -> String {
     }
 }
 
-/// `String(value)` for a claim interpolated into a message, `None` being `undefined`.
 pub(crate) fn display(value: Option<&Value>) -> String {
     match value {
         None => "undefined".into(),

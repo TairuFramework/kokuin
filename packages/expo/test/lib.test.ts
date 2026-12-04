@@ -86,7 +86,6 @@ describe('ExpoKeyEntry', () => {
     expect(entry.get()).toEqual(provided)
   })
 
-  // Async variants
   test('getAsync() returns null when key does not exist', async () => {
     expect(await new ExpoKeyEntry({ keyID: 'ak1' }).getAsync()).toBeNull()
   })

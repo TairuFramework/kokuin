@@ -33,8 +33,6 @@ function verifyCase(name: string): CorpusVerifyCase {
   return find(corpus.verify, name)
 }
 
-// Batch-semantics cases reuse corpus bytes; every rejection they expect is structural
-// (mutated message, empty signature), so no guard-specific vector appears in them.
 const RFC = find(corpus.ed25519Sign, 'RFC 8032 test 1')
 const SEED = RFC.seed
 const SIGNATURE = RFC.signature

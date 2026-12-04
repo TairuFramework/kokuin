@@ -14,7 +14,6 @@ const STORE_NAME = 'keys'
 export type BrowserKeyStoreConstructorParams = { getStore: GetStore }
 
 export type BrowserKeyStoreParams = {
-  /** The IndexedDB database name. Defaults to `'kokuin:key-store'`. */
   name?: string
 }
 const tracer = createTracer('keystore.browser')
@@ -73,13 +72,6 @@ export class BrowserKeyStore
     return this.#entries[keyID]
   }
 
-  /**
-   * The full identity for `keyID` — signing and decryption.
-   *
-   * **Throws on a legacy ES256 record.** Such a record physically cannot decrypt (WebCrypto
-   * will not let an ECDSA key do `deriveBits`), and it is never silently re-keyed, because
-   * that would change the identity's DID. Use {@link provideSigningIdentity} to work with one.
-   */
   async provideIdentity(keyID: string): Promise<FullIdentity> {
     return withSpan(
       tracer,
@@ -103,13 +95,6 @@ export class BrowserKeyStore
     )
   }
 
-  /**
-   * A signing identity for `keyID`, accepting **both** suites.
-   *
-   * Returns a `FullIdentity` (a subtype of `SigningIdentity`) for a current record, and an
-   * ES256 signing identity for a legacy one. New code should prefer {@link provideIdentity},
-   * which promises decryption statically.
-   */
   async provideSigningIdentity(keyID: string): Promise<SigningIdentity> {
     return withSpan(
       tracer,

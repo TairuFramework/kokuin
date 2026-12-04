@@ -78,7 +78,6 @@ export function createVaultCoordinator(input: VaultCoordinatorParams): VaultCoor
       await ctx.locked([key], async (store) => {
         if ((await store.getKey(key)) !== undefined) throw new VaultWriteConflict()
 
-        // Key records and wraps are independent. Wrapping IDs are drawn in factor-set order.
         const [chain, wrapped] = await settleAll([
           params.mode === 'replicated'
             ? ctx.keyRecords({
@@ -120,8 +119,6 @@ export function createVaultCoordinator(input: VaultCoordinatorParams): VaultCoor
         if (params.mode === 'replicated') {
           const output: Array<SignedRecord> = [...chain.records]
 
-          // Signing stays sequential: a failure stops the rest. HLC allocation and output order
-          // follow the factor sets.
           for (const row of rows)
             output.push(
               await records.wrapping({
@@ -207,10 +204,8 @@ export function createVaultCoordinator(input: VaultCoordinatorParams): VaultCoor
         }
 
         if (params.mode === 'local') {
-          // Different wrapping IDs: the write and the delete are independent.
           await settleAll([store.putWrapping(row), store.deleteWrapping(existing)])
         } else {
-          // The verified evidence already holds the prior wrapping's authenticated metadata.
           if (evidence === undefined) throw new VaultNotFound()
 
           const consumer =
@@ -280,7 +275,6 @@ export function createVaultCoordinator(input: VaultCoordinatorParams): VaultCoor
     async status(request): Promise<KeyStatus> {
       await ctx.authorize({ operation: 'status', verb: 'read', address: request })
 
-      // Both reads run together. Their results are checked in the old order: key, suite, revocation.
       const [keyRead, revokedRead] = await Promise.allSettled([
         ctx.key(request),
         open.revoked(request, params.store),

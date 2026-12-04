@@ -1,17 +1,3 @@
-// Regenerates packages/crypto-conformance/vectors/external.json from pinned upstream files.
-//
-//   node scripts/import-crypto-vectors.mjs <wycheproof checkout> <pyca/cryptography checkout> <BLAKE3 checkout>
-//
-// Each source file must match its recorded SHA-256, so a different upstream revision fails loudly
-// instead of silently changing the expected outcomes.
-//
-// Expected outcomes come from the upstream verdicts plus this project's documented verification
-// policy, never from running a provider:
-// - Wycheproof Ed25519: `valid` accepts; `invalid` rejects; `acceptable` (small-order and
-//   mixed-order public keys) rejects, because the contract rejects every point outside the
-//   prime-order subgroup.
-// - Wycheproof ECDSA P-256 (P1363): `valid` accepts unless s > n / 2, which the contract rejects as
-//   malleable; `invalid` rejects. Every vector also runs with its key in compressed SEC1 form.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -125,7 +111,6 @@ for (const group of ecdsa.testGroups) {
   }
 }
 
-// SUPERCOP lines: seed||publicKey : publicKey : message : signature||message :
 const sign = []
 const lines = read('supercop-ed25519').trim().split('\n')
 lines.forEach((line, index) => {
@@ -176,7 +161,6 @@ const out = {
 }
 const target = join(root, 'packages/crypto-conformance/vectors/external.json')
 writeFileSync(target, `${JSON.stringify(out, null, 2)}\n`)
-// Leave the file exactly as the repository's formatter would, so `pnpm lint` never rewrites it.
 execFileSync(join(root, 'node_modules/.bin/biome'), ['format', '--write', target], {
   stdio: 'ignore',
 })

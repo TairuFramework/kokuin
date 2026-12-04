@@ -6,8 +6,6 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 
 const nativeCrypto = createNapiCrypto()
 let signCount = 0
-// Counted so a test can tell the keystore signs through this provider: a loaded binding alone
-// would stay green if the keystore fell back to its default.
 const crypto: NapiCrypto = {
   ...nativeCrypto,
   sign: (params) => {

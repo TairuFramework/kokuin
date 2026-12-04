@@ -7,7 +7,6 @@ import { CLA, INS } from '../src/apdu.js'
 import { createLedgerIdentityProvider } from '../src/provider.js'
 import type { LedgerTransport } from '../src/types.js'
 
-// Fixed test private key (simulates what's on the Ledger at a given path)
 const TEST_PRIVATE_KEY = ed25519.utils.randomSecretKey()
 const TEST_PUBLIC_KEY = ed25519.getPublicKey(TEST_PRIVATE_KEY)
 

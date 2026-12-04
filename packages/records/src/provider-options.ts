@@ -16,7 +16,6 @@ export class ProviderFailure extends Error {}
 const guardedProviders = new WeakMap<CryptoProvider, CryptoProvider>()
 const sources = new WeakMap<CryptoProvider, CryptoProvider>()
 
-/** Guard refusal catches without changing the identity of the memo policy. */
 export function providerSource(crypto: CryptoProvider): CryptoProvider {
   return sources.get(crypto) ?? crypto
 }

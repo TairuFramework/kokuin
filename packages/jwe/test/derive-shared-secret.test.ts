@@ -39,15 +39,10 @@ describe('deriveSharedSecret()', () => {
     const kem = identity.keys.find((key) => key.purpose === 'kem')
     if (sig == null || kem == null) throw new Error('expected a sig and a kem key')
 
-    // The two candidate keys are genuinely different, so this test can distinguish them.
     expect(ed25519.utils.toMontgomery(sig.publicKey)).not.toEqual(kem.publicKey)
     const derivedSecret = ed25519.utils.toMontgomerySecret(sig.privateKey)
 
     const { sharedSecret, ephemeralPublicKey } = deriveSharedSecret(identity.longForm)
-    // Recomputing against each candidate scalar shows which branch the sender took: only the
-    // published KEM key reproduces the secret. This is what fails if the branch rule is ever
-    // inverted — the two round-trip tests above would both still pass, because sender and
-    // recipient would be wrong in the same direction.
     expect(x25519.getSharedSecret(kem.privateKey, ephemeralPublicKey)).toEqual(sharedSecret)
     expect(x25519.getSharedSecret(derivedSecret, ephemeralPublicKey)).not.toEqual(sharedSecret)
   })
@@ -82,7 +77,6 @@ describe('deriveSharedSecret()', () => {
   })
 
   test('a non-EdDSA did:key throws', () => {
-    // ES256 is a supported *signature* codec but has no X25519 agreement path.
     const did = getDID({ codec: CODECS.ES256, publicKey: new Uint8Array(33).fill(1) })
     expect(() => deriveSharedSecret(did)).toThrow(/Unsupported DID algorithm for encryption/)
   })

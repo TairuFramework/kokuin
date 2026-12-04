@@ -41,7 +41,6 @@ const icp = await createInception({ seed, profile })
 const did = didFromInception(icp.event)
 const empty: StateSnapshot = { members: [], deny: [] }
 
-/** The authority key this seed establishes at `(gen, seq)`, in the spelling `k` carries. */
 function rootKeyAt(gen: number, seq: number): string {
   return encodeKey({
     publicKey: deriveKeyPair({
@@ -92,10 +91,6 @@ async function rotate(
   return await createRotate({ seed, profile, did, prior, snapshot })
 }
 
-/**
- * A rotate on the inception whose body `mutate` changes, re-signed with the key it reveals, so the
- * only thing wrong with it is the mutation.
- */
 async function resignedRotate(
   mutate: (event: RotateEvent) => RotateEvent,
 ): Promise<SignedEvent<RotateEvent>> {
@@ -197,7 +192,6 @@ describe('a rotate carries the whole state', () => {
 
 describe('snapshot members and root keys are disjoint', () => {
   test('a snapshot member pinning a root key is refused', async () => {
-    // The rotate's own revealed key, then the inception's: both are on the generation's chain.
     for (const key of [rootKeyAt(0, 1), rootKeyAt(0, 0)]) {
       const rot = await rotate(icp.event, { members: [didKeyMember(key)], deny: [] })
       expect(rot.event.k).toEqual([rootKeyAt(0, 1)])
@@ -216,8 +210,6 @@ describe('snapshot members and root keys are disjoint', () => {
   })
 
   test('a snapshot member pinning the recovery key is refused, on a rotate and on a reset', async () => {
-    // The recovery key is committed once, in the inception, and is a root key for every generation:
-    // it is in no `k` or `n`, so only the recovery commitment catches it.
     const recoveryKey = encodeKey({
       publicKey: deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' }).publicKey,
       alg: 'EdDSA',
@@ -236,7 +228,6 @@ describe('snapshot members and root keys are disjoint', () => {
       reason: SNAPSHOT_MEMBER_KEY_IS_ROOT,
       index: 1,
     })
-    // Control: the same snapshot with any other member's key folds.
     expect(
       (
         await foldLog({
@@ -337,14 +328,12 @@ describe('a snapshot member DID carries its pinned key', () => {
     const bytes = new Uint8Array(33).fill(2)
     const p256 = encodeMultibase(new Uint8Array([...CODECS.ES256, ...bytes]))
     expect(memberCarriesKey(peerDID([p256]), p256)).toBe(false)
-    // The same public-key bytes spelled with the Ed25519 tag: only the algorithm check refuses it.
     const retagged = encodeMultibase(new Uint8Array([...CODECS.EdDSA, ...bytes]))
     expect(memberCarriesKey(peerDID([p256]), retagged)).toBe(false)
   })
 })
 
 describe('a snapshot entry is well formed', () => {
-  // Each case breaks exactly one rule of an otherwise valid snapshot.
   const second = didKeyMember(edKey(8))
   const cases: Array<[string, StateSnapshot]> = [
     ['a negative lease', { members: [{ ...member, lease: -1 }], deny: [] }],
@@ -461,9 +450,6 @@ describe('retired-key denials outlive a rotate', () => {
   })
 
   test('a reset owes nothing to the prior generation`s denials, even one naming its own key', async () => {
-    // The prior chain denied the key the reset is about to establish. Read as a tombstone of the
-    // new generation, a blind reset — whose deny set is empty — would be refused for dropping it, and
-    // the one recovery path that needs no log knowledge would depend on the log.
     const r1 = await rotate(icp.event, { members: [], deny: [keyTarget(rootKeyAt(1, 0))] })
     const result = await foldLog({
       did,
@@ -567,7 +553,6 @@ describe('a reset', () => {
         sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }]),
       }
     }
-    // Control: the blind bytes themselves, re-signed through the same path, fold.
     expect(
       (
         await foldLog({
@@ -671,7 +656,6 @@ describe('denialTargetsMember()', () => {
   })
 
   test('matches nothing broader', () => {
-    // A did:key of the same public key is a different DID: anyone can write a DID containing a key.
     expect(denialTargetsMember(`did:key:${key}`, peer)).toBe(false)
     expect(denialTargetsMember(key, peer)).toBe(false)
     expect(denialTargetsMember(keyTarget(edKey(9)), peer)).toBe(false)

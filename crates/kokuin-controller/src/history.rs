@@ -1,6 +1,3 @@
-//! Truncation protection, as `packages/controller/src/history.ts`: a log is folded against the one
-//! this party already accepted, so a prefix that withholds a revoke is refused.
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -17,17 +14,12 @@ use crate::log::{
 use crate::supersede::{ResolveFailure, ResolveResult, resolve_branches};
 use crate::{ControllerError, fold::fold_chain};
 
-/// The update a [`LogStore::merge`] applies: the current log in, the log to keep out.
 pub type LogUpdate<'a> =
     dyn FnMut(Option<&ControllerLog>) -> Result<ControllerLog, ControllerError> + 'a;
 
-/// Where a consumer keeps the log it accepted for each DID (`LogStore`).
 pub trait LogStore {
-    /// The accepted log for `did`, if any.
     fn get(&self, did: &str) -> Option<ControllerLog>;
 
-    /// Replace the log for `did` with what `update` makes of the current one, atomically per DID.
-    /// When `update` fails, nothing is written and the failure propagates.
     fn merge(
         &self,
         did: &str,
@@ -35,17 +27,12 @@ pub trait LogStore {
     ) -> Result<ControllerLog, ControllerError>;
 }
 
-/// An in-memory [`LogStore`] (`createMemoryLogStore`). The lock serialises merges.
 #[derive(Debug, Default)]
 pub struct MemoryLogStore {
     logs: Mutex<HashMap<String, ControllerLog>>,
 }
 
 impl MemoryLogStore {
-    /// Store `log` for `did` as accepted, unauthenticated: for seeding memory this party built
-    /// itself. A log with an entry nesting deeper than `MAX_INPUT_DEPTH` containers is refused and
-    /// taken apart without recursion (`false`), since the store clones, compares and drops what it
-    /// holds recursively.
     #[must_use]
     pub fn put(&self, did: &str, log: ControllerLog) -> bool {
         if !log.chain.iter().chain(&log.events).all(within_input_depth) {
@@ -82,17 +69,12 @@ impl LogStore for MemoryLogStore {
     }
 }
 
-/// What [`authoritative_log`] answers: the log to remember and the fold to answer from
-/// (`AuthoritativeLog`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct AuthoritativeLog {
-    /// The settled chain and the current epoch's applied events.
     pub log: ControllerLog,
-    /// The fold of the settled chain with the union of seen and loaded epoch events.
     pub result: Folded,
 }
 
-/// The stored log and its chain's head, or `None` when there is no usable memory (`recall`).
 fn recall(did: &str, seen: Option<&ControllerLog>) -> Option<(ControllerLog, KeyState)> {
     let seen = seen?;
     if seen.chain.is_empty() {
@@ -103,15 +85,6 @@ fn recall(did: &str, seen: Option<&ControllerLog>) -> Option<(ControllerLog, Key
     Some((seen.clone(), head))
 }
 
-/// Fold `loaded` against the log already `seen` and say what to remember (`authoritativeLog`).
-///
-/// The loaded chain must extend the seen one or win against it under branch resolution; a chain
-/// that loses is refused (`LOG_NOT_AUTHORITATIVE`), a fork too (`LOG_FORKED`). The epoch is the
-/// union of what was seen and loaded; seen events are trusted, loaded ones checked.
-///
-/// `loaded` is untrusted and bounded as [`ControllerLog::from_value`] bounds it: one nesting deeper
-/// than `MAX_INPUT_DEPTH` containers fails `malformed log`. The caller still owns and drops it.
-/// `seen` is this party's own memory and must satisfy [`ControllerLog`]'s depth precondition.
 pub fn authoritative_log(
     did: &str,
     loaded: &Value,

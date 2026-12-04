@@ -46,10 +46,7 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
 
-    // No `methods`: nothing can turn a did:kokuin: identifier into a key, so verification must
-    // fail rather than succeed for some unrelated reason.
     await expect(verifyToken({ token })).rejects.toThrow(`Unknown DID: ${did}`)
-    // Control: the registry is the only difference between this and the test above.
     await expect(
       verifyToken({
         token,
@@ -62,7 +59,6 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
     const inception = await createInception({ seed, profile: 0 })
     const reset = await createReset({ seed, profile: 0, gen: 1 })
 
-    // Signed before the reset, by an identity that only ever saw the inception.
     const stale = await createControllerIdentity({
       seed,
       profile: 0,
@@ -76,9 +72,6 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
     const recovered = createControllerResolver({
       loadLog: async () => ({ chain: [inception, reset], events: [] }),
     })
-    // A reset is the one event that discards everything under the prior generation *even for a
-    // caller that opted into historic resolution* — a rotate discards it only for the default,
-    // which `generation-lifecycle.test.ts` covers from the other side.
     await expect(verifyToken({ token, methods: [recovered], historic: true })).rejects.toThrow(
       /kid names a key outside the current generation/,
     )
@@ -86,8 +79,6 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       /kid names a key that is not current/,
     )
 
-    // Control: the same token still verifies against a resolver whose log stops at the inception,
-    // so the rejection above is the generation bump and not a malformed token.
     const preReset = createControllerResolver({
       loadLog: async () => ({ chain: [inception], events: [] }),
     })
@@ -95,7 +86,6 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
   })
 
   test('a token signed under a kid verifies end to end', async () => {
-    // A hand-built two-key inception — see `two-key-log.ts`. The controller signs with `k[1]`.
     const { did, log, cosignerKey, controllerKey } = await buildTwoKeyLog(seed)
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
 
@@ -113,20 +103,12 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
     const verified = await verifyToken({ token, methods: [resolver] })
     expect(verified.payload.iss).toBe(did)
     expect(verified.payload.hello).toBe('world')
-    // What the kid bought: with no kid this resolver answers with the co-signer's key, so a
-    // verification that succeeded on `keys[0]` would have failed. The signature was checked
-    // against the key the header named.
     expect(verified.verifiedPublicKey).toEqual(decodeKey(controllerKey).publicKey)
     const withoutKid = await resolver.resolve({ did, header: {} })
     expect(withoutKid.publicKey).toEqual(decodeKey(cosignerKey).publicKey)
   })
 
   test('a token signed by a revoked key is rejected under historic resolution too', async () => {
-    // The end-to-end shape of the escalation `packages/capability/test/own-historic-mint.test.ts`
-    // demonstrates, at the plain-token layer where there is no capability chain to blame. A leaked
-    // key that the profile has rotated away still verifies with `historic: true` — it must, or
-    // every already-issued capability dies at the next rotate. Denying the key is the event that
-    // ends that, and this is the whole point of the feature.
     const inception = await createInception({ seed, profile: 0 })
     const did = didFromInception(inception.event)
     const rotate = await createRotate({
@@ -149,7 +131,6 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
     })
     expect(token.header.kid).toBe(`#${leaked}`)
 
-    // Control: after the rotate alone, the historic question still answers yes.
     const rotated = createControllerResolver({
       loadLog: async () => ({ chain: [inception, rotate], events: [] }),
     })
@@ -165,8 +146,6 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
     const revoked = createControllerResolver({
       loadLog: async () => ({ chain: [inception, rotate, revoke], events: [] }),
     })
-    // Control: the same third rotate with an empty snapshot leaves the historic answer at yes, so
-    // what refuses the token below is the denial and not the extra rotate.
     const undenied = await createRotate({
       seed,
       profile: 0,
@@ -184,8 +163,6 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       /kid names a key the controller has revoked/,
     )
 
-    // Second control: the same log, and a token signed by the key the profile actually holds,
-    // still verifies both ways — so the rejection is the denial, not the third event.
     const owner = await createControllerIdentity({
       seed,
       profile: 0,
@@ -225,7 +202,6 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
     })
 
     const verified = await verifyToken({ token, methods: [resolver] })
-    // The DID is unchanged across the rotation — the identifier is the inception digest.
     expect(verified.payload.iss).toBe(did)
     expect(verified.payload.hello).toBe('world')
   })

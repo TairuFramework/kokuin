@@ -1,10 +1,5 @@
-/** Most tasks a records call runs at once, so a large page cannot fill a connection pool. */
 export const CONCURRENCY_LIMIT = 16
 
-/**
- * Runs `task` over `items`, at most `limit` at a time, starting them in item order. Every task
- * settles; results keep item order.
- */
 export async function settleLimited<Item, Result>(
   items: ReadonlyArray<Item>,
   task: (item: Item, index: number) => Promise<Result>,

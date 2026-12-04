@@ -62,7 +62,6 @@ describe('byte compatibility', () => {
   })
 
   test('did, passphrase and pin secrets concatenate in descriptor order independently of AAD', async () => {
-    // PKCS#8 framing lets Node derive X25519 independently of the suite's agreement implementation.
     const privateKey = (bytes: Uint8Array) => {
       return createPrivateKey({
         key: Buffer.concat([Buffer.from('302e020100300506032b656e04220420', 'hex'), bytes]),
@@ -120,7 +119,6 @@ describe('byte compatibility', () => {
       }),
     ).toEqual(contentKey)
 
-    // Only secret concatenation changes; the descriptors and AAD stay fixed.
     const reversedKEK = deriveKEK([...secrets].reverse())
     expect(reversedKEK).not.toEqual(kek)
     expect(() => gcm(reversedKEK, iv, aad).decrypt(wrappedKey)).toThrow()

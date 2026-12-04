@@ -23,19 +23,6 @@ import { createControllerIdentity } from '../src/identity.js'
 import { encodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
 
-// A `rotate` is routine hygiene; a `reset` is the recovery hammer. The spec reserves "discards
-// everything under the prior generation, including every capability minted there" for `reset`
-// specifically, and its remedy ladder — "a cold `rotate` clearing the deny set, with `reset` as the
-// backstop" — is meaningless if a rotate is equally destructive. So a key that was authoritative at
-// some position *within the current generation* still verifies material the profile issued back
-// then, and a generation bump is what invalidates that too.
-//
-// That is `resolveHistoric` / `verifyToken({ historic: true })`, and only that. Plain `resolve`
-// answers from the head's `k` alone: a rotate does retire the key it rotated away *for new
-// issuance*, which is the other half of what the remedy ladder needs — otherwise a thief holding a
-// stolen authority key goes on minting fresh tokens until the profile resets. Both halves are
-// asserted below, side by side.
-
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
   if (v === undefined) throw new Error(`expected element at ${i}`)
@@ -70,7 +57,6 @@ function resolverFor(log: Array<SignedEvent>) {
   return createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
 }
 
-/** A token signed by the identity the given log's head establishes. */
 async function tokenFrom(log: Array<SignedEvent>) {
   return await signToken({
     signer: await createControllerIdentity({ seed, profile: 0, log: { chain: log, events: [] } }),
@@ -88,7 +74,6 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
       historic: true,
     })
     expect(verified.payload.iss).toBe(did)
-    // The token names the key that signed it, and that key is no longer the head's.
     expect(token.header.kid).toBe(`#${inception.event.k[0]}`)
     expect(rotate.event.k[0]).not.toBe(inception.event.k[0])
   })
@@ -137,8 +122,6 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
   })
 
   test('the head key is still what a token carrying no kid resolves to', async () => {
-    // Accepting an earlier key when the token names it is not the same as answering with one when
-    // it names nothing. Either member returns a single key, so the default stays the head's.
     const resolver = resolverFor([inception, rotate])
     const resolved = await resolver.resolve({ did, header: {} })
     expect(encodeKey({ publicKey: resolved.publicKey, alg: 'EdDSA' })).toBe(rotate.event.k[0])
@@ -148,9 +131,6 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
 })
 
 describe('a rotate retires the key for new issuance — plain `resolve`', () => {
-  // The other half of the remedy ladder. A stolen authority key can sign a token today; if the
-  // default resolution accepted it after a rotate, `rotate` would be cosmetic against a compromise
-  // and only `reset` would remedy anything.
   test('a token signed by the rotated-away key is rejected by default', async () => {
     const token = await tokenFrom([inception])
 
@@ -173,7 +153,6 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
   })
 
   test('control: the same token against the log it was issued under verifies by default', async () => {
-    // The rejection above is the rotate, not anything incidental about the token or the resolver.
     const token = await tokenFrom([inception])
 
     await expect(
@@ -182,8 +161,6 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
   })
 
   test('a registry whose entry publishes no `resolveHistoric` fails the historic ask closed', async () => {
-    // Fail closed at the call site rather than falling back to `resolve`: the caller asked a
-    // different question, and answering the stricter one in its place is only accidentally safe.
     const complete = resolverFor([inception])
     const stripped = { method: complete.method, resolve: complete.resolve }
     const token = await tokenFrom([inception])
@@ -191,7 +168,6 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
     await expect(verifyToken({ token, methods: [stripped], historic: true })).rejects.toThrow(
       /cannot resolve historic keys/,
     )
-    // Control: the identical registry entry answers the non-historic ask.
     await expect(verifyToken({ token, methods: [stripped] })).resolves.toMatchObject({
       payload: { iss: did },
     })
@@ -212,9 +188,6 @@ describe('a reset discards the prior generation', () => {
   })
 
   test('the rejection is an IssuerKeyNotFoundError, not an unresolvable issuer', async () => {
-    // The DID resolved and its log folded; only the key the token named is gone. Fail-closed
-    // callers key on `UnresolvableIssuerError`, so misclassifying this would let a fabricated
-    // revocation record naming this DID deny every capability it ever issued.
     const token = await tokenFrom([inception])
     const error = await verifyToken({
       token,
@@ -228,8 +201,6 @@ describe('a reset discards the prior generation', () => {
   })
 
   test('a key from the prior generation is rejected even mid-generation', async () => {
-    // Not just the inception's key: a key established by a *rotate* under generation 0 is equally
-    // gone once the generation bumps.
     const token = await tokenFrom([inception, rotate])
 
     await expect(
@@ -242,7 +213,6 @@ describe('a reset discards the prior generation', () => {
   })
 
   test('a token issued after the reset verifies', async () => {
-    // Control: the reset log is not simply unusable — the new generation's keys resolve.
     const log = [inception, reset]
     const token = await tokenFrom(log)
 
@@ -275,29 +245,18 @@ describe('a kid naming a key this profile never published', () => {
   })
 })
 
-// ---------------------------------------------------------------------------------------------
-// A log that crosses a generation boundary with settlements on both sides: rotates whose snapshots
-// accumulate denials, then a reset, then more rotates on the far side of the boundary. The
-// two-rotate logs above only approach this.
-
 const settle = async (prior: SignedEvent['event'], deny: Array<string>) => {
   return await createRotate({ seed, profile: 0, did, prior, snapshot: { members: [], deny } })
 }
-const rot1 = await settle(inception.event, []) //   gen0 s1
-const rot2 = await settle(rot1.event, [D1]) //      gen0 s2
-const rot3 = await settle(rot2.event, [D1, D2]) //  gen0 s3
-const rot4 = await settle(reset.event, []) //       gen1 s1
-const rot5 = await settle(rot4.event, [D3]) //      gen1 s2
+const rot1 = await settle(inception.event, [])
+const rot2 = await settle(rot1.event, [D1])
+const rot3 = await settle(rot2.event, [D1, D2])
+const rot4 = await settle(reset.event, [])
+const rot5 = await settle(rot4.event, [D3])
 
 const interleaved: Array<SignedEvent> = [inception, rot1, rot2, rot3, reset, rot4, rot5]
 const interleavedResolver = resolverFor(interleaved)
 
-/**
- * `resolveHistoric` is optional on `DIDMethodResolver` — it has to be, or every hand-rolled
- * resolver stops typechecking — but `createControllerResolver` always publishes it. Asserting that
- * here once keeps the rows below free of optional chaining, and turns "the member vanished" into
- * one loud failure rather than a row that quietly stops testing anything.
- */
 function historicOf(resolver: DIDMethodResolver) {
   const member = resolver.resolveHistoric
   if (member == null) {
@@ -351,7 +310,6 @@ describe('every event in a rotate/reset interleaving folds', () => {
     const result = await foldLog({ did, input: { chain: interleaved, events: [] } })
     if (!result.ok) throw new Error('no fold')
     expect([...at(result.states, 6).deny]).toEqual([D3])
-    // and the pre-reset positions still deny what they denied
     expect([...at(result.states, 3).deny].sort()).toEqual([D1, D2].sort())
   })
 })
@@ -378,8 +336,6 @@ describe('the accepted key set is exactly the current generation`s', () => {
     })
   }
 
-  // `resolve` narrows that to one key. Every generation-1 key below the head is a key the profile
-  // has rotated away, and only the head's own set answers.
   for (const key of currentGeneration.slice(0, -1)) {
     test(`resolve rejects ${key.slice(0, 12)}… (rotated away, same generation)`, async () => {
       const error = await interleavedResolver.resolve({ did, header: { kid: `#${key}` } }).then(
@@ -400,8 +356,6 @@ describe('the accepted key set is exactly the current generation`s', () => {
   })
 
   test('a key from the *next* derivation index (pre-committed, never published) is rejected', async () => {
-    // `n` commits its digest, but the key itself was never in any `k` — the nearest miss a scan
-    // over the generation could wrongly admit.
     await expect(resolveHistoric({ did, header: { kid: `#${keyAt(1, 3)}` } })).rejects.toThrow(
       /outside the current generation/,
     )
@@ -444,8 +398,6 @@ describe('real tokens across the boundary', () => {
   })
 
   test('by default only the head`s own position verifies', async () => {
-    // cut 7 is the whole log, so its identity signs with the head key; every earlier cut names a
-    // key the log has rotated away.
     for (const cut of [5, 6]) {
       const token = await tokenFrom(interleaved.slice(0, cut))
       const error = await verifyToken({ token, methods: [interleavedResolver] }).then(

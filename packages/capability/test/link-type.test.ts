@@ -10,9 +10,6 @@ import { describe, expect, test } from 'vitest'
 import { type CapabilityPayload, checkCapability, checkDelegationChain } from '../src/index.js'
 import { tokenObject } from './token-object.js'
 
-// A `cap` link is a compact token string. A decoded token object passes `verifyToken`, so a received
-// payload carrying one must be refused by the walk itself, as the Rust port does.
-
 const T = 1_800_000_000
 const HOUR = 3600
 const PERMISSION = { act: 'write', res: 'doc/1' }
@@ -67,7 +64,6 @@ describe('a cap link that is not a string', () => {
 
   test('checkDelegationChain refuses a token object link', async () => {
     const payload = decodeSignedToken<CapabilityPayload>(aToB).payload
-    // Untyped, as a received chain is.
     const capabilities: Array<string> = JSON.parse(JSON.stringify([tokenObject(rootToA)]))
     await expect(checkDelegationChain({ payload, capabilities, atTime: T })).rejects.toThrow(
       'Unsupported token',

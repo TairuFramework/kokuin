@@ -54,14 +54,11 @@ function createMockGetStore(): {
   return { getStore, data, abortNextWrite: () => (abortNext = true) }
 }
 
-/** A store wired to a mock IDB, bypassing BrowserKeyStore.open's indexedDB.open. */
 function createStore(): BrowserKeyStore {
   return new BrowserKeyStore({ getStore: createMockGetStore().getStore })
 }
 
 function sameRecord({ a, b }: { a: StoredKeyRecord; b: StoredKeyRecord }): boolean {
-  // CryptoKeys are opaque and non-extractable; structured-clone round-trips preserve identity
-  // through the mock's Map, so reference equality is the right comparison here.
   return a === b
 }
 
@@ -100,7 +97,7 @@ describe('legacy ES256 records', () => {
     const keyPair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
       'sign',
     ])
-    mock.data.set(keyID, keyPair) // an UNTAGGED record — all a pre-migration key can be
+    mock.data.set(keyID, keyPair)
     return store
   }
 
@@ -126,7 +123,6 @@ describe('legacy ES256 records', () => {
 
   test('a stored suite always wins over the requested one', async () => {
     const store = await storeWithLegacyKey('legacy')
-    // provideAsync must NOT mint an Ed25519 record over an existing legacy one.
     const record = await store.entry('legacy').provideAsync()
     expect((record as { suite?: string }).suite).toBeUndefined()
   })

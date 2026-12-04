@@ -2,7 +2,6 @@ import { expect, test, vi } from 'vitest'
 
 import { createNapiCrypto, loadNapiBinding } from '../src/index.js'
 
-// What a CJS bundle does: `import.meta.url` is undefined, so resolving the binary throws.
 const unresolvable = new TypeError('The "path" argument must be of type string')
 vi.mock('node:url', () => ({
   fileURLToPath: () => {

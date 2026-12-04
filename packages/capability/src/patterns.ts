@@ -10,12 +10,6 @@ export function isStringOrStringArray(value: unknown): value is string | Array<s
   return false
 }
 
-// Valid component: alphanumeric, `-_.:#`. Components are '/'-separated; '*' wildcards only as a whole
-// last component. `#` is here because a resource may be a key (`#<key>`). Without `#` the only grant
-// that could name a key would be `res: '*'`, so a grant over one key would mean a grant over
-// anything. `#` is inert to the matcher (components compared whole), so widening this set cannot
-// invalidate an existing capability. Not a licence for arbitrary punctuation: each addition names the
-// vocabulary that needs it.
 const VALID_COMPONENT_RE = /^[a-zA-Z0-9_\-.:#]+$/
 // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional check for control characters
 const CONTROL_CHAR_RE = /[\x00-\x1f]/
@@ -72,12 +66,6 @@ export function isMatch({ actual, expected }: IsMatchParams): boolean {
   return expected === actual || actual === '*'
 }
 
-// `expected` is the requested permission, `actual` the granted one. A grant authorizes a
-// request only when the grant's segments match the request's segment-for-segment at the same
-// depth, with a `*` grant segment matching the remainder. A grant more specific than the
-// request (e.g. `foo/bar/baz` vs requested `foo/bar`) does NOT authorize it — that broadening
-// was the privilege-escalation bug. There is no implicit descent either: `foo/bar` does not
-// cover `foo/bar/baz`; use `foo/bar/*` for that.
 export type HasPartsMatchParams = { expected: string; actual: string }
 
 export function hasPartsMatch({ actual, expected }: HasPartsMatchParams): boolean {
@@ -88,8 +76,6 @@ export function hasPartsMatch({ actual, expected }: HasPartsMatchParams): boolea
     if (grantPart === '*') {
       return true
     }
-    // Grant has a segment the request does not: the grant is more specific than the
-    // request, so it must not authorize the broader request.
     if (i >= expectedParts.length) {
       return false
     }
@@ -97,16 +83,11 @@ export function hasPartsMatch({ actual, expected }: HasPartsMatchParams): boolea
       return false
     }
   }
-  // All grant segments matched; authorize only when the request is no deeper than the grant.
   return expectedParts.length === actualParts.length
 }
 
 export type HasPermissionParams = { expected: Permission; granted: Permission }
 
-/**
- * Whether `granted` authorizes `expected`. Either side read from an unverified payload may not be a
- * string or an array of strings, and such a permission matches nothing.
- */
 export function hasPermission({ granted, expected }: HasPermissionParams): boolean {
   if (!isPermission(granted) || !isPermission(expected)) {
     return false
@@ -119,23 +100,18 @@ function isPermission(value: Permission): boolean {
 }
 
 function permits({ granted, expected }: HasPermissionParams): boolean {
-  // If multiple actions are expected, check that all of them are granted
   if (Array.isArray(expected.act)) {
     return expected.act.every((act) => permits({ expected: { act, res: expected.res }, granted }))
   }
-  // If multiple resources are expected, check that all of them are granted
   if (Array.isArray(expected.res)) {
     return expected.res.every((res) => permits({ expected: { act: expected.act, res }, granted }))
   }
-  // If multiple actions are granted, check that at least one of them matches the expectation
   if (Array.isArray(granted.act)) {
     return granted.act.some((act) => permits({ expected, granted: { act, res: granted.res } }))
   }
-  // If multiple resource are granted, check that at least one of them matches the expectation
   if (Array.isArray(granted.res)) {
     return granted.res.some((res) => permits({ expected, granted: { act: granted.act, res } }))
   }
-  // Sanity check
   if (granted.act === '' || granted.res === '') {
     return false
   }

@@ -1,5 +1,3 @@
-//! Compact (JWS) tokens: signing, serialization and verification, as `token.ts` and `utils.ts`.
-
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use kokuin_crypto::SIGNATURE_ALGORITHMS;
@@ -16,61 +14,39 @@ use crate::{SignatureAlgorithm, TokenError};
 
 const FORMAT_ERROR: &str = "Invalid token format: expected 3 parts separated by dots";
 
-/// A token signer failed. The message is the signer's own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SignError(pub String);
 
-/// An identity that signs tokens (TS `SigningIdentity`).
 pub trait TokenSigner {
-    /// The issuer DID written to `iss`.
     fn id(&self) -> &str;
 
-    /// The algorithm written to the header's `alg`.
     fn algorithm(&self) -> SignatureAlgorithm;
 
-    /// The `kid` written to the header, if any (a did:peer:4 identity names its key fragment).
     fn kid(&self) -> Option<&str> {
         None
     }
 
-    /// Sign the token's signing input bytes.
     fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError>;
 }
 
-/// A signed token: the decoded header and payload, and the exact signing input.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SignedToken {
-    /// `<header>.<payload>` as base64url segments: the bytes the signature covers.
     pub data: String,
-    /// The header.
     pub header: Map<String, Value>,
-    /// The payload.
     pub payload: Map<String, Value>,
-    /// The base64url signature.
     pub signature: String,
 }
 
-/// A token whose signature verified.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VerifiedToken {
-    /// The signed segments exactly as received.
     pub data: String,
-    /// The header, decoded from the received bytes.
     pub header: Map<String, Value>,
-    /// The payload, decoded from the received bytes.
     pub payload: Map<String, Value>,
-    /// The base64url signature.
     pub signature: String,
-    /// The issuer key the signature verified against.
     pub public_key: Vec<u8>,
-    /// That key's algorithm.
     pub alg: SignatureAlgorithm,
 }
 
-/// Sign a header and payload (TS `SigningIdentity.signToken`).
-///
-/// The header gets `typ: "JWT"`, the signer's `alg`, and its `kid` when it has one; the payload
-/// gets `iss` set to the signer's id. Both are serialized canonically.
 pub fn sign_token(
     signer: &dyn TokenSigner,
     header: Map<String, Value>,
@@ -105,7 +81,6 @@ pub fn sign_token(
     })
 }
 
-/// `<header>.<payload>`, each canonical JSON in base64url.
 fn signing_input(
     header: &Map<String, Value>,
     payload: &Map<String, Value>,
@@ -117,8 +92,6 @@ fn signing_input(
     ))
 }
 
-/// The compact form of a signed token: its canonical header and payload and its signature
-/// (`stringifyToken`).
 pub fn stringify_token(token: &SignedToken) -> Result<String, TokenError> {
     Ok(format!(
         "{}.{}",
@@ -127,7 +100,6 @@ pub fn stringify_token(token: &SignedToken) -> Result<String, TokenError> {
     ))
 }
 
-/// A decoded segment that must be a JSON object, where TS would go on with any value.
 fn require_object(value: Value, segment: &str) -> Result<Map<String, Value>, TokenError> {
     match value {
         Value::Object(object) => Ok(object),
@@ -137,11 +109,6 @@ fn require_object(value: Value, segment: &str) -> Result<Map<String, Value>, Tok
     }
 }
 
-/// Parse a compact token without verifying it; `data` keeps the received segments
-/// (`decodeSignedToken`).
-///
-/// TS returns whatever JSON the segments hold. Here a header or payload that is not an object is
-/// an error. Nothing is validated, so never authorize on the result.
 pub fn decode_signed_token(token: &str) -> Result<SignedToken, TokenError> {
     let mut parts = token.split('.');
     let (Some(header), Some(payload), Some(signature), None) =
@@ -160,31 +127,18 @@ pub fn decode_signed_token(token: &str) -> Result<SignedToken, TokenError> {
     })
 }
 
-/// What [`verify_token`] checks against. The default resolves `did:key` and long-form
-/// `did:peer:4` issuers only, and checks time claims against the system clock.
 #[derive(Clone, Copy, Default)]
 pub struct VerifyOptions<'a> {
-    /// None selects SIGNATURE_ALGORITHMS; an empty table accepts no signature algorithms.
     pub algorithms: Option<&'a [SignatureAlgorithm]>,
-    /// Resolves did:peer:4 short forms.
     pub resolver: Option<&'a dyn DIDResolver>,
-    /// Read before the resolver, written after the signature verifies.
     pub cache: Option<&'a dyn DIDCache>,
-    /// DID methods resolved by injection (`did:kokuin:`).
     pub methods: &'a [&'a dyn DIDMethodResolver],
-    /// Accepted audiences. When set, a token whose `aud` is not among them is rejected; an empty
-    /// list accepts none.
     pub audience: Option<&'a [&'a str]>,
-    /// Verify against a key the issuer has rotated away, as well as its current ones. Only for a
-    /// past-issued artefact, never to authenticate a live signer.
     pub historic: bool,
-    /// The time to check `exp` and `nbf` against, in unix seconds. Defaults to now.
     pub at_time: Option<f64>,
-    /// Clock skew tolerance in seconds.
     pub clock_tolerance: f64,
 }
 
-/// A cache-first view of the resolver, as `verifySignedPayload` builds it.
 struct CachedResolver<'a> {
     cache: &'a dyn DIDCache,
     resolver: Option<&'a dyn DIDResolver>,
@@ -246,12 +200,6 @@ fn assert_audience_valid(
     }
 }
 
-/// Verify a compact token (`verifyToken` on a string).
-///
-/// The signature is checked over the received `<header>.<payload>` bytes, never a
-/// re-serialization: a token whose payload was re-encoded fails even when its JSON value is
-/// unchanged, and one signed over non-canonical JSON verifies as signed. Unsigned (`alg: none`)
-/// tokens are always rejected; this port has no `allowUnsigned`.
 pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<VerifiedToken, TokenError> {
     let parts: Vec<&str> = token.split('.').collect();
     let [encoded_header, encoded_payload, signature] = parts[..] else {
@@ -260,7 +208,6 @@ pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<Verified
 
     let header = match b64u_to_json(encoded_header)? {
         Value::Object(header) if header.get("typ").and_then(Value::as_str) == Some("JWT") => header,
-        // TS reads `header.typ`, which throws on `null` and is `undefined` for any other value.
         Value::Null => {
             return Err(TokenError::InvalidType(
                 "Cannot read properties of null (reading 'typ')".into(),
@@ -276,8 +223,6 @@ pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<Verified
             "Invalid token: unsigned tokens rejected, pass allowUnsigned to accept"
         }));
     }
-    // The header's `alg` only gates which algorithms are accepted at all: the signature is
-    // checked with the algorithm the issuer's key resolves to, as in TS.
     if alg
         .and_then(|name| {
             kokuin_crypto::parse_jose(options.algorithms.unwrap_or(SIGNATURE_ALGORITHMS), name)

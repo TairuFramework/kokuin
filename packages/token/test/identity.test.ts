@@ -137,7 +137,7 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
     const t1 = await identity.signToken({ payload: { sub: identity.id, aud } })
     expect(t1.payload.iss).toBe(identity.longForm)
     const t2 = await identity.signToken({ payload: { sub: identity.id, aud } })
-    expect(t2.payload.iss).toBe(identity.id) // short form
+    expect(t2.payload.iss).toBe(identity.id)
   })
 
   it('uses long form again for a different aud', async () => {
@@ -173,7 +173,6 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
       keys: [{ purpose: 'sig', alg: 'EdDSA' }],
       didMethod: 'peer:4',
     })
-    // Audience-less: nothing to key first contact on, so it must not mark any peer as contacted.
     await identity.signToken({ payload: { sub: identity.id } })
     const t = await identity.signToken({ payload: { sub: identity.id, aud: 'did:example:bob' } })
     expect(t.payload.iss).toBe(identity.longForm)
@@ -192,7 +191,6 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
   })
 
   it('an audience-less token from a multi-key identity verifies with no resolver and no cache', async () => {
-    // Two keys means chooseMethod picks peer:4 on its own — the trap door this fixes.
     const identity = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
@@ -234,7 +232,6 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
       keys: [{ purpose: 'sig', alg: 'EdDSA' }],
       didMethod: 'peer:4',
     })
-    // Peer whose long-form and short-form are both valid representations
     const peerIdentity = await createIdentity({
       keys: [{ purpose: 'sig', alg: 'EdDSA' }],
       didMethod: 'peer:4',
@@ -242,11 +239,9 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
     const peerLong = peerIdentity.longForm
     const peerShort = peerIdentity.id
 
-    // First sign: long-form aud → should use long-form iss
     const t1 = await identity.signToken({ payload: { sub: identity.id, aud: peerLong } })
     expect(t1.payload.iss).toBe(identity.longForm)
 
-    // Second sign: short-form aud (same identity) → sentTo already has normalizedAud; use short-form iss
     const t2 = await identity.signToken({ payload: { sub: identity.id, aud: peerShort } })
     expect(t2.payload.iss).toBe(identity.id)
   })
@@ -274,8 +269,6 @@ describe('createKeyAgreementIdentityForDID', () => {
 
     expect(identity.id).toBe(did)
 
-    // A sender agreeing with the recipient's X25519 public key must reach the same secret the
-    // identity reaches with the sender's ephemeral public key.
     const senderPriv = x25519.utils.randomSecretKey()
     const recipientPub = x25519.getPublicKey(recipientPriv)
     const senderPub = x25519.getPublicKey(senderPriv)

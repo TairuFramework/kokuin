@@ -1,6 +1,3 @@
-//! Runs the shared provider corpus against the Rust core. The TypeScript conformance suite reads
-//! the same file, so both backends are held to identical outcomes on every vector.
-
 use std::collections::BTreeSet;
 
 use curve25519_dalek::{EdwardsPoint, Scalar, edwards::CompressedEdwardsY, traits::IsIdentity};
@@ -137,12 +134,8 @@ fn hashes_every_corpus_vector() {
     }
 }
 
-// Deliberately weakened checks. Each corpus rejection names the ones that accept it, which proves
-// the vector exercises the guard it claims rather than failing for some unrelated reason.
-
 type Weakened = fn(&[u8], &[u8], &[u8]) -> bool;
 
-/// The Ed25519 path without the strict point guard: dalek `verify_strict` alone.
 fn ed25519_without_subgroup_guard(signature: &[u8], message: &[u8], key: &[u8]) -> bool {
     let (Ok(key), Ok(signature)) = (<[u8; 32]>::try_from(key), Signature::try_from(signature))
     else {
@@ -151,8 +144,6 @@ fn ed25519_without_subgroup_guard(signature: &[u8], message: &[u8], key: &[u8]) 
     VerifyingKey::from_bytes(&key).is_ok_and(|key| key.verify_strict(message, &signature).is_ok())
 }
 
-/// Cofactored verification, 8(SB - R - kA) = 0, with lenient point decoding and no subgroup or
-/// small-order checks. Only S must be canonical.
 fn ed25519_cofactored(signature: &[u8], message: &[u8], key: &[u8]) -> bool {
     let (Ok(key), Ok(signature)) = (<[u8; 32]>::try_from(key), <[u8; 64]>::try_from(signature))
     else {
@@ -182,7 +173,6 @@ fn ed25519_cofactored(signature: &[u8], message: &[u8], key: &[u8]) -> bool {
         .is_identity()
 }
 
-/// The strict path, after reducing S mod L instead of rejecting S >= L.
 fn ed25519_reducing_s(signature: &[u8], message: &[u8], key: &[u8]) -> bool {
     let Ok(mut signature) = <[u8; 64]>::try_from(signature) else {
         return false;
@@ -192,7 +182,6 @@ fn ed25519_reducing_s(signature: &[u8], message: &[u8], key: &[u8]) -> bool {
     verify(Algorithm::Ed25519, &signature, message, key)
 }
 
-/// The ES256 path without the low-S guard.
 fn es256_accepting_high_s(signature: &[u8], message: &[u8], key: &[u8]) -> bool {
     use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
     let (Ok(signature), Ok(key)) = (
@@ -209,7 +198,6 @@ const P256_ORDER: [u8; 32] = [
     0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
 ];
 
-/// Big-endian `value mod n`. One subtraction suffices because 2n > 2^256.
 fn reduce_p256(value: &mut [u8]) {
     if *value < P256_ORDER[..] {
         return;
@@ -222,7 +210,6 @@ fn reduce_p256(value: &mut [u8]) {
     }
 }
 
-/// The strict ES256 path, after reducing r and s mod n instead of rejecting them.
 fn es256_reducing_scalars(signature: &[u8], message: &[u8], key: &[u8]) -> bool {
     let Ok(mut signature) = <[u8; 64]>::try_from(signature) else {
         return false;
@@ -287,7 +274,6 @@ fn each_weakening_flips_exactly_the_vectors_that_name_it() {
             .collect();
         assert!(!expected.is_empty(), "{name} certifies no vector");
         assert_eq!(flipped, expected, "weakening {name}");
-        // Every flip is a rejected vector being accepted, never a valid one being lost.
         assert!(
             cases
                 .iter()

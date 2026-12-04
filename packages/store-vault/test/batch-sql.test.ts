@@ -31,7 +31,6 @@ import {
 } from '../src/batch.js'
 import type { VaultRecordsTables } from '../src/record-tables.js'
 
-// Compile-only: no driver connects. Postgres runs are the integration suite's.
 const dialects: Record<'postgres' | 'sqlite', Dialect> = {
   postgres: {
     createAdapter: () => new PostgresAdapter(),

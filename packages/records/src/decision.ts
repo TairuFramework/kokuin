@@ -25,7 +25,6 @@ function decisionStamp(op: VerifiedRecordOp, source: 'hlc' | 'version'): string 
   return typeof op.claim.meta.version === 'string' ? op.claim.meta.version : null
 }
 
-/** Select one signed content decision while retaining every verified copy of it. */
 export type RecordDecisionFromVerifiedCopiesParams = {
   key: RecordKey
   entries: ReadonlyArray<VerifiedRecordCopy>
@@ -66,7 +65,6 @@ export function recordDecisionFromVerifiedCopies({
   }
 }
 
-/** Stable identity of signed content, independent of the identity that signed this copy. */
 export async function recordDecisionDigest({
   record,
   opKind,

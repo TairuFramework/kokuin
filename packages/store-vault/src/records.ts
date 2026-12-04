@@ -48,7 +48,6 @@ export type VaultWritePreconditions = {
 
 export type VaultRecordsParams = Omit<VaultRecordTypeParams, 'portsFor'> & {
   store: VaultStoreAPI
-  /** Overrides methods with a registry for the store's provider. */
   methodsFor?: VaultMethodsFor
   nowMS: () => number
   maxDriftMS: number
@@ -58,7 +57,6 @@ export type VaultRecordsParams = Omit<VaultRecordTypeParams, 'portsFor'> & {
 
 export type VaultKeyBranch = {
   branchID: string
-  /** The `vault.key-branch` record that projected this branch. */
   branchRecordID: string
   introducingOp: VerifiedRecordOp
 }
@@ -72,17 +70,11 @@ export type VaultRecords = {
     transportContext?: unknown
   }): Promise<ApplyResult>
   listKeyBranches(address: KeyAddress & { keyVersion: number }): Promise<Array<VaultKeyBranch>>
-  /**
-   * Rewrites the key's branch projection from its stored, verified `vault.key-branch` records.
-   * Writes only when the projection differs. Returns whether it did.
-   */
   rebuildKeyBranches(address: KeyAddress): Promise<boolean>
   listWrappingsWithBranch(
     address: KeyAddress & { keyVersion?: number },
   ): Promise<Array<WrappingRow>>
-  /** Received candidates, including unverifiable copies. Callers must verify before use. */
   listEntryCandidates(address: KeyAddress & { keyVersion: number }): Promise<Array<SignedRecord>>
-  /** Prior tombstone candidates, including unverifiable copies. Callers must verify before use. */
   listPriorEntryTombstones(
     address: KeyAddress & { beforeVersion: number },
   ): Promise<Array<SignedRecord>>
@@ -126,7 +118,6 @@ export function createVaultRecords(input: VaultRecordsParams): VaultRecords {
     const binding = boundAdapters.get(store)
     if (binding === undefined) throw new Error('Missing records adapter')
     let current = binding
-    // Apply creates its own transaction after preflight. Keep its verifier and hooks in that scope.
     const scopedStore: RecordStoreAdapter = {
       ...store,
       transaction: (fn) => {
@@ -192,13 +183,10 @@ export function createVaultRecords(input: VaultRecordsParams): VaultRecords {
       return query.orderBy('id').orderBy('op_hash').execute()
     })
 
-    // Root-bound resolvers need the connection released before verification.
     return settleAll(
       rows.map(async (row) => {
         const value = await checked(row, bound)
 
-        // A candidate is not a verified decision. Preserve failed signatures so repair can
-        // remain pending without hiding other copies or mistaking incomplete history for success.
         return (
           value?.copy ?? {
             type: row.type,
@@ -236,7 +224,6 @@ export function createVaultRecords(input: VaultRecordsParams): VaultRecords {
         if (expectedKey === undefined && expectedEntry === undefined)
           throw new TypeError('Signed writes require a key or entry precondition')
 
-        // The address precondition reads nothing, so it runs before any store read, as it did.
         const ops = await settleAll(
           request.records.map(async (record) => {
             const op = await verifySignedRecord({
@@ -319,7 +306,6 @@ export function createVaultRecords(input: VaultRecordsParams): VaultRecords {
         const heldKeys = new Set(
           addresses.map((address) => JSON.stringify([address.ownerDID, address.keyID])),
         )
-        // Authoritative reads follow the lock. They are independent of each other.
         const keyCheck = async (): Promise<boolean> => {
           if (expectedKey === undefined) return true
 
@@ -339,8 +325,6 @@ export function createVaultRecords(input: VaultRecordsParams): VaultRecords {
 
           return JSON.stringify(current) === JSON.stringify(expected)
         }
-        // All three run together. Results are checked in the old order: held copies, entry key,
-        // key version and branches, entry HLC.
         const [currentRead, entryRead, keyRead] = await Promise.allSettled([
           getRecordDecisions({ store: tx, keys: request.records }),
           expectedEntry === undefined
@@ -404,7 +388,6 @@ export function createVaultRecords(input: VaultRecordsParams): VaultRecords {
           .orderBy('branch_id')
           .execute()
       })
-      // Root-bound resolvers need the connection released before verification.
       const ops = await settleAll(
         rows.map((row) => {
           return verifyRecordOp({
@@ -514,7 +497,6 @@ export function createVaultRecords(input: VaultRecordsParams): VaultRecords {
           .where('key_id', '=', address.keyID)
           .execute()
 
-        // A record ID still projected under another key is taken over, as one upsert per row did.
         await settleAll(
           statementChunks(rows, KEY_BRANCH_COLUMNS).map((part) => {
             return upsertKeyBranches(tx, part).execute()

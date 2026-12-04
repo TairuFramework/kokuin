@@ -68,8 +68,6 @@ async function signedRecord(
   }
 }
 
-// A token the identity really signed, carrying whatever payload the test chooses — so a
-// rejection can only come from the record checks, never from a broken signature.
 async function signRaw(identity: TestIdentity, payload: Record<string, unknown>): Promise<string> {
   return stringifyToken(await identity.signToken({ payload, embedLongForm: true }))
 }
@@ -151,7 +149,6 @@ describe('recordPayloadDigest', () => {
     expect(await recordPayloadDigest({ payload: encoder.encode('{"a":1}') })).toBe(
       await recordPayloadDigest({ payload: encoder.encode('{"a":1}') }),
     )
-    // Same JSON value, different bytes: the digest must not look through the encoding.
     expect(await recordPayloadDigest({ payload: encoder.encode('{"a":1}') })).not.toBe(
       await recordPayloadDigest({ payload: encoder.encode('{ "a": 1 }') }),
     )
@@ -275,8 +272,6 @@ describe('signRecordOp / verifyRecordOp', () => {
     const replayed = JSON.parse(JSON.stringify(signed)) as Pick<SignedRecord, 'opJWT' | 'opHash'>
     const verified = await verifyRecordOp({ opJWT: replayed.opJWT, opKind: TEST_OP_KIND })
     expect(verified?.opHash).toBe(signed.opHash)
-    // Signing is deterministic and the token carries no issue time, so re-signing the same
-    // claim is the same op — a replay, not a rival at the same position.
     const again = await signRecordOp({ identity, claim, opKind: TEST_OP_KIND })
     expect(again).toEqual(signed)
     const changed = await signRecordOp({
@@ -293,8 +288,6 @@ describe('signRecordOp / verifyRecordOp', () => {
   test('the issuer comes from the verified signature, not from the claim', async () => {
     const author = randomIdentity()
     const victim = randomIdentity()
-    // The author signs a claim naming someone else as owner: verification must still
-    // report the author as issuer, leaving the owner check to the record binding.
     const claim = {
       ...(await liveClaim(author, new Uint8Array([1]))),
       owner: normalizeDID(victim.id),
@@ -413,7 +406,6 @@ describe('signRecordOp / verifyRecordOp', () => {
     await expect(
       signRecordOp({ identity: peer4, claim: long, opKind: TEST_OP_KIND }),
     ).rejects.toThrow(RecordClaimError)
-    // Hand-signed canonical bytes naming the long form do not verify either.
     const token = await signRaw(peer4, {
       kind: TEST_OP_KIND,
       claim: toB64U(fromUTF(canonicalStringify(long))),
@@ -489,7 +481,6 @@ describe('signRecordOp / verifyRecordOp', () => {
       const spaced = new TextEncoder().encode(JSON.stringify(claim, null, 1))
       const token = await signRaw(identity, { kind: TEST_OP_KIND, claim: toB64U(spaced) })
       expect(await verifyRecordOp({ opJWT: token, opKind: TEST_OP_KIND })).toBeNull()
-      // The same claim in canonical bytes is accepted, so the rejection is the spelling.
       const canonical = await signRaw(identity, {
         kind: TEST_OP_KIND,
         claim: toB64U(canonicalRecordClaim(claim)),
@@ -517,7 +508,6 @@ describe('signRecordOp / verifyRecordOp', () => {
       const claim = await liveClaim(identity, new Uint8Array([1]))
       const canonical = toUTF(canonicalRecordClaim(claim))
       const respelled = respell(canonical)
-      // Only the spelling changed: the text differs but parses to the same claim.
       expect(respelled).not.toBe(canonical)
       expect(JSON.parse(respelled)).toEqual(claim)
       const token = await signRaw(identity, {
@@ -532,8 +522,6 @@ describe('signRecordOp / verifyRecordOp', () => {
       ['payload', 1],
     ])('a token re-spelled with padding on its %s segment', async (_segment, index) => {
       const identity = randomIdentity()
-      // Pick an id whose segment length leaves room for padding, so the re-spelled token
-      // decodes to the same bytes rather than failing to decode.
       for (let length = 1; length <= 4; length++) {
         const claim = {
           ...(await liveClaim(identity, new Uint8Array([1]))),
@@ -566,8 +554,6 @@ describe('signRecordOp / verifyRecordOp', () => {
         opKind: TEST_OP_KIND,
       })
       const [header, payload, signature] = opJWT.split('.') as [string, string, string]
-      // The header's length is a multiple of four, so no padded spelling of it decodes; the
-      // re-spelled token must still be refused rather than reaching the claim.
       expect(header.length % 4).toBe(0)
       expect(
         await verifyRecordOp({
@@ -707,8 +693,6 @@ describe('verifySignedRecord / recordPayloadMatches', () => {
   })
 })
 
-// Sorted-key JSON without the record module's shape checks, so a test can sign a malformed
-// claim in otherwise canonical bytes.
 function canonicalJSONForTest(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value)

@@ -112,7 +112,6 @@ export async function pollDeviceToken(
 
 async function fetchDeviceJSON(params: FetchOAuthJSONParams): Promise<unknown> {
   const raw = await fetchOAuthJSON(params)
-  // Some providers return OAuth errors with HTTP 200.
   if (typeof raw === 'object' && raw !== null) {
     const record = raw as Record<string, unknown>
     if (typeof record.error === 'string') {

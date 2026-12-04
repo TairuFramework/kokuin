@@ -1,22 +1,14 @@
 import type { KeyStore, MutableKeyEntry } from '@kokuin/token'
 
-/** A single conformance check. `run` throws on violation; resolving means the store conforms. */
 export type ConformanceCase = {
   name: string
   run(): Promise<void>
 }
 
 export type KeyStoreConformanceHarness<PrivateKeyType> = {
-  /** A store with no keys in it. Called once per case, so cases cannot leak into each other. */
   createStore(): KeyStore<PrivateKeyType> | Promise<KeyStore<PrivateKeyType>>
-  /** Substrate-specific key equality — bytes, `CryptoKeyPair` identity, whatever applies. */
   isSameKey(params: KeyStoreConformanceHarnessIsSameKeyParams<PrivateKeyType>): boolean
-  /**
-   * Set for a **derived** backend (HD), where `getAsync` can always produce a key and so
-   * never returns `null`. Skips the absent-means-null case; every other invariant still holds.
-   */
   neverAbsent?: boolean
-  /** Two keyIDs valid for this backend. Defaults to `['conformance-a', 'conformance-b']`. */
   keyIDs?: [string, string]
 }
 
@@ -24,11 +16,9 @@ export type MutableKeyStoreConformanceHarness<PrivateKeyType> = Omit<
   KeyStoreConformanceHarness<PrivateKeyType>,
   'createStore'
 > & {
-  /** A store with no keys in it. Called once per case, so cases cannot leak into each other. */
   createStore():
     | KeyStore<PrivateKeyType, MutableKeyEntry<PrivateKeyType>>
     | Promise<KeyStore<PrivateKeyType, MutableKeyEntry<PrivateKeyType>>>
-  /** A fresh key this backend would accept from `setAsync`. */
   createKey(): PrivateKeyType | Promise<PrivateKeyType>
 }
 
@@ -40,17 +30,6 @@ function assert(condition: boolean, message: string): void {
 
 const DEFAULT_KEY_IDS: [string, string] = ['conformance-a', 'conformance-b']
 
-/**
- * The invariants every {@link KeyStore} must hold, as runnable cases.
- *
- * Framework-agnostic by design — drive them from any runner:
- *
- * ```ts
- * for (const conformanceCase of keyStoreConformanceCases(harness)) {
- *   test(conformanceCase.name, () => conformanceCase.run())
- * }
- * ```
- */
 export function keyStoreConformanceCases<PrivateKeyType>(
   harness: KeyStoreConformanceHarness<PrivateKeyType>,
 ): Array<ConformanceCase> {
@@ -165,7 +144,6 @@ export function keyStoreConformanceCases<PrivateKeyType>(
   return cases
 }
 
-/** {@link keyStoreConformanceCases} plus the write/delete invariants of {@link MutableKeyEntry}. */
 export function mutableKeyStoreConformanceCases<PrivateKeyType>(
   harness: MutableKeyStoreConformanceHarness<PrivateKeyType>,
 ): Array<ConformanceCase> {

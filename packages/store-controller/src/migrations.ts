@@ -8,7 +8,6 @@ export function getControllerMigrations(ctx: MigrationContext): Record<string, M
 
   const init: Migration = {
     async up(db: Kysely<ControllerStoreTables>) {
-      // One row per controller DID; `log` holds the signed event array verbatim.
       await db.schema
         .createTable('controller_logs')
         .ifNotExists()

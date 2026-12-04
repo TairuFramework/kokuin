@@ -1,10 +1,3 @@
-/**
- * Replicated records: opaque payloads beside signed ops, independent of any transport or
- * table.
- *
- * @module records
- */
-
 export type {
   ApplyRecordChunkParamsVerifyCapabilityParams,
   RecordAuthorizeContextVerifyCapabilityParams,

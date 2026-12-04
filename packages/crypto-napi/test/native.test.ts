@@ -1,5 +1,3 @@
-// Runs against the compiled binary. Build it first with `pnpm run build:native`; this suite fails
-// rather than silently testing the nodeCrypto fallback when the binary is missing.
 import { cryptoConformance, externalConformance } from '@kokuin/crypto-conformance'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
@@ -51,7 +49,6 @@ test('a large batch leaves the event loop free while it computes', async () => {
   } finally {
     clearInterval(timer)
   }
-  // Signing 2000 items takes tens of milliseconds; a blocked loop would record no ticks at all.
   expect(ticks).toBeGreaterThan(0)
 })
 

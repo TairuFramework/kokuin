@@ -29,10 +29,6 @@ function profilePath(profile: number): string {
   return `${BASE_PATH}/${DELEGABLE}/${profile}'`
 }
 
-/**
- * Authority signing key at a position. Lives under the delegable branch, so handing out the
- * profile sub-seed delegates it.
- */
 export type AuthorityPathParams = { profile: number; gen: number; seq: number }
 
 export function authorityPath({ seq, gen, profile }: AuthorityPathParams): string {
@@ -41,7 +37,6 @@ export function authorityPath({ seq, gen, profile }: AuthorityPathParams): strin
   return `${profilePath(profile)}/${ROLE_AUTHORITY}/${gen}'/${seq}'`
 }
 
-/** Profile-level key agreement key. Durable data encrypts to these, never to device keys. */
 export type AgreementPathParams = { profile: number; gen: number; seq: number }
 
 export function agreementPath({ seq, gen, profile }: AgreementPathParams): string {
@@ -50,11 +45,6 @@ export function agreementPath({ seq, gen, profile }: AgreementPathParams): strin
   return `${profilePath(profile)}/${ROLE_AGREEMENT}/${gen}'/${seq}'`
 }
 
-/**
- * Recovery key, on the root-retained branch — a sibling of the delegable subtree, never a
- * descendant. Hardened derivation is one-way, so a sub-seed holder cannot reach it and the root
- * always keeps the one key that can supersede.
- */
 export function recoveryPath(profile: number): string {
   assertIndex('profile', profile)
   return `${BASE_PATH}/${ROOT_ONLY}/${profile}'`
@@ -67,11 +57,6 @@ const KEY_LENGTHS: Record<string, number> = {
   'ML-KEM-768': 64,
 }
 
-/**
- * Key material for an algorithm at a path. SLIP-0010 fixes the tree position; HKDF supplies
- * algorithm separation and arbitrary lengths, so adding an algorithm needs a new `info` string
- * and no path change.
- */
 export function deriveKeyMaterial({
   seed,
   path,

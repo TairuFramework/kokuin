@@ -41,7 +41,6 @@ import { type ControllerLog, mergeLogs, pruneLog } from '../src/log.js'
 
 type RevokeParams = { target: string; parents?: Array<string>; signer?: EpochSigner; on?: KeyState }
 
-/** {@link foldEpochDetailed}, which these fixtures never drive into the failed-signature refusal. */
 async function detailOf(params: FoldEpochParams): Promise<FoldEpochDetail> {
   const detail = await foldEpochDetailed(params)
   if (!detail.ok) throw new Error(`epoch fold refused: ${detail.reason}`)
@@ -97,7 +96,6 @@ async function revoke({
   return await createRevoke({ signer, did, head: on, parents, target })
 }
 
-/** Under a lowered saturation threshold, so saturation is reachable with a handful of signatures. */
 async function underLimit({
   limits,
   ...params
@@ -113,10 +111,6 @@ const child = await revoke({ target: 'did:key:zC', parents: [digest(revA), diges
 const withRevA: ControllerLog = { chain, events: [revA] }
 const withRevB: ControllerLog = { chain, events: [revB] }
 
-/**
- * A current-epoch revoke carrying no valid signature. The signature is the wrong length, so the
- * check refuses it before any curve arithmetic: thousands of these stay cheap to fold.
- */
 function unsignedRevoke(n: number): SignedEvent<EpochEvent> {
   const event: RevokeEvent = { ...(revB.event as RevokeEvent), x: `did:key:zFlood${n}` }
   return { event, sigs: ['AA'] }
@@ -168,7 +162,6 @@ describe('authoritativeLog()', () => {
     expect(early.result.pending).toBe(1)
     expect(early.log.events).toHaveLength(0)
 
-    // The parents arrive later, from memory: the child presented again alone now applies.
     const parents = await authoritativeLog({
       did,
       loaded: { chain, events: [revA, revB] },
@@ -236,7 +229,6 @@ describe('authoritativeLog()', () => {
       })
       expect(log.events).toEqual([revA])
     }
-    // CONTROL — the forged copy alone is not the event: nothing applies, nothing is stored.
     const alone = await authoritativeLog({
       did,
       loaded: { chain, events: [forged] },
@@ -247,9 +239,6 @@ describe('authoritativeLog()', () => {
   })
 
   test('the copy remembered is the one the fold verified, even once its signer is removed', async () => {
-    // A member's revoke and root's removal of that member, concurrent: the revoke stands (its causal
-    // past holds the member), and the head no longer counts the member. Memory must still keep the
-    // member's genuine copy of the revoke, not a forged one presented beside it, and not neither.
     const removal = await createRemove({
       signer: root,
       did,
@@ -286,10 +275,8 @@ describe('authoritativeLog()', () => {
       limits,
     })
     expect(first.result.head.saturated).toBe(true)
-    // Enough to stay saturated, never more: the first MAX_EPOCH_EVENTS + 1 applied events.
     expect(first.log.events).toHaveLength(3)
     expect(stored(first.log)).toEqual(first.result.applied.slice(0, 3).sort())
-    // Ancestor-closed: every stored event's parents are the epoch or stored too.
     const kept = new Set(first.log.events.map(digest))
     for (const { event } of first.log.events) {
       expect(event.p.every((parent) => parent === head.epoch || kept.has(parent))).toBe(true)
@@ -297,7 +284,6 @@ describe('authoritativeLog()', () => {
 
     const later = await underLimit({ did, loaded: withRevA, seen: first.log, context, limits })
     expect(later.result.head.saturated).toBe(true)
-    // CONTROL — the subset on its own does not saturate: memory is what keeps the refusal.
     expect(
       (await underLimit({ did, loaded: withRevA, seen: undefined, context, limits })).result.head
         .saturated,
@@ -310,7 +296,6 @@ describe('authoritativeLog()', () => {
       return store.merge({
         did,
         update: async (current) => {
-          // Yield inside the update, so an unserialised store would interleave the read and the write.
           await Promise.resolve()
           return (await authoritativeLog({ did, loaded, seen: current, context })).log
         },
@@ -380,7 +365,6 @@ describe('authoritativeLog()', () => {
     })
     expect(flooded.result.head.saturated).toBe(true)
 
-    // Root settles, carrying what it chooses, and the next epoch starts.
     const settled = await settle(rot.event, ['did:key:zA'])
     const nextHead = (await folded({ chain: [icp, rot, settled], events: [] })).head
     const next = await revoke({
@@ -393,15 +377,11 @@ describe('authoritativeLog()', () => {
     const { log, result } = await underLimit({ did, loaded, seen: flooded.log, context, limits })
     expect(result.head.saturated).toBe(false)
     expect([...result.head.deny].sort()).toEqual(['did:key:zA', 'did:key:zNext'])
-    // The old epoch is gone from memory at the settlement: what is held is the new epoch alone, already
-    // as small as pruning would make it.
     expect(flooded.log.events).toHaveLength(limits.MAX_EPOCH_EVENTS + 1)
     expect(log.events).toEqual([next])
     expect(await pruneLog({ did, input: log })).toEqual(log)
     expect(await deny(loaded)).toEqual(await deny(log))
 
-    // Dropping the old epoch is not forgetting the current one: a presentation withholding `next`
-    // still answers with it, and memory keeps it.
     const withheld = await underLimit({
       did,
       loaded: { chain: loaded.chain, events: [] },
@@ -501,10 +481,6 @@ describe('mergeLogs()', () => {
 })
 
 describe('the copy the fold verifies', async () => {
-  // A two-key root anchor, so a genuine root copy carries two signatures. Joined with a comma they make
-  // one string a relay can present as a single forged signature; any lossy key for a signature list
-  // would treat that forgery and the genuine copy as one, and judging the forgery first would refuse
-  // the event.
   const secondKey = new Uint8Array(32).fill(31)
   const anchor = {
     ...head,
@@ -528,7 +504,6 @@ describe('the copy the fold verifies', async () => {
       const folded = await detailOf({ did, chainStates: [anchor], events })
       expect(folded.applied).toEqual([digest(once)])
       expect(folded.rejected).toBe(0)
-      // The copy reported, and so remembered, is the genuine one in either order.
       expect(folded.authentic.get(digest(once))?.sigs).toEqual(genuine.sigs)
     }
   })
@@ -541,8 +516,6 @@ describe('the copy the fold verifies', async () => {
 })
 
 describe('a reset re-parented onto a different prefix', async () => {
-  // The verifier appended the reset to the generation-0 chain it held; a pruned peer carries the same
-  // reset straight after the inception and further. One history, whichever side holds which.
   const reset = await createReset({ seed, profile, gen: 1 })
   const appended = { chain: [icp, rot, reset], events: [] }
   const carried = {
@@ -577,7 +550,6 @@ describe('a reset re-parented onto a different prefix', async () => {
 
 describe('pruneLog()', () => {
   test('a pruned and a full store fold to the same head', async () => {
-    // Generation 0 with an epoch of its own, a reset, then a settled generation 1 with live events.
     const oldEvent = revA
     const reset = await createReset({
       seed,

@@ -88,7 +88,6 @@ describe('createCapability() - child expiry attenuation', () => {
 
 describe('hasPermission()', () => {
   test('with single action and resource', () => {
-    // Same action, different resources
     expect(
       hasPermission({
         expected: { act: 'test/read', res: 'foo/bar' },
@@ -119,7 +118,6 @@ describe('hasPermission()', () => {
         granted: { act: 'test/read', res: '' },
       }),
     ).toBe(false)
-    // Same resource, different actions
     expect(
       hasPermission({
         expected: { act: 'test/read', res: 'foo/bar' },
@@ -154,7 +152,6 @@ describe('hasPermission()', () => {
   })
 
   test('with multiple actions or resources granted, check for any match', () => {
-    // Same action, different resources
     expect(
       hasPermission({
         expected: { act: 'test/read', res: 'foo/bar' },
@@ -185,7 +182,6 @@ describe('hasPermission()', () => {
         granted: { act: 'test/read', res: ['foo/foo', ''] },
       }),
     ).toBe(false)
-    // Same resource, different actions
     expect(
       hasPermission({
         expected: { act: 'test/read', res: 'foo/bar' },
@@ -219,7 +215,6 @@ describe('hasPermission()', () => {
   })
 
   test('with multiple actions or resources expected, check for every match', () => {
-    // Same action, different resources
     expect(
       hasPermission({
         expected: { act: 'test/read', res: ['foo/foo', 'foo/bar'] },
@@ -262,7 +257,6 @@ describe('hasPermission()', () => {
         granted: { act: 'test/read', res: '' },
       }),
     ).toBe(false)
-    // Same resource, different actions
     expect(
       hasPermission({
         expected: { act: ['test/read', 'test/write'], res: ['foo/foo', 'foo/bar'] },
@@ -302,7 +296,6 @@ describe('hasPermission()', () => {
   })
 
   test('does not grant ancestor resources or actions (prefix escalation)', () => {
-    // A grant more specific than the request must NOT authorize the broader request.
     expect(
       hasPermission({
         expected: { act: 'test/read', res: 'foo/bar' },
@@ -322,7 +315,6 @@ describe('hasPermission()', () => {
       }),
     ).toBe(false)
 
-    // No implicit descent: a shorter grant does not cover a deeper request without `*`.
     expect(
       hasPermission({
         expected: { act: 'test/read', res: 'foo/bar/baz' },
@@ -336,7 +328,6 @@ describe('hasPermission()', () => {
       }),
     ).toBe(false)
 
-    // Explicit trailing `*` is still required to authorize deeper requests.
     expect(
       hasPermission({
         expected: { act: 'test/read', res: 'foo/bar/baz' },
@@ -398,11 +389,9 @@ describe('assertValidIssuedAt()', () => {
 
   test('respects atTime parameter', () => {
     const fixedTime = 1700000000
-    // iat is before atTime — OK
     expect(() =>
       assertValidIssuedAt({ payload: { iat: fixedTime - 100 }, atTime: fixedTime }),
     ).not.toThrow()
-    // iat is after atTime — rejected
     expect(() =>
       assertValidIssuedAt({ payload: { iat: fixedTime + 100 }, atTime: fixedTime }),
     ).toThrow('Invalid token: issued in the future')
@@ -551,7 +540,6 @@ describe('checkDelegationChain()', () => {
         capabilities: [],
       })
     }).rejects.toThrow('Invalid token: expired')
-    // Same three time claims as the member arm beside it and the subject arm of `checkCapability`.
     await expect(
       checkDelegationChain({
         payload: {
@@ -680,7 +668,7 @@ describe('checkCapability()', () => {
         aud: bob.id,
         act: 'test/read',
         res: 'foo/bar',
-        exp: fixedTime - 100, // Expired
+        exp: fixedTime - 100,
       },
     })
 
@@ -703,9 +691,6 @@ describe('checkCapability()', () => {
   })
 
   test('honors atTime for the leaf capability — valid-when-issued passes despite later expiry', async () => {
-    // exp is in the real past, so a wall-clock (now()) verification would reject
-    // the leaf capability outright. atTime is before exp, so the capability was
-    // valid at the reference time and must be accepted.
     const referenceTime = 1700000000
     const alice = randomIdentity()
     const bob = randomIdentity()
@@ -781,7 +766,6 @@ describe('checkCapability() - self-issued tokens (C-02)', () => {
   test('validates permissions even for self-issued tokens', async () => {
     const alice = randomIdentity()
 
-    // Alice creates a self-issued token claiming only 'read' permission
     const token = await alice.signToken({
       payload: {
         sub: alice.id,
@@ -790,13 +774,10 @@ describe('checkCapability() - self-issued tokens (C-02)', () => {
       },
     })
 
-    // Should succeed: requesting exactly what was granted
     await expect(
       checkCapability({ permission: { act: 'test/read', res: 'foo/bar' }, payload: token.payload }),
     ).resolves.not.toThrow()
 
-    // Should FAIL: requesting 'write' when only 'read' was granted
-    // BUG: Currently passes because iss === sub bypasses permission check
     await expect(
       checkCapability({
         permission: { act: 'test/write', res: 'foo/bar' },
@@ -816,7 +797,6 @@ describe('checkCapability() - self-issued tokens (C-02)', () => {
       },
     })
 
-    // Should FAIL: requesting different resource
     await expect(
       checkCapability({ permission: { act: 'test/read', res: 'foo/baz' }, payload: token.payload }),
     ).rejects.toThrow()
@@ -833,12 +813,10 @@ describe('checkCapability() - self-issued tokens (C-02)', () => {
       },
     })
 
-    // Should succeed: wildcard covers this
     await expect(
       checkCapability({ permission: { act: 'test/read', res: 'foo/bar' }, payload: token.payload }),
     ).resolves.not.toThrow()
 
-    // Should fail: resource doesn't match wildcard
     await expect(
       checkCapability({ permission: { act: 'test/read', res: 'bar/baz' }, payload: token.payload }),
     ).rejects.toThrow()
@@ -847,7 +825,6 @@ describe('checkCapability() - self-issued tokens (C-02)', () => {
   test('requires act and res claims for self-issued tokens', async () => {
     const alice = randomIdentity()
 
-    // Token without act/res claims
     const token = await alice.signToken({
       payload: {
         sub: alice.id,
@@ -893,7 +870,6 @@ describe('checkDelegationChain() - depth limits (H-04)', () => {
       res: 'foo',
     } as CapabilityPayload
 
-    // Should reject: chain depth exceeds limit
     await expect(
       checkDelegationChain({ payload: finalPayload, capabilities: [...capabilities].reverse() }),
     ).rejects.toThrow('delegation chain exceeds maximum depth')
@@ -911,16 +887,12 @@ describe('checkDelegationChain() - depth limits (H-04)', () => {
       res: 'foo',
     } as CapabilityPayload
 
-    // Should succeed: chain depth within limit
     await expect(
       checkDelegationChain({ payload: finalPayload, capabilities: [...capabilities].reverse() }),
     ).resolves.not.toThrow()
   })
 
   test('counts the capability checkCapability peels off against maxDepth', async () => {
-    // `checkCapability` splits `cap` into a head it verifies itself and a tail it hands to
-    // `checkDelegationChain`, so the bound applied to the tail alone admitted one more link than
-    // the default names. Five links must be refused at a default of four; four must pass.
     const signers = Array.from({ length: 6 }, () => randomIdentity())
     const capabilities = await buildDelegationChain(signers)
     const invocation = {
@@ -964,12 +936,10 @@ describe('checkDelegationChain() - depth limits (H-04)', () => {
 
     const reversed = [...capabilities].reverse()
 
-    // Should reject: custom limit of 2
     await expect(
       checkDelegationChain({ payload: finalPayload, capabilities: reversed, maxDepth: 2 }),
     ).rejects.toThrow('delegation chain exceeds maximum depth')
 
-    // Should succeed: custom limit of 10
     await expect(
       checkDelegationChain({ payload: finalPayload, capabilities: reversed, maxDepth: 10 }),
     ).resolves.not.toThrow()
@@ -979,9 +949,6 @@ describe('checkDelegationChain() - depth limits (H-04)', () => {
 describe('isCapabilityToken() - type validation (M-04)', () => {
   const identity = randomIdentity()
 
-  // Signs a canonical capability payload, brands it via verifyToken, then
-  // mutates the payload in-place so the WeakSet brand (keyed on object
-  // identity) survives the override.
   async function makeToken(payload: Record<string, unknown>) {
     const signed = await identity.signToken({
       payload: {
@@ -997,11 +964,8 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
   }
 
   test('rejects token with non-string iss', async () => {
-    // Note: isSignedToken (called by isVerifiedToken) also validates iss as a
-    // string, so this case is caught at the isSignedToken layer rather than
-    // isCapabilityToken's own check. The result is still false.
     const token = await makeToken({
-      iss: 123, // Override default string iss
+      iss: 123,
       sub: 'did:test:456',
       aud: 'did:test:789',
       act: 'test',
@@ -1011,11 +975,9 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
   })
 
   test('rejects token with non-string aud', async () => {
-    // Note: isSignedToken also validates aud as a string when present, so this
-    // case is caught at the isSignedToken layer. Result is still false.
     const token = await makeToken({
       sub: 'did:test:456',
-      aud: 123, // Should be string
+      aud: 123,
       act: 'test',
       res: 'foo',
     })
@@ -1023,10 +985,8 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
   })
 
   test('rejects token with non-string sub', async () => {
-    // Note: isSignedToken also validates sub as a string when present, so this
-    // case is caught at the isSignedToken layer. Result is still false.
     const token = await makeToken({
-      sub: { id: '456' }, // Should be string
+      sub: { id: '456' },
       aud: 'did:test:789',
       act: 'test',
       res: 'foo',
@@ -1038,7 +998,7 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
     const token = await makeToken({
       sub: 'did:test:456',
       aud: 'did:test:789',
-      act: 123, // Should be string or string[]
+      act: 123,
       res: 'foo',
     })
     expect(isCapabilityToken(token)).toBe(false)
@@ -1049,7 +1009,7 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
       sub: 'did:test:456',
       aud: 'did:test:789',
       act: 'test',
-      res: { path: 'foo' }, // Should be string or string[]
+      res: { path: 'foo' },
     })
     expect(isCapabilityToken(token)).toBe(false)
   })
@@ -1078,7 +1038,7 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
     const token = await makeToken({
       sub: 'did:test:456',
       aud: 'did:test:789',
-      act: ['read', 123], // Invalid: number in array
+      act: ['read', 123],
       res: 'foo',
     })
     expect(isCapabilityToken(token)).toBe(false)
@@ -1104,7 +1064,6 @@ describe('TOCTOU time consistency (M-05)', () => {
       res: 'foo',
     } as CapabilityPayload
 
-    // Should pass with explicit atTime
     expect(() => assertValidDelegation({ from, to, atTime: fixedTime })).not.toThrow()
   })
 
@@ -1118,7 +1077,6 @@ describe('TOCTOU time consistency (M-05)', () => {
       iat: now() - 10,
     } as CapabilityPayload
 
-    // Should pass: iat is in the past, no expiration
     await expect(checkDelegationChain({ payload, capabilities: [] })).resolves.not.toThrow()
   })
 })
@@ -1181,20 +1139,13 @@ describe('assertValidPattern() (M-06)', () => {
   })
 
   test('accepts a key fragment, which a revoke permission names as its resource', () => {
-    // A `did:kokuin:` `rev` may target a key, spelled `#<multibase key>`, and the revoke permission
-    // is `{ act: 'revoke', res: <target> }`. Without `#` the only grant that could authorise
-    // revoking a key would be `res: '*'` — a wildcard has to be a whole component — so delegating
-    // "retire this one leaked key" would have meant delegating "revoke anything".
     expect(() => {
       return assertValidPattern('#z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK')
     }).not.toThrow()
-    // Still not a licence for wildcards inside a component.
     expect(() => assertValidPattern('#z6Mk*')).toThrow('Invalid pattern')
   })
 
   test('a key fragment matches itself and nothing else', () => {
-    // `#` is inert to the matcher: components are compared whole. Asserted rather than assumed,
-    // because widening the character class is only safe if it adds no matching behaviour.
     const key = '#z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
     const other = '#z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG'
     expect(
@@ -1209,7 +1160,6 @@ describe('assertValidPattern() (M-06)', () => {
         granted: { act: 'revoke', res: other },
       }),
     ).toBe(false)
-    // A wildcard still covers it, and the fragment does not become one.
     expect(
       hasPermission({
         expected: { act: 'revoke', res: key },
@@ -1229,7 +1179,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
   test('creates capability when signer is the subject (root capability)', async () => {
     const alice = randomIdentity()
 
-    // Alice creates a capability for herself - always allowed
     const cap = await createCapability({
       signer: alice,
       payload: {
@@ -1248,7 +1197,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
     const alice = randomIdentity()
     const bob = randomIdentity()
 
-    // Alice creates root capability for Bob
     const rootCap = await createCapability({
       signer: alice,
       payload: {
@@ -1259,7 +1207,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
       },
     })
 
-    // Bob can delegate to Carol with valid parent
     const carol = randomIdentity()
     const delegatedCap = await createCapability({
       signer: bob,
@@ -1286,21 +1233,20 @@ describe('createCapability() - delegation validation (C-03)', () => {
       payload: {
         sub: alice.id,
         aud: bob.id,
-        act: 'test/read', // Only read
+        act: 'test/read',
         res: 'foo/bar',
       },
     })
 
     const carol = randomIdentity()
 
-    // Bob tries to delegate 'write' which he doesn't have
     await expect(
       createCapability({
         signer: bob,
         payload: {
           sub: alice.id,
           aud: carol.id,
-          act: 'test/write', // Exceeds parent
+          act: 'test/write',
           res: 'foo/bar',
         },
         header: undefined,
@@ -1313,7 +1259,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
     const alice = randomIdentity()
     const bob = randomIdentity()
 
-    // Bob tries to delegate for Alice without providing a parent capability
     await expect(
       createCapability({
         signer: bob,
@@ -1330,7 +1275,7 @@ describe('createCapability() - delegation validation (C-03)', () => {
   test('rejects delegation when signer is not the parent audience', async () => {
     const alice = randomIdentity()
     const bob = randomIdentity()
-    const eve = randomIdentity() // Attacker
+    const eve = randomIdentity()
 
     const rootCap = await createCapability({
       signer: alice,
@@ -1342,7 +1287,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
       },
     })
 
-    // Eve tries to use Bob's capability
     await expect(
       createCapability({
         signer: eve,
@@ -1359,10 +1303,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
   })
 
   test('delegates from a did:kokuin: root when methods is provided, and fails without it', async () => {
-    // A DID whose keys cannot be recovered from the identifier -- the shape `did:kokuin:` has.
-    // The resolver here is a hand-built fake: this package must not depend on
-    // `@kokuin/controller`, and a real folded log would prove nothing extra about the option
-    // threading. Mirrors the idiom in `test/method-registry.test.ts`.
     const profileDID = 'did:kokuin:zTestProfile' as DIDString
     const root = createSigningIdentityForDID({ id: profileDID, privateKey: randomPrivateKey() })
     const resolver: DIDMethodResolver = {
@@ -1373,8 +1313,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
         }
         return { alg: 'EdDSA', publicKey: root.publicKey }
       },
-      // One fixed key, so historic and current coincide — but it still has to be published, since
-      // a capability is archived material and `verifyToken` asks for it.
       resolveHistoric: async ({ did }: DIDMethodResolverResolveHistoricParams) => {
         if (did !== profileDID) {
           throw new Error(`Unknown DID: ${did}`)
@@ -1410,8 +1348,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
     expect(delegated.payload.iss).toBe(bob.id)
     expect(delegated.payload.sub).toBe(profileDID)
 
-    // Without the registry, the did:kokuin: parent capability cannot be verified at all -- an
-    // implementation that ignores `methods` here would pass the assertion above but not this one.
     await expect(
       createCapability({
         signer: bob,
@@ -1428,9 +1364,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
   })
 
   test('delegates from a did:peer:4 short-form root when cache is provided, and fails without it', async () => {
-    // The same resolution gap `methods` closes for did:kokuin: exists for a did:peer:4 short
-    // form the verifier has not seen yet -- `cache` and `resolver` travel with `methods` on
-    // `CreateCapabilityOptions` for that reason.
     const alice = await createIdentity({
       keys: [{ purpose: 'sig', alg: 'EdDSA' }],
       didMethod: 'peer:4',
@@ -1441,8 +1374,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
     })
     const carol = randomIdentity()
 
-    // Alice signs with her short form: without a cache entry or resolver, nothing can turn that
-    // short form back into her signing key.
     const rootCap = await alice.signToken({
       payload: { sub: alice.id, aud: bob.id, act: '*', res: 'foo/*' },
       embedLongForm: false,
@@ -1450,9 +1381,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
     const cache = createInMemoryDIDCache()
     await cache.set({ shortForm: alice.id, doc: alice.doc })
 
-    // Note: no `resolver` anywhere in this test -- this isolates `cache` from `resolver`, so a
-    // future implementation that forwards `resolver` but not `cache` cannot pass this test by
-    // accident.
     const delegated = await createCapability({
       signer: bob,
       payload: { sub: alice.id, aud: carol.id, act: 'test/read', res: 'foo/bar' },
@@ -1460,13 +1388,9 @@ describe('createCapability() - delegation validation (C-03)', () => {
       parentCapability: stringifyToken(rootCap),
       cache,
     })
-    // First contact with carol: bob's own signer embeds his long form, unrelated to the option
-    // under test.
     expect(delegated.payload.iss).toBe(bob.longForm)
     expect(delegated.payload.sub).toBe(alice.id)
 
-    // Without the cache, an implementation that ignores it here would pass the assertion above
-    // but not this one.
     await expect(
       createCapability({
         signer: bob,
@@ -1478,9 +1402,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
   })
 
   test('delegates from a did:peer:4 short-form root when resolver is provided, and fails without it', async () => {
-    // Isolates `resolver` from `cache`: no `cache` anywhere in this test, on either call, so a
-    // resolver-only path is the only way the short-form root capability's issuer can resolve.
-    // Models the sibling resolver-only case in `test/revocation.test.ts`.
     const alice = await createIdentity({
       keys: [{ purpose: 'sig', alg: 'EdDSA' }],
       didMethod: 'peer:4',
@@ -1488,8 +1409,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
     const bob = randomIdentity()
     const carol = randomIdentity()
 
-    // Alice signs with her short form: without a resolver (or a cache entry), nothing can turn
-    // that short form back into her signing key.
     const rootCap = await alice.signToken({
       payload: { sub: alice.id, aud: bob.id, act: '*', res: 'foo/*' },
       embedLongForm: false,
@@ -1507,8 +1426,6 @@ describe('createCapability() - delegation validation (C-03)', () => {
     expect(delegated.payload.iss).toBe(bob.id)
     expect(delegated.payload.sub).toBe(alice.id)
 
-    // Without the resolver, an implementation that ignores it here would pass the assertion
-    // above but not this one.
     await expect(
       createCapability({
         signer: bob,
@@ -1728,7 +1645,6 @@ describe('verifyToken hook', () => {
       verifyToken: verifyTokenHook,
     })
 
-    // Should be called for both tokens in the chain
     expect(verifyTokenHook).toHaveBeenCalledTimes(2)
   })
 
@@ -1755,7 +1671,6 @@ describe('verifyToken hook', () => {
     })
 
     const verifyTokenHook = vi.fn(async () => {
-      // Simulate async revocation check
       await new Promise((resolve) => setTimeout(resolve, 1))
     })
 
@@ -1770,8 +1685,6 @@ describe('verifyToken hook', () => {
 })
 
 describe('checkCapability() - a capability presented directly rather than invoked', () => {
-  // A capability carries no invocation token, so its own payload is what reaches `checkCapability`.
-  // Its own claims are the last hop of the chain and have to bind like any other link's.
   async function presented(): Promise<{
     root: OwnIdentity
     manager: OwnIdentity
@@ -1782,9 +1695,7 @@ describe('checkCapability() - a capability presented directly rather than invoke
     const root = randomIdentity()
     const manager = randomIdentity()
     const device = randomIdentity()
-    // One stamp: reading the clock per token lets a second boundary push the child past its parent.
     const exp = now() + 3600
-    // root → manager: write anything. manager → device: write `doc/1` only.
     const parent = stringifyToken(
       await createCapability({
         signer: root,
@@ -1822,8 +1733,6 @@ describe('checkCapability() - a capability presented directly rather than invoke
 
   test('a request the presented capability does not name is refused, whatever its parent grants', async () => {
     const { leaf } = await presented()
-    // The parent grants `write *`, so before the presented capability's own `res` was checked this
-    // was accepted — the narrowing at the last hop was a no-op.
     await expect(
       checkCapability({ permission: { act: 'write', res: 'doc/999' }, payload: leaf as never }),
     ).rejects.toThrow('Invalid capability: permission not granted')
@@ -1831,8 +1740,6 @@ describe('checkCapability() - a capability presented directly rather than invoke
 
   test('an action the presented capability does not name is refused', async () => {
     const { root, manager, device, parent } = await presented()
-    // Hand-signed: the mint path refuses a different action, and an attacker holding the key
-    // signs whatever it likes. Only `act` differs from the capability the mint path would produce.
     const widened = await manager.signToken({
       payload: {
         sub: root.id,
@@ -1850,8 +1757,6 @@ describe('checkCapability() - a capability presented directly rather than invoke
 
   test('the parent still has to cover the presented capability, not merely the request', async () => {
     const { root, manager, device, parent } = await presented()
-    // A leaf claiming more than its parent granted: `delete` was never delegated. The request is
-    // within the leaf, so only the leaf-against-parent comparison can refuse it.
     const overreaching = await manager.signToken({
       payload: {
         sub: root.id,
@@ -1885,8 +1790,6 @@ describe('checkCapability() - a capability presented directly rather than invoke
         },
       }),
     )
-    // The invocation shape: `act`/`res` absent, authority entirely in `cap`. Dropping the pair is
-    // no escape — the leaf capability of the chain is what the request is checked against.
     const invocation = { iss: device.id, sub: root.id, cap: [capability] }
     await expect(
       checkCapability({ permission: { act: 'write', res: 'doc/1' }, payload: invocation as never }),
@@ -1900,10 +1803,6 @@ describe('checkCapability() - a capability presented directly rather than invoke
   })
 
   describe('its own time claims, one at a time', () => {
-    // A presented capability never passes through `verifyToken` here — the caller verified it and
-    // handed over the payload — and the chain walk starts at its parent, so nothing else in this
-    // package looks at these three. Each row moves exactly one claim; the parent is minted sound
-    // and identical every time, so a rejection is the claim under test and nothing around it.
     const reference = 1700000000
 
     async function leafWith(claims: Record<string, unknown>): Promise<CapabilityPayload> {
@@ -1922,8 +1821,6 @@ describe('checkCapability() - a capability presented directly rather than invoke
           },
         }),
       )
-      // Hand-signed: the mint path would refuse some of these outright, and what is under test is
-      // the verifier rather than the minter.
       const leaf = await manager.signToken({
         payload: {
           sub: root.id,
@@ -1996,8 +1893,6 @@ describe('assertCapabilityToken with non-token input', () => {
 
 describe('audienceConfirmation()', () => {
   test('encodes the key exactly as a controller log encodes `k`', () => {
-    // The two packages share the format, not the code (importing the controller's encoder from here
-    // would cycle), so this is what keeps a log and a capability comparable by eye.
     const { publicKey } = randomIdentity()
     expect(audienceConfirmation({ alg: 'EdDSA', publicKey })).toEqual({
       kid: encodeKey({ publicKey, alg: 'EdDSA' }),

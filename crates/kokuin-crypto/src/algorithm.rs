@@ -139,7 +139,6 @@ impl fmt::Debug for AgreementAlgorithm {
     }
 }
 
-// Match TypeScript Object.entries(CODECS) ordering for cross-language table comparisons.
 pub const SIGNATURE_ALGORITHMS: &[Algorithm] = &[Algorithm::Es256, Algorithm::Ed25519];
 pub const AGREEMENT_ALGORITHMS: &[AgreementAlgorithm] = &[AgreementAlgorithm::X25519];
 

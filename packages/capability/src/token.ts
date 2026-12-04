@@ -12,7 +12,6 @@ export function isCapabilityToken<Payload extends CapabilityPayload>(
 
   const payload = token.payload as Record<string, unknown>
 
-  // Validate required string fields
   if (typeof payload.iss !== 'string') {
     return false
   }
@@ -23,7 +22,6 @@ export function isCapabilityToken<Payload extends CapabilityPayload>(
     return false
   }
 
-  // Validate act and res are string or string[]
   if (!isStringOrStringArray(payload.act)) {
     return false
   }

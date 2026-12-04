@@ -669,7 +669,6 @@ describe('revocation, visibility and key locks', () => {
       const fresh = memoryStore()
       expect(reasons(await fresh.apply([undo]))).toEqual(['unauthorized'])
       const context = visibility(peer.store)
-      // Visibility uses a transaction-bound port too.
       await peer.store.transaction(async (tx) => {
         expect(
           await definition('vault.wrapping', peer).visibleTo?.({

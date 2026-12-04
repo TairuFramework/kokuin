@@ -78,9 +78,6 @@ describe('verifyReset()', () => {
     expect(await verifyReset({ signed: tampered, inception: inception.event })).toBe(false)
   })
 
-  // `p`/`s`/`g` and the revealed recovery key stay exactly as createReset produced them, and the
-  // event is re-signed with the real recovery private key over the tampered bytes — so only a
-  // dedicated `ka` check, not a chain/recovery/signature failure, can reject these.
   test('rejects a reset publishing no key agreement key', async () => {
     const { inception } = await setup()
     const signed = await createReset({ seed, profile: 0, gen: 1 })
@@ -111,11 +108,6 @@ describe('verifyReset()', () => {
     ).toBe(false)
   })
 
-  // A blind reset carries `d: []`, no `m` and no seal — that is what makes "blind reset" mean the
-  // same bytes for every holder of the same seed, which the branch selector relies on to treat two
-  // blind resets at one generation as idempotent rather than as a fork. A reset may instead carry a
-  // whole snapshot, `m` and `d` together; half of one is refused. Each body below is re-signed by the
-  // real recovery key, so only a dedicated check can reject it.
   test('rejects a reset carrying a deny set but no member list', async () => {
     const { inception } = await setup()
     const signed = await createReset({ seed, profile: 0, gen: 1 })
@@ -179,15 +171,6 @@ describe('verifyReset()', () => {
 })
 
 describe('the recovery commitment is fixed at inception', () => {
-  // `RotateEvent` used to carry an optional `r` documented as a recovery-commitment update. Nothing
-  // verified it and nothing read it: `verifyReset` checks `inception.r` and only that, so the
-  // original recovery key could never be retired while `KeyState.recovery` reported a replacement.
-  // The field is gone, and the fold refuses an event that carries one rather than ignoring it —
-  // a member the fold silently drops is the same lie in a different place.
-  //
-  // The alternative (a recovery co-signature on a rotate that moves `r`) was rejected: a reset
-  // anchors to the inception precisely so a root holding nothing but its seed can author one with
-  // no log knowledge or availability, and a movable commitment makes the root read the log first.
   const target = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 
   test('a rotate carrying `r` is refused, at every position and by both verifiers', async () => {
@@ -222,7 +205,6 @@ describe('the recovery commitment is fixed at inception', () => {
       index: 1,
     })
 
-    // Control: the identical body without `r`, signed by the same key. The rejection is the member.
     const plain = { ...rot.event }
     const control = {
       event: plain,
@@ -252,7 +234,6 @@ describe('the recovery commitment is fixed at inception', () => {
         inception: inception.event,
       }),
     ).toBe(false)
-    // Control: the same reset without the member verifies and folds.
     expect(await verifyReset({ signed, inception: inception.event })).toBe(true)
     expect((await foldLog({ did, input: { chain: [inception, signed], events: [] } })).ok).toBe(
       true,
@@ -260,8 +241,6 @@ describe('the recovery commitment is fixed at inception', () => {
   })
 
   test('`KeyState.recovery` is the inception commitment at every position of a mixed log', async () => {
-    // Including across a reset, which opens a new generation under the same root — and this is the
-    // value `verifyReset` enforces, so the state and the verifier agree by construction now.
     const { inception, did } = await setup()
     const rot = await createRotate({
       seed,
@@ -298,8 +277,6 @@ describe('the recovery commitment is fixed at inception', () => {
     expect(result.states.map((state) => state.recovery)).toEqual(
       result.states.map(() => inception.event.r),
     )
-    // And the value is the digest of the key `recoveryPath` derives, which is what a restored
-    // mnemonic reproduces without the log.
     const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
     expect(inception.event.r).toBe(
       digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' })),

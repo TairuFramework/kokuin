@@ -106,7 +106,6 @@ function migrations(ctx: MigrationContext): Record<string, Migration> {
   }
 }
 
-/** Register separately to keep local-only databases free of replicated state. */
 export const vaultRecordsStoreDefinition: StoreDefinition<VaultRecordsTables, VaultDatabase> = {
   name: VAULT_RECORDS_STORE,
   dependsOn: ['vault'],
@@ -131,7 +130,6 @@ export async function getVaultRecordsStore({
   const storage = (await provider.getStore(VAULT_RECORDS_STORE)) as VaultDatabase
 
   if (opKind !== undefined) {
-    // Bind without vault key locks, before any caller transaction can apply records.
     await withStoreTransaction(storage.db, async (db) => {
       await db
         .insertInto('vault_record_domain')

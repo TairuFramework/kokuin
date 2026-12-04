@@ -4,8 +4,6 @@ import type { GetStore } from '../src/entry.js'
 import { BrowserKeyEntry } from '../src/entry.js'
 import { generateKeyRecord, getES256PublicKey, type StoredKeyRecord } from '../src/utils.js'
 
-// --- Mock IDB helpers ---
-
 function createMockGetStore(): {
   getStore: GetStore
   data: Map<string, unknown>
@@ -55,8 +53,6 @@ function createMockGetStore(): {
   return { getStore, data, abortNextWrite: () => (abortNext = true) }
 }
 
-// --- Utils tests (real SubtleCrypto) ---
-
 describe('generateKeyRecord()', () => {
   test('generates a suite-tagged Ed25519 key record', async () => {
     const record = await generateKeyRecord()
@@ -103,8 +99,6 @@ describe('getES256PublicKey()', () => {
     expect(pk1).toEqual(pk2)
   })
 })
-
-// --- Entry tests (mock IDB) ---
 
 describe('BrowserKeyEntry', () => {
   let getStore: GetStore
@@ -177,8 +171,6 @@ describe('BrowserKeyEntry', () => {
     expect(data.has('k')).toBe(false)
   })
 })
-
-// --- Store tests ---
 
 describe('BrowserKeyStore', () => {
   test('entry() returns BrowserKeyEntry with correct keyID', async () => {

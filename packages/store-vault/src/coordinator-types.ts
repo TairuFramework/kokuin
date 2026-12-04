@@ -24,7 +24,6 @@ import type {
   VaultStoreAPI,
 } from './types.js'
 
-/** Unsigned operation requests never fabricate record signatures, including replicated reads. */
 export type CredentialAuthorityRequest =
   | RecordAuthorityRequest
   | {
@@ -87,7 +86,6 @@ export type EntryReissue = { entryID: string; contentHLC?: string; consumer?: un
 
 export type RotateKeyParams = OpenKeyParams & {
   sourceVersion?: number
-  /** Trust supplied secrets only when a retained DID factor cannot be opened by this identity. */
   trustUnverifiableSecrets?: boolean
   excludedRecipients: ReadonlyArray<string>
   reissue: ReadonlyArray<EntryReissue>
@@ -119,7 +117,6 @@ type CommonParams = YieldOptions & {
   authority: CredentialAuthority
   nextHLC(): Promise<string>
   methods?: VaultMethods
-  /** Overrides methods with a registry for the store's provider. */
   methodsFor?: VaultMethodsFor
   cache?: KeyCacheParams
   authorizeEquivalentBranch?(request: {
@@ -141,7 +138,6 @@ export type VaultCoordinatorParams = CommonParams &
   )
 
 export type VaultCoordinator = {
-  /** Replicated mode only. Receipt remains subject to the records authority callback. */
   get records(): VaultRecords
   createKey(params: CreateKeyParams): Promise<KeyAddress>
   openKey(params: OpenKeyParams): Promise<OpenedKey>

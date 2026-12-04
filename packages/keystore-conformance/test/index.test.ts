@@ -10,8 +10,6 @@ import {
 type MemoryKeyEntryParams = { keyID: string; keys: Map<string, Uint8Array> }
 type CollidingKeyEntryParams = { keyID: string; keys: Map<string, Uint8Array>; slot: string }
 
-// --- A correct reference implementation ---
-
 class MemoryKeyEntry implements MutableKeyEntry<Uint8Array> {
   #keyID: string
   #keys: Map<string, Uint8Array>
@@ -67,19 +65,12 @@ function sameBytes({ a, b }: { a: Uint8Array; b: Uint8Array }): boolean {
   return a.length === b.length && a.every((byte, i) => byte === b[i])
 }
 
-// --- Broken implementations the suite MUST reject ---
-
-/** Returns the wrong keyID — the deterministic package's real bug. */
 class WrongKeyIDStore extends MemoryKeyStore {
   entry(keyID: string): MemoryKeyEntry {
     return super.entry(`prefixed/${keyID}`)
   }
 }
 
-/**
- * Reports the correct keyID and caches entries correctly, but every entry reads and
- * writes the same underlying slot — the electron "two keys in one store" bug.
- */
 class CollidingKeyEntry implements MutableKeyEntry<Uint8Array> {
   #keyID: string
   #keys: Map<string, Uint8Array>
@@ -136,7 +127,6 @@ class CollidingKeyStore implements KeyStore<Uint8Array, CollidingKeyEntry> {
   }
 }
 
-/** Fresh entry object on every call — per-entry concurrency state (the provide lock) cannot survive. */
 class UncachedEntryStore implements KeyStore<Uint8Array, MemoryKeyEntry> {
   #keys = new Map<string, Uint8Array>()
   entry(keyID: string): MemoryKeyEntry {
@@ -144,14 +134,13 @@ class UncachedEntryStore implements KeyStore<Uint8Array, MemoryKeyEntry> {
   }
 }
 
-/** No lock: concurrent provideAsync generates two keys and loses one. */
 class RacyKeyEntry extends MemoryKeyEntry {
   async provideAsync(): Promise<Uint8Array> {
     const existing = await this.getAsync()
     if (existing != null) {
       return existing
     }
-    await new Promise((resolve) => setTimeout(resolve, 0)) // widen the window
+    await new Promise((resolve) => setTimeout(resolve, 0))
     const privateKey = crypto.getRandomValues(new Uint8Array(32))
     await this.setAsync(privateKey)
     return privateKey

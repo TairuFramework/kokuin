@@ -1,16 +1,4 @@
 import type { CryptoProvider } from '@kokuin/crypto'
-/**
- * JWE encryption for kokuin tokens.
- *
- * ## Installation
- *
- * ```sh
- * npm install @kokuin/jwe
- * ```
- *
- * @module jwe
- */
-
 import {
   type AgreementAlgorithm,
   createUnsignedToken,
@@ -65,15 +53,7 @@ export type EncryptOptions = {
 }
 
 export type SharedSecretResult = {
-  /**
-   * The raw X25519 ECDH output. **Not** uniformly random — run it through a KDF with your own
-   * domain separation before using it as a key.
-   */
   sharedSecret: Uint8Array
-  /**
-   * Send this to the recipient. They recover the same `sharedSecret` bytes with
-   * `identity.agreeKey({ ephemeralPublicKey })`.
-   */
   ephemeralPublicKey: Uint8Array
 }
 
@@ -89,10 +69,6 @@ function lengthPrefixed(data: Uint8Array): Uint8Array {
   return concatBytes([prefix, data])
 }
 
-/**
- * Concat KDF per RFC 7518 Section 4.6.2.
- * Single SHA-256 iteration (sufficient for 256-bit keys).
- */
 export function concatKDF(params: ConcatKDFParams): Uint8Array {
   const { sharedSecret, keyLength, algorithmID, partyUInfo, partyVInfo } = params
   const encoder = new TextEncoder()
@@ -102,10 +78,8 @@ export function concatKDF(params: ConcatKDFParams): Uint8Array {
   const apv = lengthPrefixed(partyVInfo)
   const keyDataLen = uint32BE(keyLength)
 
-  // round = 1 (single iteration for 256-bit key)
   const round = uint32BE(1)
 
-  // Hash(round || sharedSecret || algID || apu || apv || keyDataLen)
   const parts = [round, sharedSecret, algID, apu, apv, keyDataLen]
   return sha256(concatBytes(parts)).slice(0, keyLength / 8)
 }
@@ -143,18 +117,14 @@ function encryptWithX25519(recipientPublicKey: Uint8Array, plaintext: Uint8Array
 
   const encodedHeader = b64uFromJSON(protectedHeader as unknown as Record<string, unknown>)
 
-  // AAD is the ASCII bytes of the encoded header (per RFC 7516 Section 5.1 step 14)
   const aad = new TextEncoder().encode(encodedHeader)
 
   const cipher = gcm(cek, iv, aad)
   const ciphertextWithTag = cipher.encrypt(plaintext)
 
-  // Split ciphertext and tag (GCM tag is last 16 bytes)
   const ciphertext = ciphertextWithTag.slice(0, ciphertextWithTag.length - 16)
   const tag = ciphertextWithTag.slice(ciphertextWithTag.length - 16)
 
-  // JWE Compact Serialization: header.encryptedKey.iv.ciphertext.tag
-  // For ECDH-ES direct, encrypted key is empty
   return [encodedHeader, '', toB64U(iv), toB64U(ciphertext), toB64U(tag)].join('.')
 }
 
@@ -168,8 +138,6 @@ function resolveX25519Key(recipient: Uint8Array | string): { key: Uint8Array; id
   if (isPeer4(recipient)) {
     const shortForm = getPeer4ShortForm(recipient)
     if (recipient === shortForm) {
-      // The doc lives in the long form. Resolving a short form needs a DIDResolver, which
-      // this sync constructor cannot await — so say so, rather than failing as a bad DID.
       throw new Error(
         `Cannot encrypt to a did:peer:4 short form: ${shortForm}. Pass the long form, which carries the document.`,
       )
@@ -189,28 +157,6 @@ function resolveX25519Key(recipient: Uint8Array | string): { key: Uint8Array; id
   throw new Error(`Unsupported DID algorithm for encryption: ${algorithm}`)
 }
 
-/**
- * Perform X25519 key agreement with a recipient DID, without building a JWE. Resolves the agreement
- * key by the same rule `createTokenEncrypter` uses (a did:peer:4's published `keyAgreement` key, or a
- * `did:key`'s birationally derived one), generates a single-use ephemeral pair, and returns the ECDH
- * output; the ephemeral private key never leaves this function.
- *
- * The recipient recovers the identical bytes with `identity.agreeKey({ ephemeralPublicKey })` and no
- * `kid` — the sender always resolves the *first* published `keyAgreement` key, so a different `kid`
- * on a multi-KEM identity silently recovers different bytes.
- *
- * Anonymous — it authenticates nothing about the sender, only that the recipient can recover the
- * secret. Bind `ephemeralPublicKey` and the recipient DID into your KDF's info/context. The result is
- * a raw ECDH output, not a key: run it through a KDF.
- *
- * ```ts
- * const { sharedSecret, ephemeralPublicKey } = deriveSharedSecret(recipientDID)
- * // ship ephemeralPublicKey alongside whatever the secret protects
- * ```
- *
- * @param recipient a `did:key` EdDSA DID, or a `did:peer:4` **long form** — a short form throws, its
- *   agreement key living only in the long form.
- */
 export function deriveSharedSecret(recipient: string): SharedSecretResult {
   if (typeof recipient !== 'string') {
     throw new Error('deriveSharedSecret requires a DID string')
@@ -218,9 +164,6 @@ export function deriveSharedSecret(recipient: string): SharedSecretResult {
   return agreeWithKey(resolveX25519Key(recipient).key)
 }
 
-/**
- * Create a token encrypter for a recipient identified by X25519 public key or DID string.
- */
 export type CreateTokenEncrypterParams =
   | ({ recipient: Uint8Array } & EncryptOptions)
   | { recipient: string; algorithm?: 'X25519' }
@@ -248,16 +191,8 @@ export type ResolveRecipientOptions = {
   methods: MethodRegistry
 }
 
-/** Algorithms this package can encrypt with, strongest first. */
 const AGREEMENT_PREFERENCE: Array<AgreementAlgorithm> = ['X25519']
 
-/**
- * Pick the strongest supported algorithm out of a resolver's key agreement set.
- *
- * Three distinguishable failures, so a caller can tell what to do about each: nothing registered
- * for the method, a resolver that never grew key agreement, and a resolver whose keys are all
- * algorithms this package does not (yet) implement.
- */
 async function resolveViaMethodResolver(
   recipient: string,
   resolver: DIDMethodResolver,
@@ -279,27 +214,10 @@ async function resolveViaMethodResolver(
   )
 }
 
-/**
- * `did:key` and `did:peer:4` carry their own key material and never go through a registered
- * `DIDMethodResolver` — a cheap shape check, not an attempt-and-catch, so it never has to
- * interpret (or swallow) an error the sync path raised.
- */
 function isSelfContainedRecipient(recipient: string): boolean {
-  // Mirrors isPeer4's own prefix check without relying on its `value is string` predicate, which
-  // narrows a value already known to be a string to `never` on the negated branch.
   return recipient.startsWith('did:peer:4z') || recipient.startsWith('did:key:')
 }
 
-/**
- * Resolve a recipient's X25519 agreement key, reaching for a registered `DIDMethodResolver`
- * only when the DID needs one.
- *
- * A resolver match is decided first and always wins. Failing that, `did:key` / `did:peer:4`
- * fall to the sync path, whose own diagnostics (a did:peer:4 short form, an unsupported
- * signature algorithm) propagate untouched — never caught here and rewritten as "no resolver".
- * Anything else with no resolver registered gets that "no resolver" error, since the sync path
- * has no way to resolve it either and would otherwise fail with an unrelated parse error.
- */
 async function resolveRecipientKey(
   recipient: string,
   options: ResolveRecipientOptions,
@@ -315,14 +233,6 @@ async function resolveRecipientKey(
   throw new Error(`Cannot encrypt: no resolver registered for ${method}`)
 }
 
-/**
- * Async sibling of {@link deriveSharedSecret} for recipients whose agreement key must be reached
- * through a registered `DIDMethodResolver` (e.g. `did:kokuin:`), in addition to the
- * self-contained DIDs `deriveSharedSecret` already handles.
- *
- * @param recipient a DID string. Self-contained DIDs (`did:key`, `did:peer:4` long form) resolve
- *   the same way `deriveSharedSecret` does; any other DID is looked up in `options.methods`.
- */
 export type DeriveSharedSecretAsyncParams = { recipient: string } & ResolveRecipientOptions
 
 export async function deriveSharedSecretAsync({
@@ -336,11 +246,6 @@ export async function deriveSharedSecretAsync({
   return agreeWithKey(key)
 }
 
-/**
- * Async sibling of {@link createTokenEncrypter} for recipients whose agreement key must be
- * reached through a registered `DIDMethodResolver` (e.g. `did:kokuin:`), in addition to the
- * self-contained DIDs `createTokenEncrypter` already handles.
- */
 export type CreateTokenEncrypterAsyncParams = { recipient: string } & ResolveRecipientOptions
 
 export async function createTokenEncrypterAsync({
@@ -357,18 +262,12 @@ export async function createTokenEncrypterAsync({
   }
 }
 
-/**
- * Encrypt plaintext to JWE compact serialization using the given encrypter.
- */
 export type EncryptTokenParams = { encrypter: TokenEncrypter; plaintext: Uint8Array }
 
 export async function encryptToken({ plaintext, encrypter }: EncryptTokenParams): Promise<string> {
   return encrypter.encrypt(plaintext)
 }
 
-/**
- * Decrypt a JWE compact serialization string.
- */
 export type DecryptTokenParams = { decrypter: KeyAgreementIdentity; jwe: string }
 
 export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Promise<Uint8Array> {
@@ -412,10 +311,8 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
   const ciphertext = fromB64U(encodedCiphertext)
   const tag = fromB64U(encodedTag)
 
-  // Reconstruct ciphertext+tag (GCM expects them concatenated)
   const ciphertextWithTag = concatBytes([ciphertext, tag])
 
-  // AAD is the ASCII bytes of the encoded header
   const aad = new TextEncoder().encode(encodedHeader)
 
   const cipher = gcm(cek, iv, aad)
@@ -441,9 +338,6 @@ export type UnwrapOptions = YieldOptions & {
   verifiers?: Verifiers
 }
 
-/**
- * Wrap a payload into a token string according to the specified envelope mode.
- */
 export type WrapEnvelopeParams = {
   mode: EnvelopeMode
   payload: Record<string, unknown>
@@ -457,7 +351,6 @@ export async function wrapEnvelope({
   switch (mode) {
     case 'plain': {
       const token = createUnsignedToken({ payload, header: options.header })
-      // Append empty signature segment for RFC 7519 unsecured JWT format (header.payload.)
       return `${stringifyToken(token)}.`
     }
     case 'jws': {
@@ -498,9 +391,6 @@ export async function wrapEnvelope({
   }
 }
 
-/**
- * Unwrap a token string, auto-detecting the envelope mode from its structure.
- */
 export type UnwrapEnvelopeParams = { message: string } & UnwrapOptions
 
 export async function unwrapEnvelope({
@@ -511,7 +401,6 @@ export async function unwrapEnvelope({
   const verifiers = { ...options.verifiers }
   const parts = message.split('.')
   if (parts.length === 5) {
-    // JWE outer → jws-in-jwe mode
     if (options.decrypter == null) throw new Error('Decrypter required for JWE message')
     const decrypted = await decryptToken({ decrypter: options.decrypter, jwe: message })
     const jwsString = new TextDecoder().decode(decrypted)
@@ -519,7 +408,6 @@ export async function unwrapEnvelope({
     return { payload: token.payload as Record<string, unknown>, mode: 'jws-in-jwe' }
   }
   if (parts.length === 3) {
-    // JWT: could be plain, jws, or jwe-in-jws
     const token = await verifyToken({
       token: message,
       crypto,

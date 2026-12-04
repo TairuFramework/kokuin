@@ -1,6 +1,3 @@
-//! A content-addressed store of did:peer:4 documents, keyed by short form, as
-//! `packages/token/src/cache.ts`.
-
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
@@ -9,18 +6,12 @@ use serde_json::Value;
 use crate::TokenError;
 use crate::peer4::{self, DEFAULT_MAX_DOC_SIZE};
 
-/// A did:peer:4 document cache (TS `DIDCache`). Verification reads it before the resolver and
-/// writes a document to it only after the signature verifies.
 pub trait DIDCache {
-    /// The document cached for a short form.
     fn get(&self, short_form: &str) -> Option<Value>;
 
-    /// Store a document. Implementations must refuse a document that does not hash to
-    /// `short_form`.
     fn set(&self, short_form: &str, doc: &Value) -> Result<(), TokenError>;
 }
 
-/// The default bound on [`InMemoryDIDCache`] entries.
 pub const DEFAULT_MAX_ENTRIES: usize = 10_000;
 
 #[derive(Default)]
@@ -41,15 +32,12 @@ impl Entries {
     }
 }
 
-/// An in-memory [`DIDCache`] that checks the short form against each document it stores and evicts
-/// the least recently used entry beyond its bound (`createInMemoryDIDCache`).
 pub struct InMemoryDIDCache {
     max_entries: usize,
     entries: Mutex<Entries>,
 }
 
 impl InMemoryDIDCache {
-    /// A cache holding at most `max_entries` documents (at least 1).
     pub fn new(max_entries: usize) -> Result<Self, TokenError> {
         if max_entries < 1 {
             return Err(TokenError::invalid(
@@ -63,7 +51,6 @@ impl InMemoryDIDCache {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Entries> {
-        // A panic while holding the lock leaves the maps consistent: every mutation completes.
         self.entries
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -93,8 +80,6 @@ impl DIDCache for InMemoryDIDCache {
                 "DIDCache: short form must be a did:peer:4 identifier",
             ));
         }
-        // A caller may hand in any value: this bounds its depth before anything recurses over it,
-        // then its size before the linear encode below.
         peer4::assert_doc_within_max_size(doc, DEFAULT_MAX_DOC_SIZE)?;
         if peer4::encode(doc)?.short_form != short_form {
             return Err(TokenError::invalid(

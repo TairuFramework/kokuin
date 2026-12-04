@@ -52,8 +52,6 @@ export class BrowserKeyEntry implements MutableKeyEntry<StoredKeyRecord> {
         getRequest.onsuccess = () => {
           const existing = getRequest.result as StoredKeyRecord | undefined
           if (existing != null) {
-            // A stored record ALWAYS wins over the freshly generated one — including a
-            // legacy ES256 record. Overwriting it would change the identity's DID.
             result = existing
           } else {
             store.put(generated, this.#keyID)

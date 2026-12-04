@@ -1,15 +1,3 @@
-/**
- * did:kokuin controller key event log.
- *
- * ## Installation
- *
- * ```sh
- * npm install @kokuin/controller
- * ```
- *
- * @module controller
- */
-
 export type {
   IsCanonicalizableParams,
   VerifyDigestParams,

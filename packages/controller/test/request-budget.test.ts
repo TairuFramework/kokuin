@@ -20,8 +20,6 @@ import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
 
-// Counts every signature check the fold asks for, so "not re-verified" is asserted on work done
-// rather than on elapsed time.
 const checks = vi.hoisted(() => ({ count: 0 }))
 vi.mock('../src/epoch-events.js', async (importOriginal) => {
   const actual = await importOriginal<typeof epochEventsModule>()
@@ -74,7 +72,6 @@ async function revoke(
   })
 }
 
-// Signed once: deriving the root key per forgery made fixture setup, not the fold, the slow part.
 const template = await createRevoke({
   did,
   head,
@@ -83,7 +80,6 @@ const template = await createRevoke({
   target: 'did:key:zForged',
 })
 
-/** A root-shaped revoke under a signature that does not verify: a forgery no key went into. */
 function forged(i: number): SignedEvent<EpochEvent> {
   return { event: { ...template.event, x: `did:key:zForgedOther${i}` }, sigs: template.sigs }
 }
@@ -134,15 +130,11 @@ describe('the failed-signature budget', () => {
 
   test('a copy is charged once per distinct signature list, and per signature it carries', async () => {
     const [one] = honest as [SignedEvent<EpochEvent>]
-    // `!` sorts before every base64url character, so these lists are checked before the genuine one.
     const bad = (i: number) => ({ event: one.event, sigs: [`!${String(i).padStart(4, '0')}`] })
-    // Distinct forged lists sorting before the genuine one are each checked and charged.
     const distinct = Array.from({ length: MAX_FAILED_SIGNATURES + 1 }, (_, i) => bad(i))
     expect((await foldLog({ did, input: { chain, events: [one, ...distinct] } })).ok).toBe(false)
-    // One forged list repeated is checked once.
     const repeated = Array.from({ length: 4 * MAX_FAILED_SIGNATURES }, () => bad(0))
     expect((await foldLog({ did, input: { chain, events: [one, ...repeated] } })).ok).toBe(true)
-    // A copy carrying several signatures is charged for each.
     const wide = (i: number) => ({ ...forged(i), sigs: Array.from({ length: 16 }, () => 'AAAA') })
     const few = Array.from({ length: MAX_FAILED_SIGNATURES / 16 }, (_, i) => wide(i))
     expect((await foldLog({ did, input: { chain, events: few } })).ok).toBe(true)
@@ -186,7 +178,6 @@ describe('held memory', async () => {
     expect(nothingNew.result.applied).toHaveLength(honest.length)
     expect(checks.count).toBe(0)
 
-    // Presented again, a held event still costs nothing: the held copy answers for it.
     await authoritativeLog({
       did,
       loaded: { chain, events: honest },
@@ -195,7 +186,6 @@ describe('held memory', async () => {
     })
     expect(checks.count).toBe(0)
 
-    // Only what is new is checked.
     const fresh = await revoke('did:key:zThree')
     const grown = await authoritativeLog({
       did,
@@ -251,7 +241,6 @@ describe('held memory', async () => {
       context: 'test',
     })
     expect(same.log).toBe(stored)
-    // A copy with equal content, as a store re-reads it, is recognised too.
     const reread = JSON.parse(JSON.stringify(stored)) as ControllerLog
     expect(
       (

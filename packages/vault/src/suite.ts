@@ -28,7 +28,6 @@ type DeriveKEKParams = {
 }
 type EntryAADParams = { suiteID: number; keyID: string; keyVersion: number; entryID: string }
 
-/** X25519 / HKDF-SHA256 / Argon2id / A256GCM. */
 export const SUITE_VAULT_1 = 1
 
 const IV_LENGTH = 12
@@ -48,7 +47,6 @@ export type Argon2Cost = {
   p: number
 }
 
-/** Memory KiB, passes, lanes. Costs are per wrapping, independent of suite version. */
 export const DEFAULT_ARGON2_COST: Argon2Cost = { m: 19456, t: 2, p: 1 }
 
 function invalidArgon2Cost(cost: Argon2Cost): string | null {
@@ -106,9 +104,7 @@ export type WrapResult = {
 }
 
 export type UnwrapParams = CryptoOptions & {
-  /** Trusted local state or authenticated metadata, independent of presented descriptors. */
   expectedDescriptorDigest?: string
-  /** Informational digest from the presented wrapping, never used as a trust anchor. */
   descriptorDigest?: string
   identity: KeyAgreementIdentity | null
   descriptors: Array<FactorDescriptor>
@@ -138,7 +134,6 @@ export type DecryptEntryParams = {
   entryID: string
 }
 
-// Factor order, wrapping salt, and suite/key/version binding are part of the wire scheme.
 function deriveKEK({
   secrets,
   wrappingID,
@@ -151,7 +146,6 @@ function deriveKEK({
   return hkdf(sha256, concatBytes(...secrets), fromUTF(wrappingID), info, CONTENT_KEY_LENGTH)
 }
 
-// Canonical object keys, ordered descriptors.
 function wrappingAAD(descriptors: Array<FactorDescriptor>): Uint8Array {
   return fromUTF(canonicalStringify(descriptors))
 }
@@ -248,7 +242,6 @@ async function secretFactorForRecipient(
   return await argon2idAsync(input, decodedSalt, { m, t, p, dkLen: FACTOR_SECRET_LENGTH })
 }
 
-// A PIN requires device possession; a passphrase alone does not substitute for it.
 export function validateFactorList(kinds: Array<string>): void {
   if (kinds.length === 0) {
     throw new InvalidVaultFactors({ reason: 'a wrapping needs at least one factor' })
@@ -423,7 +416,6 @@ const suite1: VaultSuite = {
     try {
       return gcm(kek, params.iv, wrappingAAD(params.descriptors)).decrypt(params.wrappedKey)
     } catch (cause) {
-      // A tag failure cannot attribute corruption versus a wrong secret, including DID-only wraps.
       // biome-ignore lint/style/useErrorCause: the params object forwards options.cause.
       throw new VaultSecretRejected({
         kinds: userSuppliedKinds,

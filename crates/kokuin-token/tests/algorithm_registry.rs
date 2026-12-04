@@ -89,8 +89,6 @@ fn caps_encoded_keys_at_the_table_maximum() {
             .to_string(),
         "Invalid verification method: key too large"
     );
-    // Peer resolution leaves length validation to signature verification; a short key reaches
-    // codec rejection under the shipped cap, unlike the full 72-character TEST encoding.
     let short_key = &signer.public_key[..32];
     let short_bytes = [TEST.descriptor().multicodec, short_key].concat();
     let short_doc = json!({
@@ -151,7 +149,6 @@ fn checks_did_key_lengths_per_algorithm() {
                 did_key::decode(&did).unwrap_err().to_string(),
                 "Invalid DID format: key too large"
             );
-            // The shipped cap rejects this encoding before key-length validation.
             let mut wide_table = table.clone();
             static WIDE_ES256: std::sync::LazyLock<kokuin_crypto::SignatureDescriptor> =
                 std::sync::LazyLock::new(|| kokuin_crypto::SignatureDescriptor {

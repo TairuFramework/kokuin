@@ -24,7 +24,6 @@ async function foldDeviceChain(
   const chain = snapshotLog({ chain: input, events: [] }).chain
   const folded = await foldLog({ ...options, did, input: { chain, events: [] } })
   if (!folded.ok) return folded
-  // Only an inception at index zero advances state. Later non-critical inceptions are skipped.
   const index = chain.findIndex(({ event }, index) => event.t !== (index === 0 ? 'icp' : 'rot'))
   return index === -1
     ? folded
@@ -36,10 +35,6 @@ function deniesSubject(deny: ReadonlySet<string>, subject: string): boolean {
   return [...deny].some((entry) => normalizeDID(entry) === canonical)
 }
 
-/**
- * Every same-generation rotate newly denying `subject`, in chain order, or an empty array for an
- * invalid chain. A subject revoked, cleared by a reset and revoked again yields both indices.
- */
 export async function deviceRevokeIndices({
   did,
   chain: suppliedChain,
@@ -67,7 +62,6 @@ export async function deviceRevokeIndices({
   return indices
 }
 
-/** First same-generation rotate newly denying `subject`, or undefined for an invalid chain. */
 export async function deviceRevokeIndex({
   did,
   chain,
@@ -85,7 +79,6 @@ export type CreateDeviceRevokeParams = CryptoOptions & {
   subject: string
 }
 
-/** Carry the folded snapshot forward in a rotate, adding one previously undenied subject. */
 export async function createDeviceRevoke({
   seed,
   profile,

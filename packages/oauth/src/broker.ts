@@ -2,7 +2,6 @@ import { fetchOAuthJSON } from './http.js'
 import type { BrokerAuthorizeResult, OAuthBrokerTransport } from './types.js'
 
 export type CreateHTTPBrokerTransportParams = {
-  /** A resolver runs on every request, so the URL can change after the transport is created. */
   baseURL: string | (() => string | Promise<string>)
   fetch: typeof globalThis.fetch
 }

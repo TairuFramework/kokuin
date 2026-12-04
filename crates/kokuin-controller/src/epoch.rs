@@ -1,6 +1,3 @@
-//! Epoch events and the epoch merge, as `packages/controller/src/epoch-events.ts` (the verifying
-//! half) and `packages/controller/src/epoch.ts`.
-
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
@@ -19,36 +16,22 @@ use crate::members::{RootKeySet, denial_targets_member, is_root_key, member_carr
 use crate::ordered::{OrderedMap, OrderedSet};
 use crate::policy::{CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS};
 
-/// A member-signed add (`ADD_NOT_ROOT`).
 pub const ADD_NOT_ROOT: &str = "only root may add a member";
-/// An add pinning a root key (`ADD_KEY_IS_ROOT`).
 pub const ADD_KEY_IS_ROOT: &str = "member key is a root key";
-/// An add whose DID does not carry exactly its pin (`ADD_DID_MISMATCH`).
 pub const ADD_DID_MISMATCH: &str = "member DID does not carry its key";
-/// An add a denial in its causal past targets (`ADD_KEY_DENIED`).
 pub const ADD_KEY_DENIED: &str = "member is denied in the causal state";
-/// An add of a key an effective member already pins (`ADD_KEY_ALREADY_MEMBER`).
 pub const ADD_KEY_ALREADY_MEMBER: &str = "member key is already an effective member";
-/// A member renewing itself (`SELF_RENEW`).
 pub const SELF_RENEW: &str = "a member may not renew itself";
-/// A member removing itself (`SELF_REMOVE`).
 pub const SELF_REMOVE: &str = "a member may not remove itself";
-/// A renew or remove naming an unknown add (`UNKNOWN_MEMBER`).
 pub const UNKNOWN_MEMBER: &str = "target is not a member of the causal state";
-/// A member revoke targeting a member (`MEMBER_REVOKES_MEMBER`).
 pub const MEMBER_REVOKES_MEMBER: &str = "a member may not revoke a member";
-/// A revoke denying a published root key (`REVOKE_NAMES_ROOT_KEY`).
 pub const REVOKE_NAMES_ROOT_KEY: &str = "revoke targets a key the chain publishes";
-/// A presentation whose failing signatures pass the limit (`TOO_MANY_FAILED_SIGNATURES`).
 pub const TOO_MANY_FAILED_SIGNATURES: &str =
     "controller log exceeds request limits: too many signatures fail to verify";
-/// A fold-loop index off the state list: a broken invariant (`INTERNAL_FOLD_INVARIANT`).
 pub const INTERNAL_FOLD_INVARIANT: &str = "internal fold invariant: missing event or prior state";
 
-/// Epoch limits. Lowering `max_epoch_events` is test-only in TS (`EpochLimits`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EpochLimits {
-    /// Applied events past which the epoch is saturated.
     pub max_epoch_events: usize,
 }
 
@@ -60,20 +43,13 @@ impl Default for EpochLimits {
     }
 }
 
-/// [`fold_epoch_detailed`]'s answer (`FoldEpochDetail`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct EpochDetail {
-    /// The anchor merged with the epoch.
     pub head: KeyState,
-    /// Applied digests, parents first, ties by ascending digest.
     pub applied: Vec<String>,
-    /// Well-formed events whose parents never all applied.
     pub pending: usize,
-    /// Refusals, counted by distinct event.
     pub rejected: usize,
-    /// Why each refused or pending event did not apply, by digest.
     pub reasons: BTreeMap<String, String>,
-    /// The copy that verified, for each applied digest.
     pub authentic: HashMap<String, Value>,
 }
 
@@ -104,7 +80,6 @@ fn has_type_fields(event: &Value) -> bool {
     }
 }
 
-/// Whether `value` has the shape of a signed epoch event (`isEpochEventShape`).
 pub fn is_epoch_event_shape(value: &Value) -> bool {
     let (Some(Value::Object(_)), Some(event @ Value::Object(_))) =
         (Some(value), prop(value, "event"))
@@ -144,13 +119,11 @@ pub fn is_epoch_event_shape(value: &Value) -> bool {
     canonical_text(event).is_some_and(|text| text.len() <= MAX_EVENT_BYTES)
 }
 
-/// Who an epoch signature is checked against (`EpochSignatureSigner`).
 enum EpochSigner<'a> {
     Root(&'a [String]),
     Member(&'a str),
 }
 
-/// Whether `signed` verifies under `signer`, the kind agreeing with `by` (`verifyEpochSignature`).
 fn verify_epoch_signature(signed: &Value, signer: &EpochSigner<'_>) -> bool {
     let (Some(event @ Value::Object(_)), Some(Value::Array(sigs))) =
         (prop(signed, "event"), prop(signed, "sigs"))
@@ -173,7 +146,6 @@ fn verify_epoch_signature(signed: &Value, signer: &EpochSigner<'_>) -> bool {
     }
 }
 
-/// What one epoch accumulates: a join-semilattice (`EpochState`).
 #[derive(Clone, Default)]
 struct EpochState {
     added: OrderedMap<MemberEntry>,
@@ -183,7 +155,6 @@ struct EpochState {
 }
 
 impl EpochState {
-    /// `self` becomes the join of itself and `other` (`joinInto`).
     fn join(&mut self, other: &EpochState) {
         for (add, entry) in other.added.iter() {
             self.added.insert(add.clone(), entry.clone());
@@ -236,7 +207,6 @@ struct Candidate {
     authentic: Option<Value>,
 }
 
-/// Among the copies that verify, the one whose signature list sorts first (`canonicalCopy`).
 fn canonical_copy(
     copies: &[Value],
     verifies: impl Fn(&Value) -> bool,
@@ -273,8 +243,6 @@ fn num_field(event: &Value, key: &str) -> f64 {
     prop(event, key).and_then(Value::as_f64).unwrap_or_default()
 }
 
-/// Judge `candidate` against the state its parents established: its own effect, or the reason it
-/// is refused (`evaluate`).
 fn evaluate(
     candidate: &mut Candidate,
     causal: &EpochState,
@@ -389,8 +357,6 @@ fn evaluate(
     }
 }
 
-/// Merge the current epoch into the chain's last state (`foldEpochDetailed`). Invalid entries are
-/// counted and dropped; the one refusal is the failed-signature request limit.
 pub fn fold_epoch_detailed(
     did: &str,
     chain_states: &[KeyState],
@@ -431,7 +397,6 @@ pub fn fold_epoch_detailed(
         None
     };
 
-    // 1. Triage: memory first, then the presentation.
     let mut candidates: OrderedMap<Candidate> = OrderedMap::new();
     let mut other_epochs: HashSet<String> = HashSet::new();
     let mut counted: HashSet<String> = HashSet::new();
@@ -506,7 +471,6 @@ pub fn fold_epoch_detailed(
             .unwrap_or_default()
     };
 
-    // Parents: a cross-epoch parent refuses the child, judged before any edge is registered.
     let cross_epoch: Vec<String> = candidates
         .values()
         .filter(|candidate| {
@@ -553,7 +517,6 @@ pub fn fold_epoch_detailed(
         }
     }
 
-    // Kahn's algorithm, smallest ready digest first.
     let anchor_after = EpochState::of_anchor(anchor);
     let mut after: HashMap<String, EpochState> = HashMap::new();
     let mut unread: HashMap<String, usize> = HashMap::new();
@@ -669,7 +632,6 @@ pub fn fold_epoch_detailed(
     })
 }
 
-/// Insert `digest` into `sorted`, keeping ascending order (`insertSorted`).
 fn insert_sorted(sorted: &mut Vec<String>, digest: String) {
     let at = sorted.partition_point(|item| compare_utf16(item, &digest).is_lt());
     sorted.insert(at, digest);

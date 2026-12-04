@@ -15,17 +15,9 @@ const [service, keyID, startFile, readyFile, lockPath] = args as [
 ]
 
 async function waitForStart(): Promise<void> {
-  // Warm the keyring path first: the first async read spins up the thread pool and the D-Bus
-  // session, and that one-off cost would otherwise skew which racer reads first.
   await new AsyncEntry(service, `${keyID}.warmup`).getPassword()
-  // Announce readiness, then wait for the parent's start file. The parent waits for both ready
-  // files first, so both processes enter provideAsync together instead of whenever each
-  // finishes starting up.
   writeFileSync(readyFile, '')
-  while (!existsSync(startFile)) {
-    // Spin without sleeping: a timer tick of skew is enough for one racer's read to land after
-    // the other's write, and then there is no race to observe.
-  }
+  while (!existsSync(startFile)) {}
 }
 
 async function main(): Promise<void> {

@@ -43,7 +43,6 @@ test('the keystore signs through the Node-API provider', async () => {
     await kokuin.sign({ test: 'OK' })
     return await kokuin.cryptoStatus()
   })
-  // The provider falls back to nodeCrypto when the binary does not load, which signs just as well.
   expect(status.failure).toBeUndefined()
   expect(status.backend).toBe('napi')
   expect(status.signCount).toBe(1)

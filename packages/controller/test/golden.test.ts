@@ -32,11 +32,6 @@ import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolverWithin } from '../src/resolver.js'
 
-// Golden vectors for the Rust port (`crates/kokuin-controller`). Every log here is built by the
-// real TS builders from fixed seeds: the root from `seed` through the controller's own derivation,
-// management devices from a `@kokuin/deterministic` HD key store. Each case names its `kind`, the
-// function the Rust runner calls with `input`.
-
 const file = fileURLToPath(new URL('./golden/controller.json', import.meta.url))
 const CONTEXT = 'Controller resolver'
 const seed = new Uint8Array(32).fill(1)
@@ -274,7 +269,6 @@ async function resolveCase(name: string, params: ResolveInput): Promise<GoldenCa
 
 const b64u = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url')
 
-/** A compact token over fixed JSON, signed with `privateKey`: no clock-dependent claims. */
 function signRaw(header: Record<string, unknown>, payload: unknown, privateKey: Uint8Array) {
   const data = `${b64u({ typ: 'JWT', alg: 'EdDSA', ...header })}.${b64u(payload)}`
   const signature = ed25519.sign(Buffer.from(data), privateKey)
@@ -306,7 +300,6 @@ async function tokenCase(name: string, params: TokenInput): Promise<GoldenCase> 
   return { name, input: { kind: 'token', ...input }, expected }
 }
 
-/** Sign `event` with `keys`: for bodies no builder writes (a malformed or unauthorised event). */
 async function signed(event: unknown, keys: Array<Uint8Array>): Promise<SignedEvent> {
   return {
     event,
@@ -323,7 +316,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   const icp = await createInception({ seed, profile })
   const did = didFromInception(icp.event)
   const rot1 = await createRotate({ seed, profile, did, prior: icp.event, snapshot: empty })
-  // Retires the inception key: a key-target denial the rest of the generation must keep.
   const rot2 = await createRotate({
     seed,
     profile,
@@ -336,7 +328,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   const d2 = await device('2')
   const d3 = await device('3')
 
-  // --- Genesis, rotation, reset -----------------------------------------------------------------
   cases.push(await foldCase('genesis: inception only', did, { chain: [icp], events: [] }))
   cases.push(
     await foldCase('rotation: two rotates retiring the inception key', did, {
@@ -355,7 +346,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     await foldCase('genesis: inception of another DID', did, { chain: [other], events: [] }),
   )
 
-  // --- Malformed and badly signed chain events --------------------------------------------------
   cases.push(await foldCase('chain: empty log', did, { chain: [], events: [] }))
   const malformedLog = { chain: 'x', events: [] } as unknown as ControllerLog
   cases.push(await foldCase('chain: malformed log', did, malformedLog))
@@ -471,7 +461,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // --- Device add and revoke: the epoch ---------------------------------------------------------
   const head0 = await foldLog({ did, input: { chain: [icp], events: [] } })
   if (!head0.ok) throw new Error('inception does not fold')
   const base = { did, head: head0.head }
@@ -531,7 +520,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // Refusals, one per rule, each with its reason.
   const selfRenew = await createRenew({
     ...base,
     parents: [a1],
@@ -668,7 +656,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // --- Epoch transitions ------------------------------------------------------------------------
   const epochHead = await foldLog({ did, input: { chain: [icp], events: [add1, add2, rev2] } })
   if (!epochHead.ok) throw new Error('device epoch does not fold')
   const settle = await createRotate({
@@ -725,7 +712,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // --- Saturation and request limits ------------------------------------------------------------
   const limits = { MAX_EPOCH_EVENTS: 2 }
   cases.push(
     await epochCase('saturation: three applied events over a limit of two', {
@@ -788,7 +774,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // --- History: truncation, forks, resets -------------------------------------------------------
   cases.push(
     await authoritativeCase('history: truncated chain is refused', {
       did,
@@ -873,7 +858,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // --- Resolver members -------------------------------------------------------------------------
   const rotated = { chain: [icp, rot1, rot2], events: [] }
   const kid = (key: string) => ({ kid: `#${key}` })
   const resolveCalls: Array<[string, ControllerLog, ResolveCall]> = [
@@ -1010,7 +994,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // --- Tokens issued by the did:kokuin controller -----------------------------------------------
   const payload = { iss: did, sub: did, hello: 'world' }
   const tokenAt = (
     gen: number,
@@ -1046,7 +1029,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     cases.push(await tokenCase(name, { token, logs: logs(log), historic }))
   }
 
-  // --- Root-chain device revocation -------------------------------------------------------------
   const deviceRevoke = await createDeviceRevoke({
     seed,
     profile,
@@ -1090,9 +1072,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
       expected: await deviceRevokeIndices(input),
     })
   }
-  // --- A rotated-away key revoked by an epoch `rev` ---------------------------------------------
-  // The device-revocation path for a key the chain no longer publishes: no settlement, only a root
-  // revoke in the current epoch, which the historic scan must honour.
   const rotatedOnce = await foldLog({ did, input: { chain: [icp, rot1], events: [] } })
   if (!rotatedOnce.ok) throw new Error('rotation does not fold')
   const epochRevoke = await createRevoke({
@@ -1125,8 +1104,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // --- Inception position ---------------------------------------------------------------------
-  // `verifyInception` refuses any position but (0, 0), and anything that is not a number there.
   const k00 = rootKey(0, 0)
   for (const [label, patch] of [
     ['a string generation', { g: '0' }],
@@ -1143,7 +1120,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     )
   }
 
-  // --- did:peer:4 members (after @kokuin/controller-conformance) --------------------------------
   const peerDoc = (keys: Array<string>): DIDDoc => {
     return {
       '@context': ['https://www.w3.org/ns/did/v1'],
@@ -1157,8 +1133,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   const d4 = await device('4')
   const peer4 = peerOf([d4.key])
   const peer4Short = peer4.slice(0, peer4.indexOf(':', 'did:peer:4'.length))
-  // A second authentication key carrying an Ed25519 codec over the wrong length: one short enough
-  // to be read (two keys, so not the pin alone), and one past the 64-character bound, never read.
   const oddKey = (length: number) =>
     encodeKey({ publicKey: new Uint8Array(length).fill(5), alg: 'EdDSA' })
   expect(oddKey(40).length).toBeLessThanOrEqual(64)
@@ -1262,7 +1236,6 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   return cases
 }
 
-// The whole suite folds a few hundred logs; under a parallel package run it outlasts the default.
 const TIMEOUT = 60_000
 
 test(

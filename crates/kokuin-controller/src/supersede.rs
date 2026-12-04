@@ -1,5 +1,3 @@
-//! Branch selection between root chains, as `packages/controller/src/supersede.ts`.
-
 use std::collections::HashSet;
 
 use serde_json::Value;
@@ -9,41 +7,27 @@ use crate::fold::{KeyState, fold_chain};
 use crate::js::prop;
 use crate::log::{snapshot_entries, unchanged_entries};
 
-/// Where two branches disagree (`Duplicity`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Duplicity {
-    /// Generation of the divergence, or `-1` for a failure that is not a fork.
     pub generation: f64,
-    /// Sequence of the divergence, or `-1`.
     pub seq: f64,
-    /// The two conflicting digests at the divergence, sorted.
     pub digests: [String; 2],
 }
 
-/// Why branch selection named no winner (`ResolveFailure`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResolveFailure {
-    /// Two events the controller cannot both have authored at one position.
     Duplicity,
-    /// Nothing presented folded.
     NoValidBranch,
 }
 
-/// What [`resolve_branches`] answers (`ResolveResult`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ResolveResult {
-    /// The authoritative chain, and how many state-advancing events losers carried.
     Winner {
-        /// The winning chain.
         winner: Vec<Value>,
-        /// Discarded events of losing chains.
         superseded: usize,
     },
-    /// No winner.
     Failed {
-        /// Why.
         failure: ResolveFailure,
-        /// Where, for a duplicity.
         duplicity: Duplicity,
     },
 }
@@ -58,7 +42,6 @@ fn no_position() -> Duplicity {
 
 #[derive(Clone)]
 struct FoldedBranch {
-    /// Which presented chain this is.
     source: usize,
     branch: Vec<Value>,
     states: Vec<KeyState>,
@@ -67,7 +50,6 @@ struct FoldedBranch {
 
 impl FoldedBranch {
     fn head(&self) -> &KeyState {
-        // A folded chain has at least its inception's state.
         &self.states[self.states.len() - 1]
     }
 
@@ -100,7 +82,6 @@ fn last_digest(folded: &FoldedBranch) -> String {
         .unwrap_or_default()
 }
 
-/// Which of two branches folding to one head to keep: a total order (`preferred`).
 fn preferred(candidate: &FoldedBranch, incumbent: &FoldedBranch) -> bool {
     if candidate.branch.len() != incumbent.branch.len() {
         return candidate.branch.len() < incumbent.branch.len();
@@ -117,7 +98,6 @@ fn common_spine(a: &FoldedBranch, b: &FoldedBranch) -> usize {
     j
 }
 
-/// Walk the contenders down to one, deciding at each divergence (`resolveContenders`).
 fn resolve_contenders(mut group: Vec<FoldedBranch>) -> Result<FoldedBranch, Duplicity> {
     while group.len() > 1 {
         let pivot = &group[0];
@@ -162,8 +142,6 @@ fn resolve_contenders(mut group: Vec<FoldedBranch>) -> Result<FoldedBranch, Dupl
     group.into_iter().next().ok_or_else(no_position)
 }
 
-/// Pick the authoritative root chain among `chains` (`resolveBranches`): the highest folded
-/// generation wins; within it, chains are compared where they diverge.
 pub fn resolve_branches(did: &str, chains: &[Vec<Value>]) -> ResolveResult {
     let snapshots: Vec<Vec<Value>> = chains.iter().map(|chain| snapshot_entries(chain)).collect();
     let valid: Vec<FoldedBranch> = snapshots
@@ -178,7 +156,6 @@ pub fn resolve_branches(did: &str, chains: &[Vec<Value>]) -> ResolveResult {
     match select_winner(valid) {
         Ok((source, superseded)) => {
             let snapshot = &snapshots[source];
-            // The presented chain itself when snapshotting changed nothing it carries.
             let winner = if unchanged_entries(snapshot, &chains[source]) {
                 chains[source].clone()
             } else {
@@ -194,7 +171,6 @@ fn failed(failure: ResolveFailure, duplicity: Duplicity) -> ResolveResult {
     ResolveResult::Failed { failure, duplicity }
 }
 
-/// The winning chain's index among those presented, and the superseded count.
 fn select_winner(valid: Vec<FoldedBranch>) -> Result<(usize, usize), ResolveResult> {
     if valid.is_empty() {
         return Err(failed(ResolveFailure::NoValidBranch, no_position()));

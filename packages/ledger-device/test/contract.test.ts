@@ -6,7 +6,6 @@ import { CLA, INS } from '../src/apdu.js'
 import { createLedgerIdentityProvider } from '../src/provider.js'
 import type { LedgerTransport } from '../src/types.js'
 
-// Fixed test private key (simulates what's on the Ledger at a given path)
 const TEST_PRIVATE_KEY = ed25519.utils.randomSecretKey()
 const TEST_PUBLIC_KEY = ed25519.getPublicKey(TEST_PRIVATE_KEY)
 
@@ -51,8 +50,6 @@ function createMockTransport(): LedgerTransport {
 
 describe('ledger implements IdentityProvider and neither storage type', () => {
   test('conforms to IdentityProvider structurally', () => {
-    // A compile-time assertion: if the return type ever stops satisfying IdentityProvider,
-    // test:types fails. The runtime check below is the belt to that suspenders.
     const provider: IdentityProvider<FullIdentity> = createLedgerIdentityProvider({
       transport: createMockTransport(),
     })
@@ -65,10 +62,6 @@ describe('ledger implements IdentityProvider and neither storage type', () => {
       unknown
     >
 
-    // This is the contract working, not an omission. There is no key material to get, set,
-    // or remove: the private key is generated on-device and never leaves it. Under the old
-    // contract this backend would have had to "conform" by throwing from setAsync — which is
-    // exactly the lie the faceted contract exists to remove.
     expect(provider.entry).toBeUndefined()
     expect(provider.getAsync).toBeUndefined()
     expect(provider.setAsync).toBeUndefined()

@@ -53,7 +53,6 @@ function rowKey(type: string, owner: string, id: string): string {
   return JSON.stringify([type, owner, id])
 }
 
-/** A store that counts writes, so a test can prove a proof is never stored. */
 function memoryStore(initial: ReadonlyArray<SignedRecord> = []) {
   const rows = new Map(
     initial.map((record) => [rowKey(record.type, record.owner, record.id), record]),
@@ -79,7 +78,6 @@ function memoryStore(initial: ReadonlyArray<SignedRecord> = []) {
 
 let tick = 0
 
-/** The op hash a record op is addressed by, framed as the op module frames it. */
 function opHashOf(opJWT: string): string {
   return toB64U(blake3(fromUTF(`${opJWT.length}:${opJWT}`), { dkLen: 32 }))
 }
@@ -111,7 +109,6 @@ async function makeRecord({
   }
 }
 
-/** A wrapping needs the key branch at its own version, as the credential types will. */
 function wrappingDefinition(owner: string): RecordTypeDefinition {
   return {
     type: WRAPPING,
@@ -174,7 +171,6 @@ function contextFor(
     requester: { peerDID: requester.peerDID, controllerDID: requester.controllerDID ?? null },
     proofs: options.proofs ?? [],
     store: options.store,
-    // The same authorizer apply runs, as a responder binds it.
     authorizeProof: async ({ record, stored }) => {
       const op = await verifySignedRecord({ record, opKind: TEST_OP_KIND })
       return (
@@ -191,7 +187,6 @@ function contextFor(
         }))
       )
     },
-    // Key ids are scoped by owner: `current` is the world owner's, `currentByOwner` any other.
     currentKeyVersion: async ({ owner, keyID }) => {
       return (
         (owner === w.ownerDID ? current : (options.currentByOwner?.[owner] ?? {}))[keyID] ?? null
@@ -202,7 +197,6 @@ function contextFor(
   }
 }
 
-/** Key, branch and entries for one key at one version, all written by the owner. */
 async function keyRecords(w: World, keyID: string, version: number) {
   return {
     key: await makeRecord({ signer: w.owner, type: KEY, id: keyID, meta: { keyID, version } }),
@@ -345,7 +339,6 @@ test('a proof below the responder current key version earns no entries', async (
   }
   expect(await verifyHolderProof({ proof, ctx })).toBe(false)
   expect(await visibleTo({ record: entry, rules: ['keyHolder'], ctx })).toBe(false)
-  // The same proof at the current version earns the entry: the version alone refused it.
   const current = await make('credential.wrapping', 'wrap-1', {
     keyID: 'key-1',
     keyVersion: 3,
@@ -454,10 +447,8 @@ describe('keyHolder', () => {
     const expected = ids([one.key, one.branch, ...one.entries])
 
     expect(await visibleIDs(stored, ctx)).toEqual(expected)
-    // Eight keyHolder records, three holdings: one list, and each holding checked at most once.
     expect(lists).toBe(1)
     expect(checks).toBeLessThanOrEqual(holdings.length)
-    // Asked record by record, outside one filter call, the answers are the same.
     const oneByOne = []
     for (const record of stored)
       if (await visibleTo({ record, rules: RULES[record.type] ?? [], ctx })) oneByOne.push(record)
@@ -534,10 +525,8 @@ describe('keyHolder', () => {
       const [header, body] = genuine.opJWT.split('.')
       const other = await wrappingFor({ w, keyID: 'key-1', version: 3, recipient: w.cDID })
       const signature = other.opJWT.split('.')[2]
-      // B's claim under a signature made over C's, with an op hash that matches the token.
       const opJWT = `${header}.${body}.${signature}`
       const forged = { ...genuine, opJWT, opHash: opHashOf(opJWT) }
-      // Even an authorizer that accepts anything does not rescue a bad signature.
       const ctx: VisibilityContext = {
         ...contextFor(w, { peerDID: w.b.id }, { store, proofs: [forged] }),
         authorizeProof: async () => true,
@@ -558,7 +547,6 @@ describe('keyHolder', () => {
 
     test('the type authorizer refuses its issuer', async () => {
       const { w, one, store } = await setup()
-      // Signed by B itself, claiming the owner's authority it does not have.
       const selfIssued = await makeRecord({
         signer: w.b,
         type: WRAPPING,
@@ -590,7 +578,6 @@ describe('keyHolder', () => {
       const { store } = memoryStore([one.key, one.branch, ...one.entries, two.branch])
       const keyTwo = await wrappingFor({ w, keyID: 'key-2', version: 3, recipient: w.bDID })
       const ctx = contextFor(w, { peerDID: w.b.id }, { store, proofs: [keyTwo] })
-      // Valid for key-2, and still earns nothing for key-1.
       expect(await verifyHolderProof({ proof: keyTwo, ctx })).toBe(true)
       expect(
         await visibleTo({ record: one.entries[0] as SignedRecord, rules: ['keyHolder'], ctx }),
@@ -649,7 +636,6 @@ describe('keyHolder', () => {
     test('its key-branch dependency is at another version', async () => {
       const w = world()
       const one = await keyRecords(w, 'key-1', 3)
-      // A branch row under the version-3 id that signs for version 2.
       const misfiled = await makeRecord({
         signer: w.owner,
         type: BRANCH,
@@ -670,7 +656,6 @@ describe('keyHolder', () => {
 
     test('it is a record of a type that does not prove holding', async () => {
       const { w, one, store } = await setup()
-      // A revocation names a key and a recipient too, and must never count as a wrapping.
       const revocation = await makeRecord({
         signer: w.owner,
         type: REVOCATION,
@@ -750,7 +735,6 @@ describe('keyHolder', () => {
   })
 
   describe('with a permissive authorizer and no dependencies, a proof still earns nothing when', () => {
-    /** Only the proof checks themselves stand between the requester and the entries. */
     async function bareContext(w: World, proofs: ReadonlyArray<SignedRecord>) {
       const { store } = memoryStore()
       const bare: RecordTypeDefinition = {
@@ -803,7 +787,6 @@ describe('keyHolder', () => {
   })
 
   describe('a holding is bound to the record owner and the stored row', () => {
-    /** Owner binding as a real authorizer does it: any op whose owner is its signer. */
     function permissive(w: World): RecordTypeDefinition {
       return {
         ...wrappingDefinition(w.ownerDID),
@@ -837,11 +820,9 @@ describe('keyHolder', () => {
           store,
           proofs: [selfSigned],
           definition: permissive(w),
-          // Even a responder that knows B's own key-1 at the same version.
           currentByOwner: { [w.bDID]: { 'key-1': 3 } },
         },
       )
-      // A well-formed holding of B's own key-1, which is not the owner's key-1.
       expect(await verifyHolderProof({ proof: selfSigned, ctx })).toBe(true)
       expect(
         await visibleTo({ record: one.entries[0] as SignedRecord, rules: ['keyHolder'], ctx }),
@@ -1014,7 +995,6 @@ describe('keyHolder', () => {
     for (const keyVersion of [3.5, 1e300]) {
       expect(await verifyHolderProof({ proof: await proofAt(keyVersion), ctx })).toBe(false)
     }
-    // A guarded record whose own key version is malformed is visible to no holder.
     const entryAt = async (keyVersion: number) => {
       return await makeRecord({
         signer: w.owner,
@@ -1035,7 +1015,6 @@ describe('keyHolder', () => {
     const w = world()
     const other = randomIdentity()
     const otherDID = normalizeDID(other.id)
-    // Both owners name a key `key-1`; the world owner's is at version 2, the other's at 5.
     const ownerEntry = await makeRecord({
       signer: w.owner,
       type: ENTRY,
@@ -1146,7 +1125,6 @@ describe('sharedWith', () => {
         sharedWithGroups: ['g2'],
       },
     })
-    // Fields of the wrong shape: a bare DID where a list belongs, a number as a group id.
     const bareDID = await makeRecord({
       signer: w.owner,
       type: SHARED,
@@ -1183,7 +1161,6 @@ describe('owner offline', () => {
     const bWrapping = await wrappingFor({ w, keyID: 'key-1', version: 3, recipient: w.bDID })
     const cWrapping = await wrappingFor({ w, keyID: 'key-1', version: 3, recipient: w.cDID })
 
-    // C, a co-recipient, holds its own wrapping and never B's.
     const cHolds = [one.key, one.branch, ...one.entries, cWrapping]
     const atC = memoryStore(cHolds)
     const bAsksC = contextFor(w, { peerDID: w.b.id }, { store: atC.store, proofs: [bWrapping] })
@@ -1196,7 +1173,6 @@ describe('owner offline', () => {
     expect(toB.map((record) => record.opHash)).not.toContain(bWrapping.opHash)
     expect(atC.writes).toEqual([])
 
-    // B, answering C in turn, holds its own wrapping and never serves it to C.
     const bHolds = [one.key, one.branch, ...one.entries, bWrapping]
     const atB = memoryStore(bHolds)
     const cAsksB = contextFor(w, { peerDID: w.c.id }, { store: atB.store, proofs: [cWrapping] })
@@ -1230,7 +1206,6 @@ describe('owner offline', () => {
     const v4 = await keyRecords(w, 'key-1', 4)
     const oldB = await wrappingFor({ w, keyID: 'key-1', version: 3, recipient: w.bDID })
     const cWrapping = await wrappingFor({ w, keyID: 'key-1', version: 4, recipient: w.cDID })
-    // C rotated past B to version 4; the version-3 branch is still stored.
     const cHolds = [v4.key, v3.branch, v4.branch, ...v4.entries, cWrapping]
     const { store } = memoryStore(cHolds)
     const ctx = contextFor(
@@ -1242,7 +1217,6 @@ describe('owner offline', () => {
     expect(
       await filterVisibleRecords({ records: cHolds, types: typesWithVisibility(), ctx }),
     ).toEqual([])
-    // Nor does an old wrapping for B still sitting in the responder's own store.
     const stale = memoryStore([...cHolds, oldB])
     const fromStore = contextFor(
       w,
@@ -1324,7 +1298,6 @@ describe('the responder filters before it answers', () => {
     const without = await answersFor(bare.store)
     expect(withHidden).toEqual(without)
     expect(withHidden.got).toEqual(ids(visibleSet))
-    // What B learns is the count of what it may see: two entries of key-1, nothing of key-2.
     const entries = withHidden.answers[ENTRY] as { summary: { count: number } }
     expect(entries.summary.count).toBe(2)
   })

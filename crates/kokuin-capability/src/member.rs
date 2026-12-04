@@ -1,5 +1,3 @@
-//! Chain roots issued by a management member of the subject: `src/member.ts`.
-
 use kokuin_token::{
     DIDMethodResolver, MEMBER_PIN_ALGORITHMS, MemberQuery, ResolvedSigningKey, SignatureAlgorithm,
     did_key, find_method_resolver, multibase, peer4,
@@ -11,42 +9,32 @@ use crate::audience::assert_audience_not_revoked;
 use crate::js::{display, number_string};
 use crate::time::assert_time_claims;
 
-/// Default longest `exp - iat` of a grant issued by a management member: 12 hours.
 pub const DEFAULT_MEMBER_GRANT_LIFETIME: f64 = 43_200.0;
 
-/// The subject's method cannot say who its members are.
 pub const MEMBER_GRANT_NO_RESOLVER: &str =
     "Invalid capability: the subject's method cannot resolve management members";
 
-/// The issuer is not an effective member of the subject under the `mbr` claim it names.
 pub const MEMBER_GRANT_NOT_MEMBER: &str =
     "Invalid capability: issuer is not an effective management member of the subject";
 
-/// The issuer DID does not carry exactly the key the subject's log pins for the member.
 pub const MEMBER_GRANT_KEY_MISMATCH: &str =
     "Invalid capability: issuer does not carry exactly the key the subject pins for the member";
 
-/// The grant has no `exp`, or outlives the issuer's lease.
 pub const MEMBER_GRANT_PAST_LEASE: &str =
     "Invalid capability: member grant expires after the issuer's lease";
 
-/// The grant's `exp - iat` exceeds the verifier's maximum.
 pub const MEMBER_GRANT_TOO_LONG: &str =
     "Invalid capability: member grant lifetime exceeds the maximum";
 
-/// The grant has no `iat`, so its lifetime cannot be bounded.
 pub const MEMBER_GRANT_NO_IAT: &str = "Invalid capability: member grant has no iat";
 
-/// `Number.MAX_SAFE_INTEGER`.
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
-/// A well-formed `mbr` claim: its incarnation and generation.
 struct MemberClaim<'a> {
     add: &'a str,
     generation: u64,
 }
 
-/// `isMemberClaim`: exactly `add`, a non-empty string, and `g`, a safe integer from 0.
 fn member_claim(value: Option<&Value>) -> Option<MemberClaim<'_>> {
     let claim = value?.as_object()?;
     if claim.len() != 2 {
@@ -63,9 +51,6 @@ fn member_claim(value: Option<&Value>) -> Option<MemberClaim<'_>> {
     })
 }
 
-/// The signing keys a DID carries in its identifier (`signingKeysOf`). `None` both when it carries
-/// none (TS `null`) and when it claims to carry one and does not (a TS throw): the one caller reads
-/// the two alike.
 fn signing_keys_of(did: &str) -> Option<Vec<(SignatureAlgorithm, Vec<u8>)>> {
     if did.starts_with("did:key:") {
         return did_key::decode(did).ok().map(|key| vec![key]);
@@ -94,7 +79,6 @@ fn signing_keys_of(did: &str) -> Option<Vec<(SignatureAlgorithm, Vec<u8>)>> {
     Some(keys)
 }
 
-/// Whether `iss` carries exactly `pinned` as its signing key: one key, Ed25519, byte-equal.
 fn carries_exactly(iss: Option<&Value>, pinned: &ResolvedSigningKey) -> bool {
     let Some(keys) = iss.and_then(Value::as_str).and_then(signing_keys_of) else {
         return false;
@@ -107,11 +91,6 @@ fn carries_exactly(iss: Option<&Value>, pinned: &ResolvedSigningKey) -> bool {
     }
 }
 
-/// Accept `payload` as a chain root issued by a management member of its subject. The payload's
-/// signature must already have verified against `iss`. Checked in order: `mbr` well-formed; the
-/// subject's method resolves members; the issuer is an effective member; it carries exactly the
-/// pinned key; `exp` within the lease; `iat` present and the lifetime within the maximum; the time
-/// claims; the audience not denied.
 pub(crate) fn assert_member_root(
     payload: &Value,
     time: f64,
@@ -131,7 +110,6 @@ pub(crate) fn assert_member_root(
     let subject = sub.and_then(Value::as_str).ok_or_else(no_resolver)?;
     let resolver = find_method_resolver(methods, subject).ok_or_else(no_resolver)?;
 
-    // Any refusal reads alike: the issuer is not a member this verifier can stand behind.
     let query = MemberQuery {
         did: display(iss),
         add: claim.add.to_owned(),

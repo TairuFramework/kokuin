@@ -61,7 +61,6 @@ describe('ElectronKeyStore conformance', () => {
 })
 
 describe('ElectronKeyStore adversarial input', () => {
-  // The audit's Critical #4, never tested here until now.
   test('two keyIDs in one store get two distinct keys, and neither overwrites the other', async () => {
     const store = new ElectronKeyStore({ name: 'two-keys' })
     const alice = await store.entry('alice').provideAsync()
@@ -77,14 +76,12 @@ describe('ElectronKeyStore adversarial input', () => {
       const store = new ElectronKeyStore({ name: `pollution-${keyID}` })
       const entry = store.entry(keyID)
       expect(entry.keyID).toBe(keyID)
-      // Absent before it is provided — NOT a function inherited from Object.prototype.
       expect(await entry.getAsync()).toBeNull()
 
       const key = await entry.provideAsync()
       expect(key).toHaveLength(32)
       expect(await entry.getAsync()).toEqual(key)
 
-      // And it did not corrupt the prototype of anything.
       expect(({} as Record<string, unknown>).polluted).toBeUndefined()
       expect(await store.entry('ordinary').getAsync()).toBeNull()
     },
@@ -93,7 +90,6 @@ describe('ElectronKeyStore adversarial input', () => {
   test('a corrupt stored credential throws rather than yielding a bad key', async () => {
     const store = new ElectronKeyStore({ name: 'corrupt' })
     await store.entry('user').provideAsync()
-    // Replace the ciphertext with something that is not valid base64.
     const corrupt = storeData.corrupt
     if (corrupt === undefined) throw new Error('expected corrupt store data')
     corrupt.keys = JSON.stringify({ user: 'not!valid!base64!' })

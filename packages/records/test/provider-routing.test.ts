@@ -254,7 +254,6 @@ test.each([false, true])(
   'a rejected payload hash rolls back writes and clocks with ambient transaction %s',
   async (ambient) => {
     const row = await record()
-    // A canonical HLC keeps the failure at the payload boundary.
     const claim = {
       ...claimFixture,
       hlc: HLC.serialize({ wallTime: Date.parse('2026-01-01'), counter: 0, nodeID: 'node' }),

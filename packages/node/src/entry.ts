@@ -7,7 +7,6 @@ import { withFileLock } from '@sozai/lock'
 export type NodeKeyEntryParams = {
   service: string
   keyID: string
-  /** The base64-encoded key snapshot from a `list()` credential, if any. */
   encoded?: string
   lockPath?: string
 }
@@ -20,13 +19,6 @@ export class NodeKeyEntry implements MutableKeyEntry<Uint8Array> {
   #lockPath?: string
   #service: string
   #sync?: Entry
-  // Serializes provideAsync within THIS process. Cross-process exclusion is opt-in via
-  // `lockPath`: without it, a concurrent create is unsafe, but how it fails is platform-
-  // dependent. On backends that upsert unconditionally with no compare-and-set (e.g. Linux/
-  // libsecret via @napi-rs/keyring), the loser silently overwrites, and its in-memory key is
-  // no longer what the keyring holds. On macOS Keychain, the loser's create instead throws a
-  // duplicate-item error. Either way, nothing here can be atomic across processes without a
-  // file mutex.
   #provideLock: Promise<unknown> = Promise.resolve()
 
   constructor(params: NodeKeyEntryParams) {
@@ -50,10 +42,6 @@ export class NodeKeyEntry implements MutableKeyEntry<Uint8Array> {
     return this.#sync
   }
 
-  /**
-   * The stored key, or `null` when none is stored. Throws when the keyring cannot be read
-   * (locked, or access denied), so a read failure is never mistaken for an absent key.
-   */
   get(): Uint8Array | null {
     if (this.#key != null) {
       return this.#key
@@ -98,11 +86,6 @@ export class NodeKeyEntry implements MutableKeyEntry<Uint8Array> {
     this.#key = key
   }
 
-  /**
-   * The stored key, generating one if absent. Synchronous, and therefore **not** cross-process
-   * safe — a file mutex cannot be acquired synchronously. Throws when a `lockPath` is set,
-   * rather than silently dropping the guarantee the caller asked for.
-   */
   provide(): Uint8Array {
     if (this.#lockPath != null) {
       throw new Error(
@@ -119,29 +102,19 @@ export class NodeKeyEntry implements MutableKeyEntry<Uint8Array> {
     return privateKey
   }
 
-  /** Read-if-absent, generate, write. Serialized in-process, and cross-process when `lockPath` is set. */
   provideAsync(): Promise<Uint8Array> {
     const run = this.#provideLock.then(async () => {
       const lockPath = this.#lockPath
       if (lockPath == null) {
         return await this.#provideUnlocked()
       }
-      // Acquisition is bounded and THROWS on timeout — never proceed unlocked, which would
-      // drop the guard exactly when contention is real.
       return await withFileLock(lockPath, () => this.#provideUnlocked())
     })
-    // Keep the chain alive even if this call rejects, so a failure does not wedge the lock.
     this.#provideLock = run.catch(() => undefined)
     return run
   }
 
   async #provideUnlocked(): Promise<Uint8Array> {
-    // Re-read INSIDE the lock: a peer may have written the credential while we waited. Without
-    // this the winner clobbers the peer's key, which is the loss the lock exists to prevent.
-    // Both the decoded key cache AND the encoded-ciphertext snapshot must be invalidated here —
-    // an entry obtained via list()/listAsync() carries a pre-set #encoded (from credential.password
-    // at list time), and getAsync() rehydrates from it in preference to a fresh keyring read. Leaving
-    // it set would make this re-read return the stale list-time value instead of the peer's write.
     this.#key = undefined
     this.#encoded = undefined
     const existing = await this.getAsync()

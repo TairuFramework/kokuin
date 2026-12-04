@@ -19,11 +19,6 @@ export type SignatureAlgorithm = FromSchema<typeof signatureAlgorithmSchema>
 /** @internal */
 export const validateAlgorithm = createValidator(signatureAlgorithmSchema)
 
-/**
- * The header of a signed token.
- *
- * Shared schemas support message validation.
- */
 export const signedHeaderSchema = {
   type: 'object',
   properties: {
@@ -63,9 +58,6 @@ export function createSignedHeaderValidator({
   return validator
 }
 
-/**
- * The header of an unsigned token. See {@link signedHeaderSchema} for why this is supported.
- */
 export const unsignedHeaderSchema = {
   type: 'object',
   properties: {
@@ -93,12 +85,6 @@ export const capabilitySchema = {
   anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
 } as const satisfies Schema
 
-/**
- * The registered claims a signed token carries. `additionalProperties` is open, so a consumer
- * spreads `properties` into its own object schema and concatenates `required`.
- *
- * Supported rather than internal — see {@link signedHeaderSchema}.
- */
 export const signedPayloadSchema = {
   type: 'object',
   properties: {
@@ -113,12 +99,6 @@ export const signedPayloadSchema = {
   required: ['iss'],
   additionalProperties: true,
 } as const satisfies Schema
-/**
- * The registered claims of a signed token, inferred from {@link signedPayloadSchema}.
- *
- * Supported rather than internal, and the most widely used of these: it is what a consumer
- * intersects its own payload type with to describe a token it issues or verifies.
- */
 export type SignedPayload = FromSchema<typeof signedPayloadSchema>
 
 /** @internal */

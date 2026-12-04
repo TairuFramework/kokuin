@@ -30,12 +30,10 @@ test('create a signed token and verify it', async () => {
 })
 
 test('verifyToken rejects malformed JWT strings', async () => {
-  // Too few parts
   await expect(verifyToken({ token: 'header.payload' })).rejects.toThrow('Invalid token format')
   await expect(verifyToken({ token: 'header' })).rejects.toThrow('Invalid token format')
   await expect(verifyToken({ token: '' })).rejects.toThrow('Invalid token format')
 
-  // Too many parts
   await expect(verifyToken({ token: 'a.b.c.d' })).rejects.toThrow('Invalid token format')
   await expect(verifyToken({ token: 'a.b.c.d.e' })).rejects.toThrow('Invalid token format')
 })
@@ -157,9 +155,7 @@ describe('object token signature/payload binding', () => {
   test('rejects object tokens whose data does not match the payload', async () => {
     const victim = randomIdentity()
     const attacker = randomIdentity()
-    // any token signed by the victim, e.g. a capability delegated to the attacker
     const original = await victim.signToken({ payload: { aud: attacker.id, cap: 'kv/read' } })
-    // attacker reuses the victim's signature with an arbitrary payload
     const forged = {
       header: original.header,
       payload: { iss: victim.id, aud: attacker.id, cap: 'kv/admin' },
@@ -188,7 +184,6 @@ describe('object token signature/payload binding', () => {
   test('accepts data using a different serialization of the same payload', async () => {
     const identity = randomIdentity()
     const header = { typ: 'JWT', alg: 'EdDSA' }
-    // non-canonical key order: JSON.stringify preserves insertion order (iss, b, a)
     const payload = { iss: identity.id, b: 2, a: 1 }
     const data = `${b64uFromJSON(header, false)}.${b64uFromJSON(payload, false)}`
     const signature = toB64U(ed25519.sign(fromUTF(data), identity.privateKey))
@@ -213,7 +208,6 @@ describe('verified token branding', () => {
     const signed = await identity.signToken({ payload: { test: true } })
     const verified = await verifyToken({ token: signed })
     expect(isVerifiedToken(verified)).toBe(true)
-    // round-trip through JSON, as a wire message would arrive
     const wire = JSON.parse(JSON.stringify(verified))
     expect(isVerifiedToken(wire)).toBe(false)
   })
@@ -221,7 +215,6 @@ describe('verified token branding', () => {
   test('verifyToken re-verifies tokens carrying an inbound verifiedPublicKey', async () => {
     const victim = randomIdentity()
     const signed = await victim.signToken({ payload: { test: true } })
-    // forged payload, victim signature, attacker-injected verifiedPublicKey
     const forged = {
       header: signed.header,
       payload: { ...signed.payload, admin: true },
@@ -377,10 +370,6 @@ describe('verifyToken rejects alg:none by default', () => {
   })
 
   it('rejects an unsigned object carrying a forged signature and verifiedPublicKey', async () => {
-    // The literal alg:none smuggle: an attacker hand-builds an object with a signed-looking
-    // shape (signature + verifiedPublicKey) but an alg:none header. The gate keys off the
-    // header schema and the verifiedTokens WeakSet (identity, not a spoofable field), so this
-    // is rejected as unsigned rather than trusted.
     const forged = {
       header: { typ: 'JWT', alg: 'none' },
       payload: { admin: true },
@@ -461,7 +450,6 @@ describe('verified-token re-submission', () => {
     const token = await identity.signToken({ payload: { sub: 'alice', role: 'user' } })
     const verified = await verifyToken({ token })
     expect(isVerifiedToken(verified)).toBe(true)
-    // In-process tampering: same object reference, so the WeakSet still admits it.
     ;(verified.payload as Record<string, unknown>).role = 'admin'
     await expect(verifyToken({ token: verified })).rejects.toThrow(
       'Invalid token: data does not match header and payload',
@@ -477,8 +465,6 @@ describe('verified-token re-submission', () => {
       payload: Record<string, unknown>
       data: string
     }
-    // In-process tampering that also re-derives `data` from the mutated payload: the token is
-    // self-consistent, so the re-bind must compare against the data captured at verification.
     mutable.payload.role = 'admin'
     mutable.data = `${b64uFromJSON(mutable.header)}.${b64uFromJSON(mutable.payload)}`
     await expect(verifyToken({ token: verified })).rejects.toThrow(

@@ -6,7 +6,6 @@ import { safeStorage } from 'electron'
 
 import type { KeyStorage } from './types.js'
 
-/** Encrypt raw key bytes for storage: base64(safeStorage(base64(key))). */
 function encryptKey(privateKey: Uint8Array): string {
   return toB64(safeStorage.encryptString(toB64(privateKey)))
 }
@@ -81,10 +80,6 @@ export class ElectronKeyEntry implements MutableKeyEntry<Uint8Array> {
     this.set(privateKey)
   }
 
-  /**
-   * The stored key, generating one if absent. Synchronous, and therefore **not** cross-process
-   * safe. Throws when a `lockPath` is set rather than silently dropping the guarantee.
-   */
   provide(): Uint8Array {
     if (this.#lockPath != null) {
       throw new Error(
@@ -107,10 +102,7 @@ export class ElectronKeyEntry implements MutableKeyEntry<Uint8Array> {
     return run
   }
 
-  /** Read-if-absent, generate, write. The caller owns exclusion. */
   #provideUnlocked(): Uint8Array {
-    // Drop the in-memory cache: inside the lock we must see a peer's write, not our own
-    // stale read. Without this the winner clobbers the peer's key.
     this.#key = undefined
     const existing = this.get()
     if (existing != null) {

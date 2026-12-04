@@ -55,19 +55,15 @@ describe('verifyToken with did:peer:4', () => {
       didMethod: 'peer:4',
     })
     const cache = createInMemoryDIDCache()
-    // Cold: the cache has never seen this signer, and the payload names no audience, so the
-    // long-form `iss` has to carry the document.
     const first = await identity.signToken({ payload: { sub: 'note-1' } })
     expect(first.payload.iss).toBe(identity.longForm)
     await expect(verifyToken({ token: first, cache })).resolves.toBeDefined()
-    // That verification cached the doc under the short form, so a later short-form token resolves.
     const second = await identity.signToken({
       payload: { sub: 'note-2' },
       embedLongForm: false,
     })
     expect(second.payload.iss).toBe(identity.id)
     await expect(verifyToken({ token: second, cache })).resolves.toBeDefined()
-    // ...and only because of the cache.
     await expect(verifyToken({ token: second })).rejects.toThrow(/Unknown DID/)
   })
 

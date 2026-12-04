@@ -2,7 +2,6 @@ import { digestOf, isCanonicalizable } from './canonical.js'
 import { cloneData } from './clone-data.js'
 import { type ControllerLog, isControllerLog } from './log.js'
 
-/** Own canonical bodies before verification suspends; malformed entries still reach refusal guards. */
 export function snapshotEntries(entries: Array<unknown>): Array<unknown> {
   return entries.map((entry) => {
     if (entry === null || typeof entry !== 'object') return entry
@@ -23,7 +22,6 @@ export function snapshotLog(log: ControllerLog): ControllerLog {
   }
 }
 
-/** Retain unchanged caller objects only while they still describe the authenticated snapshot. */
 export function unchangedEntries(owned: Array<unknown>, original: Array<unknown>): boolean {
   if (!Array.isArray(original) || original.length !== owned.length) return false
   return owned.every((value, index) => {

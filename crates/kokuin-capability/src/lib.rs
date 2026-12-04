@@ -1,8 +1,4 @@
 #![forbid(unsafe_code)]
-//! A Rust port of the apply-time checks of `@kokuin/capability`.
-//!
-//! It matches the TS package on the golden vectors in
-//! `packages/capability/test/golden/capability.json`.
 
 mod audience;
 mod chain;

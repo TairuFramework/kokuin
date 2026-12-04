@@ -47,7 +47,6 @@ export async function checkNativeCrypto(native: CryptoProvider): Promise<void> {
   ])
   if (JSON.stringify(results) !== '[true,false,false]')
     throw new Error('Verification batch order mismatch')
-  // Identity, mixed-order and other adversarial vectors run above through the shared corpus.
   const secret = new Uint8Array(32)
   secret[31] = 1
   const esKey = p256.getPublicKey(secret)
@@ -76,6 +75,5 @@ export async function checkNativeCrypto(native: CryptoProvider): Promise<void> {
     (await native.blake3Batch({ inputs: [], dkLen: 32 })).length !== 0
   )
     throw new Error('Empty batch mismatch')
-  // Retained output must survive subsequent native allocations and Promise settlements.
   equal(retained, expected)
 }

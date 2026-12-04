@@ -10,18 +10,9 @@ export type ProfileEntry = {
 
 const encoder = new TextEncoder()
 
-// Frozen forever: a handle a user wrote down must keep resolving to the same profile. Letters
-// that are easily confused when read aloud or handwritten are left out — no c/k or q, no i/l.
 const CONSONANTS = 'bdfghjkmnprstvwz'
 const VOWELS = 'aeou'
 
-/**
- * A three-syllable handle derived from the DID itself — no stored data, no wordlist, so a cold picker
- * can label profiles with no network or cache. Each syllable is consonant-vowel-consonant, so it is
- * pronounceable; ~30 bits across three, ample to tell a handful of profiles apart and not a security
- * boundary. The label is a function of the identifier, never the reverse (a user label must never
- * feed the DID).
- */
 export function handleForDID(did: string): string {
   const digest = sha256(encoder.encode(did))
   const pick = (alphabet: string, byte: number | undefined): string => {
@@ -41,13 +32,6 @@ export function handleForDID(did: string): string {
   return syllables.join('-')
 }
 
-/**
- * Enumerate the first `count` profiles for a seed.
- *
- * Every index yields a valid-looking DID whether or not the profile was ever used — which
- * profiles were used is not seed-derived. A picker should present all of them and let a probe
- * grey out the unused ones when a group, hub, or cache is reachable.
- */
 export type EnumerateProfilesParams = { seed: Uint8Array; count: number }
 
 export function enumerateProfiles({ count, seed }: EnumerateProfilesParams): Array<ProfileEntry> {

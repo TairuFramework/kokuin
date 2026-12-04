@@ -110,7 +110,6 @@ describe('lww', () => {
   })
 
   test('stamps order by time, not by their spelling', () => {
-    // Past year 9999 the ISO form gains a sign and two digits, so string order inverts.
     const y9999 = op('z', {
       hlc: HLC.serialize({
         wallTime: Date.parse('9999-12-31T00:00:00.000Z'),
@@ -168,7 +167,6 @@ describe('lww', () => {
 
   test('an incoming op with a non-canonical hlc cannot win, however late it looks', () => {
     const stored = op('a', { hlc: hlcAt(0) })
-    // The canonical stamp wins, but its unpadded spelling must be rejected.
     const loose = new Date(T0 + 1000).toISOString()
     const incoming = op('z', { hlc: `${loose}:1:node` })
     expect(HLC.tryParse(incoming.claim.hlc)).toBeNull()
@@ -245,7 +243,6 @@ describe('monotonic', () => {
     expect(compareRecordOps({ incoming: low, stored: high, policy: VERSIONED })).toEqual({
       status: 'noop',
     })
-    // '10' sorts before '9' as a string.
     expect(
       compareRecordOps({
         incoming: versioned('a', [10]),
@@ -456,7 +453,6 @@ describe('immutable', () => {
   )
 })
 
-// A seeded generator, so a failing permutation replays exactly.
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0
   return () => {
@@ -483,11 +479,6 @@ function arrival(ops: Array<VerifiedRecordOp>, random: () => number): Array<Veri
 
 type Terminal = { rows: Record<string, Array<string>>; conflicts: Array<string> }
 
-/**
- * What a store holds after a sequence of arrivals. Each id retains a set of branches — one,
- * unless a fork hook keeps several. An incoming op must beat every retained branch or fork
- * with it; losing to any of them drops it.
- */
 function replay(
   arrivals: Array<VerifiedRecordOp>,
   policy: MergePolicy,
@@ -585,8 +576,6 @@ describe('every arrival order converges', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const { rows, conflicts } = replay(arrival(ops, mulberry32(seed)), VERSIONED)
       expect({ seed, rows }).toEqual({ seed, rows: expected })
-      // Which pairs meet depends on arrival order, but every order reports some conflict at
-      // each contested version and never one at an uncontested version.
       expect(conflicts.some((pair) => pair.startsWith('m5|m6'))).toBe(true)
       expect(conflicts.some((pair) => /m[234]\|m[234]/.test(pair))).toBe(true)
       expect(conflicts.every((pair) => !pair.includes('m1') && !pair.includes('m7'))).toBe(true)
@@ -624,7 +613,6 @@ describe('every arrival order converges', () => {
       },
       onEqual: FORK_ON_EQUAL,
     })
-    // A later version supersedes every branch.
     expectConvergence({
       ops: [...ops, versioned('k3', [3], { id: 'key' })],
       policy: VERSIONED,
@@ -641,8 +629,6 @@ describe('every arrival order converges', () => {
   })
 
   test('immutable, with different ops under a natural key', () => {
-    // Keyed like a revocation, by (keyID, recipientDID) rather than a payload digest, so
-    // different payloads, owners and flags can meet under one id.
     const ops = [
       op('i1', { id: 'key-1:bob', payloadDigest: 'p1', hlc: hlcAt(0) }),
       op('i2', { id: 'key-1:bob', payloadDigest: 'p2', hlc: hlcAt(9) }),
@@ -659,7 +645,6 @@ describe('every arrival order converges', () => {
   })
 
   test('an asymmetric fork hook splits peers, which a two-order replay detects', () => {
-    // Forks only when the incoming op has the greater opHash: (b, a) forks, (a, b) resolves.
     const asymmetric = ({
       incoming,
       stored,

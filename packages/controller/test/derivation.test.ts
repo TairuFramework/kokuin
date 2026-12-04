@@ -27,8 +27,6 @@ describe('paths', () => {
   })
 
   test('the recovery path is not a descendant of the delegable profile subtree', () => {
-    // Handing out m/44'/876'/0'/<profile>' must not hand out the recovery key. Hardened
-    // derivation is one-way, so this is guaranteed by the paths being siblings.
     expect(recoveryPath(3).startsWith("m/44'/876'/0'/3'")).toBe(false)
   })
 
@@ -119,8 +117,6 @@ describe('deriveKeyPair()', () => {
     expect(publicKey.length).toBe(32)
   })
 
-  // The HKDF `info` (`did:kokuin/v1|<alg>`) separates the roles at an identical tree position —
-  // a regression here would silently reuse one key for both.
   test('the agreement key at a position is unrelated to the authority key at the same position', () => {
     const authority = deriveKeyPair({
       seed,

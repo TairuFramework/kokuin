@@ -55,7 +55,6 @@ beforeEach(() => {
 describe('NodeKeyStore conformance', () => {
   let counter = 0
   const cases = mutableKeyStoreConformanceCases({
-    // A fresh service per case, so the module-level store cache cannot leak between them.
     createStore: () => new NodeKeyStore({ service: `conformance-${counter++}` }),
     isSameKey: ({ a, b }) => sameBytes({ a, b }),
     createKey: () => crypto.getRandomValues(new Uint8Array(32)),

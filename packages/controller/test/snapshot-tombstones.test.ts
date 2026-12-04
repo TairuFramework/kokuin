@@ -246,7 +246,6 @@ describe('tombstones in resets', () => {
         reason: RESET_HAS_TOMBSTONES,
       })
     }
-    // CONTROL: the same recovery-signed reset without the field folds.
     expect(await verifyReset({ signed: reset, inception: icp.event })).toBe(true)
     expect((await foldLog({ did, input: { chain: [icp, reset], events: [] } })).ok).toBe(true)
   })

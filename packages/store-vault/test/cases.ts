@@ -152,7 +152,6 @@ async function expectWriterBlocked({
     const store = await getVaultStore(provider)
     const entered = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
-    // Use the real shared lock, on a sibling provider rather than its reentrant callback provider.
     const holder = actual.withKeyLock(
       provider,
       'vault_keys',
@@ -169,7 +168,6 @@ async function expectWriterBlocked({
     const writer = write(store).finally(() => {
       settled = true
     })
-    // Observe failures immediately, but propagate them after releasing the holder.
     void writer.catch(() => {})
     try {
       await new Promise((resolve) => setTimeout(resolve, 40))
@@ -382,7 +380,6 @@ export function storeVaultCases(harness: StoreHarness): void {
         try {
           await store.transaction(async (tx) => {
             const first = tx.putKey({ ...address, suite: 1, version: 2, state: 'active' })
-            // A missing lock must fail promptly instead of leaving the fixture waiting forever.
             await Promise.race([
               entered.promise,
               first.then(() => {
@@ -441,7 +438,6 @@ export function storeVaultCases(harness: StoreHarness): void {
         deleteKey: (tx: VaultStoreAPI) => tx.deleteKey(address),
         putWrapping: (tx: VaultStoreAPI) => tx.putWrapping({ ...wrapping, keyVersion: 2 }),
         putWrappings: (tx: VaultStoreAPI) => tx.putWrappings([{ ...wrapping, keyVersion: 2 }]),
-        // Discovery must derive the held key from the row, not from an extra argument field.
         deleteWrapping: (tx: VaultStoreAPI) => {
           return tx.deleteWrapping({ ownerDID: address.ownerDID, wrappingID: wrapping.wrappingID })
         },
@@ -761,18 +757,15 @@ export function storeVaultCases(harness: StoreHarness): void {
       const before = queries.length
       await store.putEntries(entries)
       await store.putWrappings(wrappings)
-      // Rows are bound in chunks under the parameter budget, not one statement per row.
       expect(queries.length - before).toBeLessThan(40)
       expect(await store.listEntries(address)).toEqual(entries)
       expect(await store.listWrappings(address)).toEqual(wrappings)
 
-      // A later row for one address wins, as a later sequential write would.
       const first = entries[0] as EntryRow
       const replaced = { ...first, hlc: stamp(900), ciphertext: new Uint8Array([9]) }
       await store.putEntries([{ ...first, hlc: stamp(899) }, replaced])
       expect(await store.getEntry(first)).toEqual(replaced)
 
-      // A row held by another key refuses the whole batch, as the single write refuses its row.
       const fresh = storedEntry(address, { entryID: 'entry-fresh' })
       await expect(store.putEntries([fresh, { ...replaced, keyID: 'other-key' }])).rejects.toThrow(
         'Entry belongs to another key',

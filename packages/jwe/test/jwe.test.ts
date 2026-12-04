@@ -94,7 +94,6 @@ describe('JWE encrypt and decrypt', () => {
 
     const parts = jwe.split('.')
     expect(parts.length).toBe(5)
-    // For ECDH-ES direct, encrypted key is empty
     expect(parts[1]).toBe('')
   })
 
@@ -139,10 +138,8 @@ describe('createTokenEncrypter', () => {
     const jwe1 = await encryptToken({ encrypter, plaintext })
     const jwe2 = await encryptToken({ encrypter, plaintext })
 
-    // Different JWEs (different ephemeral keys / IVs)
     expect(jwe1).not.toBe(jwe2)
 
-    // Both decrypt correctly
     const d1 = await decryptToken({ decrypter, jwe: jwe1 })
     const d2 = await decryptToken({ decrypter, jwe: jwe2 })
     expect(new TextDecoder().decode(d1)).toBe('test')

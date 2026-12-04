@@ -9,7 +9,6 @@ import { VaultModeConflict } from './record-context.js'
 import { assertDomain, boundAdapters, values } from './records-rows.js'
 import { settleAll } from './settle.js'
 
-/** Resolve effects only through an adapter bound to the apply transaction. */
 export function vaultRecordPortsFor(store: RecordStoreAdapter): VaultRecordPorts {
   const bound =
     boundAdapters.get(store) ??
@@ -99,7 +98,6 @@ export function vaultRecordPortsFor(store: RecordStoreAdapter): VaultRecordPorts
       const parts = statementChunks(revoked, 2)
       const held = await settleAll(parts.map((part) => selectWrappings(db, part).execute()))
 
-      // Denial never deletes an unrelated local record.
       if (held.flat().some((row) => row.mode === 'local')) throw new VaultModeConflict()
 
       await settleAll(

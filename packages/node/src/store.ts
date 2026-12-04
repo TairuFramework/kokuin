@@ -18,19 +18,6 @@ const logger = getLogger(['kokuin', 'node'])
 export type NodeKeyStoreParams = {
   crypto?: CryptoProvider
   service: string
-  /**
-   * Path to a lockfile enabling **cross-process** exclusion on `provideAsync`.
-   *
-   * Absent, nothing touches the filesystem and only the in-process lock applies — two
-   * processes can still both generate a key for a fresh keyID, and the loser's key is lost.
-   *
-   * A **file**, not a directory: one coarse lock per store, not one per keyID. A per-keyID
-   * lockfile would derive its name from an attacker-influenced keyID (`entry('../../etc/x')`),
-   * and `provideAsync` runs once per identity, so serializing across keyIDs costs nothing real.
-   *
-   * Must be on a local filesystem (`link()` is not atomic on NFS). Acquisition is bounded and
-   * throws `TimeoutInterruption` on expiry — it never proceeds unlocked.
-   */
   lockPath?: string
 }
 
@@ -102,7 +89,6 @@ export class NodeKeyStore
     return this.#entries[keyID]
   }
 
-  /** The Ed25519 identity for `keyID`, generating and persisting a key if there is none. */
   async provideIdentity(keyID: string): Promise<FullIdentity> {
     return withSpan(
       tracer,
@@ -123,12 +109,6 @@ export class NodeKeyStore
     )
   }
 
-  /**
-   * {@link provideIdentity}, synchronously.
-   *
-   * Beyond the `IdentityProvider` contract, and **not** cross-process safe: a file lock cannot
-   * be acquired synchronously, so this throws when the store was opened with a `lockPath`.
-   */
   provideIdentitySync(keyID: string): FullIdentity {
     return withSyncSpan(
       tracer,

@@ -82,7 +82,6 @@ export type VaultRecordPorts = {
 export type VaultRecordHooks = {
   authority: CredentialAuthority
   validateConsumerMetadata(params: VaultRecordHooksValidateConsumerMetadataParams): Promise<boolean>
-  /** Must resolve ports bound to this adapter's transaction, including routed adapters. */
   portsFor(store: RecordStoreAdapter): VaultRecordPorts
 }
 
@@ -277,7 +276,6 @@ async function keyOwnerMatches(
   op: VerifiedRecordOp,
   ctx: RecordAuthorizeContext,
 ): Promise<boolean> {
-  // Apply serves the chunk's batched view. Holder proofs outside apply read the store.
   const read = ctx.decision ?? ((key: RecordKey) => ctx.store.get(key))
   const decision = await read({
     type: KEY,
@@ -389,7 +387,6 @@ async function authorizeBranch(
   )
     return false
 
-  // The embedded op is independent authenticated evidence and gets its own consumer decision.
   const keyRecord: SignedRecord = {
     type: KEY,
     id: introducing.claim.id,
@@ -445,7 +442,6 @@ function createType(
     dependencies: ({ record: _record, op }) => dependencies(type, op),
     async authorize({ op, ctx }) {
       const params = { ...capturedParams, yield: ctx.yield ?? capturedParams.yield }
-      // Enforce the factory's replay domain even when the engine is misconfigured.
       const checked = await verifySignedRecord({
         record: ctx.record,
         opKind: params.opKind,
@@ -593,7 +589,6 @@ function createType(
   }
 
   if (type === KEY) {
-    // Equal-version branches remain independently proven; the current head uses claim digest.
     definition.onEqual = () => 'fork'
   }
 
@@ -651,14 +646,12 @@ function captureParams<Params extends CryptoOptions & YieldOptions & { methods?:
     get yield() {
       return yieldGetter === undefined ? yieldPolicy : yieldGetter.call(input)
     },
-    // Store adapters supply an accessor bound to their current transaction.
     get methods() {
       return getter === undefined ? methods : getter.call(input)
     },
   }
 }
 
-/** One explicit replay domain and consumer policy for the five generic record types. */
 export function vaultRecordTypes(input: VaultRecordTypeParams): Map<string, RecordTypeDefinition> {
   const params = captureParams(input)
   if (typeof params.opKind !== 'string' || params.opKind.length === 0)
@@ -667,7 +660,6 @@ export function vaultRecordTypes(input: VaultRecordTypeParams): Map<string, Reco
   return new Map(VAULT_RECORD_TYPES.map((type) => [type, createType(type, params)]))
 }
 
-/** Only wrappings can prove key holding, regardless of other records' metadata. */
 export function vaultHolderTypes(
   types: ReadonlyMap<string, RecordTypeDefinition>,
 ): ReadonlyMap<string, RecordTypeDefinition> {
@@ -676,7 +668,6 @@ export function vaultHolderTypes(
   return new Map(wrapping === undefined ? [] : [[WRAPPING, wrapping]])
 }
 
-/** Read a live, owner-qualified key version in the explicit replay domain. */
 export type VaultKeyVersionReaderParams = {
   store: RecordStoreAdapter
 } & Pick<VaultRecordTypeParams, 'opKind' | 'methods' | 'crypto' | 'yield'>
@@ -708,7 +699,6 @@ export function vaultKeyVersionReader(
   }
 }
 
-/** Proofs retain consumer authority checks but are never addressed to the local receiver. */
 export type VaultProofAuthorizerParams = {
   store: RecordStoreAdapter
   transportContext?: unknown
@@ -741,7 +731,6 @@ export function vaultProofAuthorizer(
         stored,
         store,
         transportContext,
-        // Generic vault policy delegates all authority to the consumer callback.
         resolveController: async () => null,
         verifyCapability: async () => false,
       },
