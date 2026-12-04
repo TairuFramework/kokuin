@@ -5,7 +5,7 @@ on:
   pull_request:
 jobs:
   test:
-    uses: TairuFramework/kigu/.github/workflows/e2e-ios.yml@main
+    uses: TairuFramework/kigu/.github/workflows/e2e-ios.yml@yosura/ios-e2e-simulator
     with:
       working-directory: tests/e2e-expo
       runs-on: macos-26
