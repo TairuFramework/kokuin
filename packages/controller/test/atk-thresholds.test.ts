@@ -14,11 +14,6 @@ import { encodeKey } from '../src/keys.js'
 const seedA = new Uint8Array(32).fill(1)
 const seedB = new Uint8Array(32).fill(23)
 
-/**
- * A hand-built inception publishing two authority keys, with `kt`/`nt` under test. An inception is
- * self-certifying, so any body an attacker (or an implementer) writes is a valid log for the DID it
- * hashes to — which is exactly why the published thresholds have to mean something.
- */
 async function twoKeyInception(kt: unknown, nt: unknown, signers: 'both' | 'first') {
   const a = deriveKeyPair({
     seed: seedA,
@@ -78,12 +73,6 @@ async function twoKeyInception(kt: unknown, nt: unknown, signers: 'both' | 'firs
   return { signed, did: didFromInception(event) }
 }
 
-// CLOSED. `kt` and `nt` are now checked against what the fold actually enforces — n-of-n, since
-// `verifySignatures` demands one valid signature per published key and `verifyRotate` demands every
-// committed key be revealed and sign. So `kt` must equal `k.length` and `nt` must equal `n.length`,
-// and anything else is a malformed event rather than a policy nobody honours. Constructions below
-// are byte-for-byte what they were; ROW 2 and ROW 3 asserted the old acceptance and now assert the
-// rejection, and ROW 2 gains the control that a *truthful* threshold on the same body still folds.
 describe('ATTACK: are the published `kt` / `nt` thresholds enforced at all?', () => {
   test('ROW 1: a 2-key set declaring `kt: 1` still demands BOTH signatures (fail-closed)', async () => {
     const { signed, did } = await twoKeyInception(1, 1, 'first')
@@ -96,8 +85,6 @@ describe('ATTACK: are the published `kt` / `nt` thresholds enforced at all?', ()
     const r = await foldLog({ did, input: { chain: [signed], events: [] } })
     expect(r).toEqual({ ok: false, reason: 'invalid inception', index: 0 })
 
-    // ROW 2 control: the identical body with the truthful thresholds, signed the same way. It
-    // folds — so what ROW 1 and ROW 2 reject is the declaration, not the two-key shape.
     const truthful = await twoKeyInception(2, 2, 'both')
     const ok = await foldLog({ did: truthful.did, input: { chain: [truthful.signed], events: [] } })
     expect(ok.ok).toBe(true)
@@ -119,8 +106,6 @@ describe('ATTACK: are the published `kt` / `nt` thresholds enforced at all?', ()
       const r = await foldLog({ did, input: { chain: [signed], events: [] } })
       expect(r).toEqual({ ok: false, reason: 'invalid inception', index: 0 })
     }
-    // ROW 3 control: an absent member is refused too — the check is `===` against the set size, so
-    // `undefined` is not quietly coerced, and neither is the string `"2"`.
     for (const kt of [undefined, '2'] as Array<unknown>) {
       const { signed, did } = await twoKeyInception(kt, 2, 'both')
       const r = await foldLog({ did, input: { chain: [signed], events: [] } })

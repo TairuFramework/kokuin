@@ -85,7 +85,6 @@ describe('DIDMethodResolver.resolveHistoric', () => {
   })
 
   test('`historic: true` asks `resolveHistoric`, and nothing else does', async () => {
-    // The two members answer with different keys, so this cannot pass by both being consulted.
     const result = await resolveIssuerWithDoc({
       iss: 'did:kokuin:zABC',
       header: {},
@@ -94,7 +93,6 @@ describe('DIDMethodResolver.resolveHistoric', () => {
       historic: true,
     })
     expect(result.publicKey).toEqual(historicKey)
-    // An explicit `false` and an absent `mode` are the same ask.
     const off = await resolveIssuerWithDoc({
       iss: 'did:kokuin:zABC',
       header: {},
@@ -106,9 +104,6 @@ describe('DIDMethodResolver.resolveHistoric', () => {
   })
 
   test('a resolver that omits it refuses the historic ask rather than falling back', async () => {
-    // Fail closed at the call site. A resolver written against the previous contract has a
-    // *permissive* `resolve` — the whole-generation scan — so answering the historic ask from it
-    // would be exactly the behaviour the split removed, silently and for every such resolver.
     await expect(
       resolveIssuerWithDoc({
         iss: 'did:kokuin:zABC',
@@ -118,8 +113,6 @@ describe('DIDMethodResolver.resolveHistoric', () => {
         historic: true,
       }),
     ).rejects.toThrow(/cannot resolve historic keys/)
-    // Control: the identical registry entry, the identical DID, answering the non-historic ask.
-    // The refusal above is the missing member and not the resolver being unusable.
     const control = await resolveIssuerWithDoc({
       iss: 'did:kokuin:zABC',
       header: {},
@@ -130,8 +123,6 @@ describe('DIDMethodResolver.resolveHistoric', () => {
   })
 
   test('the refusal is an UnresolvableIssuerError — "could not check", not "checked and bad"', async () => {
-    // A fail-closed caller keys on this type. Nothing was learned about the artefact: the method
-    // simply cannot answer the question that was asked.
     const error = await resolveIssuerWithDoc({
       iss: 'did:kokuin:zABC',
       header: {},
@@ -201,8 +192,6 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
   })
 
   test('a registered method takes precedence over the built-in did:peer:4 path', async () => {
-    // A long-form did:peer:4 the built-in path resolves successfully on its own, so a passing
-    // assertion here can only mean the registry lookup won — not that the built-in path failed.
     const priv = ed25519.utils.randomSecretKey()
     const embeddedPub = ed25519.getPublicKey(priv)
     const ed25519Codec = new Uint8Array([0xed, 0x01])
@@ -216,7 +205,6 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
       authentication: ['#key-0'],
     })
 
-    // findMethodResolver reads parts[1] of the DID: for `did:peer:4z...` that's `peer`.
     const override: DIDMethodResolver = {
       method: 'peer',
       resolve: async () => ({ alg: 'EdDSA', publicKey }),

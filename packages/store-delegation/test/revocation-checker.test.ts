@@ -120,10 +120,6 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
     )
   })
 
-  // The row a co-member holds for someone else's capability is pending: it
-  // arrived with no local grant to cross-check against. It still names the
-  // grantor as its signer, so it must bind -- the issuer match is what makes
-  // that safe, not `verified_at`.
   test('a pending revocation from the capability grantor still revokes', async () => {
     const grantor = createIdentity()
     const jti = 'jti-pending'
@@ -137,14 +133,11 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
     )
   })
 
-  // The counterweight: dropping the `verified_at` gate must not let any group
-  // member revoke a capability they did not issue.
   test('a pending revocation from a non-grantor does not revoke', async () => {
     const grantor = createIdentity()
     const forger = createIdentity()
     const jti = 'jti-pending-forged'
     await storeRevocation({ revoker: forger, jti, verified_at: null })
-    // Not vacuous: the row is there and is what the checker rejects.
     expect(await store.getRevocationByIssuer({ jti, issuer: forger.id })).not.toBeNull()
 
     const check = createDelegationRevocationChecker({ api: store })
@@ -152,18 +145,6 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
     await expect(check({ token: cap, raw: stringifyToken(cap) })).resolves.toBeUndefined()
   })
 
-  // A did:peer:4 signer embeds its LONG form as the `iss` of its first token to
-  // a given audience, while `identity.id` -- what the revoker files the row
-  // under -- is always the short form. Both spellings come out of the mint path,
-  // so the capability presented at check time and the row its revocation was
-  // stored under name the same grantor with different strings, with no attacker
-  // involved. A raw equality in the lookup misses and the revoked capability is
-  // admitted.
-  //
-  // The record is signed long-form rather than through `createRevocationRecord`
-  // because that helper emits the short form as `iss` (its claims carry no
-  // `aud`), and this checker is given no DID cache, so a short-form peer:4
-  // issuer resolves nowhere.
   test('a revocation binds when the capability presents the grantor’s long form', async () => {
     const grantor = await createPeer4Identity({
       keys: [{ purpose: 'sig', alg: 'EdDSA' }],
@@ -174,7 +155,6 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
       payload: { jti, rev: true, iat: nowSeconds() },
       embedLongForm: true,
     })
-    // What a revoker files: its own `identity.id`.
     await store.addRevocation(
       revocation({
         jti,
@@ -185,8 +165,6 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
       }),
     )
     const cap = await capability(grantor, jti)
-    // Not vacuous: the capability really does present a different string for
-    // the grantor than the row was filed under.
     expect(cap.payload.iss).toBe(grantor.longForm)
     expect(cap.payload.iss).not.toBe(grantor.id)
 
@@ -225,8 +203,6 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
     const check = createDelegationRevocationChecker({ api: store })
     const cap = await capability(grantor, jti)
     await expect(check({ token: cap, raw: stringifyToken(cap) })).resolves.toBeUndefined()
-    // The no-op `add` could only ever write under an author this test does not
-    // choose, so the no-write claim has to hold across every author.
     expect(await store.listRevocations(jti)).toEqual([])
   })
 })
@@ -325,12 +301,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     },
   )
 
-  // Capability's checker returns normally here (the record claims another
-  // issuer), so only the recorded fault keeps it from reading "not revoked".
-  // Capability's checker returns normally here: the record's `iss` carries a
-  // fragment, so it does not match the token's issuer. The resolver call is
-  // still about the token's own issuer, so only the recorded fault keeps it
-  // from reading "not revoked".
   test('an own-issuer resolver fault rejects even when the checker returns normally', async () => {
     const seed = new Uint8Array(32).fill(63)
     const icp = await createInception({ seed, profile: 0 })
@@ -364,9 +334,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     ).rejects.toBe(failure)
   })
 
-  // A record naming another issuer cannot revoke this capability, so failing
-  // to resolve that issuer hides nothing. Rejecting would let a planted record
-  // deny the check.
   test('an unresolvable foreign issuer in the row revokes nothing', async () => {
     const seed = new Uint8Array(32).fill(64)
     const icp = await createInception({ seed, profile: 0 })
@@ -379,7 +346,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     const jti = 'jti-foreign-unresolvable'
     const record = await createRevocationRecord({ signer: foreign, jti })
     await fileRecord({ jti, revokerDID: grantor.id, token: stringifyToken(record) })
-    // Knows no log at all, so resolving the foreign DID throws `Unknown DID`.
     const resolver = createControllerResolver({ loadLog: async () => undefined })
     const cap = await capability(grantor, jti)
 
@@ -410,8 +376,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     ).rejects.toBe(failure)
   })
 
-  // A routine rotate must not resurrect what the issuer revoked under its
-  // earlier key: the record is past-minted and verifies historically.
   test('rotated issuer: a revocation signed before a rotate still revokes', async () => {
     const seed = new Uint8Array(32).fill(71)
     const icp = await createInception({ seed, profile: 0 })
@@ -442,7 +406,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     )
   })
 
-  // Denying a leaked key must not undo the revocations that key signed.
   test('denied key: a revocation signed by a since-denied key still revokes', async () => {
     const seed = new Uint8Array(32).fill(53)
     const icp = await createInception({ seed, profile: 0 })
@@ -491,8 +454,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     )
   })
 
-  // Anyone can name an unpublished key, so "no such key" is an answer, not a
-  // fault: it must neither revoke nor reject.
   test('a record naming a key the issuer never published revokes nothing', async () => {
     const seed = new Uint8Array(32).fill(81)
     const icp = await createInception({ seed, profile: 0 })
@@ -532,7 +493,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     })
     const jti = 'jti-never-published'
     const record = await createRevocationRecord({ signer: createIdentity(), jti })
-    // Filed under the issuer's DID, so the lookup does return it.
     await fileRecord({ jti, revokerDID: did, token: stringifyToken(record) })
     const cap = await capability(issuer, jti)
 
@@ -543,14 +503,12 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     await expect(check.verdict({ token: cap, raw: stringifyToken(cap) })).resolves.toBe(false)
   })
 
-  // Decodes, but the payload is `null`: no issuer, so no evidence.
   test('a stored record with a null payload is not evidence', async () => {
     const issuer = createIdentity()
     const jti = 'jti-null-payload'
     const b64u = (json: string) => Buffer.from(json).toString('base64url')
     await fileRecord({ jti, revokerDID: issuer.id, token: `${b64u('{}')}.${b64u('null')}.x` })
     const cap = await capability(issuer, jti)
-    // The backend drops it itself, independent of capability's own guard.
     expect(
       await createDelegationRevocationBackend(store).get({ jti, issuer: issuer.id }),
     ).toBeUndefined()
@@ -568,7 +526,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     const jti = 'jti-cross-issuer'
     const record = await createRevocationRecord({ signer: y, jti })
     await fileRecord({ jti, revokerDID: x.id, token: stringifyToken(record) })
-    // Not vacuous: the row is filed under X and holds Y's record.
     expect((await store.getRevocationByIssuer({ jti, issuer: x.id }))?.revocation_token).toBe(
       stringifyToken(record),
     )
@@ -599,8 +556,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     expect(await backend.get({ jti, issuer: 'did:key:unknown' })).toBeUndefined()
   })
 
-  // The reviewer's probe: the row's `jti` and the record's own claims are independent, so a
-  // genuine record filed under the wrong `jti` must not revoke the capability that `jti` names.
   test('a genuine revocation of another jti filed under this one does not revoke', async () => {
     const x = createIdentity()
     const revokesA = await createRevocationRecord({ signer: x, jti: 'jti-A' })
@@ -614,12 +569,10 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
   test('a capability token filed as a revocation does not revoke', async () => {
     const x = createIdentity()
     const capB2 = await capability(x, 'jti-B2')
-    // Signed by the issuer, names the same `jti`, but is not a revocation (no `rev`).
     await fileRecord({ jti: 'jti-B2', revokerDID: x.id, token: stringifyToken(capB2) })
 
     const check = createDelegationRevocationChecker({ api: store })
     await expect(check.verdict({ token: capB2, raw: stringifyToken(capB2) })).resolves.toBe(false)
-    // Control: a genuine revocation replacing that row (a later hlc wins) revokes.
     await fileRecord({
       jti: 'jti-B2',
       revokerDID: x.id,
@@ -637,7 +590,6 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
 
     const backend = createDelegationRevocationBackend(store)
     expect(await backend.get({ jti: 'jti-B', issuer: normalizeDID(x.id) })).toBeUndefined()
-    // Control: the same record under its own jti comes back.
     expect(await backend.get({ jti: 'jti-A', issuer: normalizeDID(x.id) })).toBeDefined()
   })
 })

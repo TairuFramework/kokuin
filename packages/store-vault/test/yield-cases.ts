@@ -136,7 +136,6 @@ export function vaultYieldCases(harness: StoreHarness): void {
             await coordinator.lockAll({ ownerDID: identity.id })
             expect(timers).not.toHaveBeenCalled()
             resetTimers()
-            // Fresh providers keep both record-op and signature verification cold on stored reads.
             expect(await openCoordinator().readEntry(entry)).toEqual(new Uint8Array([1, 2, 3]))
             assertScope()
             resetTimers()

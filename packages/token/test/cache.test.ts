@@ -74,10 +74,6 @@ describe('createInMemoryDIDCache', () => {
       ],
       authentication: ['#key-0'],
     }
-    // Any valid did:peer:4 short form: the size guard runs before the hash-match check, so an
-    // oversized doc is rejected as too large regardless of whether the short form matches. Encoding
-    // `bigDoc` itself to derive a matching form is impossible — it exceeds base58btc's input limit,
-    // which is the very reason the size guard has to precede the encode.
     const { shortForm } = encodePeer4(docA)
     await expect(cache.set({ shortForm, doc: bigDoc })).rejects.toThrow(
       /did:peer:4 resolver doc too large/,
@@ -106,10 +102,10 @@ describe('createInMemoryDIDCache LRU', () => {
     const c = encodePeer4(makeDoc(6))
     await cache.set({ shortForm: a.shortForm, doc: a.doc })
     await cache.set({ shortForm: b.shortForm, doc: b.doc })
-    await cache.get(a.shortForm) // bumps a
+    await cache.get(a.shortForm)
     await cache.set({ shortForm: c.shortForm, doc: c.doc })
-    expect(await cache.get(a.shortForm)).toEqual(a.doc) // survives
-    expect(await cache.get(b.shortForm)).toBeUndefined() // evicted
+    expect(await cache.get(a.shortForm)).toEqual(a.doc)
+    expect(await cache.get(b.shortForm)).toBeUndefined()
     expect(await cache.get(c.shortForm)).toEqual(c.doc)
   })
 

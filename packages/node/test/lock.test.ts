@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 let mockKeyring: Record<string, string>
-/** Runs inside the locked section, before the re-read — simulates a peer that won the race. */
 let onBeforeRead: (() => void) | null = null
 
 vi.mock('@napi-rs/keyring', () => {
@@ -25,8 +24,6 @@ vi.mock('@napi-rs/keyring', () => {
       delete mockKeyring[this.account]
     }
   }
-  // Not `extends MockAsyncEntry`: the real @napi-rs/keyring `Entry` and `AsyncEntry` are
-  // unrelated classes, and a sync override of an async base method is a TS variance error.
   class MockEntry {
     account: string
     constructor(_service: string, account: string) {
@@ -58,10 +55,6 @@ let dir: string
 let lockPath: string
 
 beforeEach(async () => {
-  // A null-prototype object, not `{}`: a plain object literal collides with '__proto__' and
-  // 'constructor' keyIDs via JS's own prototype chain (unrelated to the code under test), which
-  // would make the prototype-pollution cases below fail on the mock rather than on production
-  // behavior. A real OS keyring has no such surface, so this keeps the mock faithful to that.
   mockKeyring = Object.create(null)
   onBeforeRead = null
   dir = await mkdtemp(join(tmpdir(), 'kokuin-lock-'))
@@ -84,8 +77,6 @@ describe('NodeKeyStore lockPath', () => {
     const store = new NodeKeyStore({ service: 'lock-reread', lockPath })
     const peerKey = crypto.getRandomValues(new Uint8Array(32))
 
-    // The peer writes the credential while we are waiting for the lock. The re-read inside
-    // the locked section must see it — without that step the winner overwrites the peer.
     onBeforeRead = () => {
       mockKeyring.user = toB64(peerKey)
     }
@@ -109,10 +100,6 @@ describe('NodeKeyStore lockPath', () => {
   })
 
   test('re-reads inside the lock even when #encoded carries a stale list()-time snapshot', async () => {
-    // Mirrors what NodeKeyStore#toEntry does: an entry obtained via list()/listAsync() is
-    // constructed with `encoded` already set from `credential.password` at list time. If the
-    // locked re-read only cleared #key and not #encoded, get()/getAsync() would rehydrate from
-    // this stale snapshot instead of observing a peer's write inside the lock.
     const staleKey = crypto.getRandomValues(new Uint8Array(32))
     const peerKey = crypto.getRandomValues(new Uint8Array(32))
     mockKeyring.user = toB64(peerKey)
@@ -147,7 +134,6 @@ describe('NodeKeyStore lockPath', () => {
     expect(() => NodeKeyStore.open({ service: 'conflict', lockPath: `${lockPath}.other` })).toThrow(
       /lockPath/,
     )
-    // Re-opening with the same lockPath, or with none, is fine.
     expect(NodeKeyStore.open({ service: 'conflict', lockPath })).toBe(
       NodeKeyStore.open({ service: 'conflict' }),
     )
@@ -155,9 +141,6 @@ describe('NodeKeyStore lockPath', () => {
 })
 
 describe('adversarial keyIDs', () => {
-  // The lockfile is ONE coarse file per store, deliberately: a per-keyID lockfile would derive
-  // its filename from an attacker-influenced keyID. These assert that choice actually holds —
-  // that no keyID can steer the filesystem.
   test.each([
     '../../../etc/passwd',
     '..\\..\\windows\\system32',
@@ -172,8 +155,6 @@ describe('adversarial keyIDs', () => {
     const key = await entry.provideAsync()
     expect(key).toHaveLength(32)
 
-    // The keyID went to the keychain as an opaque string, and the lock used the one path we
-    // gave it. Nothing else appeared in the directory.
     expect(mockKeyring[keyID]).toBeDefined()
     expect(readdirSync(dir)).toEqual([])
   })
@@ -200,9 +181,7 @@ describe('corrupt credentials', () => {
 
   test('a truncated key throws rather than signing with the wrong length', async () => {
     const store = new NodeKeyStore({ service: 'truncated' })
-    mockKeyring.user = toB64(new Uint8Array(8)) // not 32 bytes
-    // Either getAsync rejects, or createFullIdentity does — but it must never silently
-    // produce an identity from an 8-byte "key".
+    mockKeyring.user = toB64(new Uint8Array(8))
     await expect(store.provideIdentity('user')).rejects.toThrow()
   })
 })

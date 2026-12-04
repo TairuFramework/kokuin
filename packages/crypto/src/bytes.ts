@@ -1,4 +1,3 @@
-/** Accept byte views across realms while excluding shared and detached buffers. */
 export function assertUnsharedBytes(value: Uint8Array): asserts value is Uint8Array<ArrayBuffer> {
   if (
     !ArrayBuffer.isView(value) ||
@@ -7,6 +6,5 @@ export function assertUnsharedBytes(value: Uint8Array): asserts value is Uint8Ar
   ) {
     throw new TypeError('Expected an unshared Uint8Array')
   }
-  // Throws TypeError on a detached buffer.
   new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
 }

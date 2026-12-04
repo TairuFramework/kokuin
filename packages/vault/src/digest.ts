@@ -93,7 +93,6 @@ export function vaultEntryDigest({ entry, ...options }: VaultEntryDigestParams):
   return vaultEntriesDigest({ ...options, entries: [entry] })
 }
 
-/** Same canonical descriptor encoding and length framing as the wrapping digest. */
 export type DescriptorDigestParams = { descriptors: Array<FactorDescriptor> } & CryptoOptions
 
 export function descriptorDigest({

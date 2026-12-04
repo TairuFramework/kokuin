@@ -196,7 +196,6 @@ export async function dependent({ signer, source, type, options = {} }: Dependen
   })
 }
 
-// Engine persistence only: no merge selection or projection policy lives in this adapter.
 export function memoryStore() {
   let rows = new Map<string, RecordDecision>()
   let candidates: Array<SignedRecord> = []

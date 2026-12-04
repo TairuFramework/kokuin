@@ -78,9 +78,6 @@ describe('ElectronKeyEntry', () => {
     const entry = createEntry('k4')
     const existing = bytes('existing')
     entry.set(existing)
-    // Not `.toBe`: provide() re-reads via #provideUnlocked, which drops the in-memory cache so
-    // the locked cross-process path sees a peer's write rather than a stale local read. That
-    // makes a fresh Uint8Array with the same bytes, not the same reference.
     expect(entry.provide()).toEqual(existing)
   })
 
@@ -104,13 +101,11 @@ describe('ElectronKeyEntry', () => {
     const store = ElectronKeyStore.open({ name: 'multi-key' })
     store.entry('key-a').set(bytes('secret-a'))
     store.entry('key-b').set(bytes('secret-b'))
-    // Read back via a fresh store instance to bypass the entry #key cache
     const fresh = new ElectronKeyStore({ name: 'multi-key' })
     expect(fresh.entry('key-a').get()).toEqual(bytes('secret-a'))
     expect(fresh.entry('key-b').get()).toEqual(bytes('secret-b'))
   })
 
-  // Async variants (wrappers around sync)
   test('getAsync() returns null when key does not exist', async () => {
     expect(await createEntry('ak1').getAsync()).toBeNull()
   })

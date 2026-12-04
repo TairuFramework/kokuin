@@ -4,7 +4,6 @@ import { derivePrivateKey } from '../src/derivation.js'
 import { HDKeyEntry } from '../src/entry.js'
 import { HDKeyStore } from '../src/store.js'
 
-// Deterministic seed for testing
 const SEED = Uint8Array.from(
   '000102030405060708090a0b0c0d0e0f'.match(/.{2}/g)?.map((b) => Number.parseInt(b, 16)) ?? [],
 )
@@ -21,7 +20,6 @@ describe('HDKeyEntry', () => {
     const key = await entry.getAsync()
     expect(key).toBeInstanceOf(Uint8Array)
     expect(key?.length).toBe(32)
-    // Should match direct derivation
     expect(key).toEqual(derivePrivateKey({ seed: SEED, path: "m/44'/876'/0'" }))
   })
 

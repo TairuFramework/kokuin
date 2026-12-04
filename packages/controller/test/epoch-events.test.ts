@@ -51,7 +51,6 @@ const other = memberKeyPair()
 const member = { did: m.did, key: m.key, lease: 1_800_000_000 }
 const memberSigner = { member: { privateKey: m.privateKey, add: 'A' } }
 
-/** A copy of a valid signed add with one member of its event body replaced or removed. */
 function withEvent(
   signed: SignedEvent<AddEvent>,
   mutate: (event: Record<string, unknown>) => void,
@@ -114,7 +113,6 @@ describe('builders', () => {
       snapshot: snapshotOf({ state: head }),
     })
     const rotated = await headOf([inception, rot])
-    // The inception's position with the rotated head's keys: the derived key is the retired one.
     const stale = { ...rotated, keySeq: 0 }
     await expect(async () => {
       return await createAdd({ seed, profile, did, head: stale, parents: [stale.epoch], member })
@@ -198,7 +196,6 @@ describe('builders', () => {
     await expect(
       async () => await createAdd({ seed, profile, did, head, parents: many, member }),
     ).rejects.toThrow(/parent/)
-    // Duplicates collapse before the count, so this many entries naming few parents is fine.
     const repeated = Array.from({ length: MAX_EVENT_PARENTS + 1 }, () => head.epoch)
     expect(
       (await createAdd({ seed, profile, did, head, parents: repeated, member })).event.p,
@@ -267,7 +264,6 @@ describe('isEpochEventShape()', async () => {
   })
 
   test('refuses a body exactly one byte past the limit and accepts one at it', () => {
-    // Pad the member DID so the body lands on the boundary; length counts UTF-8 bytes of ASCII.
     const base = new TextEncoder().encode(JSON.stringify(add.event)).length
     const fill = (extra: number) => {
       return withEvent(add, (event) => (event.did = `${add.event.did}${'a'.repeat(extra)}`))
@@ -294,7 +290,6 @@ describe('isEpochEventShape()', async () => {
   })
 
   test('refuses an oversized parent or signature list without walking it', () => {
-    // A getter on an entry would trip if the list were walked; the length check must come first.
     let walked = false
     const trap = (length: number) => {
       return new Proxy(

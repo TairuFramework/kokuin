@@ -15,9 +15,6 @@ import {
   checkDelegationChain,
 } from '../src/index.js'
 
-// A present time claim that is not a finite number is refused, never coerced: `"abc"` reads as
-// NaN, which no comparison holds for, so it never expired.
-
 const T = 1_800_000_000
 const HOUR = 3600
 const PERMISSION = { act: 'write', res: 'doc/1' }
@@ -42,7 +39,6 @@ async function jwt(signer: SigningIdentity, payload: Record<string, unknown>): P
   return stringifyToken(await signer.signToken({ payload }))
 }
 
-/** `claims` as signed by `signer`, untyped as a received payload is. */
 async function payloadOf(params: {
   signer: SigningIdentity
   claims: Record<string, unknown>

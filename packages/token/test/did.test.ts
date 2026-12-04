@@ -94,7 +94,6 @@ describe('getSignatureInfo()', () => {
   })
 
   test('accepts a maximum-size legitimate did:key', () => {
-    // ES256 is the largest supported: 2-byte codec + 33-byte key = 48 base58 chars.
     const publicKey = new Uint8Array(33).fill(0xff)
     const did = getDID({ codec: CODECS.ES256, publicKey })
     expect(did.length - 'did:key:z'.length).toBe(48)
@@ -122,13 +121,11 @@ describe('getDID()', () => {
 
 describe('resolveIssuerWithDoc() resolver doc bound', () => {
   test('rejects an oversized resolver doc before the base58 encode', async () => {
-    // A structurally valid doc whose canonical JSON exceeds the 4 KiB default.
     const bigDoc = {
       verificationMethod: [
         {
           id: '#key-1',
           type: 'Multikey',
-          // publicKeyMultibase far larger than any real key.
           publicKeyMultibase: `z${'1'.repeat(8 * 1024)}`,
         },
       ],

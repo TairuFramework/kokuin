@@ -15,10 +15,6 @@ export async function exchangeCode(
     code: string
     redirectURL: string
     codeVerifier: string
-    /**
-     * Additional form fields, such as `resource` (RFC 8707). They never override the grant's own
-     * fields (`grant_type`, `code`, `redirect_uri`, `client_id`, `code_verifier`, `client_secret`).
-     */
     extraParams?: Record<string, string>
   } & RequestOptions,
 ): Promise<TokenResponse> {
@@ -66,11 +62,6 @@ export type RefreshTokenParams = {
   runtime: Runtime
   refreshToken: string
   broker?: OAuthBrokerTransport
-  /**
-   * Additional form fields, such as `resource` (RFC 8707) or `scope`. They never override the
-   * grant's own fields (`grant_type`, `refresh_token`, `client_id`, `client_secret`). Not sent in
-   * broker mode.
-   */
   extraParams?: Record<string, string>
 } & RequestOptions
 
@@ -123,7 +114,6 @@ const CODE_GRANT_FIELDS = new Set([
 ])
 const REFRESH_GRANT_FIELDS = new Set(['grant_type', 'refresh_token', 'client_id', 'client_secret'])
 
-/** A form holding the caller's extra fields, minus the fields the grant itself owns. */
 export function extraForm(
   extraParams: Record<string, string> | undefined,
   protectedFields: ReadonlySet<string>,

@@ -35,7 +35,6 @@ for (const archive of Object.values(tarballs)) {
   assert.ok(!/workspace:|file:|link:/.test(manifest), 'Unresolved local dependency in tarball')
 }
 
-// Consumer builds can use normal host tools, but cannot invoke a Rust toolchain.
 const bin = join(directory, 'bin')
 mkdirSync(bin)
 for (const name of [
@@ -56,14 +55,10 @@ for (const name of [
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim()
-    // A wrapper rather than a symlink: shims such as pnpm's resolve their target relative to
-    // the directory they are invoked from, which a symlink would move into this sandbox.
     const wrapper = join(bin, name)
     writeFileSync(wrapper, `#!/bin/sh\nexec '${path.replaceAll("'", "'\\''")}' "$@"\n`)
     chmodSync(wrapper, 0o755)
-  } catch {
-    // Optional platform tools are only needed when that platform's fixture is built.
-  }
+  } catch {}
 }
 const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, CI: '1' }
 assert.equal(spawnSync('cargo', ['--version'], { env }).error?.code, 'ENOENT')

@@ -1,8 +1,3 @@
-//! Runs the pinned upstream vectors (Wycheproof, SUPERCOP/RFC 8032, official blake3) against the
-//! Rust core. `@kokuin/crypto-conformance` runs the same file against the TypeScript providers.
-//! Expected outcomes are the upstream verdicts plus the documented verification policy; see
-//! scripts/import-crypto-vectors.mjs.
-
 use kokuin_crypto::{Algorithm, hash_blake3, sign_ed25519, verify};
 use serde_json::Value;
 

@@ -52,14 +52,12 @@ import { encodeKey } from '../src/keys.js'
 import { MAX_EPOCH_EVENTS, MAX_LOG_EVENTS } from '../src/limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from '../src/log.js'
 
-/** {@link foldEpochDetailed}, which these fixtures never drive into the failed-signature refusal. */
 async function detailOf(params: FoldEpochParams): Promise<FoldEpochDetail> {
   const detail = await foldEpochDetailed(params)
   if (!detail.ok) throw new Error(`epoch fold refused: ${detail.reason}`)
   return detail
 }
 
-/** {@link foldEpoch}, which these fixtures never drive into the failed-signature refusal. */
 async function epochOf(params: FoldEpochParams): Promise<FoldEpochResult> {
   const result = await foldEpoch(params)
   if (!result.ok) throw new Error(`epoch fold refused: ${result.reason}`)
@@ -71,7 +69,6 @@ const profile = 0
 const inception = await createInception({ seed, profile })
 const did = didFromInception(inception.event)
 
-/** A member key pair from a fixed secret, so every run builds the same events and digests. */
 function memberKeyPair(fill: number): { privateKey: Uint8Array; key: string; did: string } {
   const privateKey = new Uint8Array(32).fill(fill)
   const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
@@ -158,7 +155,6 @@ async function folded(events: Array<unknown>, presented?: Array<SignedEvent>) {
   return result
 }
 
-/** Everything order independence promises about a fold, in a form `toEqual` compares exactly. */
 function summary(result: FoldResult): FoldSummary {
   if (!result.ok) {
     return result
@@ -257,12 +253,10 @@ describe('merging an epoch', () => {
     const expected = summary(await fold([revA]))
     expect(summary(await fold([forged, revA]))).toEqual(expected)
     expect(summary(await fold([revA, forged]))).toEqual(expected)
-    // Alone, the forged copy is one rejected event.
     expect(summary(await fold([forged]))).toMatchObject({ applied: [], rejected: 1, deny: [] })
   })
 
   test('an event naming an older epoch has no effect', async () => {
-    // Built against the inception's epoch; the chain head is the later rotate.
     const atInception = (await chainFolded([inception])).head
     const stale = await revoke({
       signer: root,
@@ -275,14 +269,12 @@ describe('merging an epoch', () => {
   })
 
   test('an event with a parent from an older epoch is rejected', async () => {
-    // The older chain event itself as a parent.
     const onChain = await revoke({
       signer: root,
       target: 'did:key:zX',
       parents: [epoch, digestOf(inception.event)],
     })
     expect(summary(await fold([onChain]))).toMatchObject({ applied: [], rejected: 1, pending: 0 })
-    // An event of the older epoch, presented alongside, as a parent.
     const atInception = (await chainFolded([inception])).head
     const stale = await revoke({
       signer: root,
@@ -300,7 +292,6 @@ describe('merging an epoch', () => {
       rejected: 1,
       pending: 0,
     })
-    // Control: the same event with only same-epoch parents applies.
     expect(
       summary(await fold([await revoke({ signer: root, target: 'did:key:zY' })])),
     ).toMatchObject({ rejected: 0 })
@@ -315,7 +306,6 @@ describe('merging an epoch', () => {
       on: atInception,
     })
     const parent = await revoke({ signer: root, target: 'did:key:zP' })
-    // Cross-epoch parents of two kinds: a chain event, and an event of an older epoch.
     for (const foreign of [digestOf(inception.event), digest(stale)]) {
       const crossing = await revoke({
         signer: root,
@@ -345,7 +335,6 @@ describe('merging an epoch', () => {
       rejected: 0,
       deny: [],
     })
-    // And once its parent is presented, it applies.
     expect(summary(await fold([child]))).toMatchObject({ applied: [], pending: 1 })
     expect(summary(await fold([child, revA, revB]))).toMatchObject({ pending: 0, rejected: 0 })
   })
@@ -564,7 +553,6 @@ describe('limits', () => {
     expect(over.applied).toHaveLength(3)
     const at = await epochOf({ did, chainStates: states, events, limits: { MAX_EPOCH_EVENTS: 3 } })
     expect(at.head.saturated).toBe(false)
-    // Invalid events never count towards saturation.
     const junk = [
       ...events,
       { event: revA.event, sigs: [] },
@@ -599,7 +587,6 @@ describe('limits', () => {
 })
 
 describe('totality under hostile presentation', async () => {
-  /** A small deterministic generator, so a failing seed reproduces. */
   function rng(seedValue: number): () => number {
     let state = seedValue >>> 0
     return () => {
@@ -618,9 +605,6 @@ describe('totality under hostile presentation', async () => {
     parents: [atInception.epoch],
     on: atInception,
   })
-  // Two members root admits in the epoch, one of them twice (a retried add: one key, two
-  // incarnations), so the generated events can reach adds that are concurrent, aliased, and
-  // removed or denied along some branches and not others.
   const c = memberKeyPair(21)
   const e = memberKeyPair(22)
   const addMember = async (
@@ -640,8 +624,6 @@ describe('totality under hostile presentation', async () => {
   const addC = await addMember(c, [epoch])
   const addCRetry = await addMember(c, [epoch], 1_900_000_001)
   const addE = await addMember(e, [digest(revA)])
-  // The settled members twice over: they are members in every causal past until removed or denied,
-  // so most of their events reach the lifecycle rules instead of stopping at the signer check.
   const signers: Array<EpochSigner> = [
     root,
     signerA,
@@ -678,14 +660,8 @@ describe('totality under hostile presentation', async () => {
     addCRetry,
     addE,
   ]
-  // Parents drawn from every class the fold distinguishes: the epoch and events of the pool itself,
-  // and -- rarely, since each one poisons every descendant -- a chain event, an older epoch's event
-  // and an absent digest. Each generated event that applies joins the choices as soon as it exists,
-  // so later ones build chains and diamonds of any depth.
   const parentChoices = [epoch, ...pool.filter((event) => event !== stale).map(digest)]
   const foreignParents = [digestOf(inception.event), digest(stale), digestOf('absent')]
-  // One event per lifecycle rule, by hand, so every rule is in the pool whatever the generator
-  // below happens to draw: they and their refusals are then shuffled and subset like the rest.
   const removesB = await createRemove({
     signer: signerA,
     did,
@@ -719,8 +695,6 @@ describe('totality under hostile presentation', async () => {
     }),
     await revoke({ signer: signerA, target: 'did:key:zLate', parents: [digest(deniesA)] }),
   )
-  // Two of them as parents too, so generated events also land in a past where B is removed or A
-  // is denied. The refused ones are not: see the feedback below.
   parentChoices.push(digest(removesB), digest(deniesA))
   for (let n = 0; n < 48; n++) {
     const pick = rng(n + 1000)
@@ -746,8 +720,6 @@ describe('totality under hostile presentation', async () => {
         event = await createRemove({ signer, did, head, parents, add: choose(incarnations) })
         break
       case 2: {
-        // Root's add of a fresh key, or of one already admitted; or the same body claimed by a
-        // member, which the fold must refuse whatever its parents.
         const pair = pick() < 0.5 ? memberKeyPair(40 + n) : choose([a, b, c, e])
         const rootAdd = await addMember(pair, parents)
         if ('member' in signer) {
@@ -771,9 +743,6 @@ describe('totality under hostile presentation', async () => {
         })
     }
     pool.push(event)
-    // Only an event that applies becomes a parent: a refused one would leave every descendant
-    // pending, and the pool would never get deeper than its first refusal. Refused events stay in
-    // the pool all the same, and the foreign parents keep the pending path covered.
     if (
       (
         await detailOf({
@@ -797,8 +766,6 @@ describe('totality under hostile presentation', async () => {
   }
 
   test('the pool reaches every lifecycle rule, and events deeper than the epoch', async () => {
-    // A generator that only ever produced root revokes off the epoch would pass the property below
-    // without exercising a single member rule; this pins what the pool actually covers.
     const states = (await chainFolded(chain)).states
     const detail = await detailOf({ did, chainStates: states, events: pool })
     const reasons = new Set(detail.reasons.values())
@@ -824,8 +791,6 @@ describe('totality under hostile presentation', async () => {
     expect(deep.length).toBeGreaterThan(5)
   })
 
-  // 150 seeds folded twice each, with a noble Ed25519 verification per signature: about 4.5s
-  // locally, and 38s on a loaded CI runner.
   test('no seed throws, and every shuffle of a seed folds to the same head', async () => {
     for (let seedValue = 0; seedValue < 150; seedValue++) {
       const next = rng(seedValue)

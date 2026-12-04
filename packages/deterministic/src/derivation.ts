@@ -4,11 +4,6 @@ const DEFAULT_BASE_PATH = "44'/876'"
 const INDEX_RE = /^\d+$/
 const HARDENED_SEGMENT_RE = /^\d+['h]$/
 
-/**
- * SLIP-0010 ed25519 supports **hardened derivation only** — there is no public-key
- * derivation for ed25519, so a non-hardened segment is not a weaker key, it is not a key.
- * Reject it here rather than letting the derivation library decide.
- */
 function assertHardened(path: string): void {
   if (path === 'm') {
     return

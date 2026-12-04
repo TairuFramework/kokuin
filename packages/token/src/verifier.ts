@@ -20,7 +20,6 @@ export type Verifier = (params: VerifierParams) => boolean | Promise<boolean>
 export type Verifiers = Partial<Record<SignatureAlgorithmName, Verifier>>
 
 const providers = new WeakMap<CryptoProvider, Verifiers>()
-// Separate batches so disabled calls never wait for another caller's cooperative yield.
 const nonYieldingProviders = new WeakMap<CryptoProvider, Verifiers>()
 
 type VerificationBatch = {
@@ -40,9 +39,7 @@ function providerVerifiers(crypto: CryptoProvider, shouldYield = true): Verifier
         const items: Array<VerifyItem> = []
         const yields: Array<Promise<void>> = []
         const result = Promise.resolve().then(async () => {
-          // Seal at this microtask, before waiting: later misses form another group.
           pending = undefined
-          // Enqueue before yielding so macrotask yields cannot split an admitted group.
           await Promise.all(yields)
           const first = items[0]
           if (items.length === 1 && first !== undefined) {
@@ -77,7 +74,6 @@ function providerVerifiers(crypto: CryptoProvider, shouldYield = true): Verifier
 /** @internal */
 export const defaultVerifiers: Verifiers = providerVerifiers(nobleCrypto)
 
-/** Custom overrides own their algorithm's policy and bypass the signature memo. */
 export type GetVerifierParams = {
   algorithm: SignatureAlgorithmName
   algorithms?: SignatureAlgorithms

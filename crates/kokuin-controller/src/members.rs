@@ -1,5 +1,3 @@
-//! Management members and snapshot validation, as `packages/controller/src/members.ts`.
-
 use std::collections::HashSet;
 
 use kokuin_token::{SignatureAlgorithm, did_key, multibase, normalize_did, peer4};
@@ -10,23 +8,14 @@ use crate::events::{MemberEntry, key_list, key_target, member_entry};
 use crate::keys::{KeyAlgorithm, try_decode_key_in};
 use crate::policy::MEMBER_PIN_ALGORITHMS;
 
-/// A non-reset rotate missing either half of its state snapshot (`ROTATE_NEEDS_SNAPSHOT`).
 pub const ROTATE_NEEDS_SNAPSHOT: &str = "rotate carries no state snapshot";
-/// A snapshot whose shape is wrong (`SNAPSHOT_MALFORMED`).
 pub const SNAPSHOT_MALFORMED: &str = "malformed state snapshot";
-/// A snapshot member pinning a root key (`SNAPSHOT_MEMBER_KEY_IS_ROOT`).
 pub const SNAPSHOT_MEMBER_KEY_IS_ROOT: &str = "snapshot member key is a root key";
-/// A snapshot member whose DID does not carry its pin (`SNAPSHOT_MEMBER_DID_MISMATCH`).
 pub const SNAPSHOT_MEMBER_DID_MISMATCH: &str = "snapshot member DID does not carry its key";
-/// A rotate dropping a checkpointed retired-key denial (`SNAPSHOT_DROPS_RETIRED_KEY`).
 pub const SNAPSHOT_DROPS_RETIRED_KEY: &str = "snapshot drops a retired key denial";
 
-/// A signing key a DID carries: its algorithm and raw public key.
 type CarriedKey = (SignatureAlgorithm, Vec<u8>);
 
-/// The signing keys a DID carries in its identifier (`signingKeysOf`). `None` both when it carries
-/// none (TS `null`) and when it claims to carry one and does not (a TS throw): every caller reads
-/// the two alike, as "no match".
 fn signing_keys_of(did: &str) -> Option<Vec<CarriedKey>> {
     if did.starts_with("did:key:") {
         return did_key::decode(did).ok().map(|key| vec![key]);
@@ -55,7 +44,6 @@ fn signing_keys_of(did: &str) -> Option<Vec<CarriedKey>> {
     Some(keys)
 }
 
-/// Whether `did` carries exactly `key` as its one Ed25519 signing key (`memberCarriesKey`).
 pub(crate) fn member_carries_key(did: &str, key: &str) -> bool {
     match signing_keys_of(did) {
         Some(keys) => match keys.as_slice() {
@@ -69,7 +57,6 @@ pub(crate) fn member_carries_key(did: &str, key: &str) -> bool {
     }
 }
 
-/// **The** predicate for "this denial targets this membership" (`denialTargetsMember`).
 pub(crate) fn denial_targets_member(entry: &str, member: &MemberEntry) -> bool {
     if entry == key_target(&member.key) {
         return true;
@@ -77,16 +64,12 @@ pub(crate) fn denial_targets_member(entry: &str, member: &MemberEntry) -> bool {
     entry.starts_with("did:") && normalize_did(entry) == normalize_did(&member.did)
 }
 
-/// Every root key a member pin must stay clear of, for one generation (`RootKeySet`).
 pub(crate) struct RootKeySet {
     pub keys: HashSet<String>,
-    /// Digests, as `n` carries them.
     pub commitments: HashSet<String>,
-    /// A digest, as `r` carries it.
     pub recovery: String,
 }
 
-/// Whether `key` is a root key of the generation `root` describes (`isRootKey`).
 pub(crate) fn is_root_key(key: &str, root: &RootKeySet) -> bool {
     if root.keys.contains(key) {
         return true;
@@ -95,23 +78,18 @@ pub(crate) fn is_root_key(key: &str, root: &RootKeySet) -> bool {
     root.commitments.contains(&digest) || digest == root.recovery
 }
 
-/// A snapshot as the fold reads it off a rotate: wire values, judged by [`validate_snapshot`].
 pub(crate) struct WireSnapshot<'a> {
     pub members: Option<&'a Value>,
-    /// `None` when absent; present and `null` is a malformed `removed`.
     pub removed: Option<&'a Value>,
     pub deny: Option<&'a Value>,
 }
 
-/// A snapshot that passed [`validate_snapshot`].
 pub(crate) struct Snapshot {
     pub members: Vec<MemberEntry>,
     pub removed: Vec<MemberEntry>,
     pub deny: Vec<String>,
 }
 
-/// Judge a snapshot against the generation it lands on: the snapshot when it may become the state,
-/// else the fold reason (`validateSnapshot`).
 pub(crate) fn validate_snapshot(
     snapshot: &WireSnapshot<'_>,
     root: &RootKeySet,

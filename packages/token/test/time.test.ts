@@ -13,7 +13,7 @@ describe('now()', () => {
 })
 
 describe('assertTimeClaimsValid()', () => {
-  const fixedTime = 1700000000 // Fixed timestamp for testing
+  const fixedTime = 1700000000
 
   describe('exp (expiration) claim', () => {
     test('accepts token without exp claim', () => {
@@ -30,7 +30,6 @@ describe('assertTimeClaimsValid()', () => {
     })
 
     test('accepts token with exp equal to current time', () => {
-      // exp is "at or after" - equal should pass
       expect(() =>
         assertTimeClaimsValid({ payload: { exp: fixedTime }, atTime: fixedTime }),
       ).not.toThrow()
@@ -43,7 +42,6 @@ describe('assertTimeClaimsValid()', () => {
     })
 
     test('respects clockTolerance for exp', () => {
-      // Expired by 5 seconds, but tolerance is 10
       expect(() => {
         return assertTimeClaimsValid({
           payload: { exp: fixedTime - 5 },
@@ -52,7 +50,6 @@ describe('assertTimeClaimsValid()', () => {
         })
       }).not.toThrow()
 
-      // Expired by 15 seconds, tolerance is 10 - should fail
       expect(() => {
         return assertTimeClaimsValid({
           payload: { exp: fixedTime - 15 },
@@ -90,7 +87,6 @@ describe('assertTimeClaimsValid()', () => {
     })
 
     test('respects clockTolerance for nbf', () => {
-      // nbf is 5 seconds in future, but tolerance is 10
       expect(() => {
         return assertTimeClaimsValid({
           payload: { nbf: fixedTime + 5 },
@@ -99,7 +95,6 @@ describe('assertTimeClaimsValid()', () => {
         })
       }).not.toThrow()
 
-      // nbf is 15 seconds in future, tolerance is 10 - should fail
       expect(() => {
         return assertTimeClaimsValid({
           payload: { nbf: fixedTime + 15 },
@@ -112,7 +107,6 @@ describe('assertTimeClaimsValid()', () => {
 
   describe('combined claims', () => {
     test('validates both exp and nbf', () => {
-      // Valid window: nbf in past, exp in future
       expect(() => {
         return assertTimeClaimsValid({
           payload: { nbf: fixedTime - 100, exp: fixedTime + 100 },
@@ -131,7 +125,6 @@ describe('assertTimeClaimsValid()', () => {
     })
 
     test('iat claim is ignored (informational only)', () => {
-      // iat in future should not cause validation to fail
       expect(() => {
         return assertTimeClaimsValid({
           payload: { iat: fixedTime + 1000 },

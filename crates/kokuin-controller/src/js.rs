@@ -1,13 +1,6 @@
-//! The few JavaScript value semantics the fold leans on when it reads wire data: property access,
-//! `ToNumber` for a relational comparison, `String(value)`, truthiness and strict equality with a
-//! number. The fold's input is `JSON.parse` output, so a field may hold any JSON type, and TS reads
-//! it with these rules rather than rejecting it.
-
 use serde_json::Value;
 use sozai_json::canonical::format_number;
 
-/// `value[key]` for a JSON value: only an object has named properties here. An array's are its
-/// indices and `length`, which the fold never reads.
 pub(crate) fn prop<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     match value {
         Value::Object(map) => map.get(key),
@@ -15,17 +8,14 @@ pub(crate) fn prop<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     }
 }
 
-/// `prop(value, key) === text`.
 pub(crate) fn prop_is(value: &Value, key: &str, text: &str) -> bool {
     prop(value, key).and_then(Value::as_str) == Some(text)
 }
 
-/// `value === number`, where absent is `undefined`.
 pub(crate) fn strict_eq_number(value: Option<&Value>, number: f64) -> bool {
     value.and_then(Value::as_f64) == Some(number)
 }
 
-/// `Number.isSafeInteger(value)`.
 pub(crate) fn is_safe_integer(value: Option<&Value>) -> bool {
     const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
     value
@@ -33,7 +23,6 @@ pub(crate) fn is_safe_integer(value: Option<&Value>) -> bool {
         .is_some_and(|number| number.trunc() == number && number.abs() <= MAX_SAFE_INTEGER)
 }
 
-/// Truthiness, where absent is `undefined`.
 pub(crate) fn truthy(value: Option<&Value>) -> bool {
     match value {
         None | Some(Value::Null) => false,
@@ -44,7 +33,6 @@ pub(crate) fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// JavaScript's `Number#toString` for a finite number.
 pub(crate) fn number_string(number: f64) -> String {
     format_number(number).unwrap_or_else(|_| {
         if number.is_nan() {
@@ -57,7 +45,6 @@ pub(crate) fn number_string(number: f64) -> String {
     })
 }
 
-/// `String(value)`, where absent is `undefined`.
 pub(crate) fn js_string(value: Option<&Value>) -> String {
     match value {
         None => "undefined".into(),
@@ -77,7 +64,6 @@ pub(crate) fn js_string(value: Option<&Value>) -> String {
     }
 }
 
-/// `ToNumber(ToPrimitive(value))`, as a relational comparison against a number applies it.
 pub(crate) fn to_number(value: Option<&Value>) -> f64 {
     match value {
         None | Some(Value::Object(_)) => f64::NAN,
@@ -89,7 +75,6 @@ pub(crate) fn to_number(value: Option<&Value>) -> f64 {
     }
 }
 
-/// JavaScript `WhiteSpace` and `LineTerminator`: Unicode `White_Space` minus U+0085, plus U+FEFF.
 fn is_js_space(c: char) -> bool {
     c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
 }
@@ -126,7 +111,6 @@ fn is_decimal_literal(text: &str) -> bool {
     mantissa_ok && exponent_ok
 }
 
-/// `StringToNumber`.
 fn string_to_number(text: &str) -> f64 {
     let text = text.trim_matches(is_js_space);
     if text.is_empty() {

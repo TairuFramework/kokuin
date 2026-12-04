@@ -138,8 +138,6 @@ describe('createRotate()', () => {
   })
 
   test('a rotate chained onto a rotate reveals the key the log pre-committed, at its own `s`', async () => {
-    // The root chain holds only key-establishing events, so the derivation index of each rotate's
-    // key is its sequence: no position to pass, and none to get wrong.
     const { inception, did } = await setup()
     const log: Array<SignedEvent> = [inception]
     let prior: SignedEvent['event'] = inception.event
@@ -238,18 +236,12 @@ describe('verifyRotate()', () => {
         }),
       ).toBe(false)
     }
-    // Control: the untouched event verifies.
     expect(
       await verifyRotate({ signed, prior: { digest: priorDigest, n: inception.event.n } }),
     ).toBe(true)
   })
 
   test('rejects a key presented as an authority key when it is X25519-tagged, not EdDSA', async () => {
-    // A caller must not be able to present a key agreement key as an authority key by swapping
-    // the tag a verifier trusts without checking. Mistagging the real authority key (rather than
-    // substituting a different one, or reusing the original signature) and re-signing with its
-    // real private key gives a genuinely valid Ed25519 signature over these exact bytes — so this
-    // only fails if verification checks the tag, not just whether the signature verifies.
     const { inception, did } = await setup()
     const signed = await createRotate({
       seed,
@@ -271,9 +263,6 @@ describe('verifyRotate()', () => {
     expect(await verifySignatures({ event, sigs, keys: event.k })).toBe(false)
   })
 
-  // `k` and `p` stay exactly as createRotate produced them, so the pre-rotation and chaining
-  // checks pass; re-signing with the real revealed key over the tampered bytes gives a genuinely
-  // valid signature, so only a dedicated `ka` check — not a signature failure — can reject these.
   test('rejects a rotate publishing no key agreement key', async () => {
     const { inception, did, priorDigest } = await setup()
     const signed = await createRotate({
@@ -324,10 +313,6 @@ describe('verifyRotate()', () => {
 })
 
 describe('createRotate() refuses to emit an event the fold would reject', () => {
-  // The key a rotate reveals is derived one past `prior`'s position and must be the one `prior`
-  // committed in `n`. For a prior that is an event of this seed's own log that always holds; a
-  // hand-built prior is where it does not, and a well-formed, correctly signed event no fold would
-  // accept is worse than a throw at emit time.
   const snapshot = { members: [], deny: [] }
 
   test('a prior that commits no key is refused', async () => {
@@ -344,7 +329,6 @@ describe('createRotate() refuses to emit an event the fold would reject', () => 
     await expect(
       async () => await createRotate({ seed, profile: 0, did, prior: elsewhere, snapshot }),
     ).rejects.toThrow(/pre-committed/)
-    // Control: the real prior emits and folds.
     const good = await createRotate({
       seed,
       profile: 0,
@@ -356,10 +340,6 @@ describe('createRotate() refuses to emit an event the fold would reject', () => 
   })
 
   test('a seed that is not the log`s root is left alone — the fold is that layer', async () => {
-    // The check asks "will my own log reject this", which has no answer for a profile this seed
-    // never inceptioned: the commitment was written by other key material entirely, so a mismatch
-    // says nothing about the position. Building a foreign rotate is something the conformance
-    // suite legitimately does, and the fold is what refuses it.
     const { inception, did } = await setup()
     const foreign = new Uint8Array(32).fill(9)
 
@@ -380,10 +360,6 @@ describe('createRotate() refuses to emit an event the fold would reject', () => 
 })
 
 describe('a rotate`s thresholds and seal are checked', () => {
-  // The rotate half of what `inception.test.ts` pins for an inception, plus the seal. `a` stays
-  // opaque to the fold by design — its meaning belongs to whatever anchored it, and no key state
-  // can contradict it — but it is a digest string on the wire, so a reader that finds one can read
-  // it as one.
   async function rotateWith(patch: Record<string, unknown>) {
     const { inception, did, priorDigest } = await setup()
     const base = await createRotate({
@@ -436,9 +412,6 @@ describe('a rotate`s thresholds and seal are checked', () => {
   }
 
   test('control: a well-formed seal is carried through, and an absent one is not `null`', async () => {
-    // Both arms of the seal check, so what the rows above reject is the type. And the generator's
-    // own output never encodes an absent `a` at all — `canonicalize` drops undefined members — so
-    // the digest of a sealless rotate does not depend on the member existing.
     const { signed, prior, did, inception } = await rotateWith({ a: 'zSomeExternalDigest' })
     expect(await verifyRotate({ signed, prior })).toBe(true)
     expect((await foldLog({ did, input: { chain: [inception, signed], events: [] } })).ok).toBe(
@@ -462,8 +435,6 @@ describe('a rotate`s thresholds and seal are checked', () => {
       snapshot: { members: [], deny: [] },
     })
     expect(plain.event.a).toBeUndefined()
-    // The member is present-and-undefined on the object and absent from the encoding — the
-    // canonicalizer drops undefined members — so a sealless rotate's digest does not depend on it.
     expect(new TextDecoder().decode(canonicalBytes(plain.event))).not.toContain('"a"')
   })
 })

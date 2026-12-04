@@ -1,15 +1,3 @@
-// Node crypto benchmark gate: times @kokuin/crypto-napi against @kokuin/crypto-node (its fallback)
-// on this host, with strict noble as context, and decides whether each native route pays off.
-//
-//   node scripts/bench-crypto-node.mjs [--out report.json] [--runs 5] [--quick]
-//
-// Build first: `pnpm --filter @kokuin/crypto-napi... build` and `pnpm --filter @kokuin/crypto-napi run build:native`.
-//
-// A run passes when crypto-napi's median wall time is at least 10% below nodeCrypto's and its p95 is
-// at most 10% (plus 20 µs) above nodeCrypto's, allowing for GC and timer noise on shared runners. A cell passes when all but at most one run pass
-// and the median across runs passes too, so one outlier run on a shared runner cannot flip a route. Cells crypto-napi routes to nodeCrypto (all ES256 verification) are
-// reported but not gated. The report is a JSON file; with GITHUB_STEP_SUMMARY set, a table is appended there.
-// The process exits 1 when any gated cell fails.
 import assert from 'node:assert/strict'
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { arch, cpus, platform } from 'node:os'
@@ -28,14 +16,7 @@ const { values } = parseArgs({
 const RUNS = Number(values.runs)
 const BUDGET_MS = values.quick ? 60 : 400
 const MIN_SAMPLES = values.quick ? 10 : 30
-// Fast calls need many samples: at 400, a 1 µs call is measured over half a millisecond, and a
-// single GC or JIT pause in that window moved its p95 from about 2.5 µs to 15 µs.
 const MAX_SAMPLES = 20_000
-// Shared CI runners add garbage-collection pauses and timer noise to the tail. p95 may exceed
-// nodeCrypto's by up to 10%, plus 20 µs. The p95 check guards event-loop responsiveness, and a
-// tail under 20 µs is far below any responsiveness concern; without it, a 36-byte blake3 call
-// with a 2x better median and mean failed on occasional 15 µs runtime pauses. The mobile gate,
-// measured on idle physical devices, requires p95 to be no worse; these runners are not idle.
 const P95_RATIO = 1.1
 const P95_SLACK_MS = 0.02
 
@@ -61,10 +42,6 @@ const esKey = p256.getPublicKey(esSecret, true)
 
 function cells() {
   const out = []
-  // Shapes measured on the provider-integration branch: controller verifyBatch is nearly always one
-  // item and at most 4, signing batches reach 17 (a reset or rotate signing set), and signed
-  // messages run from about 140 B to 2.5 KiB (records, vault), with capability chains up to about
-  // 12 KiB.
   const modes = [
     { mode: 'single', batch: 1 },
     { mode: 'batch', batch: 1 },
@@ -119,7 +96,6 @@ function cells() {
           mode,
           batch,
           size,
-          // crypto-napi sends ES256 to nodeCrypto, single or batched, so there is nothing to gate.
           delegated: true,
           run: (p) =>
             mode === 'single'
@@ -128,8 +104,6 @@ function cells() {
         },
       )
     }
-    // Records and vault hash single inputs: 36 B into 16-byte digests, and about 1-2.6 KiB into
-    // 32-byte digests (store-vault alone makes about 60,000 such calls in its suite).
     for (const [size, dkLen] of [
       [36, 16],
       [1024, 32],
@@ -193,12 +167,10 @@ const results = []
 for (const cell of cells()) {
   const runs = []
   for (let run = 0; run < RUNS; run++) {
-    // Rotate the order so warm caches and frequency scaling do not favour one provider.
     const order = ['napi', 'node', 'noble']
     for (let r = 0; r < run % 3; r++) order.push(order.shift())
     const timings = {}
     for (const name of order) {
-      // Strict noble is context only; one run of it is enough.
       if (name === 'noble' && run > 0) continue
       timings[name] = await measure(cell, providers[name])
     }
@@ -212,8 +184,6 @@ for (const cell of cells()) {
       .sort((a, b) => a - b)
     return values[Math.floor(values.length / 2)]
   }
-  // A single outlier run on a shared runner should not flip a route: a cell passes when at least
-  // RUNS - 1 runs pass and the median across runs also passes.
   const medianRun = {
     napi: { median: median('napi'), p95: percentileOf(runs.map((t) => t.napi.p95)) },
     node: { median: median('node'), p95: percentileOf(runs.map((t) => t.node.p95)) },

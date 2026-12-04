@@ -42,7 +42,6 @@ const TEST_OP_KIND = 'test/record-op'
 
 const NOW = Date.now()
 
-// Resolves did:key itself, but through the registry: as a resolved method, its keys could rotate.
 const registry: MethodRegistry = [
   {
     method: 'key',
@@ -144,7 +143,6 @@ describe('record op verification memo', () => {
     const apply = async () => {
       return await applyRecordChunk({
         opKind: TEST_OP_KIND,
-        // Replays: each token is the incoming record, a prefetched copy and a stored snapshot.
         records,
         store: storeOf(records),
         types: new Map([
@@ -169,10 +167,7 @@ describe('record op verification memo', () => {
     }
 
     expect(await apply()).toEqual({ applied: 0, parked: [], rejected: [], conflicts: [] })
-    // Three tokens: each verified as the incoming record and prefetched copy before the locks,
-    // then once more as the stored snapshot under them.
     expect(verifications.count).toBe(6)
-    // A second call verifies again: no scope outlives a call.
     await apply()
     expect(verifications.count).toBe(12)
   })
@@ -190,11 +185,9 @@ describe('record op verification memo', () => {
     ]
     const owner = randomIdentity()
     const writer = randomIdentity()
-    // A newer stored op, signed by another writer the owner admitted, would win the merge.
     const stored = await makeRecord(writer, 'a', { owner: normalizeDID(owner.id) })
     const incoming = await makeRecord(owner, 'a', { wallTime: NOW - 1000 })
     const store = storeOf([stored])
-    // Locking is the moment between the pre-lock read and the authoritative reads.
     store.lock = async () => {
       removed.add(writer.id)
     }
@@ -223,7 +216,6 @@ describe('record op verification memo', () => {
       verifyCapability: async () => false,
     })
 
-    // Under the lock the stored op no longer verifies, so it is no record and the older op applies.
     expect(result).toEqual({ applied: 1, parked: [], rejected: [], conflicts: [] })
   })
 })

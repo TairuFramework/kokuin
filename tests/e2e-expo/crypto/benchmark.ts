@@ -18,7 +18,6 @@ export type BenchmarkOptions = {
   cells?: Array<BenchmarkCell>
 }
 
-// This comparison preserves today's noble verification rules, independently of the strict gate baseline.
 const currentNoble: CryptoProvider = {
   ...strictNoble,
   async verify({ alg, signature, message, publicKey }: VerifyItem) {
@@ -125,7 +124,6 @@ export async function runBenchmarkMatrix(options: BenchmarkOptions): Promise<voi
     )
     for (let run = 0; run < 5; run++) {
       const order: Array<BenchmarkSample['backend']> = ['current-noble', 'strict-noble', 'native']
-      // Rotate both run and cell order to distribute warm-up and thermal bias.
       const rotation = (run + cells.indexOf(cell)) % order.length
       order.push(...order.splice(0, rotation))
       for (const backend of order) {

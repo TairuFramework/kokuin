@@ -43,7 +43,6 @@ export async function claimMode(
   await claimModes(db, [key], mode)
 }
 
-/** Claims every key for `mode`, in one insert and one read per statement chunk. */
 export async function claimModes(
   db: Kysely<VaultRecordsTables>,
   keys: ReadonlyArray<DecisionKey>,

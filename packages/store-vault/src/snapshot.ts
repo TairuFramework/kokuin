@@ -1,4 +1,3 @@
-/** Own mutable data while preserving opaque runtime objects and callbacks. */
 export function snapshotData<Value>(value: Value): Value {
   if (
     ArrayBuffer.isView(value) &&

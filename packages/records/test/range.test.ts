@@ -52,7 +52,6 @@ function leaves(count: number, type = TYPE): Array<RangeLeaf> {
 }
 
 function shuffled<TValue>(values: ReadonlyArray<TValue>): Array<TValue> {
-  // Deterministic: reversing and interleaving is enough to break any input order.
   const reversed = [...values].reverse()
   return [
     ...reversed.filter((_, index) => index % 2 === 0),
@@ -60,7 +59,6 @@ function shuffled<TValue>(values: ReadonlyArray<TValue>): Array<TValue> {
   ]
 }
 
-/** A 32-byte op hash with every lane set to `lane`, as a big-endian word. */
 function laneHash(lane: number): string {
   const bytes = new Uint8Array(32)
   const view = new DataView(bytes.buffer)
@@ -74,7 +72,6 @@ function leafWithHash(id: string, opHash: string): RangeLeaf {
   return { type: TYPE, owner: OWNER, id, opHash, contentDigest: opHash, signers: [], order: '1' }
 }
 
-/** The fingerprint byte layout, computed independently: 8 big-endian lanes, then a count. */
 function referenceFingerprint(rows: ReadonlyArray<RangeLeaf>): string {
   const sums = Array.from({ length: 8 }, () => 0n)
   for (const row of rows) {
@@ -120,8 +117,6 @@ describe('fingerprintRange', () => {
   })
 
   test('adds lanes as big-endian words with unsigned wrap', async () => {
-    // 0x000000ff + 0x00000001 carries into the second byte only when read big-endian;
-    // 0xffffffff + 0x00000001 wraps to zero.
     const carry = await fingerprintRange({
       leaves: [leafWithHash('a', laneHash(0xff)), leafWithHash('b', laneHash(0x01))],
     })
@@ -152,7 +147,6 @@ describe('fingerprintRange', () => {
       leaves: [leafWithHash('a', laneHash(0xffffffff)), leafWithHash('b', laneHash(0x01))],
     })
     expect(new Set([none, one, two]).size).toBe(3)
-    // Same zero sum and the same count: the fingerprint cannot tell them apart.
     expect(wrapPair).toBe(two)
   })
 
@@ -471,7 +465,6 @@ describe('rangeLeaf', () => {
     expect((await leafFromOp(op('h', { hlc: first }), { kind: 'lww' }))?.order).toBe(first)
     expect((await leafFromOp(op('h', { hlc: last }), { kind: 'lww' }))?.order).toBe(last)
     expect((await leafFromOp(op('h', { hlc: preEpoch }), { kind: 'lww' }))?.order).toBe(preEpoch)
-    // Canonical stamps inside those years sort as strings in time order, before 1970 too.
     const inOrder = [first, preEpoch, stamp(0), last]
     expect([...inOrder].reverse().sort()).toEqual(inOrder)
   })
@@ -520,7 +513,6 @@ describe('rangeLeaf', () => {
             : (orders.get(left) as string) > (orders.get(right) as string)
               ? 1
               : 0
-        // The policy applies a greater version, keeps a lesser one and reports an equal one.
         const byPolicy =
           orders.get(left) === orders.get(right) ? 0 : decision.status === 'apply' ? 1 : -1
         expect([left, right, byOrder]).toEqual([left, right, byPolicy])

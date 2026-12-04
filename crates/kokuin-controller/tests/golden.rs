@@ -1,10 +1,3 @@
-//! Golden vector parity with `@kokuin/controller`.
-//!
-//! The vector file is the one `packages/controller/test/golden.test.ts` writes from the real TS fold.
-//! Each case names its `kind`, the function run with its `input`. Every case is checked on its own,
-//! and a failing run lists the failing cases by name. Values are compared in canonical form, so a
-//! number reads the same whichever JSON spelling produced it.
-
 use std::collections::HashSet;
 use std::sync::Arc;
 

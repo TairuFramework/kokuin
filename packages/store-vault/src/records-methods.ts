@@ -4,10 +4,8 @@ import type { VaultRecordTypeParams } from '@kokuin/vault'
 import { vaultDatabases } from './record-context.js'
 import type { VaultStoreAPI } from './types.js'
 
-/** Registry used to verify signed record ops and wrappings. */
 export type VaultMethods = NonNullable<VaultRecordTypeParams['methods']>
 
-/** Builds a registry whose resolvers read through the given provider, including transactions. */
 export type VaultMethodsFor = (provider: StoreProvider) => VaultMethods
 
 export type MethodsParams = {

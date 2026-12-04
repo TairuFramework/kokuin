@@ -69,7 +69,6 @@ export function createOpenFunctions(ctx: CoordinatorContext): OpenFunctions {
     specific,
     wrappingID,
   }: DoOpenParams): Promise<OpenedKey> {
-    // Both reads run together. Their results are checked in the old order: key, version, revocation.
     const [keyRead, revokedRead] = await Promise.allSettled([
       ctx.key(address, store),
       revoked(address, store),

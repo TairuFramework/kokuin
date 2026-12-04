@@ -25,15 +25,6 @@ import {
   now,
 } from '../src/index.js'
 
-// A denied key must not be usable ANYWHERE a signature is checked against a resolved key — not only
-// on the path whose escalation motivated the feature. The failure this file exists to prevent has a
-// precedent on this branch: a deny set that was computed, exported and read by nothing stayed inert
-// for the whole branch, and no reviewer noticed, because there was no incorrect code to look at.
-//
-// So every row here consumes a real artefact through a real entry point, and every row has a
-// control that differs only in which key signed. The last row is not a refusal at all — it is a
-// consequence of the rule, asserted so it cannot go unnoticed.
-
 const seed = new Uint8Array(32).fill(53)
 const inception = await createInception({ seed, profile: 0 })
 const did = didFromInception(inception.event)
@@ -44,12 +35,9 @@ const rotate = await createRotate({
   prior: inception.event,
   snapshot: { members: [], deny: [] },
 })
-/** The key the inception established, which the rotate retired and the second rotate below denies. */
 const leaked = inception.event.k[0]
 if (leaked === undefined) throw new Error('expected inception key')
-/** icp → rot: the leaked key is retired for new issuance, and nothing more. */
 const rotated: Array<SignedEvent> = [inception, rotate]
-/** icp → rot → rot denying #leaked: the leaked key denied outright. */
 const revoked: Array<SignedEvent> = [
   inception,
   rotate,
@@ -70,17 +58,11 @@ function registry(log: Array<SignedEvent>): MethodRegistry {
   ]
 }
 
-/** Signs as the profile with the leaked key — what holding a since-rotated key gives you. */
 const thief = await createControllerIdentity({
   seed,
   profile: 0,
   log: { chain: [inception], events: [] },
 })
-/**
- * Signs as the profile with the key the first rotate established: published on both logs, never
- * denied, so it differs from `thief` only in which key signed. (The denying rotate establishes a key
- * of its own, which `rotated` has never published.)
- */
 const owner = await createControllerIdentity({
   seed,
   profile: 0,
@@ -118,13 +100,6 @@ describe('a key the profile has revoked', () => {
     const token = await mint(thief, holder.id)
     const before = await outcome(() => verifyToken({ token, methods: registry(rotated) }))
     const after = await outcome(() => verifyToken({ token, methods: registry(revoked) }))
-    // The reason is deliberately recorded as *unchanged*. A key the profile publishes cannot be
-    // denied and a rotate cannot establish a denied key, so on any log this package folds a denied
-    // key is never in the head's `k` — `headSigningKey` turns it away before the deny check is
-    // reached. The deny check's head arm is therefore a guard for a `states` array a caller built
-    // or a third party folded, not a live path; `controller/test/resolver.test.ts` reaches it
-    // through `resolverOver` over a hand-built head. Recorded here so a future reader does not chase the "wrong"
-    // message, and so that losing the invariant shows up as this row changing.
     expect(before).toMatch(/not current/)
     expect(after).toMatch(/not current/)
   })
@@ -137,8 +112,6 @@ describe('a key the profile has revoked', () => {
     const after = await outcome(() => {
       return verifyToken({ token, methods: registry(revoked), historic: true })
     })
-    // Control: the identical call, one event earlier in the log, accepts. Historic resolution is
-    // designed to survive a rotate — that is the whole reason an explicit denial had to exist.
     expect(before).toBe('ACCEPTED')
     expect(after).toMatch(/has revoked/)
   })
@@ -154,26 +127,12 @@ describe('a key the profile has revoked', () => {
       })
     }
     const denied = await outcome(() => invoke(stolen))
-    // Control on the same log: a capability from the key the profile holds still grants, so the
-    // refusal above is the denial and not the third event breaking resolution for everyone.
     const control = await outcome(() => invoke(honest))
     expect(denied).toMatch(/has revoked/)
     expect(control).toBe('ACCEPTED')
   })
 
   test('a revocation record the denied key signed keeps revoking', async () => {
-    // The tempting reading: `createRevocationChecker` ignores a record whose `kid` names a key the
-    // issuer does not hold, a denied key is one of those, so revoking a leaked key un-revokes whatever
-    // that key's records revoked. Sound as far as it goes — `kid` is unauthenticated and the backend
-    // is an untrusted extension point, so honouring every unverifiable record would let anyone deny
-    // every capability a profile issued by planting one per `jti`.
-    //
-    // What it missed is that the two cases are distinguishable. A key the log never published is a
-    // forgery and is still ignored (that DoS is unchanged, and `own-key-denial-check.test.ts`
-    // holds it). A key the log published and has since denied is not: producing the record required
-    // that key's private half, and honouring a revocation only ever subtracts authority. Leaving it
-    // as it was meant the remedy for a compromise silently resurrected revoked grants, which is
-    // fail-open on the one path that must never fail open.
     const capability = await createCapability({
       signer: owner,
       payload: {
@@ -188,9 +147,6 @@ describe('a key the profile has revoked', () => {
     const raw = stringifyToken(capability)
 
     const record = await createRevocationRecord({ signer: thief, jti: 'grant-1' })
-    // Stored before the denial, which is the realistic order — `add` verifies on the way in, so a
-    // record the profile can no longer resolve could not be added at all afterwards. That is worth
-    // stating: the fail-open below is only reachable for records already held.
     const backend = createMemoryRevocationBackend({ methods: registry(rotated) })
     await backend.add(record)
 
@@ -206,8 +162,6 @@ describe('a key the profile has revoked', () => {
       })
     }
 
-    // Before the denial the record verifies and revokes. After it, the record no longer verifies —
-    // and is honoured anyway, because the key it names is one this log published and then denied.
     const before = await check(rotated)
     const after = await check(revoked)
     expect(before).toMatch(/Token revoked/)

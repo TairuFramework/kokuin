@@ -79,11 +79,8 @@ describe('createControllerIdentity()', () => {
     })
     const publicKey = encodeKey({ publicKey: identity.publicKey, alg: 'EdDSA' })
 
-    // The key the rotate published, which is the only one the resolver will answer with.
     expect(publicKey).toBe(rotate.event.k[0])
     expect(publicKey).toBe(authorityKey(0, 1))
-    // The inception key is retired: signing with it after a rotation is the failure a rotation
-    // exists to prevent.
     expect(publicKey).not.toBe(inception.event.k[0])
     expect(publicKey).not.toBe(authorityKey(0, 0))
   })
@@ -98,8 +95,6 @@ describe('createControllerIdentity()', () => {
       prior: inception.event,
       snapshot: { members: [], deny: [] },
     })
-    // A rotate that re-reveals the inception key instead of the pre-committed one: it does not
-    // match the inception's `n`, so the fold rejects it.
     const forged = { ...rotate, event: { ...rotate.event, k: [inception.event.k[0]] } }
 
     await expect(async () => {
@@ -254,7 +249,6 @@ describe('createControllerIdentity() kid', () => {
   })
 
   test('signs with the seed-derived key when the set publishes another key first', async () => {
-    // A hand-built two-key inception — see `two-key-log.ts`. The controller's key is `k[1]`.
     const { log, cosignerKey, controllerKey } = await buildTwoKeyLog(seed)
     const identity = await createControllerIdentity({
       seed,
@@ -265,8 +259,6 @@ describe('createControllerIdentity() kid', () => {
     expect(encodeKey({ publicKey: identity.publicKey, alg: 'EdDSA' })).toBe(controllerKey)
     const signed = await identity.signToken({ payload: { hello: 'world' } })
     expect(signed.header.kid).toBe(`#${controllerKey}`)
-    // `keys[0]` is the co-signer's, whose private key this identity does not hold: stamping it
-    // would name a key the token was not signed with.
     expect(signed.header.kid).not.toBe(`#${cosignerKey}`)
   })
 
@@ -294,9 +286,6 @@ describe('createControllerIdentity() kid', () => {
       log: { chain: [inception], events: [] },
     })
 
-    // Pins the spread order: under `{ kid, ...options.header }` a header carrying an explicit
-    // `undefined` kid overwrites the stamp — and the mismatch guard does not fire, since
-    // `undefined != null` is false — so the token would name no key at all.
     const signed = await identity.signToken({
       payload: { hello: 'world' },
       header: { kid: undefined },
@@ -325,9 +314,6 @@ describe('createControllerIdentity() kid', () => {
       log: { chain: log, events: [] },
     })
 
-    // The co-signer's key is in the published set, so the resolver would accept it — but this
-    // identity cannot sign with it. Silently dropping the caller's kid would mint a token whose
-    // header names a key that did not produce the signature.
     await expect(
       identity.signToken({
         payload: { hello: 'world' },
@@ -346,9 +332,6 @@ describe('createControllerIdentity() kid', () => {
       log: { chain: log, events: [] },
     })
 
-    // `SignTokenOptions.kid` selects among a multi-key identity's keys, and the DID-bound identity
-    // underneath ignores it outright. Ignoring it here would be the same silent mis-selection as
-    // dropping a header kid, one spelling over.
     await expect(
       identity.signToken({ payload: { hello: 'world' }, kid: `#${cosignerKey}` }),
     ).rejects.toThrow(
@@ -372,7 +355,6 @@ describe('controller identity is a FullIdentity', () => {
 
     expect(identity.id).toBe(did)
     expect(isFullIdentity(identity)).toBe(true)
-    // Signing still stamps the authority kid. `event.k[0]` is already the multibase-encoded key.
     const token = await identity.signToken({ payload: { sub: 'x' } })
     expect(token.header.kid).toBe(`#${inception.event.k[0]}`)
   })
@@ -380,9 +362,6 @@ describe('controller identity is a FullIdentity', () => {
   test('rejects a state whose agreement set omits the derived key', async () => {
     const seed = new Uint8Array(32).fill(12)
     const profile = 0
-    // Hand-built and re-signed (see `two-key-log.ts`), publishing a valid-but-foreign agreement
-    // key: mutating `ka` on an already-signed inception without re-signing would fail the fold's
-    // signature check first, not the agreement-membership check this test targets.
     const current = deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen: 0, seq: 0 }),

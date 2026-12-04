@@ -77,7 +77,6 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
       },
     })
 
-    // Sign the received JSON bytes directly, preserving whitespace and key order.
     const receivedHeader = `{ "typ": "JWT", "alg": "EdDSA" }`
     const receivedPayload = JSON.stringify(payload, null, 2)
     const receivedData = `${Buffer.from(receivedHeader).toString('base64url')}.${Buffer.from(receivedPayload).toString('base64url')}`
@@ -99,7 +98,6 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
       },
     })
 
-    // Preserve the signature while changing the payload's signed bytes, but not its JSON value.
     const nonCanonicalPayload = JSON.stringify(payload)
     const tampered = `${headerPart}.${Buffer.from(nonCanonicalPayload).toString('base64url')}.${signature}`
     expect(JSON.parse(nonCanonicalPayload)).toEqual(
@@ -180,7 +178,6 @@ function signRaw(header: Record<string, unknown>, payload: Record<string, unknow
 
 const p256Seed = '05'.repeat(32)
 
-// ES256 over the signing input: SHA-256 prehash, RFC 6979 nonces, low-S, compact r || s.
 function signRawES256(
   header: Record<string, unknown>,
   payload: Record<string, unknown>,
@@ -241,7 +238,6 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
   const { longForm, id: shortForm, doc } = identity
   expect(longForm).not.toBe(shortForm)
 
-  // Decoding.
   const decoded = decodePeer4({ longForm })
   expect(decoded).toEqual({ longForm, shortForm, doc })
   cases.push({
@@ -272,7 +268,6 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     expected: await rejectionOf(() => decodePeer4({ longForm: tampered })),
   })
 
-  // Size limits on the embedded document.
   const docSize = Buffer.byteLength(canonicalStringify(doc))
   const tooSmall = await rejectionOf(() => decodePeer4({ longForm, maxDocSize: docSize - 1 }))
   expect(tooSmall.message).toBe(`did:peer:4 doc too large: ${docSize} > ${docSize - 1}`)
@@ -289,7 +284,6 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     expected: encodedTooLarge,
   })
 
-  // Tokens from a did:peer:4 issuer.
   const payload = { typ: 'note', sub: 'did:example:subject' }
   const longSigned = await identity.signToken({ payload, embedLongForm: true })
   const longToken = stringifyToken(longSigned)
@@ -333,7 +327,6 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // Resolver documents over the size and entry limits.
   const oversized: DIDDoc = { ...doc, service: 'x'.repeat(4096) }
   const oversizedRejection = await rejectionOf(() => assertDocWithinMaxSize(oversized))
   expect(oversizedRejection.message).toMatch(/^did:peer:4 resolver doc too large/)
@@ -358,7 +351,6 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // Resolver documents the encoder refuses are unusable answers too.
   const unencodable: DIDDoc = { ...doc, service: 'x'.repeat(2500) }
   expect(Buffer.byteLength(canonicalStringify(unencodable))).toBeLessThan(4096)
   cases.push(
@@ -374,7 +366,6 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // A hash-correct long form whose doc nests past the 128-level JSON bound.
   const deepJSON = `{"verificationMethod":[{"id":"#k","type":"Multikey","publicKeyMultibase":"z"}],"x":${'['.repeat(200)}${']'.repeat(200)}}`
   const deepEncoded = encodeMultibase(new Uint8Array([0x80, 0x04, ...Buffer.from(deepJSON)]))
   const deepLongForm = `did:peer:4${encodeMultibase(multihashSHA256(Buffer.from(deepEncoded)))}:${deepEncoded}`
@@ -384,7 +375,6 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     expected: await rejectionOf(() => decodePeer4({ longForm: deepLongForm })),
   })
 
-  // ES256 keys: a did:key issuer, and a did:peer:4 document holding a P-256 key.
   const p256Secret = Buffer.from(p256Seed, 'hex')
   const p256Public = p256.getPublicKey(p256Secret, true)
   const p256DID = getDID({ codec: CODECS.ES256, publicKey: p256Public })
@@ -423,7 +413,6 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     }),
   )
 
-  // A payload without `iss` fails schema validation before any issuer is resolved.
   cases.push(
     await rejectedCase('Ed25519 seed 1: reject payload without iss', {
       token: signRaw({ typ: 'JWT', alg: 'EdDSA' }, { typ: 'note' }, seeds[0] as string),

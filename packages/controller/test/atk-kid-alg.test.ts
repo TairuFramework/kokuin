@@ -13,10 +13,6 @@ import {
 import { encodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
 
-// ATTACK on `kid` selection, the algorithm/typ header and Ed25519 malleability.
-// Every row is RE-SIGNED with the real key, so a rejection can only be the guard under test —
-// never a signature that broke because the header was edited after signing.
-
 const b64u = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url')
 const b64uBytes = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64url')
 
@@ -143,8 +139,6 @@ describe('ATTACK: kid selection through the real state resolver', () => {
       throw new Error('expected control and absent-kid rows')
     }
     expect(control[1], 'control').toBe('ACCEPTED')
-    // Row 1 ("no kid at all") is documented: an absent kid resolves the head's first key, which
-    // here is the key that signed. Every other row must be refused.
     expect(absent[1], 'absent kid, documented default').toBe('ACCEPTED')
     for (const [name, outcome] of results.slice(2)) {
       expect(outcome, name).not.toBe('ACCEPTED')
@@ -229,10 +223,8 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
     const key0 = encodeKey({ publicKey: k0.publicKey, alg: 'EdDSA' })
     const header = { typ: 'JWT', alg: 'EdDSA', kid: `#${key0}` }
 
-    // The wrong key entirely: the baseline that must never pass.
     const wrongKey = await attempt([inception], header, o0.privateKey)
 
-    // Malleability: S' = S + L is a different encoding of the same signature.
     const data = `${b64u(header)}.${b64u(payload)}`
     const sig = ed25519.sign(new TextEncoder().encode(data), k0.privateKey)
     const L = 2n ** 252n + 27742317777372353535851937790883648493n
@@ -250,7 +242,7 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
       malleable[32 + i] = Number(sPrime & 0xffn)
       sPrime >>= 8n
     }
-    expect(sPrime).toBe(0n) // S + L still fits in 32 bytes
+    expect(sPrime).toBe(0n)
 
     const methods = registryFor([inception])
     let malleableResult: string
@@ -260,7 +252,6 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
     } catch (error) {
       malleableResult = error instanceof Error ? error.message : String(error)
     }
-    // CONTROL: the untouched signature over the very same data verifies (throws if it does not).
     await verifyToken({ token: `${data}.${b64uBytes(sig)}`, methods })
 
     expect(wrongKey).not.toBe('ACCEPTED')

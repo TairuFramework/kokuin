@@ -24,7 +24,6 @@ const authorityPrivateKey = deriveKeyPair({
   alg: 'EdDSA',
 }).privateKey
 
-/** A value whose total nesting depth (counting the top level as 1) is `depth`. */
 function nest(depth: number): unknown {
   let value: unknown = 0
   for (let i = 1; i < depth; i++) {
@@ -46,16 +45,12 @@ describe('MAX_CANONICAL_DEPTH: both directions', () => {
       let encoded: string | 'THREW' = 'THREW'
       try {
         encoded = `${canonicalBytes(value).length} bytes`
-      } catch {
-        /* recorded above */
-      }
+      } catch {}
       expect(within).toBe(encoded !== 'THREW')
     }
   })
 
   test('ROW 2: a legitimate deeply-nested-but-valid event at exactly 64 still folds', async () => {
-    // An inception is self-certifying, so a body carrying an extra deeply-nested member is a valid
-    // log for the DID it hashes to. The member nests 63, putting the whole body at 64.
     const base = (await createInception({ seed, profile: 0 })).event
     const event = { ...base, deep: nest(MAX_CANONICAL_DEPTH - 1) } as unknown as InceptionEvent
     const did = didFromInception(event)

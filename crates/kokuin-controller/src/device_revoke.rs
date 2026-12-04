@@ -1,6 +1,3 @@
-//! Root-chain device revocation indices, as `deviceRevokeIndices` in
-//! `packages/controller/src/device-revoke.ts`. Building a revoke signs, so it stays in TS.
-
 use kokuin_token::normalize_did;
 use serde_json::Value;
 
@@ -14,8 +11,6 @@ fn denies_subject(deny: &OrderedSet, subject: &str) -> bool {
     deny.iter().any(|entry| normalize_did(entry) == canonical)
 }
 
-/// Every same-generation rotate newly denying `subject`, in chain order, or nothing for an invalid
-/// chain or one that is not root-only (`deviceRevokeIndices`).
 pub fn device_revoke_indices(did: &str, chain: &[Value], subject: &str) -> Vec<usize> {
     let chain = snapshot_entries(chain);
     let Ok(states) = fold_chain_only(did, &chain) else {

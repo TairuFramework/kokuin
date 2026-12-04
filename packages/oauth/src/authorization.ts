@@ -16,7 +16,6 @@ export type BuildAuthorizationURLParams = {
   redirectURL: string
   scopes: Array<string>
   state: string
-  /** PKCE S256 challenge. When absent, no `code_challenge` params are set. */
   codeChallenge?: string
   authorizationParams?: Record<string, string>
 }

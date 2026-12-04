@@ -2,9 +2,6 @@ import { b64uFromJSON, b64uToJSON } from '@sozai/json'
 
 import type { SignedToken, Token } from './types.js'
 
-/**
- * Convert a Token object to its JWT string representation.
- */
 export function stringifyToken(token: Token): string {
   const parts = [b64uFromJSON(token.header), b64uFromJSON(token.payload)]
   if (token.signature != null) {
@@ -13,9 +10,6 @@ export function stringifyToken(token: Token): string {
   return parts.join('.')
 }
 
-/**
- * Parse a signed token string without verifying it. `data` keeps the original signed segments.
- */
 export function decodeSignedToken<
   Payload extends Record<string, unknown> = Record<string, unknown>,
 >(token: string): SignedToken<Payload> {

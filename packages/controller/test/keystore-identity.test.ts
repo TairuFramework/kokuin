@@ -11,8 +11,6 @@ import { foldLog } from '../src/fold.js'
 import { createMemoryLogStore } from '../src/history.js'
 import { provideControllerIdentity } from '../src/keystore-identity.js'
 
-// A minimal raw-byte KeyEntry: provideAsync generates once and restores thereafter — the contract
-// node/electron/expo/deterministic satisfy. `seed` lets a test pin the bytes.
 function memoryEntry(seed?: Uint8Array): KeyEntry<Uint8Array> {
   let stored = seed
   return {
@@ -40,7 +38,6 @@ describe('provideControllerIdentity', () => {
     const expectedDID = didFromInception((await createInception({ seed, profile: 0 })).event)
     expect(identity.id).toBe(expectedDID)
     expect(isFullIdentity(identity)).toBe(true)
-    // The generate path persisted the inception.
     const stored = await logStore.get(expectedDID)
     expect(stored?.chain).toHaveLength(1)
   })
@@ -93,7 +90,6 @@ describe('provideControllerIdentity', () => {
     })
     expect(identity.id).toBe(did)
     const token = await identity.signToken({ payload: { sub: 'x' } })
-    // After a rotate the authority key is the rotate's revealed key, so the kid names it.
     expect(token.header.kid).toBe(`#${rot.event.k[0]}`)
   })
 
@@ -122,7 +118,6 @@ describe('provideControllerIdentity', () => {
       logStore,
     })
     expect(identity.id).toBe(did)
-    // Restoring reads; it never rewrites the stored epoch away.
     expect((await logStore.get(did))?.events).toEqual([revoke])
   })
 })
@@ -136,7 +131,6 @@ test('the resolved FullIdentity decrypts a JWE encrypted to its agreement key', 
     logStore,
   })
 
-  // The agreement key at the inception position (gen 0, seq 0) is the current one for a fresh log.
   const agreementPublicKey = deriveKeyPair({
     seed,
     path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
@@ -154,8 +148,6 @@ test('the resolved FullIdentity decrypts a JWE encrypted to its agreement key', 
 })
 
 test('drives end to end from a real @kokuin/deterministic KeyStore', async () => {
-  // mnemonicToSeedSync runs PBKDF2 over the phrase without checking a BIP39 checksum, so this
-  // placeholder phrase derives fine; the entry hands back raw bytes the utility uses as seed.
   const keyStore = HDKeyStore.fromMnemonic({
     mnemonic: 'test test test test test test test test test test test junk',
   })
@@ -170,7 +162,6 @@ test('drives end to end from a real @kokuin/deterministic KeyStore', async () =>
   expect(identity.id.startsWith('did:kokuin:')).toBe(true)
   expect(isFullIdentity(identity)).toBe(true)
 
-  // Restore returns the same identity.
   const again = await provideControllerIdentity({
     entry: keyStore.entry('0'),
     profile: 0,

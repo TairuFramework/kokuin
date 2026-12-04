@@ -1,6 +1,3 @@
-// Runs from a platform package's prepublishOnly, so every publish path gets the attested binary of
-// this exact commit. They cannot be built on one machine, so CI builds them. Any failure stops the
-// publish: npm versions cannot be replaced afterwards.
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,7 +48,6 @@ export function ensureCryptoNapi(directory, run) {
       downloads,
     ])
     run('gh', ['attestation', 'verify', binary, '--repo', REPOSITORY])
-    // Overwrites: a binary left by an earlier release is not this commit's.
     copyFileSync(binary, join(directory, main))
   } finally {
     rmSync(downloads, { recursive: true, force: true })

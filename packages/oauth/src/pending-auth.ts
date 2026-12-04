@@ -25,7 +25,6 @@ export type PendingAuthRecord<TExtra> = {
 export type PendingAuthStore<TExtra> = {
   create(record: PendingAuthRecord<TExtra>): Promise<void>
   consume(state: string): Promise<PendingAuthRecord<TExtra> | null>
-  /** Deletes records whose stored `expiresAt` is at or before `nowMs`. */
   deleteExpired(nowMs: number): Promise<void>
 }
 
@@ -84,9 +83,7 @@ export async function startAuthorization<TExtra>(
 
   try {
     await store.deleteExpired(now)
-  } catch {
-    // best-effort cleanup: a sweep failure must not block starting a new flow
-  }
+  } catch {}
 
   const codeVerifier = generateCodeVerifier(runtime)
   const codeChallenge = deriveCodeChallenge(codeVerifier)
@@ -109,7 +106,6 @@ export async function startAuthorization<TExtra>(
     transactionToken = authorization.transactionToken
   } else {
     state = generateState(runtime)
-    // Validate the endpoint before persisting a pending flow.
     url = buildAuthorizationURL({
       definition,
       redirectURL,

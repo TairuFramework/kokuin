@@ -2,9 +2,7 @@ import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { toB64 } from '@sozai/codec'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-// In-memory store simulating system keyring
 let mockKeyring: Record<string, string>
-// An entry whose read fails (locked store, denied access), as @napi-rs/keyring 2 reports it.
 const UNREADABLE = 'unreadable'
 
 vi.mock('@napi-rs/keyring', () => {
@@ -85,7 +83,7 @@ describe('NodeKeyEntry', () => {
     entry.set(new Uint8Array([10, 20]))
     const first = entry.get()
     const second = entry.get()
-    expect(first).toBe(second) // same reference
+    expect(first).toBe(second)
   })
 
   test('provide() returns existing key', () => {
@@ -107,7 +105,6 @@ describe('NodeKeyEntry', () => {
     const entry = new NodeKeyEntry({ service: 'svc', keyID: 'k5' })
     entry.set(new Uint8Array([7, 8]))
     entry.remove()
-    // Fresh entry (no cache) should return null
     const fresh = new NodeKeyEntry({ service: 'svc', keyID: 'k5' })
     expect(fresh.get()).toBeNull()
   })
@@ -118,7 +115,6 @@ describe('NodeKeyEntry', () => {
     expect(entry.get()).toEqual(key)
   })
 
-  // Async variants
   test('an unreadable store throws instead of reading as absent, and provide() writes nothing', async () => {
     const entry = new NodeKeyEntry({ service: 'svc', keyID: UNREADABLE })
     expect(() => entry.get()).toThrow('store unreadable')

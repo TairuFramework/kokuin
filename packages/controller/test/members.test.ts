@@ -44,7 +44,6 @@ import { createDenialMatcher, denialTargetsMember } from '../src/members.js'
 
 type RenewParams = { signer: EpochSigner; target: string; lease: number; parents?: Array<string> }
 
-/** {@link foldEpochDetailed}, which these fixtures never drive into the failed-signature refusal. */
 async function detailOf(params: FoldEpochParams): Promise<FoldEpochDetail> {
   const detail = await foldEpochDetailed(params)
   if (!detail.ok) throw new Error(`epoch fold refused: ${detail.reason}`)
@@ -58,14 +57,12 @@ const did = didFromInception(inception.event)
 
 type KeyPair = { privateKey: Uint8Array; key: string; did: string }
 
-/** A member key pair from a fixed secret, so every run builds the same events and digests. */
 function memberKeyPair(fill: number): KeyPair {
   const privateKey = new Uint8Array(32).fill(fill)
   const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
   return { privateKey, key, did: `did:key:${key}` }
 }
 
-/** A long-form `did:peer:4` carrying exactly `key` as its one signing key. */
 function peerDID(key: string): string {
   const doc = {
     '@context': ['https://www.w3.org/ns/did/v1'],
@@ -75,7 +72,6 @@ function peerDID(key: string): string {
   return encodePeer4(doc).longForm
 }
 
-/** The authority key this seed establishes at `(gen, seq)`, in the spelling `k` carries. */
 function rootKeyAt(gen: number, seq: number): string {
   return encodeKey({
     publicKey: deriveKeyPair({
@@ -99,7 +95,6 @@ function entryOf(pair: KeyPair, add: string): MemberEntry {
   return { did: pair.did, key: pair.key, add, lease: LEASE }
 }
 
-// Three members the settling rotate carries, so a removal cycle of three needs no root adds.
 const a = memberKeyPair(11)
 const b = memberKeyPair(12)
 const c = memberKeyPair(13)
@@ -171,7 +166,6 @@ async function revoke(
   return await createRevoke({ signer, did, head, parents, target })
 }
 
-/** Re-sign `event` with one private key, as whoever holds it would. */
 async function signedBy(
   event: EpochEvent,
   privateKey: Uint8Array,
@@ -182,7 +176,6 @@ async function signedBy(
   }
 }
 
-/** Why each event of `log` was refused, by digest: what the head alone cannot say. */
 async function rejectionsOf(controller: string, log: ControllerLog): Promise<Map<string, string>> {
   const folded = await foldLog({ did: controller, input: { chain: log.chain, events: [] } })
   if (!folded.ok) {
@@ -207,7 +200,6 @@ async function folded(events: Array<unknown>): Promise<Extract<FoldResult, { ok:
   return result
 }
 
-/** Everything order independence promises about a fold, in a form `toEqual` compares exactly. */
 async function summary(events: Array<unknown>) {
   const result = await folded(events)
   return {
@@ -230,7 +222,6 @@ function permutations<TValue>(items: Array<TValue>): Array<Array<TValue>> {
   })
 }
 
-/** Every presentation order folds to `expected`: the merge, not the arrival, decides. */
 async function expectEveryOrder(events: Array<SignedEvent<EpochEvent>>) {
   const expected = await summary(events)
   for (const order of permutations(events)) {
@@ -262,12 +253,10 @@ describe('adding a member', () => {
   })
 
   test('a member cannot add a member', async () => {
-    // The root add, with only `by` set and the member's signature in place of root's.
     const rootAdd = await add(d)
     const memberAdd = await signedBy({ ...rootAdd.event, by: memberA.add }, a.privateKey)
     expect((await reasonsFor([memberAdd])).get(digest(memberAdd))).toBe(ADD_NOT_ROOT)
     expect((await folded([memberAdd])).head.members.has(digest(memberAdd))).toBe(false)
-    // Control: the same body without `by`, under root's signature, applies.
     expect((await reasonsFor([rootAdd])).size).toBe(0)
   })
 
@@ -301,7 +290,6 @@ describe('adding a member', () => {
       ['the committed next key', rootKeyAt(0, 2)],
       ['the recovery key', recovery],
     ]
-    // The fixture is what the cases claim: the head publishes (0, 1) and commits (0, 2).
     expect(head.keys).toEqual([rootKeyAt(0, 1)])
     expect(head.next).toEqual([digestOf(rootKeyAt(0, 2))])
     expect(head.recovery).toBe(digestOf(recovery))
@@ -319,12 +307,10 @@ describe('adding a member', () => {
         ADD_KEY_DENIED,
       )
     }
-    // A long-form peer member is denied through its short form: canonical DID equivalence.
     const peer = peerDID(d.key)
     const denial = await revoke(root, getPeer4ShortForm(peer))
     const refused = await add({ did: peer, key: d.key }, [digest(denial)])
     expect((await reasonsFor([denial, refused])).get(digest(refused))).toBe(ADD_KEY_DENIED)
-    // Control: the same add concurrent with the denial applies.
     const concurrent = await add(d)
     expect((await reasonsFor([await revoke(root, d.did), concurrent])).size).toBe(0)
   })
@@ -333,12 +319,10 @@ describe('adding a member', () => {
     const first = await add(d)
     const again = await add({ did: peerDID(d.key), key: d.key }, [digest(first)])
     expect((await reasonsFor([first, again])).get(digest(again))).toBe(ADD_KEY_ALREADY_MEMBER)
-    // A settled member counts too.
     const settledAgain = await add({ did: peerDID(a.key), key: a.key })
     expect((await reasonsFor([settledAgain])).get(digest(settledAgain))).toBe(
       ADD_KEY_ALREADY_MEMBER,
     )
-    // Once that incarnation is removed in the causal past, the key may be added again.
     const removal = await remove(root, digest(first), [digest(first)])
     const readd = await add({ did: peerDID(d.key), key: d.key }, [digest(removal)])
     expect((await reasonsFor([first, removal, readd])).size).toBe(0)
@@ -372,7 +356,6 @@ describe('renewing a member', () => {
     const expected = await expectEveryOrder([higher, lower])
     expect(expected.rejected).toBe(0)
     expect((await folded([higher, lower])).head.members.get(memberA.add)?.lease).toBe(2_000_000_000)
-    // A lower renewal alone never shortens the lease the add set.
     expect((await folded([lower])).head.members.get(memberA.add)?.lease).toBe(LEASE)
   })
 
@@ -383,7 +366,6 @@ describe('renewing a member', () => {
   })
 
   test('a member cannot renew itself, even through a second add of the same key', async () => {
-    // Root adds K twice, concurrently: once as a did:key, once as the long-form peer carrying K.
     const addA = await add(d)
     const addB = await add({ did: peerDID(d.key), key: d.key })
     const signerK: EpochSigner = { member: { privateKey: d.privateKey, add: digest(addA) } }
@@ -395,7 +377,6 @@ describe('renewing a member', () => {
     })
     const log = { chain, events: [addA, addB, renewal] }
     expect((await rejectionsOf(did, log)).get(digest(renewal))).toBe(SELF_RENEW)
-    // Control: another member renewing the alias, from the same parents, applies.
     const other = await renew({
       signer: signerB,
       target: digest(addB),
@@ -497,19 +478,15 @@ describe('removing a member', () => {
   })
 
   test('copying an honest event onto a hostile branch changes nothing', async () => {
-    // Honest: A renews C. Hostile: B removes A, then tries to make A's renewal its own descendant.
     const honest = await renew({ signer: signerA, target: memberC.add, lease: 2_000_000_000 })
     const hostile = await remove(signerB, memberA.add)
     const expected = await summary([honest, hostile])
     expect(expected.rejected).toBe(0)
-    // The same body is the same event wherever and however often it is presented: deduplicated.
     const recopied = { event: { ...honest.event }, sigs: [...honest.sigs] }
     const resigned = await signedBy(honest.event, b.privateKey)
     for (const order of permutations([honest, hostile, recopied, resigned])) {
       expect(await summary(order)).toEqual(expected)
     }
-    // Re-parented under the removal, the body is a different event A never signed: refused alone,
-    // and the honest original still stands.
     const rebased = { event: { ...honest.event, p: [digest(hostile)] }, sigs: honest.sigs }
     expect(await summary([honest, hostile, rebased])).toEqual({ ...expected, rejected: 1 })
   })
@@ -535,7 +512,6 @@ describe('removing a member', () => {
       effective: true,
     })
     expect(members.get(digest(first))).toMatchObject({ lease: 2_000_000_000, removed: true })
-    // Five events: 120 presentation orders, each a full signature-checking fold. CI took over 20 s.
   }, 30_000)
 })
 
@@ -563,8 +539,6 @@ describe('revoking', () => {
   })
 
   test('a member may not revoke a member of its causal past, even one already removed or denied', async () => {
-    // Otherwise C removes B, A denies B's key on top, and root's later re-add of that key under
-    // another DID is refused as denied: a member would have done what only root may.
     const removal = await remove(signerC, memberB.add)
     const denial = await revoke(root, memberB.did)
     for (const [label, before] of [
@@ -578,7 +552,6 @@ describe('revoking', () => {
         )
       }
     }
-    // The re-add the attack would have blocked: root admits B's key again, as a peer DID.
     const readd = await add({ did: peerDID(memberB.key), key: memberB.key }, [digest(removal)])
     expect((await reasonsFor([removal, readd])).size).toBe(0)
   })
@@ -598,7 +571,6 @@ describe('revoking', () => {
         const added = await add(d)
         const revocation = await revoke(signer, target)
         const expected = await expectEveryOrder([added, revocation])
-        // Both kept: neither is refused for arriving second.
         expect(expected.rejected).toBe(0)
         expect(expected.applied).toHaveLength(2)
         expect((await folded([added, revocation])).head.members.get(digest(added))).toMatchObject({
@@ -654,7 +626,6 @@ describe('the fold-scoped denial matcher', () => {
         }
       }
     }
-    // And the cases that matter are true: a short form denies its long-form member.
     expect(matches(getPeer4ShortForm(peer), at(members, 1))).toBe(true)
   })
 })

@@ -31,16 +31,11 @@ import * as logSnapshot from '../src/log-snapshot.js'
 import { createControllerResolver, createControllerResolverWithin } from '../src/resolver.js'
 import { EPOCH_SATURATED } from '../src/state-resolver.js'
 
-// In a file of its own because `vi.mock` replaces the module for every test in the file: the fold is
-// wrapped, not changed, so each test can count how often it actually ran.
 vi.mock('../src/history.js', async (importOriginal) => {
   const actual = await importOriginal<typeof historyModule>()
   return { ...actual, authoritativeLogWithin: vi.fn(actual.authoritativeLogWithin) }
 })
 
-// Wrapped the same way, to count the log hashing and copying a memo hit is meant to skip. Hashing
-// is observed at `digestOf`, the entry point every other module calls: its own call to
-// `canonicalBytes` stays inside `canonical.js` and never passes through a mock.
 vi.mock('../src/canonical.js', async (importOriginal) => {
   const actual = await importOriginal<typeof canonicalModule>()
   return { ...actual, digestOf: vi.fn(actual.digestOf) }
@@ -91,12 +86,10 @@ async function revoke(target: string): Promise<SignedEvent<EpochEvent>> {
 const revA = await revoke('did:key:zA')
 const revB = await revoke('did:key:zB')
 
-/** A fresh copy each call, as a store hands back: the memo must key on content, not identity. */
 function copy(log: ControllerLog): ControllerLog {
   return structuredClone(log)
 }
 
-/** The deny set, which this package's resolver always implements. */
 async function denied(resolver: DIDMethodResolver): Promise<ReadonlySet<string>> {
   if (resolver.resolveDenySet === undefined) throw new Error('no resolveDenySet')
   return await resolver.resolveDenySet(did)
@@ -107,7 +100,6 @@ beforeEach(() => {
   folds.mockClear()
 })
 
-/** Forget every hash and copy counted so far, so the next resolution's own can be asserted. */
 function clearWork(): void {
   hashes.mockClear()
   snapshots.mockClear()
@@ -118,7 +110,6 @@ describe('the fold memo', () => {
     const log: ControllerLog = { chain, events: [revA] }
     const first = createControllerResolver({ loadLog: async () => copy(log) })
     const deniedFirst = await denied(first)
-    // A resolver per resolution, as kubun's engine builds them: still one fold.
     const second = createControllerResolver({ loadLog: async () => copy(log) })
     const deniedSecond = await denied(second)
     await second.resolve({ did, header: {} })
@@ -139,8 +130,6 @@ describe('the fold memo', () => {
   })
 
   test('a log carrying a capability-authorised event is never memoized', async () => {
-    // Its signature no longer matches once `cap` is added, so the fold rejects the event and still
-    // answers; what matters is that the answer is never kept.
     const withCap = { ...revB, event: { ...revB.event, cap: 'a capability' } }
     const log = { chain, events: [revA, withCap] } as unknown as ControllerLog
     const resolver = createControllerResolver({ loadLog: async () => copy(log) })
@@ -156,7 +145,6 @@ describe('the fold memo', () => {
       events: [],
     }
 
-    // Memoize the prefix's fold against no memory.
     const plain = createControllerResolver({ loadLog: async () => copy(prefix) })
     await plain.resolve({ did, header: {} })
     await plain.resolve({ did, header: {} })
@@ -167,12 +155,10 @@ describe('the fold memo', () => {
       loadLog: async () => copy(served),
       history: createMemoryLogStore(),
     })
-    // First encounter: nothing seen, so the memoized fold answers.
     await resolver.resolve({ did, header: {} })
     expect(folds).toHaveBeenCalledTimes(1)
     served = longer
     expect((await denied(resolver)).has('did:key:zLater')).toBe(true)
-    // The prefix again: the memo holds a fold of it, but not against the longer log now seen.
     served = prefix
     await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
     await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
@@ -220,7 +206,6 @@ describe('the fold memo', () => {
     await resolver.resolve({ did, header: {} })
     await resolver.resolve({ did, header: {} })
     expect(writes).toEqual([true, false, false])
-    // The first against no memory, the second against the log it stored; the third is a hit.
     expect(folds).toHaveBeenCalledTimes(2)
   })
 
@@ -235,7 +220,6 @@ describe('the fold memo', () => {
     await expect(lowered.resolve({ did, header: {} })).rejects.toThrow(EPOCH_SATURATED)
     await expect(lowered.resolve({ did, header: {} })).rejects.toThrow(EPOCH_SATURATED)
     expect(folds).toHaveBeenCalledTimes(3)
-    // And the default entry is untouched by the lowered folds.
     await plain.resolve({ did, header: {} })
     expect(folds).toHaveBeenCalledTimes(3)
   })
@@ -255,11 +239,9 @@ describe('the fold memo with a supplied digest', () => {
   test('a supplied digest answers a repeat resolution without canonicalising or copying the log', async () => {
     const log: ControllerLog = { chain, events: [revA] }
 
-    // The undigested path, folded for real, to compare against.
     const plain = createControllerResolver({ loadLog: async () => copy(log) })
     const plainDoc = await plain.resolve({ did, header: {} })
     const plainDenied = await denied(plain)
-    // Its hits still hash and copy the log, so the counters below are able to see that work.
     clearWork()
     await plain.resolve({ did, header: {} })
     expect(hashes).toHaveBeenCalled()
@@ -285,7 +267,6 @@ describe('the fold memo with a supplied digest', () => {
   })
 
   test('a supplied digest is ignored for a log carrying a cap event', async () => {
-    // Held apart so the extra field is not an excess property of the typed event.
     const capped = { ...revB.event, cap: 'a capability' }
     const withCap: SignedEvent<EpochEvent> = { ...revB, event: capped }
     const log: ControllerLog = { chain, events: [revA, withCap] }
@@ -314,7 +295,6 @@ describe('the fold memo with a supplied digest', () => {
       events: [],
     })
 
-    // Memoize the prefix's fold against no memory, under its supplied digest.
     const plain = createControllerResolver({ loadLog: async () => prefix })
     await plain.resolve({ did, header: {} })
     await plain.resolve({ did, header: {} })
@@ -332,7 +312,6 @@ describe('the fold memo with a supplied digest', () => {
     const before = folds.mock.calls.length
     await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
     await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
-    // Folded and refused each time, never answered from the prefix's memoized fold.
     expect(folds).toHaveBeenCalledTimes(before + 2)
   })
 
@@ -349,7 +328,6 @@ describe('the fold memo with a supplied digest', () => {
       'supplied log digest does not match the log',
     )
     expect(folds).not.toHaveBeenCalled()
-    // Nothing was kept under that digest: the log it does name is folded on first use.
     const named = createControllerResolver({ loadLog: async () => other })
     expect((await denied(named)).has('did:key:zB')).toBe(true)
     expect(folds).toHaveBeenCalledTimes(1)
@@ -357,7 +335,6 @@ describe('the fold memo with a supplied digest', () => {
 
   test('a wrapper whose log is not an object is refused as a malformed bare log', async () => {
     const wrapped: DigestedControllerLog = digestControllerLog({ chain, events: [] })
-    // A loader answering outside its type, as untyped code can: `log` is null at runtime.
     Reflect.set(wrapped, 'log', null)
     const resolver = createControllerResolver({ loadLog: async () => wrapped })
     await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(MALFORMED_LOG)

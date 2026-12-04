@@ -28,7 +28,6 @@ async function records(prefix = ''): Promise<Array<SignedRecord>> {
   )
 }
 
-// Signed once up front: a thousand signatures is slow on CI runners.
 let filler: Array<SignedRecord> = []
 beforeAll(async () => {
   const identity = randomIdentity()
@@ -68,7 +67,6 @@ function countingProvider(overrides: Partial<CryptoProvider> = {}) {
     batches,
     singles: () => singles,
     async evictOps() {
-      // A provider with its own identity inserts the filler instead of refreshing it.
       const accepting: CryptoProvider = {
         ...nobleCrypto,
         async verify() {

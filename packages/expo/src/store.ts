@@ -21,7 +21,6 @@ export class ExpoKeyStore
 {
   static #default?: ExpoKeyStore
 
-  /** The process-wide store. `options` apply to every entry it creates. */
   static open(options?: StoreEntryOptions & { crypto?: CryptoProvider }): ExpoKeyStore {
     ExpoKeyStore.#default ??= new ExpoKeyStore(options)
     if ((options?.crypto ?? nobleCrypto) !== ExpoKeyStore.#default.#crypto) {
@@ -40,13 +39,6 @@ export class ExpoKeyStore
     this.#options = options === undefined ? undefined : entryOptions
   }
 
-  /**
-   * The entry for `keyID`, cached — `entry(x) === entry(x)`.
-   *
-   * The old object-literal store created a fresh entry per call, which silently defeated the
-   * per-entry `provideAsync` lock, and took an undeclared second `options` argument that the
-   * `KeyStore` type does not have. Options now belong to the store.
-   */
   entry(keyID: string): ExpoKeyEntry {
     this.#entries[keyID] ??= new ExpoKeyEntry({ ...this.#options, keyID })
     return this.#entries[keyID]
@@ -72,7 +64,6 @@ export class ExpoKeyStore
     )
   }
 
-  /** {@link provideIdentity}, synchronously. Beyond the `IdentityProvider` contract. */
   provideIdentitySync(keyID: string): FullIdentity {
     return withSyncSpan(
       tracer,

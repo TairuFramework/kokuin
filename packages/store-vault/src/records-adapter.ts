@@ -73,7 +73,6 @@ export function makeAdapter(bound: Bound): RecordStoreAdapter {
         return whereKey(tx, key).orderBy('op_hash').execute()
       })
 
-      // Root-bound resolvers need the connection released before verification.
       return decision(rows, bound)
     },
     async getMany(keys) {
@@ -137,7 +136,6 @@ export function makeAdapter(bound: Bound): RecordStoreAdapter {
       const decisions = await Promise.allSettled(groups.map((group) => decision(group, bound)))
       const result: Array<RecordDecision> = []
 
-      // Callbacks and non-row failures keep group order.
       for (const [index, outcome] of decisions.entries()) {
         if (outcome.status === 'fulfilled') {
           if (outcome.value !== null) result.push(outcome.value)
@@ -165,7 +163,6 @@ export function makeAdapter(bound: Bound): RecordStoreAdapter {
 
       const entered = Promise.withResolvers<void>()
       const released = Promise.withResolvers<void>()
-      // Keep hozon's queue held through authoritative reads and all apply effects.
       const task = withKeyLocks(
         bound.context.provider,
         'vault_keys',
@@ -215,7 +212,6 @@ export function makeAdapter(bound: Bound): RecordStoreAdapter {
         typeof op.claim.meta.version === 'string' ? op.claim.meta.version : op.claim.hlc
       const same = previous?.contentDigest === contentDigest && previous.decisionHLC === decisionHLC
       const incomingSigner = recordSignerKey({ issuer: op.issuer, opJWT: record.opJWT })
-      // One check per prior row, shared by both passes. The first failure in row order wins.
       const priors = await settleAll(previousRows.map((row) => checked(row, bound)))
       let keepHash = record.opHash
 
@@ -273,8 +269,6 @@ export function makeAdapter(bound: Bound): RecordStoreAdapter {
           .onConflict((oc) => oc.columns(['type', 'owner', 'id', 'op_hash']).doNothing())
           .execute()
 
-      // Claims the key for replicated mode and records the decision in one statement. A key
-      // held in local mode is left alone and counts no row.
       const claimed = await upsertReplicatedDecision(db, {
         type: record.type,
         owner: record.owner,

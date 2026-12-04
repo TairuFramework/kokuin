@@ -38,47 +38,37 @@ describe('sign and verify', () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { aud: 'did:key:service-a' } })
 
-    // Matching audience passes.
     await expect(verifyToken({ token, audience: 'did:key:service-a' })).resolves.toBeDefined()
-    // Membership in an array of accepted audiences passes.
     await expect(
       verifyToken({ token, audience: ['did:key:other', 'did:key:service-a'] }),
     ).resolves.toBeDefined()
-    // Unset audience skips the check (backward compatible).
     await expect(verifyToken({ token })).resolves.toBeDefined()
-    // Mismatched audience is rejected (a token for A must not verify against B).
     await expect(verifyToken({ token, audience: 'did:key:service-b' })).rejects.toThrow(/audience/)
 
-    // A token with no aud claim is rejected when an audience is expected.
     const noAud = await identity.signToken({ payload: { test: true } })
     await expect(verifyToken({ token: noAud, audience: 'did:key:service-a' })).rejects.toThrow(
       /audience/,
     )
 
-    // An empty accept-list rejects every token.
     await expect(verifyToken({ token, audience: [] })).rejects.toThrow(/audience/)
   })
 
   test('audience validation rejects unsigned and alg:none tokens', async () => {
-    // Object form: an unsigned token cannot satisfy an audience requirement.
     const unsigned = { header: { typ: 'JWT', alg: 'none' }, payload: { aud: 'did:key:service-a' } }
     await expect(
       verifyToken({ token: unsigned as never, audience: 'did:key:service-a' }),
     ).rejects.toThrow(/requires a signed token/)
 
-    // String form with alg:none header is likewise rejected when an audience is expected.
     const header = Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'none' })).toString('base64url')
     const payload = Buffer.from(JSON.stringify({ aud: 'did:key:service-a' })).toString('base64url')
     await expect(
       verifyToken({ token: `${header}.${payload}.`, audience: 'did:key:service-a' }),
     ).rejects.toThrow(/requires a signed token/)
 
-    // Without an audience option, unsigned tokens are still rejected by default.
     await expect(verifyToken({ token: unsigned as never })).rejects.toThrow(
       /unsigned tokens rejected/,
     )
 
-    // They verify only when the caller explicitly opts in.
     await expect(
       verifyToken({ token: unsigned as never, allowUnsigned: true }),
     ).resolves.toBeDefined()
@@ -118,8 +108,6 @@ describe('sign and verify', () => {
   test('ES256 rejects malleable high-S signatures', async () => {
     const { publicKey, secretKey } = p256.keygen()
     const verify = getVerifier({ algorithm: 'ES256' })
-    // RFC 6979 nonces are deterministic per message; ~half of messages produce a
-    // high-S signature when lowS normalization is disabled. Find one.
     for (let i = 0; i < 256; i++) {
       const message = new TextEncoder().encode(`malleability-${i}`)
       const lowS = p256.sign(message, secretKey, { lowS: true })

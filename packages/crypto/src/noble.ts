@@ -30,9 +30,7 @@ function strictPublicKey(bytes: Uint8Array): boolean {
   let valid = false
   try {
     valid = strictPoint(bytes)
-  } catch {
-    // Invalid encodings are stable refusals too.
-  }
+  } catch {}
   if (publicKeyValidation.size === PUBLIC_KEY_CACHE_LIMIT) {
     const oldest = publicKeyValidation.keys().next().value
     if (oldest !== undefined) publicKeyValidation.delete(oldest)
@@ -86,7 +84,6 @@ function hash(input: Uint8Array, dkLen: number): Uint8Array {
   return blake3(input, { dkLen })
 }
 
-// Inputs are consumed synchronously before the Promise is returned.
 export const nobleCrypto: CryptoProvider = {
   async sign({ alg, privateKey: seed, message }) {
     return sign(alg, seed, message)

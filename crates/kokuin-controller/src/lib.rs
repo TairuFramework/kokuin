@@ -1,17 +1,4 @@
 #![forbid(unsafe_code)]
-//! A Rust port of the `@kokuin/controller` fold: a `did:kokuin:` controller's event log folded
-//! into its key state, and the [`DIDMethodResolver`](kokuin_token::DIDMethodResolver) that answers
-//! for it.
-//!
-//! The root chain (inception, rotates, resets) fixes the keys and every settlement; the current
-//! epoch's events (member adds, renewals, removals, revokes) merge into the chain's last state to
-//! give the head. Resolution answers from the head, scans the chain's states for a rotated-away
-//! key on historic resolution, refuses while the epoch is saturated, and with a [`LogStore`]
-//! refuses a log that is behind the one already accepted.
-//!
-//! It matches the TS package on the golden vectors in
-//! `packages/controller/test/golden/controller.json`. It verifies; it does not build or sign
-//! events.
 
 mod canonical;
 mod device_revoke;

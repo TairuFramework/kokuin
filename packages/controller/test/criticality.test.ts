@@ -67,14 +67,11 @@ describe('criticality', () => {
     })
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    // Skipped events do not advance state, so the position maps to the last applied state.
     expect(result.states).toHaveLength(2)
     expect(at(result.states, 1).seq).toBe(0)
   })
 
   test('an unknown event with no `crit` member fails closed rather than skipping', async () => {
-    // `crit` is wire data, and an absent member reads as `undefined`. Under a truthiness test that
-    // was the skip path, so an unknown type could opt out of criticality by saying nothing at all.
     const { icp, did } = await build()
     const { event } = await unknownEvent(did, icp, false)
     const { crit: _crit, ...withoutCrit } = event
@@ -91,9 +88,6 @@ describe('criticality', () => {
   })
 
   test('a skipped event may only claim the next sequence position', async () => {
-    // The one event the fold accepts without checking a signature — it cannot, not knowing the
-    // type's rules — so its position must not be free wire data. `resolveBranches` orders branches
-    // by position, and a fabricated one is a branch nothing the controller authors can outrank.
     const { icp, did } = await build()
     const skipped = await unknownEvent(did, icp, false)
     const positions: Array<[number, number]> = [
@@ -113,7 +107,6 @@ describe('criticality', () => {
       })
       expect(result).toEqual({ ok: false, reason: 'sequence gap', index: 1 })
     }
-    // The truthful position still folds.
     expect((await foldLog({ did, input: { chain: [icp, skipped], events: [] } })).ok).toBe(true)
   })
 

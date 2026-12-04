@@ -1,11 +1,3 @@
-//! Golden vector parity with `@kokuin/capability`.
-//!
-//! The vector file is the one `packages/capability/test/golden.test.ts` writes from the real TS
-//! checks. Each case names its `kind`, the function run with its `input`. Every case is checked on
-//! its own, and a failing run lists the failing cases by name. Values are compared in canonical
-//! form, so a number reads the same whichever JSON spelling produced it. Every case belongs to
-//! exactly one runner.
-
 use std::collections::{BTreeSet, HashSet};
 
 use kokuin_capability::{
@@ -63,8 +55,6 @@ fn kind(case: &Case) -> &str {
     case.input["kind"].as_str().unwrap_or("")
 }
 
-/// The one runner a case belongs to. A case with a `revocations` key, even an empty one, carries
-/// the revocation hook.
 fn runner_of(case: &Case) -> Option<Runner> {
     let kind = kind(case);
     if PATTERN_KINDS.contains(&kind) {
@@ -133,7 +123,6 @@ fn run_pattern(case: &Case) -> Result<Value, String> {
     }
 }
 
-/// The `peerResolver` input: each DID key answered with the document of the long form it maps to.
 struct PeerResolver(Map<String, Value>);
 
 impl DIDResolver for PeerResolver {
@@ -147,7 +136,6 @@ impl DIDResolver for PeerResolver {
     }
 }
 
-/// The `cache` input: a fresh cache seeded with the document of each long form listed.
 fn seeded_cache(input: &Value) -> Result<Option<InMemoryDIDCache>, String> {
     let Some(long_forms) = input.get("cache") else {
         return Ok(None);
@@ -165,7 +153,6 @@ fn seeded_cache(input: &Value) -> Result<Option<InMemoryDIDCache>, String> {
     Ok(Some(cache))
 }
 
-/// The `controllerLogs` input: a stateless `did:kokuin` resolver answering from the map.
 fn controller_resolver(input: &Value) -> Option<ControllerResolver> {
     let logs = input.get("controllerLogs")?.clone();
     Some(ControllerResolver::new(Box::new(move |did: &str| {
@@ -173,8 +160,6 @@ fn controller_resolver(input: &Value) -> Option<ControllerResolver> {
     })))
 }
 
-/// The `revocations` input: records filed under exactly `(jti, issuer)`. `revocationFault` makes
-/// every lookup fail instead.
 struct MemoryLookup {
     entries: Vec<(String, String, String)>,
     fault: bool,
@@ -217,8 +202,6 @@ impl RevocationLookup for MemoryLookup {
     }
 }
 
-/// The `stripMethods` input: a method resolver answering as `inner` does, without the optional
-/// methods named, as a root-only wrapper leaves it.
 struct Stripped<'a> {
     inner: &'a dyn DIDMethodResolver,
     member: bool,
@@ -304,7 +287,6 @@ impl DIDMethodResolver for Stripped<'_> {
     }
 }
 
-/// Run `run` over the resolution inputs: registry, cache and resolver.
 fn with_resolution<T>(
     input: &Value,
     run: impl FnOnce(RevocationVerify) -> Result<T, String>,
@@ -391,7 +373,6 @@ fn run_chain_with(case: &Case, resolution: RevocationVerify) -> Result<Value, St
     Ok(outcome(result))
 }
 
-/// The hook alone, handed the token decoded but not verified, as TS does.
 fn run_revocation_check(case: &Case) -> Result<Value, String> {
     let input = &case.input;
     let raw = str_of(input, "token")?;
@@ -452,7 +433,6 @@ fn check(runner: Runner, run: fn(&Case) -> Result<Value, String>) {
     );
 }
 
-/// Every case belongs to a runner, and the runners handle exactly the kinds in the file.
 #[test]
 fn golden_coverage() {
     let cases = load();

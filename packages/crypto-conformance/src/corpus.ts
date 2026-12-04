@@ -1,6 +1,5 @@
 import type { CryptoAlgorithm } from '@kokuin/crypto'
 
-// The same bytes are read by crates/kokuin-crypto/tests/corpus.rs. Keep the path stable.
 import data from '../vectors/corpus.json' with { type: 'json' }
 
 export type CorpusSignCase = { name: string; seed: string; message: string; signature: string }
@@ -13,7 +12,6 @@ export type CorpusVerifyCase = {
   signature: string
   valid: boolean
   note?: string
-  /** Deliberately weakened verifiers, per backend, that accept this rejected vector. */
   weakenedBy?: { noble: Array<string>; rust: Array<string> }
 }
 export type CorpusHashCase = { name: string; input: string; length: number; outputPrefix: string }

@@ -10,15 +10,10 @@ import {
 
 import type { ControllerStoreTables } from './tables.js'
 
-// Typed against `@kokuin/controller`'s `LogStore` so a drift in that interface
-// surfaces here as a type error rather than at a call site.
 export type ControllerStoreAPI = Omit<LogStore, 'merge'> & {
   merge(params: ControllerStoreMergeParams): Promise<ControllerLog>
-  /** Shares merge's DID lock until host commit/rollback, or until this standalone call returns. */
   getForUpdate(did: string): Promise<ControllerLog | undefined>
-  /** Updates only observation time. Unknown DIDs are a no-op. */
   markObserved(params: ControllerStoreAPIMarkObservedParams): Promise<void>
-  /** Last explicit store write, including a locally seeded controller log. */
   getObservedAt(did: string): Promise<Date | undefined>
 }
 
@@ -28,14 +23,6 @@ function now(): number {
 
 const storeDatabases = new WeakMap<ControllerStoreAPI, Kysely<ControllerStoreTables>>()
 
-// ParseJSONResultsPlugin usually parses the JSON column back to an object, but a
-// value can still arrive as a string (adapter/driver dependent). Handle both. A
-// row written before the log split into chain and epoch events is a bare event
-// array: it is that chain, with no epoch events. Anything else is not a log and
-// is no memory, as the resolver treats a stored value of that shape -- a string
-// that does not parse included: throwing would refuse every later `get` and
-// `merge` for the DID, where no memory costs one round of the guarantee and the
-// next merge replaces the row.
 function decodeLog(value: unknown): ControllerLog | undefined {
   let parsed: unknown = value
   if (typeof value === 'string') {
@@ -67,7 +54,6 @@ export function createControllerStore({
     fn: (trx: Kysely<ControllerStoreTables>) => Promise<Result>,
   ): Promise<Result> {
     return await withKeyLock(context.provider, 'controller_logs', [did], async (tx) => {
-      // Standalone calls must use the transaction opened by the locked provider.
       const store = (await tx.getStore('controller')) as ControllerStoreAPI
       const trx = storeDatabases.get(store)
       if (trx == null) throw new Error('Controller store database is unavailable')
@@ -117,18 +103,6 @@ export function createControllerStore({
       return adapter.decodeTimestamp(row.updated_at ?? row.created_at)
     },
 
-    // Writes whatever `update` returns, unless it hands back `current` itself:
-    // that is "nothing changed" (see `LogStore.merge`), and the row -- written
-    // or not, legacy shape or not -- is left alone. Arbitration lives in the resolver
-    // (`authoritativeLog`), never here. A caller ingesting an UNTRUSTED log (e.g.
-    // one pulled from a peer) must build the update from `authoritativeLog` —
-    // this store will not refuse a truncated or forked log on its own, and the
-    // resolver does not re-verify the current epoch's stored events. Writing
-    // peer bytes directly would bypass the anti-truncation guarantee AND let a
-    // forged event of the current epoch be applied as authentic.
-    // The key lock serialises merges even within one transaction, including a
-    // DID with no row. Postgres also locks the row on read and re-reads after a
-    // lost insert race against a writer that does not hold the key lock.
     async merge({ did, update, atTime }: ControllerStoreMergeParams): Promise<ControllerLog> {
       return await withLockedDatabase(did, async (trx) => {
         const lock = adapter.kind === 'postgres'
@@ -189,5 +163,4 @@ export function createControllerStore({
 
 export type ControllerStoreAPIMarkObservedParams = { did: string; at?: Date; atTime?: number }
 
-/** Write time in Unix seconds, preserving fractional milliseconds. */
 export type ControllerStoreMergeParams = LogStoreMergeParams & { atTime?: number }

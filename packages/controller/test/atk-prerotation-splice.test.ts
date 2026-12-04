@@ -50,10 +50,7 @@ describe('pre-rotation bypass attempts', async () => {
       event: body,
       sigs: await signEvent(body, [{ alg: 'EdDSA', privateKey: thief.privateKey }]),
     }
-    // The signature is VALID over these bytes and matches the key the event publishes — the only
-    // thing wrong is that `n` never committed it.
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)
-    // CONTROL: the honest rotate, same position, same shape.
     expect((await foldLog({ did, input: { chain: [icp, honest], events: [] } })).ok).toBe(true)
   })
 
@@ -79,7 +76,6 @@ describe('pre-rotation bypass attempts', async () => {
   })
 
   test('the commitment cannot be satisfied by a differently-encoded spelling of the same key', async () => {
-    // `n` commits `digestOf(<the multibase string>)`, so the encoding is part of the commitment.
     const honest = await createRotate({
       seed: seedA,
       profile: 0,
@@ -219,8 +215,6 @@ describe('splicing, truncation, replay', () => {
 describe('superseding recovery abuse', () => {
   test('a stolen CURRENT key extends the root chain with nothing, so the owner rotate wins outright', async () => {
     const { icp, did } = await build(seedA)
-    // The chain holds only `icp`/`rot`, and a rotate must reveal the pre-committed key: the only
-    // other thing a current-key holder can sign is an event of a type the chain does not carry.
     const current = deriveKeyPair({
       seed: seedA,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
@@ -279,7 +273,6 @@ describe('superseding recovery abuse', () => {
       ],
     })
     expect(r.ok && r.winner[1]?.event.g).toBe(2)
-    // And replaying the lower reset after the higher one does not fold.
     expect((await foldLog({ did, input: { chain: [icp, reset2, reset1], events: [] } })).ok).toBe(
       false,
     )
@@ -299,7 +292,6 @@ describe('superseding recovery abuse', () => {
       recoveryKey: encodeKey({ publicKey: thief.publicKey, alg: 'EdDSA' }),
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)
-    // CONTROL: identical body, the real recovery key.
     expect((await foldLog({ did, input: { chain: [icp, honest], events: [] } })).ok).toBe(true)
   })
 
@@ -311,7 +303,6 @@ describe('superseding recovery abuse', () => {
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
       alg: 'EdDSA',
     })
-    // The revealed key matches `inception.r`; only the signature is somebody else's.
     const forged: SignedEvent<RotateEvent> = {
       event: honest.event,
       sigs: await signEvent(honest.event, [{ alg: 'EdDSA', privateKey: thief.privateKey }]),

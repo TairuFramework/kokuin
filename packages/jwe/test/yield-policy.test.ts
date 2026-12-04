@@ -77,7 +77,6 @@ for (const mode of ['jws', 'jws-in-jwe', 'jwe-in-jws'] as const) {
     const expired = await wrapEnvelope({ ...params, payload: { exp: 1 }, yield: false })
     for (const policy of [{ yield: false }, {}]) {
       resetTimers()
-      // jwe-in-jws's payload is encrypted; time claims belong to its outer JWS only.
       if (mode !== 'jwe-in-jws')
         await expect(unwrapEnvelope({ message: expired, decrypter, ...policy })).rejects.toThrow(
           'Token expired',

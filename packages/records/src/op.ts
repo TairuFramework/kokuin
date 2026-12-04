@@ -50,7 +50,6 @@ export type VerifySignedRecordParams = {
 } & CryptoOptions &
   YieldOptions
 
-/** A record op whose signature checked out. `issuer` is the verified signer, normalized. */
 export type VerifiedRecordOp = {
   issuer: string
   claim: RecordClaim
@@ -58,20 +57,12 @@ export type VerifiedRecordOp = {
   contentDigest: string
 }
 
-/** How many verified record ops {@link verifyRecordOp} keeps, least recently used evicted first. */
 export const RECORD_OP_MEMO_SIZE = 1024
 
 type OpMemoEntry = { iss: string; op: VerifiedRecordOp }
 
-// Module-level, so every store, adapter and chunk shares it. Only self-certifying issuers are kept:
-// an op token has no time claims, so verifying it is a pure function of its bytes and the op kind.
 const opMemo = new Map<string, OpMemoEntry>()
 
-/**
- * Whether `iss` resolves from the token alone: `did:key` carries its key and a `did:peer:4`
- * document is fixed by its hash. A registry entry for the method takes over resolution, and its
- * keys may rotate, so such an issuer is never remembered across calls.
- */
 function selfCertifying(iss: string, methods?: MethodRegistry): boolean {
   if (!iss.startsWith('did:key:') && !iss.startsWith('did:peer:4')) return false
   return methods == null || findMethodResolver({ registry: methods, did: iss }) === undefined
@@ -87,7 +78,6 @@ function freezeJSON(value: unknown): void {
 function copyOp(op: VerifiedRecordOp): VerifiedRecordOp {
   const claim: RecordClaim = JSON.parse(JSON.stringify(op.claim))
   freezeJSON(claim)
-  // Keep the authenticated digest outside caller-writable properties.
   const contentDigest = op.contentDigest
   return Object.freeze({
     issuer: op.issuer,
@@ -99,7 +89,6 @@ function copyOp(op: VerifiedRecordOp): VerifiedRecordOp {
   })
 }
 
-/** Thrown when an identity signs an envelope that record-op verification cannot accept. */
 export class RecordOpSigningError extends Error {
   constructor({ message }: RecordOpSigningErrorParams) {
     super(message)
@@ -107,27 +96,15 @@ export class RecordOpSigningError extends Error {
   }
 }
 
-/**
- * Length-prefixed, not delimited, the same framing credential ops hash their tokens with:
- * a separator would only be unambiguous while every part stayed inside an alphabet that
- * excludes it.
- */
 async function digestParts(parts: Array<string>, options: CryptoOptions): Promise<string> {
   const framed = parts.map((part) => `${part.length}:${part}`).join('')
   return toB64U(await (options.crypto ?? nobleCrypto).blake3({ input: fromUTF(framed), dkLen: 32 }))
 }
 
-/** The address of an op: a digest of its exact token string. */
 function recordOpHash(opJWT: string, options: CryptoOptions): Promise<string> {
   return digestParts([opJWT], options)
 }
 
-/**
- * Whether a token is spelled in the one way a signer produces it: three unpadded
- * base64url segments. The token verifier accepts padding, and the signature segment is not
- * part of the signed input, so without this a third party could re-spell an author's op —
- * same claim, same issuer — under a different `opHash`.
- */
 function isCanonicalCompactToken(opJWT: string): boolean {
   const segments = opJWT.split('.')
   if (segments.length !== 3) {
@@ -182,22 +159,8 @@ function hasRecordOpEnvelope(
   )
 }
 
-// The last signing call queued for each identity. A hardware or prompting signer must never
-// see overlapping calls, so each call waits for the one before it, settled either way.
 const signingQueues = new WeakMap<SigningIdentity, Promise<unknown>>()
 
-/**
- * Sign a record claim under the caller's required replay domain `opKind`. The token carries the canonical claim bytes rather than the claim
- * as JSON members, so what a verifier reads back is byte-for-byte what was signed.
- *
- * Calls for one `SigningIdentity` object reach it one at a time, in the order they were made.
- * The queue is per object: two objects for the same key are not serialised against each other.
- * `signToken` must settle, since a call that never settles holds every later call for that
- * object.
- *
- * @throws RecordClaimError when the claim is malformed.
- * @throws RecordOpSigningError when the identity produces an unverifiable record-op envelope.
- */
 export async function signRecordOp({
   identity,
   claim,
@@ -207,7 +170,6 @@ export async function signRecordOp({
   const crypto = options.crypto ?? nobleCrypto
   const bytes = canonicalRecordClaim(claim)
   const previous = signingQueues.get(identity) ?? Promise.resolve()
-  // Queued entries never reject, so a failed call does not stop the next one.
   const signing = previous.then(async () => {
     const signed = await identity.signToken({
       payload: { kind: opKind, claim: toB64U(bytes) },
@@ -218,7 +180,6 @@ export async function signRecordOp({
     const opHash = await recordOpHash(opJWT, { crypto })
     return { signed, opJWT, opHash }
   })
-  // The queue only orders calls. Each caller sees its own failure.
   signingQueues.set(
     identity,
     signing.catch(() => {}),
@@ -250,19 +211,9 @@ function decodeClaim(encoded: string): RecordClaim | null {
   if (!isRecordClaim(parsed)) {
     return null
   }
-  // One spelling per claim: bytes that parse to a valid claim but are not its canonical
-  // encoding are refused, so two tokens can never sign the same claim in different bytes.
   return equalBytes(canonicalRecordClaim(parsed), bytes) ? parsed : null
 }
 
-/**
- * Verify a record op under the required `opKind` and extract its claim. Returns `null` when the token is
- * unparseable, unsigned (`alg: 'none'`), not a record op, or carries a malformed or
- * non-canonical claim. Provider operational failures propagate.
- *
- * The issuer is taken only from the verified `iss` — the claim's `owner` is the author's
- * assertion, and whether the issuer may write for that owner is the type's decision.
- */
 export async function verifyRecordOp({
   opJWT,
   opKind,
@@ -275,11 +226,9 @@ export async function verifyRecordOp({
   const crypto = options.crypto ?? nobleCrypto
   const capturedMethods = captureMethods(methods)
   const opHash = await recordOpHash(opJWT, { crypto })
-  // Keyed on the token's digest: the same bytes under the same kind verify the same way.
   const memoKey = JSON.stringify([providerID(providerSource(crypto)), opKind, opHash])
   const known = opMemo.get(memoKey)
   if (known !== undefined && selfCertifying(known.iss, capturedMethods)) {
-    // Refreshed, so the least recently used entry is the one evicted.
     opMemo.delete(memoKey)
     opMemo.set(memoKey, known)
     return copyOp(known.op)
@@ -308,7 +257,6 @@ export async function verifyRecordOp({
   }
   const contentDigest = await recordClaimDigest({ claim: decoded, crypto })
   const op = copyOp({ issuer: normalizeDID(iss), claim: decoded, opHash, contentDigest })
-  // Only successes are kept. A refusal is recomputed on every call.
   if (selfCertifying(iss, capturedMethods)) {
     opMemo.set(memoKey, { iss, op: copyOp(op) })
     if (opMemo.size > RECORD_OP_MEMO_SIZE) {
@@ -319,14 +267,6 @@ export async function verifyRecordOp({
   return op
 }
 
-/**
- * Verify a stored or received record's op and check that the record's indexed fields and
- * `opHash` are the ones it signed. Returns `null` on any mismatch — a record whose `owner`
- * differs from its claim is a takeover attempt, not a record.
- *
- * The payload is not checked here: `recordPayloadMatches` does that, so a caller can order
- * it after the merge decision.
- */
 export async function verifySignedRecord({
   record,
   opKind,
@@ -365,11 +305,6 @@ function bindRecord(
   return verified
 }
 
-/**
- * {@link verifySignedRecord} that verifies each distinct op token once for the verifier's
- * lifetime, whatever its issuer's DID method. Scope one to a single operation, such as one apply
- * chunk: a resolved issuer's keys may rotate between operations.
- */
 export type CreateRecordVerifierParams = {
   opKind: string
   methods?: MethodRegistry

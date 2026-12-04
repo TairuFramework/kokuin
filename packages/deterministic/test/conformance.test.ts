@@ -10,8 +10,6 @@ function sameBytes({ a, b }: { a: Uint8Array; b: Uint8Array }): boolean {
 }
 
 describe('HDKeyStore conformance', () => {
-  // HD derives rather than stores: getAsync can always produce a key, so it never returns
-  // null. That is contract-legal — every other invariant still applies.
   const cases = keyStoreConformanceCases({
     createStore: () => HDKeyStore.fromSeed({ seed: SEED }),
     isSameKey: ({ a, b }) => sameBytes({ a, b }),

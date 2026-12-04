@@ -349,7 +349,6 @@ export function coordinatorCases(harness: StoreHarness): void {
       await winner.manager.records.apply({
         records: (await loser.manager.records.adapter.list(types)).flatMap((d) => d.copies),
       })
-      // Entry and key decisions have independent digest winners. Force the unreadable projection.
       await winner.manager.records.adapter.transaction(async (tx) => {
         await tx.putCopy(selected)
       })
@@ -399,7 +398,6 @@ export function coordinatorCases(harness: StoreHarness): void {
           })
           expect(
             f.queries.slice(offset).filter((q) => {
-              // Hozon acquires SQLite's write lock with a zero-row DELETE.
               return /^(insert|update|delete) /i.test(q.sql) && !q.sql.endsWith(' WHERE 1 = 0')
             }),
           ).toEqual([])
@@ -494,7 +492,6 @@ export function coordinatorCases(harness: StoreHarness): void {
           })
           expect(
             f.queries.slice(offset).filter((q) => {
-              // Hozon acquires SQLite's write lock with a zero-row DELETE.
               return /^(insert|update|delete) /i.test(q.sql) && !q.sql.endsWith(' WHERE 1 = 0')
             }),
           ).toEqual([])
@@ -582,7 +579,6 @@ export function coordinatorCases(harness: StoreHarness): void {
       await a.manager.records.apply({
         records: (await b.manager.records.adapter.list(types)).flatMap((d) => d.copies),
       })
-      // A replacement makes repair necessary regardless of branch digest order.
       const repair = {
         ...request,
         reissue: [

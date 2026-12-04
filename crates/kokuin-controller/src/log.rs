@@ -1,6 +1,3 @@
-//! The controller log and its held-fold helpers, as the parts of `packages/controller/src/log.ts`
-//! and `log-snapshot.ts` resolution uses.
-
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
@@ -10,39 +7,18 @@ use crate::epoch::{EpochLimits, fold_epoch_detailed};
 use crate::fold::{FoldFailure, Folded, KeyState};
 use crate::js::prop;
 
-/// What a request carrying more epoch events than the limit fails with (`LOG_TOO_LARGE`).
 pub const LOG_TOO_LARGE: &str = "controller log exceeds request limits";
-/// What an input that is not a log at all fails with (`MALFORMED_LOG`).
 pub const MALFORMED_LOG: &str = "malformed log";
-/// What a resolver answers when the loaded log loses to the one seen (`LOG_NOT_AUTHORITATIVE`).
 pub const LOG_NOT_AUTHORITATIVE: &str = "the loaded log does not supersede the one already seen";
-/// What a resolver answers when the loaded log and the one seen are a fork (`LOG_FORKED`).
 pub const LOG_FORKED: &str = "the loaded log and the one already seen are a fork";
 
-/// A controller's log: the root chain and the current epoch's events (`ControllerLog`). Entries are
-/// kept as the untrusted JSON they arrived as; the fold checks each one.
-///
-/// Build one from untrusted JSON with [`ControllerLog::from_value`], which bounds its depth. A log
-/// assembled by hand must keep every entry within `MAX_INPUT_DEPTH` containers: the fold clones,
-/// compares and drops entries recursively.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ControllerLog {
-    /// The root chain.
     pub chain: Vec<Value>,
-    /// The epoch events.
     pub events: Vec<Value>,
 }
 
 impl ControllerLog {
-    /// The log `value` is, if it has the two lists a log is made of (`isControllerLog`).
-    ///
-    /// A value nesting deeper than [`MAX_INPUT_DEPTH`] containers is no log either: it is refused
-    /// before anything clones or compares it, since those recurse once per level. That is the
-    /// bound `@sozai/json` `parse` puts on JSON text, so a log that arrived as text through it is
-    /// never refused here; one TS received through bare `JSON.parse` could be, where TS would
-    /// refuse only its over-deep entries.
-    ///
-    /// [`MAX_INPUT_DEPTH`]: crate::MAX_INPUT_DEPTH
     pub fn from_value(value: &Value) -> Option<Self> {
         if !within_input_depth(value) {
             return None;
@@ -53,12 +29,10 @@ impl ControllerLog {
         })
     }
 
-    /// The log as JSON.
     pub fn to_value(&self) -> Value {
         json!({ "chain": self.chain, "events": self.events })
     }
 
-    /// Own copies of the entries, reduced to the envelope the fold reads (`snapshotLog`).
     pub(crate) fn snapshot(&self) -> Self {
         Self {
             chain: snapshot_entries(&self.chain),
@@ -67,8 +41,6 @@ impl ControllerLog {
     }
 }
 
-/// One entry reduced to `event`, `sigs` and `recoveryKey`, dropping a body the canonicalizer
-/// refuses (`snapshotEntries`). Non-object entries are kept as they are.
 pub(crate) fn snapshot_entries(entries: &[Value]) -> Vec<Value> {
     entries
         .iter()
@@ -91,7 +63,6 @@ pub(crate) fn snapshot_entries(entries: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-/// Whether the snapshotted entries still describe `original` entry for entry (`unchangedEntries`).
 pub(crate) fn unchanged_entries(owned: &[Value], original: &[Value]) -> bool {
     owned.len() == original.len()
         && owned.iter().zip(original).all(|(entry, candidate)| {
@@ -114,14 +85,11 @@ pub(crate) fn unchanged_entries(owned: &[Value], original: &[Value]) -> bool {
         })
 }
 
-/// A fold of a held log, with the copy of each applied event whose signature verified
-/// (`HeldFold`).
 pub(crate) struct HeldFold {
     pub result: Folded,
     pub authentic: HashMap<String, Value>,
 }
 
-/// The chain's states merged with `events` as the current epoch (`withEpoch`).
 pub(crate) fn with_epoch(
     did: &str,
     states: Vec<KeyState>,
@@ -143,8 +111,6 @@ pub(crate) fn with_epoch(
     })
 }
 
-/// One copy of each applied event, in the fold's order; a saturated epoch keeps the first
-/// `MAX_EPOCH_EVENTS + 1` (`appliedCopies`).
 pub(crate) fn applied_copies(held: &HeldFold, limits: EpochLimits) -> Vec<Value> {
     let keep = if held.result.head.saturated {
         held.result

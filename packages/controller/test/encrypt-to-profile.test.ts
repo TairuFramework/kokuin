@@ -25,7 +25,6 @@ describe('encrypting to a did:kokuin: profile', () => {
     })
     const jwe = await encryptToken({ encrypter, plaintext: encoder.encode('hello') })
 
-    // The recipient side: the profile holder derives the same agreement key from the seed.
     const agreement = deriveKeyPair({
       seed,
       path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
@@ -65,7 +64,6 @@ describe('encrypting to a did:kokuin: profile', () => {
       plaintext: encoder.encode('hello, rotated'),
     })
 
-    // The rotated agreement key opens the ciphertext.
     const rotatedAgreement = deriveKeyPair({
       seed,
       path: agreementPath({ profile: 0, gen: 0, seq: 1 }),
@@ -81,8 +79,6 @@ describe('encrypting to a did:kokuin: profile', () => {
       'hello, rotated',
     )
 
-    // The inception's superseded agreement key must NOT open it — an implementation that
-    // resolved `ka` off the inception rather than the folded state would pass without this.
     const inceptionAgreement = deriveKeyPair({
       seed,
       path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
@@ -94,10 +90,6 @@ describe('encrypting to a did:kokuin: profile', () => {
         return x25519.getSharedSecret(inceptionAgreement.privateKey, ephemeralPublicKey)
       },
     }
-    // The AEAD tag check is what rejects it. Match both spellings @noble/ciphers has used
-    // ("invalid ghash tag" before 2.3, "aes-gcm: invalid tag" from 2.3) so a patch bump does
-    // not read as a security regression, while still failing if the rejection came from
-    // anywhere other than authentication.
     await expect(decryptToken({ decrypter: inceptionRecipient, jwe })).rejects.toThrow(
       /invalid (ghash )?tag/,
     )

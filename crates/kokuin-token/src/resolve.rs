@@ -1,5 +1,3 @@
-//! Issuer resolution, as `resolveIssuerWithDoc` in `packages/token/src/did.ts`.
-
 use kokuin_crypto::SIGNATURE_ALGORITHMS;
 
 use serde_json::Value;
@@ -10,39 +8,22 @@ use crate::multibase::{self, js_length};
 use crate::peer4::{self, DEFAULT_MAX_DOC_SIZE, DIDDoc};
 use crate::{SignatureAlgorithm, TokenError, did_key};
 
-/// Resolves a did:peer:4 short form to its document (TS `DIDResolver`).
-///
-/// `Ok(None)` means unknown. An error is treated exactly like `None`: a network-backed resolver
-/// that fails must be indistinguishable from one that knows nothing, so the issuer is
-/// unresolvable either way.
 pub trait DIDResolver {
-    /// The document for a short form, if known.
     fn resolve(&self, did: &str) -> Result<Option<Value>, String>;
 }
 
-/// The issuer key resolution found.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedIssuer {
-    /// The key's algorithm.
     pub alg: SignatureAlgorithm,
-    /// The raw public key.
     pub public_key: Vec<u8>,
-    /// The did:peer:4 short form and document, when the issuer was a long form or the resolver
-    /// supplied one. Write it to a cache only after the signature verifies.
     pub peer4_doc: Option<(String, DIDDoc)>,
 }
 
-/// What [`resolve_issuer`] resolves against.
 #[derive(Clone, Copy, Default)]
 pub struct ResolveIssuerParams<'a> {
-    /// None selects the shipped table for did:key and peer:4 decoding.
     pub algorithms: Option<&'a [SignatureAlgorithm]>,
-    /// Resolves did:peer:4 short forms.
     pub resolver: Option<&'a dyn DIDResolver>,
-    /// DID methods resolved by injection (`did:kokuin:`).
     pub methods: &'a [&'a dyn DIDMethodResolver],
-    /// Ask a method for a key the issuer signed with in the past, not one it holds now. Reaches
-    /// only the method registry: `did:key` and `did:peer:4` have no past key set.
     pub historic: bool,
 }
 
@@ -53,8 +34,6 @@ fn from_method(error: MethodError) -> TokenError {
     }
 }
 
-/// Resolve a token issuer (did:key, did:peer:4 or an injected method) to its algorithm and public
-/// key (`resolveIssuerWithDoc`).
 pub fn resolve_issuer(
     iss: &str,
     header: &ResolveIssuerHeader,
@@ -99,16 +78,10 @@ pub fn resolve_issuer(
             Ok(Some(doc)) if !doc.is_null() => doc,
             _ => return Err(unknown()),
         };
-        // An unusable answer (oversized, nested past the depth bound, or not hashing to the DID
-        // asked for) is unresolvable. The document arrives already parsed, so the parse-time
-        // depth bound never saw it: the size check bounds its depth before anything recurses over
-        // it, and a refused one is taken apart without recursing.
         if let Err(error) = peer4::assert_doc_within_max_size(&doc, DEFAULT_MAX_DOC_SIZE) {
             dismantle(doc);
             return Err(TokenError::UnresolvableIssuer(error.to_string()));
         }
-        // So is one the encoder refuses: it fails the document schema, or exceeds the 2048-byte
-        // base58 encode limit (below the 4 KiB size bound). No short form hashes to it.
         let unusable = |error: TokenError| TokenError::UnresolvableIssuer(error.to_string());
         if peer4::encode(&doc).map_err(unusable)?.short_form != short_form {
             return Err(TokenError::UnresolvableIssuer(
@@ -137,7 +110,6 @@ pub fn resolve_issuer(
     })
 }
 
-/// JavaScript's `String(value)` for the JSON values a header can carry.
 fn js_string(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
@@ -172,8 +144,6 @@ fn resolve_kid_or_auth(
         };
         return resolve_kid_from_doc(table, doc, &Value::String(first.to_owned()));
     };
-    // A kid must name a method the subject authorized for `authentication`, else a key listed only
-    // under `assertionMethod` could sign tokens. An absent kid is reported as such first.
     if doc.verification_method(kid).is_none() {
         return Err(TokenError::invalid(format!(
             "KidNotFound: {}",
@@ -209,13 +179,10 @@ fn resolve_kid_from_doc(
             "Invalid verification method: key too large",
         ));
     }
-    // Unlike did:key, the key length is not checked here: a wrong-length key fails verification.
     did_key::algorithm_and_public_key_in(table, &multibase::decode(key)?)
         .ok_or_else(|| TokenError::invalid("Unsupported verification method codec"))
 }
 
-/// Fold a DID to its canonical form for equality: a did:peer:4 becomes its short form; any other
-/// DID is returned unchanged (`normalizeDID`).
 pub fn normalize_did(did: &str) -> String {
     peer4::short_form(did).unwrap_or_else(|_| did.to_owned())
 }

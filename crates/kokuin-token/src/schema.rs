@@ -1,6 +1,3 @@
-//! The two JSON schemas verification applies: `signedPayloadSchema` (`schemas.ts`) and
-//! `didDocSchema` (`peer4.ts`).
-
 use serde_json::{Map, Value};
 
 use crate::TokenError;
@@ -11,10 +8,6 @@ fn is_string_array(value: &Value) -> bool {
         .is_some_and(|items| items.iter().all(Value::is_string))
 }
 
-/// Validate a signed token payload, failing as `assertType(validateSignedPayload, payload)`.
-///
-/// The message names the first issue the way `@sozai/schema` reports Ajv's first error: the root
-/// type, then the `required` keyword, then each property in schema order.
 pub(crate) fn validate_signed_payload(payload: Value) -> Result<Map<String, Value>, TokenError> {
     let fail = |path: &str, keyword: &str| {
         TokenError::Validation(format!(
@@ -41,7 +34,6 @@ pub(crate) fn validate_signed_payload(payload: Value) -> Result<Map<String, Valu
         if let Some(value) = object.get(key)
             && !check(value)
         {
-            // `cap` is an `anyOf`: Ajv reports its first branch's `type` error before `anyOf`.
             return Err(fail(&format!("/{key}"), "type"));
         }
     }
@@ -56,8 +48,6 @@ fn is_verification_method(value: &Value) -> bool {
     })
 }
 
-/// Whether a value conforms to the DID document schema used inside did:peer:4
-/// (`validateDIDDoc`).
 pub fn validate_did_doc(value: &Value) -> bool {
     let Some(doc) = value.as_object() else {
         return false;

@@ -45,8 +45,6 @@ test('rejects a provider which returns the wrong hash', async () => {
   expect(outcomes.some((entry) => entry.status === 'rejected')).toBe(true)
 })
 
-// Each weakened verifier is strict noble (packages/crypto/src/noble.ts) with exactly one guard
-// removed. The corpus records which vectors each one must let through (`weakenedBy.noble`).
 type Verify = (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) => boolean
 
 const L = ed25519.Point.Fn.ORDER
@@ -145,7 +143,6 @@ const weakenings: Record<string, { alg: CryptoAlgorithm; verify: Verify }> = {
       )
     },
   },
-  // Hand-written ECDSA keeping every check except r, s != 0, with the CVE-2022-21449 inverse.
   'zero-scalars': {
     alg: 'ES256',
     verify: (signature, message, publicKey) => {
@@ -230,14 +227,11 @@ describe('each guard is certified by its own corpus vectors', () => {
           : []
       })
       expect(failures.map((failure) => failure.name).sort()).toEqual(expected.sort())
-      // A forgery is accepted, rather than some unrelated assertion tripping.
       for (const failure of failures) expect(failure.message).toContain('verify returned true')
     })
   }
 })
 
-// Each test runs about a thousand strict-noble operations: about 2s locally, and CI runners under
-// load have been up to 20 times slower.
 describe('pinned upstream vectors', { timeout: 120_000 }, () => {
   test('strict noble passes every external vector', async () => {
     for (const entry of externalConformance(nobleCrypto)) await entry.run()
@@ -246,8 +240,6 @@ describe('pinned upstream vectors', { timeout: 120_000 }, () => {
   test('every expected outcome follows the upstream verdict and the documented policy', () => {
     for (const entry of externalVectors.verify) {
       const highS = entry.flags.includes('HighS')
-      // `acceptable` Wycheproof Ed25519 vectors use small-order or mixed-order keys; the
-      // contract rejects them. High-S ES256 signatures are rejected as malleable.
       expect(entry.valid, `${entry.source}/${entry.id}`).toBe(entry.upstream === 'valid' && !highS)
     }
   })
@@ -267,8 +259,6 @@ describe('pinned upstream vectors', { timeout: 120_000 }, () => {
     ])
   })
 
-  // Which upstream set catches each single-guard weakening. Wycheproof has no Ed25519 vector with
-  // a torsioned R and a torsion-free A, so only the hand-written corpus certifies subgroup-r.
   const caughtBy: Record<string, string | null> = {
     'subgroup-a': 'wycheproof-ed25519',
     'subgroup-r': null,

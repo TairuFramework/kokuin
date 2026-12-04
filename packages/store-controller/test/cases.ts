@@ -36,9 +36,6 @@ export type StoreHarness = {
 
 const seed = new Uint8Array(32).fill(1)
 
-// Inception then a rotate, so the head signing key is not the inception key --
-// resolving to the head is then observably different from resolving to `keys[0]`
-// of the first event.
 async function buildRotatedLog(logSeed: Uint8Array = seed) {
   const icp = await createInception({ seed: logSeed, profile: 0 })
   const did = didFromInception(icp.event)
@@ -62,7 +59,6 @@ async function buildRotatedLog(logSeed: Uint8Array = seed) {
   }
 }
 
-// `resolveDenySet` is optional on the resolver interface; every controller resolver publishes one.
 async function denySet(
   resolver: { resolveDenySet?: (did: string) => Promise<ReadonlySet<string>> },
   did: string,
@@ -73,10 +69,6 @@ async function denySet(
   return await resolver.resolveDenySet(did)
 }
 
-// `[icp, rot, rev]` where `rev` is a second rotate whose snapshot denies the inception key the first
-// rotate retired, so the head deny set carries `#<retired key>`, the key-target spelling a reader
-// matches rather than enumerates. The truncated prefix `[icp, rot]` folds cleanly and its deny set is
-// missing exactly that entry.
 async function buildRevokedLog(revokedSeed: Uint8Array) {
   const icp = await createInception({ seed: revokedSeed, profile: 0 })
   const did = didFromInception(icp.event)
@@ -122,8 +114,6 @@ async function headDeny(did: string, log: Array<SignedEvent>): Promise<ReadonlyS
   return head.deny
 }
 
-// Distinct seeds so each scenario resolves a distinct DID and the shared persistent store keeps
-// their histories apart.
 const TRUNCATION_SEED = new Uint8Array(32).fill(2)
 const FORK_SEED = new Uint8Array(32).fill(3)
 const OBSERVED_SEED = new Uint8Array(32).fill(4)
@@ -137,8 +127,6 @@ const RESOLVED_SEED = new Uint8Array(32).fill(15)
 const TRANSACTION_RACE_SEED = new Uint8Array(32).fill(18)
 const TRANSACTION_FIRST_RACE_SEED = new Uint8Array(32).fill(19)
 
-// An epoch event admitting a member named `name`, rooted at the log's head. The store never verifies
-// events, so these only need to be distinct, well-formed entries.
 async function buildAdd({ did, log, logSeed, name }: BuildAddParams) {
   const folded = await foldLog({ did, input: { chain: log, events: [] } })
   if (!folded.ok) throw new Error(`log did not fold: ${folded.reason}`)
@@ -161,8 +149,6 @@ function memberNames(log: ControllerLog | undefined): Array<string> {
     .sort()
 }
 
-// Appends `event` to whatever the store holds, yielding to the event loop between the read and the
-// result so a store that does not serialise `merge` lets a concurrent one read the same row.
 function appendEvent(
   base: Array<SignedEvent>,
   event: SignedEvent<EpochEvent>,
@@ -173,11 +159,6 @@ function appendEvent(
   }
 }
 
-/**
- * Registers the controller store conformance tests. Call inside a `describe`.
- * Every physical name is derived from `options.tablePrefix`, and the cases run
- * on any adapter.
- */
 export function controllerStoreCases(
   harness: StoreHarness,
   options: { tablePrefix?: string } = {},
@@ -190,7 +171,6 @@ export function controllerStoreCases(
   let adapter: Adapter
   let rows: Kysely<ControllerStoreTables>
 
-  // Write a chain as the whole stored log, bypassing arbitration: the store writes what `update` returns.
   async function put(did: string, chain: Array<SignedEvent>): Promise<void> {
     await store.merge({ did, update: async () => chainOnly(chain) })
   }
@@ -199,7 +179,6 @@ export function controllerStoreCases(
     adapter = await harness.createAdapter()
     db = new HozonDB({ adapter, tablePrefix })
     db.register(controllerStoreDefinition)
-    // Direct row access, to store shapes `merge` never writes.
     db.register({
       name: 'controller-rows',
       migrations: {},
@@ -245,8 +224,6 @@ export function controllerStoreCases(
 
     expect(resolved.alg).toBe('EdDSA')
     expect(resolved.publicKey).toEqual(headKey)
-    // Head, not inception: an implementation reading `keys[0]` of the first
-    // event would answer with the retired key and fail here.
     expect(resolved.publicKey).not.toEqual(inceptionKey)
   })
 
@@ -279,12 +256,10 @@ export function controllerStoreCases(
       try {
         const host = db.withTransaction(async (tx) => {
           const locked = await getControllerStore(tx)
-          // This must be the host transaction's first locking operation.
           expect(await locked.getForUpdate(did)).toEqual(
             state === 'stored' ? chainOnly(log) : undefined,
           )
           writer = (async () => {
-            // Retry SQLite's writer reservation without blocking the host's event loop.
             for (;;) {
               try {
                 return await competingStore.merge({
@@ -361,7 +336,6 @@ export function controllerStoreCases(
   test('getForUpdate allows another DID to merge in an independent Postgres transaction', async ({
     skip,
   }) => {
-    // SQLite has one writer for the entire database, regardless of DID.
     if (adapter.kind !== 'postgres') {
       skip()
       return
@@ -477,8 +451,6 @@ export function controllerStoreCases(
   })
 
   test('merge writes what the update returns: a shorter later log overwrites a longer stored one', async () => {
-    // Distinct seed so this DID does not collide with the other tests in the
-    // shared store.
     const icp = await createInception({ seed: OVERWRITE_SEED, profile: 0 })
     const did = didFromInception(icp.event)
     const rot = await createRotate({
@@ -494,10 +466,6 @@ export function controllerStoreCases(
     await put(did, long)
     expect(await store.get(did)).toEqual(chainOnly(long))
 
-    // The store never blocks a "backwards" write: supersession (e.g. a recovery
-    // rotate at a low sequence) legitimately lowers length, so a high-water-mark
-    // store would brick a rescue. Arbitration is the resolver's job, not the
-    // store's -- this is the store's defining behavior.
     await put(did, short)
     expect(await store.get(did)).toEqual(chainOnly(short))
   })
@@ -550,8 +518,6 @@ export function controllerStoreCases(
     await put(did, log)
     const a = await buildAdd({ did, log, logSeed: RACE_SEED, name: 'a' })
     const b = await buildAdd({ did, log, logSeed: RACE_SEED, name: 'b' })
-    // The first update waits until the second merge has been issued, so an unlocked store lets both
-    // read the same row.
     let issued: () => void = () => {}
     const secondIssued = new Promise<void>((resolve) => {
       issued = resolve
@@ -643,14 +609,11 @@ export function controllerStoreCases(
       },
     })
     expect(seen).toEqual(chainOnly(log))
-    // Handing back `current` is "nothing changed": the row is not rewritten, and still decodes.
     expect(await store.get(did)).toEqual(chainOnly(log))
     await store.merge({ did, update: async (current) => ({ ...(current as ControllerLog) }) })
-    // A new log, even an equal one, is written, in the current shape.
     expect(await store.get(did)).toEqual(chainOnly(log))
   })
 
-  // Rows inserted with no `updated_at`, so a write of any kind would show as one.
   async function insertUnstamped(did: string, log: unknown): Promise<void> {
     await rows
       .insertInto('controller_logs')
@@ -692,7 +655,6 @@ export function controllerStoreCases(
   })
 
   test('a row that is not JSON at all is no memory, and the next merge replaces it', async () => {
-    // Postgres refuses such a row on insert; a text column (SQLite) keeps whatever was written.
     if (adapter.kind === 'postgres') return
     const { did, log } = await buildRotatedLog(new Uint8Array(32).fill(16))
     await rows
@@ -750,7 +712,6 @@ export function controllerStoreCases(
     test('the full log folds with K denied and the truncated prefix does not -- the setup is meaningful', async () => {
       const { did, denyEntry, full, truncated } = await buildRevokedLog(TRUNCATION_SEED)
       expect((await headDeny(did, full)).has(denyEntry)).toBe(true)
-      // The dangerous shape the guard must catch: a clean fold that simply lacks the revoke.
       expect((await headDeny(did, truncated)).has(denyEntry)).toBe(false)
     })
 
@@ -763,23 +724,17 @@ export function controllerStoreCases(
         history: store,
       })
 
-      // Accept once: the resolver folds the full log and writes it to the store itself.
       expect([...(await denySet(resolver, did))]).toEqual([denyEntry])
       expect(await store.get(did)).toEqual(chainOnly(full))
 
-      // Attack: the peer now serves the prefix stopping just before the revoke. It folds and verifies,
-      // but loses to the log already seen, so it is refused rather than answered from.
       served = truncated
       await expect(denySet(resolver, did)).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
-      // The refusal is the proof it never answered a deny set missing K; the store did not move back.
       expect(await store.get(did)).toEqual(chainOnly(full))
     })
 
     test('DANGEROUS BASELINE -- with no history the same prefix is answered, K missing from the deny set', async () => {
       const { did, denyEntry, truncated } = await buildRevokedLog(TRUNCATION_SEED)
 
-      // No `history`, so nothing to compare against: the prefix is taken at face value. This is the
-      // silent revocation bypass the guard closes, isolating the history comparison as what bites.
       const resolver = createControllerResolver({
         loadLog: async () => ({ chain: truncated, events: [] }),
       })
@@ -790,9 +745,6 @@ export function controllerStoreCases(
 
     test('a genuine fork is refused after the full log was accepted', async () => {
       const { did, icp, rot, full } = await buildRevokedLog(FORK_SEED)
-      // A rival rotate at the same position as the accepted log's denying one: both reveal the
-      // pre-committed key, neither supersedes the other, so branch resolution reports duplicity --
-      // a fork, not a truncation.
       const rival = await createRotate({
         seed: FORK_SEED,
         profile: 0,

@@ -1,17 +1,9 @@
-//! Node-API bindings over `kokuin-crypto` for `@kokuin/crypto-napi`.
-//!
-//! The JavaScript provider validates every argument before calling in, so these functions only
-//! report what the core reports. Single calls run on the calling thread. Batch calls copy their
-//! inputs on the calling thread, which preserves the contract's snapshot semantics, then compute
-//! on the libuv thread pool and resolve a Promise.
-
 use kokuin_crypto::{Algorithm, hash_blake3, sign_ed25519, verify};
 use napi::bindgen_prelude::{AsyncTask, Uint8Array};
 use napi::{Env, Error, Result, Task};
 use napi_derive::napi;
 use zeroize::Zeroizing;
 
-/// Bumped whenever an export changes shape, so the provider can refuse a stale binary.
 #[napi]
 pub const ABI_VERSION: u32 = 1;
 
@@ -42,7 +34,6 @@ pub fn blake3(input: &[u8], length: u32) -> Result<Uint8Array> {
         .map_err(|_| Error::from_reason("invalid blake3 output length"))
 }
 
-/// Seed copies are `Zeroizing`, so they are wiped when the task drops after resolving.
 pub struct SignBatch {
     items: Vec<(Zeroizing<Vec<u8>>, Vec<u8>)>,
 }

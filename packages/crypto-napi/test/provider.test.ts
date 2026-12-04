@@ -28,8 +28,6 @@ type VerifyParams = {
   key: Uint8Array
 }
 
-// A stand-in binding that records calls and answers with strict noble, so routing and
-// validation can be checked without a compiled binary.
 function recordingBinding() {
   const calls: Array<string> = []
   const binding: NapiBinding = {
@@ -74,11 +72,9 @@ function recordingBinding() {
   return { binding, calls }
 }
 
-// Synchronous noble, so the fake binding stays synchronous where the real one is.
 const noble = {
   sign: (seed: Uint8Array, message: Uint8Array) => ed25519.sign(message, seed),
   verify({ alg, signature, message, key }: VerifyParams) {
-    // The same strict checks as nobleCrypto: canonical, prime-order A and R, cofactorless.
     const strictPoint = (bytes: Uint8Array) => {
       const point = ed25519.Point.fromBytes(bytes, false)
       return !point.isSmallOrder() && point.isTorsionFree()

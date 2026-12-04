@@ -20,13 +20,11 @@ describe('Gate 2 — peer4 delegation matrix', () => {
   it('2a: root long-form, leaf short-form, single hop verifies', async () => {
     const alice = await makePeer4()
     const bob = await makePeer4()
-    // Alice (root) delegates `foo` over resource alice.id to Bob, signing with long-form iss.
     const aToB = await alice.signToken({
       payload: { sub: alice.id, aud: bob.id, act: 'foo', res: alice.id },
       embedLongForm: true,
     })
     expect(aToB.payload.iss).toBe(alice.longForm)
-    // Bob's request: sub = alice (the authority root), iss = bob (short form), cap = [aToB].
     const leaf = await bob.signToken({
       payload: { sub: alice.id, prc: 'foo', cap: [stringifyToken(aToB)] },
       embedLongForm: false,
@@ -73,17 +71,14 @@ describe('Gate 2 — peer4 delegation matrix', () => {
     const alice = await makePeer4()
     const bob = await makePeer4()
     const carol = await makePeer4()
-    // Hop 1: alice → bob (long form).
     const aToB = await alice.signToken({
       payload: { sub: alice.id, aud: bob.id, act: 'foo', res: alice.id },
       embedLongForm: true,
     })
-    // Hop 2: bob → carol (long form, first contact for bob with carol).
     const bToC = await bob.signToken({
       payload: { sub: alice.id, aud: carol.id, act: 'foo', res: alice.id },
       embedLongForm: true,
     })
-    // Leaf request from carol — FLAT chain: leaf-most first (bToC), then root-most (aToB).
     const leaf = await carol.signToken({
       payload: {
         sub: alice.id,
@@ -135,7 +130,6 @@ describe('Gate 2 — peer4 delegation matrix', () => {
 
   it('2f: capability token with iss=long, sub=short of same peer4 identity short-circuits self-issued', async () => {
     const alice = await makePeer4()
-    // Capability token where alice is both issuer and subject — should short-circuit.
     const cap = await alice.signToken({
       payload: { sub: alice.id, act: 'foo', res: alice.id },
       embedLongForm: true,

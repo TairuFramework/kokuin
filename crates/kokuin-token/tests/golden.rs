@@ -1,8 +1,3 @@
-//! Golden vector parity with `@kokuin/token`.
-//!
-//! The vector file is the one `packages/token/test/golden.test.ts` checks. Every case is checked on
-//! its own, and a failing run lists the failing cases by name.
-
 use std::collections::{HashMap, HashSet};
 
 use ed25519_dalek::SigningKey;
@@ -49,7 +44,6 @@ fn rejection(error: &TokenError) -> Value {
     json!({ "error": error.name(), "message": error.to_string() })
 }
 
-/// An Ed25519 `did:key` signer over a fixed seed, signing through kokuin-crypto.
 struct SeedSigner {
     id: String,
     seed: [u8; 32],
@@ -81,7 +75,6 @@ impl TokenSigner for SeedSigner {
     }
 }
 
-/// The resolver a case describes: a fixed map from short form to document.
 struct MapResolver(HashMap<String, Value>);
 
 impl DIDResolver for MapResolver {
@@ -189,7 +182,6 @@ fn run(case: &Case) -> Result<Value, String> {
         }
         "did:peer:4: long-form decode" => {
             let decoded = decode_peer4(input);
-            // The document re-encodes to the same identifier.
             let encoded = peer4::encode(&decoded["doc"]).map_err(|e| e.to_string())?;
             if encoded.long_form != input["longForm"] {
                 return Err("decoded document does not re-encode to its long form".into());

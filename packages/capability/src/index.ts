@@ -1,18 +1,3 @@
-/**
- * Capability delegation and verification for JWTs.
- *
- * ## Installation
- *
- * ```sh
- * npm install @kokuin/capability
- * ```
- *
- * @module capability
- */
-
-// Re-exported so catching the fail-closed throw needs nothing but this package: `@kokuin/token` is a
-// plain dependency, not a peer, so a consumer would otherwise add a direct token dependency to name
-// the error — the duplication that makes a cross-copy `instanceof` unreliable.
 export { isUnresolvableIssuerError, UnresolvableIssuerError } from '@kokuin/token'
 
 export { AUDIENCE_REVOKED, DENY_SET_UNAVAILABLE } from './audience.js'

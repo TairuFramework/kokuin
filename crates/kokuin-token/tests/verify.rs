@@ -1,6 +1,3 @@
-//! Verification paths the golden vectors do not cover: injected methods, the document cache, time
-//! and audience claims, and header rejections. Expected messages are the TS ones.
-
 use ed25519_dalek::SigningKey;
 use kokuin_token::{
     DIDCache, DIDMethodResolver, InMemoryDIDCache, MethodError, ResolveIssuerHeader,
@@ -67,7 +64,6 @@ fn error(token: &str, options: &VerifyOptions<'_>) -> TokenError {
     verify_token(token, options).unwrap_err()
 }
 
-/// A method answering with one fixed current key and, optionally, one historic key.
 struct FixedMethod {
     current: Vec<u8>,
     historic: Option<Vec<u8>>,
@@ -134,7 +130,6 @@ fn injected_method_current_and_historic_keys() {
         public_key(old)
     );
 
-    // No `resolve_historic`: the historic question fails closed instead of asking `resolve`.
     let current_only = FixedMethod {
         current: public_key(old),
         historic: None,
@@ -152,7 +147,6 @@ fn injected_method_current_and_historic_keys() {
         refused.to_string(),
         "DID method test cannot resolve historic keys: did:test:a"
     );
-    // Without a registry, the method is unknown.
     assert_eq!(
         error(&signed_by_old, &VerifyOptions::default()),
         TokenError::UnresolvableIssuer("Unknown DID: did:test:a".into())
@@ -210,7 +204,6 @@ fn cache_learns_long_form_documents_only_after_verification() {
         cache: Some(&cache),
         ..VerifyOptions::default()
     };
-    // A long-form token signed by another key teaches the cache nothing.
     let forged = token(&Signer::with_id([1; 32], &forms.long_form), json!({}));
     assert_eq!(error(&forged, &options), TokenError::InvalidSignature);
     assert!(cache.get(&forms.short_form).is_none());
@@ -218,7 +211,6 @@ fn cache_learns_long_form_documents_only_after_verification() {
     let long = token(&Signer::with_id(seed, &forms.long_form), json!({}));
     verify_token(&long, &options).unwrap();
     assert_eq!(cache.get(&forms.short_form), Some(doc));
-    // The short form now resolves through the cache alone.
     let short = token(&Signer::with_id(seed, &forms.short_form), json!({}));
     assert_eq!(
         verify_token(&short, &options).unwrap().public_key,
@@ -316,8 +308,6 @@ fn header_and_format_rejections() {
     );
 }
 
-/// A cache that answers every short form with one fixed document, as a corrupted or hostile
-/// store would.
 struct LyingCache(Value);
 
 impl DIDCache for LyingCache {
@@ -333,7 +323,6 @@ impl DIDCache for LyingCache {
 #[test]
 fn cache_answer_is_checked_against_the_short_form() {
     let (_, forms) = peer4_identity([9; 32]);
-    // The cached document names the attacker's key, and the token is signed with it.
     let attacker = [10; 32];
     let (attacker_doc, _) = peer4_identity(attacker);
     let cache = LyingCache(attacker_doc);
@@ -351,7 +340,6 @@ fn cache_answer_is_checked_against_the_short_form() {
 #[test]
 fn non_object_segments_are_errors() {
     let payload = segment(json!({ "iss": "did:key:z" }));
-    // TS reads `.typ` of a null header and throws a TypeError.
     let null_header = error(
         &format!("{}.{payload}.", segment(Value::Null)),
         &VerifyOptions::default(),
@@ -361,7 +349,6 @@ fn non_object_segments_are_errors() {
         null_header.to_string(),
         "Cannot read properties of null (reading 'typ')"
     );
-    // Any other non-object header has no `typ`.
     assert_eq!(
         error(
             &format!("{}.{payload}.", segment(json!([]))),
@@ -370,7 +357,6 @@ fn non_object_segments_are_errors() {
         .to_string(),
         "Invalid token header type"
     );
-    // A non-object payload fails the payload schema.
     let header = segment(json!({ "typ": "JWT", "alg": "EdDSA" }));
     let array_payload = error(
         &format!("{header}.{}.AA", segment(json!([1]))),
@@ -381,7 +367,6 @@ fn non_object_segments_are_errors() {
         array_payload.to_string(),
         "Validation failed for schema object (/ type)"
     );
-    // Decoding without verification refuses rather than inventing an empty object.
     for token in [
         format!("{}.{payload}.AA", segment(json!("text"))),
         format!("{header}.{}.AA", segment(Value::Null)),
@@ -395,8 +380,6 @@ fn non_object_segments_are_errors() {
     assert_eq!(decoded.payload["iss"], json!("did:key:z"));
 }
 
-/// A resolver whose document is a parsed value nested far past the JSON depth bound, built
-/// without recursion, as a resolver that lifted serde's recursion limit could return.
 struct DeepResolver(usize);
 
 impl kokuin_token::DIDResolver for DeepResolver {
@@ -419,8 +402,6 @@ fn deep_resolver_document_is_unresolvable_on_a_small_stack() {
     let seed = [9; 32];
     let (_, forms) = peer4_identity(seed);
     let signed = token(&Signer::with_id(seed, &forms.short_form), json!({}));
-    // 512 KiB, the iOS secondary thread stack. Canonicalizing, cloning or dropping this document
-    // recursively would abort the process.
     let result = std::thread::Builder::new()
         .stack_size(512 * 1024)
         .spawn(move || {
@@ -440,7 +421,6 @@ fn deep_resolver_document_is_unresolvable_on_a_small_stack() {
             "JSON exceeds maximum nesting depth of 128".into()
         ))
     );
-    // The bound is the parse bound: a cache refuses such a document too.
     let cache = InMemoryDIDCache::default();
     let shallow = kokuin_token::DIDResolver::resolve(&DeepResolver(200), "")
         .unwrap()

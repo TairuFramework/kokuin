@@ -24,10 +24,6 @@ import {
   now,
 } from '../src/index.js'
 
-// Independent check of the key-revocation remedy, built without reference to the implementer's
-// probes. Two questions: does denying a key actually stop it, and what does denying a key do to
-// the revocation records that key had already signed?
-
 const seed = new Uint8Array(32).fill(41)
 const inception = await createInception({ seed, profile: 0 })
 const did = didFromInception(inception.event)
@@ -58,7 +54,6 @@ describe('key revocation, independently', () => {
       }),
     ]
 
-    // Minted by the leaked key, before the denial existed.
     const thief = await randomIdentity()
     const stolenIdentity = await createControllerIdentity({
       seed,
@@ -89,7 +84,6 @@ describe('key revocation, independently', () => {
       stolenRefusal = (err as Error).message
     }
 
-    // CONTROL — the live key, same log, same shape. If this also fails the denial proves nothing.
     const owner = await createControllerIdentity({
       seed,
       profile: 0,
@@ -125,8 +119,6 @@ describe('key revocation, independently', () => {
   })
 
   test('what denying a key does to the revocation records it had already signed', async () => {
-    // A profile that has NOT yet revoked its leaked key issues a capability and then revokes it
-    // the ordinary way — a revocation record, signed by the key that is about to be denied.
     const before: MethodRegistry = [
       createControllerResolver({
         loadLog: async (asked) => {
@@ -190,16 +182,11 @@ describe('key revocation, independently', () => {
     ]
     const afterDenial = await invoke(after)
 
-    // The grant was revoked. Denying the key that signed the revocation record must not resurrect
-    // it — and if it does, that is a fail-open worth stating out loud.
     expect(beforeDenial).not.toBe('ACCEPTED')
     expect(afterDenial).not.toBe('ACCEPTED')
   })
 
   test('a LIVE-key grant, revoked by a record the denied key signed', async () => {
-    // The case the test above does not reach: the grant itself is signed by the key the profile
-    // still holds, so the key denial cannot refuse it — and the only thing standing between the
-    // holder and the grant is a revocation record signed by the key about to be denied.
     const before: MethodRegistry = [
       createControllerResolver({
         loadLog: async (asked) => {
@@ -233,12 +220,8 @@ describe('key revocation, independently', () => {
     )
 
     const backend = createMemoryRevocationBackend({ methods: before })
-    // Signed by the key that is about to be denied. Same issuer DID either way.
     await backend.add(await createRevocationRecord({ signer: leaked, jti: 'grant-2' }))
 
-    // The checker resolves through the SAME registry as the verification. A deployment whose
-    // checker is pinned to a stale log would not see the denial at all, which is a different
-    // question from the one being asked here.
     const invoke = async (methods: MethodRegistry) => {
       try {
         await checkCapability({
@@ -276,9 +259,6 @@ describe('key revocation, independently', () => {
   })
 
   test('CONTROL — a record naming a key the log never published is still ignored', async () => {
-    // The plant-a-record denial of service the swallow exists to stop. An untrusted backend hands
-    // back a record signed by a key this DID never had, claiming to revoke a live grant. If
-    // honouring denied-key records had widened into honouring unverifiable ones, this would deny.
     const revoke = await createRotate({
       seed,
       profile: 0,
@@ -314,8 +294,6 @@ describe('key revocation, independently', () => {
       }),
     )
 
-    // Signed as the profile DID with a key the profile never published. A verifying backend would
-    // refuse this on the way in, which is exactly why the checker cannot rely on one.
     const impostor = createSigningIdentityForDID({ id: did, privateKey: randomPrivateKey() })
     const planted = await createRevocationRecord({ signer: impostor, jti: 'grant-3' })
     const untrusted = {

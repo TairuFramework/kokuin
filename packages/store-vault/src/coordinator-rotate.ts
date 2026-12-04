@@ -149,7 +149,6 @@ export function createRotateFunctions(
       api.listEntryCandidates({ ...key, keyVersion: key.version }),
       api.listPriorEntryTombstones({ ...key, beforeVersion: key.version }),
     ])
-    // Checks run together; the first failure in record order still wins.
     const values = await settleAll(
       [...current, ...prior].map((record) => candidate(key, record, store)),
     )
@@ -218,7 +217,6 @@ export function createRotateFunctions(
 
       return { existing, current, evidence: await ctx.wrappingEvidences(current, store) }
     }
-    // Ordered settling keeps the original precedence: branch, then wrapping, then entry failures.
     const [winner, wrappingState, currentSelections] = await settleAll([
       ctx.branch({ address: key, version: key.version, store }),
       wrappingsRead(),
@@ -255,7 +253,6 @@ export function createRotateFunctions(
 
         if (request.inputs?.pin === undefined) return run()
 
-        // PIN opens stay one at a time: a rejected PIN stops later attempts, spending one try.
         const gated = pinGate.then(run)
 
         pinGate = gated
@@ -270,7 +267,6 @@ export function createRotateFunctions(
           const identity = JSON.stringify([row.keyVersion, row.provenance])
           let source = keys.get(identity)
 
-          // Cache the promise, not the key: concurrent decrypts must share one open.
           if (source === undefined) {
             source = openSource(row)
             keys.set(identity, source)
@@ -319,8 +315,6 @@ export function createRotateFunctions(
           comparisons.push([chosen, winning])
         }
 
-        // Plaintext comparisons are independent. Decrypts run together; the first failure in
-        // group order wins.
         const compared = await settleAll(
           comparisons.map(([chosen, winning]) => settleAll([decrypt(chosen), decrypt(winning)])),
         )
@@ -348,7 +342,6 @@ export function createRotateFunctions(
         for (const selection of selections) {
           if (selection.row === undefined) continue
 
-          // Selections share few key versions. Read each version's branch once.
           let branch = versionBranches.get(selection.keyVersion)
 
           if (branch === undefined) {
@@ -398,7 +391,6 @@ export function createRotateFunctions(
 
       if (repair && !repairNeeded) return null
 
-      // Opening one alternative does not authenticate secrets on the other retained wrappings.
       for (const previous of retained) {
         if (!previous.descriptors.some((descriptor) => isSecretFactorKind(descriptor.kind)))
           continue
@@ -427,7 +419,6 @@ export function createRotateFunctions(
           )
             throw refusal
 
-          // Validate supported descriptors and required inputs before trusting an unopenable wrap.
           factorsFromDescriptors({ descriptors: previous.descriptors, inputs: request.inputs })
           continue
         }
@@ -448,7 +439,6 @@ export function createRotateFunctions(
 
       generated = contentKey
 
-      // Key records and wraps are independent. Wrapping IDs are drawn in retained order.
       const [chain, wrapped] = await settleAll([
         params.mode === 'replicated'
           ? ctx.keyRecords({
@@ -479,9 +469,6 @@ export function createRotateFunctions(
           }),
         ),
       ])
-      // Signing stays sequential, so a failed signature stops the rest and a prompting signer is
-      // asked nothing after it. HLC allocation and output follow the order: wrappings, entries,
-      // then revocations.
       const output: Array<SignedRecord> = [...chain.records]
       const sign = async (task: Promise<SignedRecord>): Promise<void> => {
         output.push(await task)
@@ -531,7 +518,6 @@ export function createRotateFunctions(
             ? undefined
             : decrypt(selected)
 
-        // Awaited in selection order below. An earlier failure must not surface as unhandled.
         decrypting?.catch(() => {})
 
         return { selected, instruction, deleting, decrypting }
@@ -624,8 +610,6 @@ export function createRotateFunctions(
         })
       } else {
         await store.putKey(next)
-        // Each set names distinct rows, so the batched writes run together. The first failure in
-        // the old order wins.
         await settleAll([
           store.putWrappings(wrappings),
           store.putEntries(entries),
@@ -638,7 +622,6 @@ export function createRotateFunctions(
 
       return next.version
     } finally {
-      // Let every started decrypt settle first, so no key or plaintext arrives after zeroing.
       await Promise.allSettled(pending)
 
       for (const source of await Promise.allSettled(keys.values()))
@@ -682,8 +665,6 @@ export function createRotateFunctions(
 
     try {
       const version = await ctx.locked([request], async (tx) => {
-        // A projection naming the wrong record refuses every branch read as pending. Rebuild it
-        // from the signed records first, so repair sees the key's real branches.
         await ctx.recordsFor(tx).rebuildKeyBranches(request)
 
         return rotateLocked(request, tx, true)

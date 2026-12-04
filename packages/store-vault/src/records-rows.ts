@@ -55,11 +55,9 @@ export type Bound = VaultDatabase & {
   params: VaultRecordsParams
   store: VaultStoreAPI
   locks?: Array<HeldLock>
-  /** Set once the domain row matched this adapter's operation kind. */
   domainChecked?: boolean
 }
 
-// Keyed OR predicates per getMany statement, within SQLite's default bind limit.
 export const GET_MANY_CHUNK = 160
 
 export const boundAdapters = new WeakMap<RecordStoreAdapter, Bound>()
@@ -87,14 +85,12 @@ export function groupRows(rows: Array<VaultRecordTable>): Map<string, Array<Vaul
   return groups
 }
 
-/** Deletes the named copies of one record, in statements of at most `PARAMETER_BUDGET` binds. */
 export async function deleteCopies(
   db: Kysely<VaultRecordsTables>,
   key: RecordKey,
   opHashes: Array<string>,
 ): Promise<void> {
   await settleAll(
-    // Three binds name the record. The rest name copies.
     chunk(opHashes, PARAMETER_BUDGET - 3).map((part) => {
       return db
         .deleteFrom('vault_records')
@@ -117,8 +113,6 @@ export function whereKey(db: Kysely<VaultRecordsTables>, key: RecordKey) {
 }
 
 export async function assertDomain(bound: Bound): Promise<void> {
-  // The domain row is written once, in its own committed transaction, and never changed. Once it
-  // matches, it matches for the bound adapter's lifetime.
   if (bound.domainChecked === true) return
 
   const row = await withStoreTransaction(bound.db, (db) => {
@@ -188,7 +182,6 @@ export async function decision(
   const copies: Array<SignedRecord> = []
   let selected: { contentDigest: string; decisionHLC: string } | undefined
   let failure: unknown
-  // Checks run together. Results are consumed in row order, as the sequential checks were.
   const results = await Promise.allSettled(rows.map((row) => checked(row, bound)))
 
   for (const result of results) {
@@ -220,7 +213,6 @@ export async function decision(
   if (selected === undefined) {
     if (failure !== undefined) throw failure
 
-    // Invalid signatures cannot make an existing decision appear absent.
     if (rows[0] !== undefined) throw new VaultRecordRowError(rows[0])
 
     return null

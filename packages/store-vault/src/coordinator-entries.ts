@@ -377,7 +377,6 @@ export function createEntryFunctions(
         address: { ...existing, inputs: request.inputs },
         store,
       })
-      // A rejected source PIN must not also spend an attempt on the target key's throttle.
       const opening =
         request.inputs?.pin === undefined
           ? open.open({ address: { ...target, inputs: request.inputs }, store })

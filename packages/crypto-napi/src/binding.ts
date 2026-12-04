@@ -10,11 +10,8 @@ export type NapiVerifyParams = {
   publicKey: Uint8Array
 }
 
-/** The ABI the provider expects from `crates/kokuin-crypto-napi` (its `ABI_VERSION`). */
 export const NAPI_ABI_VERSION = 1
 
-/** The shape of the native module built from `crates/kokuin-crypto-napi`. */
-// napi-rs fixes these positional calls at the binary boundary.
 type NativeNapiBinding = {
   ABI_VERSION: number
   sign(seed: Uint8Array, message: Uint8Array): Uint8Array
@@ -34,7 +31,6 @@ function adaptBinding(native: NativeNapiBinding): NapiBinding {
   return {
     ABI_VERSION: native.ABI_VERSION,
     sign: ({ seed, message }) => native.sign(seed, message),
-    // The native ABI takes parallel arrays. Split here so nothing above it can misalign entries.
     signBatch: (items) => {
       return native.signBatch(
         items.map((item) => item.seed),
@@ -71,7 +67,6 @@ export type NapiBinding = {
   blake3Batch(params: NapiBindingBlake3BatchParams): Promise<Array<Uint8Array>>
 }
 
-/** Why no native binding loaded. `path` is absent when the binary's location did not resolve. */
 export type NapiLoadFailure = { reason: 'missing' | 'abi' | 'load'; path?: string; cause?: unknown }
 
 function libc(): string {
@@ -80,18 +75,12 @@ function libc(): string {
   return header?.glibcVersionRuntime ? 'gnu' : 'musl'
 }
 
-/** The napi-rs platform suffix of the binary, such as `linux-x64-gnu` or `win32-x64-msvc`. */
 export function napiTarget(): string {
   const base = `${process.platform}-${process.arch}`
   if (process.platform === 'linux') return `${base}-${libc()}`
   return process.platform === 'win32' ? `${base}-msvc` : base
 }
 
-/**
- * The binary for this platform: `native/kokuin-crypto-napi.<target>.node` beside this package when
- * present (a local build, or a copy made for a bundle), otherwise the installed
- * `@kokuin/crypto-napi-<target>` package. Returns the `native/` path when neither exists.
- */
 export function napiBindingPath(): string {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const local = join(root, 'native', `kokuin-crypto-napi.${napiTarget()}.node`)
@@ -99,21 +88,18 @@ export function napiBindingPath(): string {
   try {
     return createRequire(import.meta.url).resolve(`@kokuin/crypto-napi-${napiTarget()}`)
   } catch {
-    // Unsupported platform, or an install that omitted optional dependencies.
     return local
   }
 }
 
 let cached: { binding: NapiBinding | null; failure?: NapiLoadFailure } | undefined
 
-/** Load the native binding once per process. Never throws; reports why it could not load. */
 export function loadNapiBinding(): { binding: NapiBinding | null; failure?: NapiLoadFailure } {
   if (cached != null) return cached
   let path: string
   try {
     path = napiBindingPath()
   } catch (cause) {
-    // A CJS bundle leaves `import.meta.url` undefined.
     cached = { binding: null, failure: { reason: 'load', cause } }
     return cached
   }

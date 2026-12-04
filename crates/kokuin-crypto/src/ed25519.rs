@@ -5,7 +5,6 @@ use crate::CryptoError;
 
 pub fn sign_ed25519(seed: &[u8], message: &[u8]) -> Result<[u8; 64], CryptoError> {
     let seed: &[u8; 32] = seed.try_into().map_err(|_| CryptoError::InvalidSeed)?;
-    // SigningKey zeroises its internal seed on drop. The borrowed caller buffer is not retained.
     let key = SigningKey::from_bytes(seed);
     Ok(key.sign(message).to_bytes())
 }

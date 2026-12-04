@@ -1,32 +1,24 @@
-//! Base58btc, multibase and SHA-256 multihash, as `@scure/base` `base58` and
-//! `packages/token/src/multibase.ts`.
-
 use sha2::{Digest, Sha256};
 
 use crate::TokenError;
 
 const ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-/// `@scure/base` refuses to encode more bytes than this (base58 is O(n^2)).
 const MAX_ENCODE_BYTES: usize = 2048;
-/// `@scure/base` refuses to decode more characters than this.
 const MAX_DECODE_CHARS: usize = 4096;
 
 const MULTIBASE_BASE58BTC: char = 'z';
 const MULTIHASH_SHA256_CODE: u8 = 0x12;
 const MULTIHASH_SHA256_LENGTH: u8 = 0x20;
 
-/// The length of a string in UTF-16 code units, as JavaScript's `String#length`.
 pub(crate) fn js_length(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// Encode bytes as base58btc. Leading zero bytes become leading `1` digits.
 pub fn base58_encode(bytes: &[u8]) -> Result<String, TokenError> {
     if bytes.len() > MAX_ENCODE_BYTES {
         return Err(TokenError::invalid("invalid length"));
     }
     let zeros = bytes.iter().take_while(|&&byte| byte == 0).count();
-    // Little-endian base58 digits of the value after the leading zeros.
     let mut digits: Vec<u8> = Vec::with_capacity(bytes.len() * 138 / 100 + 1);
     for &byte in &bytes[zeros..] {
         let mut carry = u32::from(byte);
@@ -51,7 +43,6 @@ pub fn base58_encode(bytes: &[u8]) -> Result<String, TokenError> {
     Ok(out)
 }
 
-/// Decode base58btc. Leading `1` digits become leading zero bytes.
 pub fn base58_decode(text: &str) -> Result<Vec<u8>, TokenError> {
     if js_length(text) > MAX_DECODE_CHARS {
         return Err(TokenError::invalid("invalid length"));
@@ -72,7 +63,6 @@ pub fn base58_decode(text: &str) -> Result<Vec<u8>, TokenError> {
         }
     }
     let zeros = values.iter().take_while(|&&value| value == 0).count();
-    // Little-endian bytes of the value after the leading zeros.
     let mut bytes: Vec<u8> = Vec::with_capacity(values.len());
     for &value in &values[zeros..] {
         let mut carry = value;
@@ -91,12 +81,10 @@ pub fn base58_decode(text: &str) -> Result<Vec<u8>, TokenError> {
     Ok(out)
 }
 
-/// Encode bytes as a base58btc multibase string (`z` prefix).
 pub fn encode(bytes: &[u8]) -> Result<String, TokenError> {
     Ok(format!("{MULTIBASE_BASE58BTC}{}", base58_encode(bytes)?))
 }
 
-/// Decode a multibase string. Only base58btc (`z`) is supported.
 pub fn decode(value: &str) -> Result<Vec<u8>, TokenError> {
     let Some(prefix) = value.chars().next() else {
         return Err(TokenError::invalid(
@@ -111,14 +99,12 @@ pub fn decode(value: &str) -> Result<Vec<u8>, TokenError> {
     base58_decode(&value[1..])
 }
 
-/// The SHA-256 multihash of `bytes`: `0x12 0x20` followed by the digest.
 pub fn multihash_sha256(bytes: &[u8]) -> Vec<u8> {
     let mut out = vec![MULTIHASH_SHA256_CODE, MULTIHASH_SHA256_LENGTH];
     out.extend_from_slice(&Sha256::digest(bytes));
     out
 }
 
-/// Whether `multihash` is the SHA-256 multihash of `bytes`.
 pub fn verify_multihash(multihash: &[u8], bytes: &[u8]) -> bool {
     multihash.len() == 2 + usize::from(MULTIHASH_SHA256_LENGTH)
         && multihash[0] == MULTIHASH_SHA256_CODE

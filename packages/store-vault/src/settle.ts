@@ -2,10 +2,6 @@ export type SettleRelease<Values extends ReadonlyArray<unknown>> = {
   [Index in keyof Values]?: (value: Values[Index]) => void
 }
 
-/**
- * Waits for every task, then throws the first rejection in task order. Before throwing, runs
- * `release` on each fulfilled value, so a secret from a fulfilled sibling is still zeroed.
- */
 export async function settleAll<Values extends ReadonlyArray<unknown>>(
   tasks: { [Index in keyof Values]: Promise<Values[Index]> },
   release?: SettleRelease<Values>,
@@ -27,7 +23,6 @@ export async function settleAll<Values extends ReadonlyArray<unknown>>(
   throw failure.reason
 }
 
-/** The value of a settled task, or its rejection thrown. Lets the caller pick the throw order. */
 export function settledValue<Value>(result: PromiseSettledResult<Value>): Value {
   if (result.status === 'rejected') throw result.reason
 

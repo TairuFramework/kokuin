@@ -12,14 +12,11 @@ type AssertVerifyingParams = {
 }
 
 export type NapiCrypto = CryptoProvider & {
-  /** `napi` when the Rust binding loaded, `node` when the provider fell back to `nodeCrypto`. */
   readonly backend: 'napi' | 'node'
-  /** Why the binding did not load, when `backend` is `node`. */
   readonly failure?: NapiLoadFailure
 }
 
 export type NapiCryptoOptions = {
-  /** Use this binding instead of loading one. `null` forces the `nodeCrypto` fallback. */
   binding?: NapiBinding | null
 }
 
@@ -40,18 +37,8 @@ function assertOutputLength(dkLen: number): void {
     throw new RangeError('Invalid blake3 output length')
 }
 
-/**
- * blake3 batches with at most this much input in total hash on the calling thread. Below it the
- * thread-pool hop and input copies cost more than the hashing (1 MiB hashes in about 135 µs on
- * x86_64); above it, the pool keeps a large hash off the event loop.
- */
 export const BLAKE3_SYNC_BATCH_BYTES = 1024 * 1024
 
-/**
- * Ed25519 signing batches of at most this many items sign on the calling thread: about 27 µs per
- * signature at 256 B and 61 µs at 12 KiB on x86_64, against a thread-pool hop that measured
- * slower for every batch the gate covers. Larger batches go to the pool.
- */
 export const SIGN_SYNC_BATCH_ITEMS = 32
 
 function assertResultCount<TResult>(results: Array<TResult>, count: number): Array<TResult> {
@@ -59,23 +46,6 @@ function assertResultCount<TResult>(results: Array<TResult>, count: number): Arr
   return results
 }
 
-/**
- * Routes, set by the Node crypto benchmark gate (scripts/bench-crypto-node.mjs):
- * - Ed25519 sign, Ed25519 verify and blake3 single calls run natively on the calling thread.
- * - ES256 verification, single or batched, uses `nodeCrypto`: OpenSSL is about three times
- *   faster than the Rust P-256 verifier.
- * - Ed25519 verify batches of two or more copy their inputs on the calling thread, then run
- *   natively on the libuv pool, keeping about 100 µs per item off the event loop. A one-item
- *   batch runs on the calling thread, where it is faster than the pool hop.
- * - Ed25519 sign batches run natively on the calling thread up to `SIGN_SYNC_BATCH_ITEMS` items
- *   and on the pool above it.
- * - blake3 batches run natively on the calling thread up to `BLAKE3_SYNC_BATCH_BYTES` of input
- *   and on the pool above it.
- *
- * Arguments are validated in JavaScript exactly as `nobleCrypto` validates them, so every
- * backend raises the same error types. Every method consumes its inputs before its Promise
- * returns.
- */
 function napiProvider(binding: NapiBinding): CryptoProvider {
   return {
     async sign({ alg, privateKey: seed, message }) {
@@ -86,12 +56,9 @@ function napiProvider(binding: NapiBinding): CryptoProvider {
       if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
       for (const item of items) assertSigning(alg, item.privateKey, item.message)
       if (items.length === 0) return []
-      // Signing is cheap enough that the pool hop costs more than it saves for ordinary batches,
-      // and the calling-thread route still takes half nodeCrypto's main-thread time.
       if (items.length <= SIGN_SYNC_BATCH_ITEMS) {
         return items.map((item) => binding.sign({ seed: item.privateKey, message: item.message }))
       }
-      // Capture the count before suspending: the caller may change the array afterwards.
       const count = items.length
       const results = await binding.signBatch(
         items.map((item) => ({ seed: item.privateKey, message: item.message })),
@@ -123,11 +90,8 @@ function napiProvider(binding: NapiBinding): CryptoProvider {
           publicKey: item.publicKey,
         })
       }
-      // Capture membership before suspending: the caller may change the array afterwards.
       const algs = items.map((item) => item.alg)
       const ed25519 = items.filter((item) => item.alg === 'EdDSA')
-      // Start both halves before awaiting either: nodeCrypto consumes its inputs synchronously
-      // and the native batch copies them, so caller mutations afterwards change nothing.
       const es256 = items
         .filter((item) => item.alg === 'ES256')
         .map((item) => {
@@ -185,11 +149,6 @@ function napiProvider(binding: NapiBinding): CryptoProvider {
   }
 }
 
-/**
- * The Rust core through Node-API when this platform's binary loads, otherwise `nodeCrypto`.
- * The choice is made once, here; a native failure after construction rejects instead of
- * falling back.
- */
 export function createNapiCrypto(options: NapiCryptoOptions = {}): NapiCrypto {
   const loaded = options.binding !== undefined ? { binding: options.binding } : loadNapiBinding()
   if (loaded.binding == null) {

@@ -32,7 +32,6 @@ export async function projection(
 
     if (existing?.mode === 'local') throw new VaultModeConflict()
 
-    // The caller, `putCopy`, claims the decision for replicated mode in the same transaction.
     if (record.payload === null) {
       await db
         .deleteFrom(table)

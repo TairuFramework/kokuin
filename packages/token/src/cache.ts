@@ -1,15 +1,7 @@
 import { assertDocWithinMaxSize, type DIDDoc, encodePeer4, isPeer4 } from './peer4.js'
 
-/**
- * Resolves a DID string to a DID document.
- * Implementations may be sync or async, returning undefined when the DID is unknown.
- */
 export type DIDResolver = (did: string) => DIDDoc | undefined | Promise<DIDDoc | undefined>
 
-/**
- * Content-addressed store for did:peer:4 documents, keyed by the short-form DID.
- * `set` MUST verify that the short form matches the hash of the canonical doc before storing.
- */
 export type DIDCacheSetParams = { shortForm: string; doc: DIDDoc }
 
 export type DIDCache = {
@@ -18,16 +10,11 @@ export type DIDCache = {
 }
 
 export type CreateInMemoryDIDCacheOptions = {
-  /** Maximum number of cached entries. Oldest evicted first. Default 10_000. */
   maxEntries?: number
 }
 
 const DEFAULT_MAX_ENTRIES = 10_000
 
-/**
- * Build an in-memory DID cache. The returned cache verifies short-form/doc binding on every set
- * and evicts least-recently-used entries when maxEntries is exceeded.
- */
 export function createInMemoryDIDCache(options: CreateInMemoryDIDCacheOptions = {}): DIDCache {
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES
   if (maxEntries < 1) {
@@ -52,8 +39,6 @@ export function createInMemoryDIDCache(options: CreateInMemoryDIDCacheOptions = 
       if (!isPeer4(shortForm)) {
         return Promise.reject(new Error('DIDCache: short form must be a did:peer:4 identifier'))
       }
-      // The doc originated from a resolver. Bound it before the encode below, which is linear in
-      // its size — the same guard the resolver path applies.
       try {
         assertDocWithinMaxSize(doc)
       } catch (err) {

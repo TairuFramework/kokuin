@@ -2,8 +2,6 @@ import { expect, test } from 'vitest'
 
 import { type BenchmarkSample, benchmarkCells, evaluateGate } from './gate.js'
 
-// Each evaluation walks 12,000 samples of 600 timings, so full-fixture tests outlast the
-// 5s default on loaded CI runners.
 const FULL_FIXTURE = { timeout: 30_000 }
 
 function completeSamples(nativeWall = 0.5): Array<BenchmarkSample> {

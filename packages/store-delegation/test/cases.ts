@@ -2,7 +2,6 @@ import type { Adapter } from '@hozon/adapter'
 import { HozonDB, Kysely, type Migration, sql, TablePrefixPlugin } from '@hozon/db'
 import { createCapability, createRevocationRecord } from '@kokuin/capability'
 import { createIdentity, stringifyToken } from '@kokuin/token'
-// `@hozon/db` does not re-export the migrator; HozonDB is bypassed on purpose below.
 import { Migrator } from 'kysely/migration'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
@@ -25,7 +24,6 @@ export type StoreHarness = {
   cleanup(): Promise<void>
 }
 
-/** Index names of a physical table. Kysely has no dialect-agnostic catalog query. */
 export async function indexNames<DB>(
   db: Kysely<DB>,
   kind: 'sqlite' | 'postgres',
@@ -41,8 +39,6 @@ export async function indexNames<DB>(
   return rows.map((row) => row.name)
 }
 
-// The store compares `hlc` as a byte-wise string, so tests use zero-padded
-// counters where lexical order matches logical order.
 function hlc(counter: number): string {
   return counter.toString().padStart(12, '0')
 }
@@ -59,29 +55,21 @@ function delegationToken(overrides: Partial<InsertDelegationToken> = {}): Insert
     token: 'signed-token-1',
     resource: 'doc:1',
     act: 'write',
-    // Past the int32 second ceiling (2^31-1 ≈ 2038): a value the `exp` column
-    // must hold as bigint. On an int32 column this overflows on Postgres.
     exp: 5_000_000_000,
     hlc: hlc(1),
     ...overrides,
   }
 }
 
-// A `did:peer:4` identity is the only DID with two spellings: `identity.id` is
-// the short form a row is filed under, `longForm` is what the signer embeds as
-// `iss` on a first token to a given audience. Both come out of the mint path.
 async function peer4Identity() {
   const identity = await createIdentity({
     keys: [{ purpose: 'sig', alg: 'EdDSA' }],
     didMethod: 'peer:4',
   })
-  // Not vacuous: the two spellings really are different strings.
   expect(identity.longForm).not.toBe(identity.id)
   return identity
 }
 
-// The author `revocation()` attributes a row to. Reads name it explicitly: a
-// `jti` identifies several rows, one per revoker.
 const REVOKER = 'did:key:revoker'
 
 function revocation(overrides: Partial<InsertRevokedCapability> = {}): InsertRevokedCapability {
@@ -97,7 +85,6 @@ function revocation(overrides: Partial<InsertRevokedCapability> = {}): InsertRev
   }
 }
 
-// Fixed-width stamps equal in time and counter, so only the node ID decides.
 function stamp(nodeID: string): string {
   return `2026-01-01T00:00:00.000Z:000000000001:${nodeID}`
 }
@@ -107,11 +94,6 @@ const TIE_BREAK_PAIRS: Array<[string, string]> = [
   ['node-9', 'node-10'],
 ]
 
-/**
- * Registers the delegation store conformance tests. Call inside a `describe`.
- * Every physical name is derived from `options.tablePrefix`, and the cases run
- * on any adapter.
- */
 export function delegationStoreCases(
   harness: StoreHarness,
   options: { tablePrefix?: string } = {},
@@ -197,7 +179,6 @@ export function delegationStoreCases(
       }
       await store.addDelegationToken(delegationToken({ ...base, token: 'v1', hlc: hlc(5) }))
 
-      // Older HLC is rejected: no update, reports unchanged.
       const older = await store.addDelegationToken(
         delegationToken({ ...base, token: 'v-old', hlc: hlc(4) }),
       )
@@ -213,7 +194,6 @@ export function delegationStoreCases(
       ).toBe(false)
       expect((await store.getDelegationTokens(base)).map((row) => row.token)).toEqual(['v1'])
 
-      // Newer HLC with different content wins and overwrites in place.
       const newer = await store.addDelegationToken(
         delegationToken({ ...base, token: 'v2', hlc: hlc(6) }),
       )
@@ -623,7 +603,6 @@ export function delegationStoreCases(
         grantor: 'did:key:g-jti',
       })
       expect(found?.grantor).toBe('did:key:g-jti')
-      // A post-2038 expiry round-trips exactly, confirming the bigint column.
       expect(found?.exp).toBe(5_000_000_000)
       expect(
         await store.getDelegationTokenByGrantorJTI({
@@ -633,8 +612,6 @@ export function delegationStoreCases(
       ).toBeNull()
     })
 
-    // A `jti` is namespaced by its grantor, so a co-member reusing one names a
-    // different capability. Neither grantor may answer for the other's row.
     test('getDelegationTokenByGrantorJTI does not answer for a colliding grantor', async () => {
       const jti = 'jti-collision'
       await store.addDelegationToken(
@@ -661,8 +638,6 @@ export function delegationStoreCases(
       ])
     })
 
-    // One grantor reusing a `jti` across two of its own grants leaves the scoped
-    // read with no answer to give; picking one would be true of some grant.
     test('getDelegationTokenByGrantorJTI throws when one grantor holds two rows for a jti', async () => {
       const jti = 'jti-ambiguous'
       const grantor = 'did:key:g-ambiguous'
@@ -718,7 +693,6 @@ export function delegationStoreCases(
     test('delegation tokens still require an expiry', async () => {
       const audience = 'did:key:a-no-exp'
       const { exp: _exp, ...token } = delegationToken({ audience })
-      // The store requires expiry even when a JWT could omit the claim.
       // @ts-expect-error Exercise an invalid row without the required expiry.
       await expect(store.addDelegationToken(token)).rejects.toThrow()
       expect(await store.getHeldTokens({ audience, atTime: 3_000 })).toEqual([])
@@ -752,7 +726,6 @@ export function delegationStoreCases(
           )
         }
         await store.addDelegationToken(delegationToken({ audience: 'did:key:other-bounded' }))
-        // Reused JTIs across grantors and resources must remain distinct page entries.
         await store.addDelegationToken(
           delegationToken({ audience, grantor, jti: 'bounded-live', resource: 'doc:duplicate' }),
         )
@@ -863,7 +836,6 @@ export function delegationStoreCases(
         next: first.next,
         oversized: { jti: 'b', bytes: 300_000 },
       })
-      // Observe driver rows before the store can discard a materialised body.
       const fetched = reads.slice(start)
       expect(fetched.flatMap((query) => query.rows)).toEqual([
         expect.objectContaining({ token: null }),
@@ -1015,8 +987,6 @@ export function delegationStoreCases(
           exp: 2_000_000_000,
         }),
       )
-      // Verified revocation removes its token from held. Authored by the cap's
-      // own grantor — only that author's claim withholds a token.
       await store.addRevocation(
         revocation({
           jti: 'jti-verified-rev',
@@ -1025,7 +995,6 @@ export function delegationStoreCases(
           cap_exp: 2_000_000_000,
         }),
       )
-      // Pending revocation (verified_at NULL) does not filter yet.
       await store.addRevocation(
         revocation({ jti: 'jti-pending-rev', revoker_did: 'did:key:g2', verified_at: null }),
       )
@@ -1034,9 +1003,6 @@ export function delegationStoreCases(
       expect(held.map((t) => t.jti).sort()).toEqual(['jti-pending-rev'])
     })
 
-    // The auto-attach source. A capability's `jti` travels to every group member,
-    // so a co-member can file a revocation under it; only the grantor's own claim
-    // may withhold the token from the delegate that holds it.
     test('getHeldTokens keeps a token revoked by someone other than its grantor', async () => {
       const audience = 'did:key:a-forged-rev'
       const grantor = 'did:key:g-forged-rev'
@@ -1061,8 +1027,6 @@ export function delegationStoreCases(
         'jti-forged-rev',
       ])
 
-      // The grantor's own row does withhold it — so the token surviving above is
-      // the author predicate, not the join failing to match at all.
       await store.addRevocation(
         revocation({
           jti: 'jti-forged-rev',
@@ -1074,8 +1038,6 @@ export function delegationStoreCases(
       expect(await store.getHeldTokens({ audience, atTime: 1_000 })).toEqual([])
     })
 
-    // The join fans out over revocation rows, and several authors may name one
-    // `jti`. A repeated token would be handed to the capability chain twice.
     test('getHeldTokens returns one row per token however many authors name its jti', async () => {
       const audience = 'did:key:a-dup-rev'
       await store.addDelegationToken(
@@ -1099,11 +1061,9 @@ export function delegationStoreCases(
     })
 
     test('addRevocation + isRevokedBy reflects verification state', async () => {
-      // Pending revocation is not yet binding.
       await store.addRevocation(revocation({ jti: 'jti-isrevoked', verified_at: null }))
       expect(await store.isRevokedBy({ jti: 'jti-isrevoked', issuer: REVOKER })).toBe(false)
 
-      // Verified revocation is binding.
       await store.addRevocation(
         revocation({
           jti: 'jti-isrevoked',
@@ -1132,7 +1092,6 @@ export function delegationStoreCases(
       expect(row?.verified_at).toBe(1_700_000_003)
       expect(row?.cap_exp).toBe(4_000)
 
-      // A second mark is a no-op: the guard only promotes still-pending rows.
       expect(
         await store.markRevocationVerified({
           jti: 'jti-mark',
@@ -1143,8 +1102,6 @@ export function delegationStoreCases(
       ).toBe(false)
     })
 
-    // The capability that arrives proves its own issuer's record genuine and
-    // says nothing about anyone else's.
     test('markRevocationVerified leaves another author’s pending row alone', async () => {
       const jti = 'jti-mark-scoped'
       const other = 'did:key:x-mark-scoped'
@@ -1182,7 +1139,6 @@ export function delegationStoreCases(
       ).toBe('other-token')
       expect(await store.getPendingRevocationByIssuer({ jti, issuer: 'did:key:absent' })).toBeNull()
 
-      // A verified row is not pending, whoever authored it.
       await store.markRevocationVerified({ jti, issuer: REVOKER, cap_exp: 4_000 })
       expect(await store.getPendingRevocationByIssuer({ jti, issuer: REVOKER })).toBeNull()
     })
@@ -1216,7 +1172,6 @@ export function delegationStoreCases(
         verified_at: 1_700_000_005,
       })
 
-      // Pending revocations are excluded from held revocations.
       await store.addDelegationToken(
         delegationToken({
           jti: 'jti-held-pending',
@@ -1238,19 +1193,14 @@ export function delegationStoreCases(
     })
 
     test('purgeExpiredRevocations deletes verified rows whose cap has expired past grace', async () => {
-      // Drain any verified-and-expired rows left by earlier tests so this sweep's
-      // delete count reflects only the rows added here.
       await store.purgeExpiredRevocations({ graceSeconds: 0 })
 
-      // Verified revocation with a long-expired cap (epoch seconds in the past).
       await store.addRevocation(
         revocation({ jti: 'jti-purge-old', verified_at: 1_700_000_006, cap_exp: 1_000 }),
       )
-      // Verified revocation whose cap is far in the future — must survive.
       await store.addRevocation(
         revocation({ jti: 'jti-purge-keep', verified_at: 1_700_000_007, cap_exp: 2_000_000_000 }),
       )
-      // Pending revocation (cap_exp NULL) — must survive the expired-cap sweep.
       await store.addRevocation(revocation({ jti: 'jti-purge-pending', verified_at: null }))
 
       const deleted = await store.purgeExpiredRevocations({ graceSeconds: 0 })
@@ -1287,8 +1237,6 @@ export function delegationStoreCases(
           exp: 2_000_000_000,
         }),
       )
-      // The auto-attach scoping guard: a held-token lookup for one audience never
-      // surfaces a cap addressed to another.
       const held = await store.getHeldTokens({ audience: mine, atTime: 1_000 })
       expect(held.map((t) => t.jti)).toEqual(['jti-iso-mine'])
     })
@@ -1312,27 +1260,19 @@ export function delegationStoreCases(
           cap_exp: 2_000_000_000,
         }),
       )
-      // The row does surface for the audience that holds the cap — so the empty
-      // result below is the audience filter, not some other exclusion.
       expect((await store.getHeldRevocations({ audience: other })).map((r) => r.jti)).toEqual([
         'jti-held-cross',
       ])
-      // Querying a different audience must not see the revocation for the cap the
-      // other audience holds.
       const held = await store.getHeldRevocations({ audience: 'did:key:a-held-cross-absent' })
       expect(held).toEqual([])
     })
 
     test('getHeldRevocations drops a verified revocation with no matching held cap', async () => {
-      // A verified revocation with no local delegation-token row — the INNER JOIN
-      // drops it.
       await store.addRevocation(revocation({ jti: 'jti-orphan-rev', verified_at: 1_700_000_011 }))
       const held = await store.getHeldRevocations({ audience: 'did:key:a-orphan-rev' })
       expect(held.map((r) => r.jti)).not.toContain('jti-orphan-rev')
     })
 
-    // A listing that matched on `jti` alone would report a held capability as
-    // revoked because someone other than its grantor said so.
     test('getHeldRevocations ignores a row whose revoker is not the cap grantor', async () => {
       const audience = 'did:key:a-held-forged'
       const grantor = 'did:key:g-held-forged'
@@ -1355,8 +1295,6 @@ export function delegationStoreCases(
       )
       expect(await store.getHeldRevocations({ audience })).toEqual([])
 
-      // The grantor's own row for the same jti is reported — the exclusion above
-      // is the revoker mismatch, not the join failing outright.
       await store.addRevocation(
         revocation({
           jti: 'jti-held-forged',
@@ -1370,18 +1308,11 @@ export function delegationStoreCases(
       expect(held[0]).toMatchObject({ jti: 'jti-held-forged', revoker_did: grantor })
     })
 
-    // `grantor` and `revoker_did` are written by different paths and a peer:4
-    // identity has two spellings: a root capability may name its own long form as
-    // `sub` (only `normalizeDID(sub) === normalizeDID(signer)` is required). The
-    // join is a DID-to-DID compare across those two columns, so it has to see one
-    // spelling whichever way the revoker arrives.
     test.each([
       ['short', (identity: { id: string; longForm: string }) => identity.id],
       ['long', (identity: { id: string; longForm: string }) => identity.longForm],
     ])('getHeldRevocations joins a long-form grantor to a %s-form revoker', async (form, pick) => {
       const grantor = await peer4Identity()
-      // Distinct per case: the store outlives a single test, and a shared audience
-      // would make the second run read the first run's row as a second held one.
       const audience = `did:key:a-held-peer4-${form}`
       const jti = `jti-held-peer4-${form}`
       const cap = await createCapability({
@@ -1429,13 +1360,6 @@ export function delegationStoreCases(
       })
     })
 
-    // The three enforcement-critical reads, each driven with the issuer's long
-    // form against a row filed under its short form — the split every peer:4
-    // signer produces on its own, with no attacker. `markRevocationVerified` and
-    // `getPendingRevocationByIssuer` miss the genuine row under a raw equality;
-    // `deletePendingRevocationsFromOtherIssuers` is worse than a miss, since a raw
-    // `!=` is true of the issuer's *own* row and carries it off with the forgery.
-
     test('getPendingRevocationByIssuer folds a long-form issuer onto its own row', async () => {
       const grantor = await peer4Identity()
       const jti = 'jti-peer4-pending-read'
@@ -1456,8 +1380,6 @@ export function delegationStoreCases(
         (await store.getPendingRevocationByIssuer({ jti, issuer: grantor.longForm }))
           ?.revocation_token,
       ).toBe('genuine')
-      // The long form does not answer for anyone else, so the hit above is the
-      // fold rather than the predicate having gone missing.
       expect(
         await store.getPendingRevocationByIssuer({
           jti,
@@ -1510,15 +1432,12 @@ export function delegationStoreCases(
       await store.addRevocation(
         revocation({ jti, revoker_did: other, verified_at: 1_700_000_020, cap_exp: 2_000_000_000 }),
       )
-      // Only pending rows are deletable — a verified (binding) row survives.
       expect(await store.deletePendingRevocationsFromOtherIssuers({ jti, issuer: REVOKER })).toBe(0)
       const row = await store.getRevocationByIssuer({ jti, issuer: other })
       expect(row).not.toBeNull()
       expect(row?.verified_at).toBe(1_700_000_020)
     })
 
-    // The counterweight to `markRevocationVerified`: what the arriving capability
-    // cannot vouch for, it also must not carry away.
     test('deletePendingRevocationsFromOtherIssuers keeps the named issuer’s pending row', async () => {
       const jti = 'jti-del-pending'
       const other = 'did:key:x-del-pending'
@@ -1530,8 +1449,6 @@ export function delegationStoreCases(
       expect(await store.getRevocationByIssuer({ jti, issuer: REVOKER })).not.toBeNull()
     })
 
-    // All three boundaries under one sweep call, so a predicate that deleted (or
-    // spared) unconditionally fails whichever way it is wrong.
     test('purgeDeadPendingRevocations retains a pending row until the capability lifetime plus grace', async () => {
       const nowSec = nowSeconds()
       await store.addRevocation(
@@ -1554,16 +1471,12 @@ export function delegationStoreCases(
         graceSeconds: REVOCATION_GC_VERIFIED_GRACE_SECONDS,
       })
 
-      // Past a seven-day age but still inside the window in which a capability
-      // revoked at `revoked_iat` can be presented.
       expect(
         await store.getRevocationByIssuer({ jti: 'jti-pending-past-7d', issuer: REVOKER }),
       ).not.toBeNull()
       expect(
         await store.getRevocationByIssuer({ jti: 'jti-pending-past-ttl', issuer: REVOKER }),
       ).not.toBeNull()
-      // Past `revoked_iat + MAX_CAP_TTL_SECONDS + grace`: no capability the
-      // receiver would accept can still name it.
       expect(
         await store.getRevocationByIssuer({ jti: 'jti-pending-past-ttl-grace', issuer: REVOKER }),
       ).toBeNull()
@@ -1586,7 +1499,6 @@ export function delegationStoreCases(
         graceSeconds: REVOCATION_GC_VERIFIED_GRACE_SECONDS,
       })
 
-      // The rows differ in one column. Verified rows prune on `cap_exp` instead.
       expect(
         await store.getRevocationByIssuer({ jti: 'jti-purge-pending-twin', issuer: REVOKER }),
       ).toBeNull()
@@ -1595,41 +1507,27 @@ export function delegationStoreCases(
       ).not.toBeNull()
     })
 
-    // Retention is computed from a column an unverified broadcast supplies, so
-    // an unbounded `iat` would buy an immortal row.
     test('addRevocation floors a far-future revoked_iat so the row stays reclaimable', async () => {
       const nowSec = nowSeconds()
       const jti = 'jti-future-iat'
       const futureIat = nowSec + 86_400 * 100
-      // The bound is `now + drift`, so a second ticking between the two stores
-      // re-floors to a genuinely different value and the re-store below would
-      // report `changed` for a reason that is not the defect. Pinned throughout.
       vi.useFakeTimers({ toFake: ['Date'] })
       try {
         vi.setSystemTime(nowSec * 1000)
         await store.addRevocation(revocation({ jti, revoked_iat: futureIat }))
 
-        // Pinned to the bound from both sides: floored to `now` instead would cost
-        // a grantor an hour fast its stamp, and is not what bounds retention.
         const row = await store.getRevocationByIssuer({ jti, issuer: REVOKER })
         if (row == null) throw new Error('expected the revocation row')
         expect(row.revoked_iat).toBe(nowSec + MAX_REVOCATION_FUTURE_DRIFT_SECONDS)
 
-        // The change-detection compare reads the *floored* stamp, so an identical
-        // re-broadcast is a no-op. Comparing the raw claim instead reports
-        // `changed` on every arrival.
         const again = await store.addRevocation(
           revocation({ jti, revoked_iat: futureIat, hlc: hlc(2) }),
         )
         expect(again).toBe(false)
-        // The re-store won the LWW race, so `false` came from the content compare
-        // rather than the HLC arbiter short-circuiting ahead of it.
         const after = await store.getRevocationByIssuer({ jti, issuer: REVOKER })
         expect(after?.hlc).toBe(hlc(2))
         expect(after?.revoked_iat).toBe(row.revoked_iat)
 
-        // One second past the floored row's retention. The unfloored stamp would
-        // have survived this sweep by 100 days.
         vi.setSystemTime(
           (row.revoked_iat + MAX_CAP_TTL_SECONDS + REVOCATION_GC_VERIFIED_GRACE_SECONDS + 1) * 1000,
         )
@@ -1649,7 +1547,6 @@ export function delegationStoreCases(
       )
       expect(await store.isRevokedBy({ jti, issuer: REVOKER })).toBe(true)
 
-      // A replayed older-HLC pending broadcast must not clobber the binding row.
       const changed = await store.addRevocation(
         revocation({ jti, verified_at: null, cap_exp: null, hlc: hlc(4) }),
       )
@@ -1687,8 +1584,6 @@ export function delegationStoreCases(
     })
 
     test('purges default the grace', async () => {
-      // Drain rows earlier tests left purgeable at any grace, so the counts below
-      // are this test's rows only.
       await store.purgeExpiredRevocations({ graceSeconds: 0 })
       await store.purgeDeadPendingRevocations({ graceSeconds: 0 })
 
@@ -1795,7 +1690,6 @@ export function delegationStoreCases(
       await expect(
         db.withTransaction(async (tx) => {
           const txStore = await getDelegationStore(tx)
-          // A nested `.transaction()` inside the store would reject here.
           expect(await txStore.addDelegationToken(token)).toBe(true)
           expect(await txStore.addRevocation(revocation({ jti: 'jti-tx' }))).toBe(true)
           throw failure
@@ -1830,7 +1724,6 @@ export function delegationStoreCases(
         const [lower, higher] = stamp(first) < stamp(second) ? [first, second] : [second, first]
         const key = `${lower}-${higher}`
 
-        // Lower then higher: the higher overwrites.
         const ascending = { grantor: `did:key:g-asc-${key}`, audience: 'did:key:a-tie' }
         await store.addDelegationToken(
           delegationToken({ ...ascending, token: 'lower', hlc: stamp(lower) }),
@@ -1843,7 +1736,6 @@ export function delegationStoreCases(
         const ascRows = await store.getDelegationTokens(ascending)
         expect(ascRows.map((row) => [row.token, row.hlc])).toEqual([['higher', stamp(higher)]])
 
-        // Higher then lower on a fresh key: SQL keeps the higher, JS reports the loss.
         const descending = { grantor: `did:key:g-desc-${key}`, audience: 'did:key:a-tie' }
         await store.addDelegationToken(
           delegationToken({ ...descending, token: 'higher', hlc: stamp(higher) }),
@@ -1856,7 +1748,6 @@ export function delegationStoreCases(
         const descRows = await store.getDelegationTokens(descending)
         expect(descRows.map((row) => [row.token, row.hlc])).toEqual([['higher', stamp(higher)]])
 
-        // The revocation table carries the same arbiter on its own column.
         const jti = `jti-tie-${key}`
         await store.addRevocation(
           revocation({ jti, revocation_token: 'higher', hlc: stamp(higher) }),
@@ -1948,9 +1839,6 @@ export function delegationStoreCases(
     })
   })
 
-  // `0-init` runs through the migrator on a raw Kysely rather than through
-  // HozonDB, so the schema these cases assert against is the one the migration
-  // produces and not one a store factory could have repaired.
   describe('migrated schema', () => {
     let provider: HozonDB
     let adapter: Adapter
@@ -1961,8 +1849,6 @@ export function delegationStoreCases(
     beforeAll(async () => {
       adapter = await harness.createAdapter()
       raw = new Kysely<DelegationStoreTables>({ dialect: adapter.dialect })
-      // The migrator's bookkeeping tables carry physical names, so only the
-      // migrations themselves see the prefix plugin, as in HozonDB.
       const plugin = new TablePrefixPlugin(prefix)
       const migrations = getDelegationMigrations({
         tablePrefix: prefix,
@@ -2019,10 +1905,6 @@ export function delegationStoreCases(
       )
     })
 
-    // What the composite key buys, and the only assertion here that fails
-    // against a `jti`-only primary key: under one row per `jti` the second
-    // `addRevocation` is an upsert on the same row, so the forgery displaces the
-    // grantor's and the read returns a single forged row.
     test('a forged higher-HLC revocation from another revoker inserts alongside', async () => {
       const jti = 'jti-two-revokers'
       const grantor = 'did:key:g-two'
@@ -2086,8 +1968,6 @@ export function delegationStoreCases(
       await store.addRevocation(
         revocation({ jti, revoker_did: revoker, revocation_token: 'v1', hlc: hlc(5) }),
       )
-      // A co-member's much newer row must not be mistaken for this author's own
-      // history by the `changed` pre-read.
       await store.addRevocation(
         revocation({ jti, revoker_did: other, revocation_token: 'other', hlc: hlc(99) }),
       )
@@ -2114,9 +1994,6 @@ export function delegationStoreCases(
       expect(mine[0]?.hlc).toBe(hlc(6))
     })
 
-    // Both rows are reachable and each read answers for exactly the author it
-    // names — the ambiguity a `jti`-only read used to resolve arbitrarily (and
-    // adapter-dependently) is now not expressible.
     test('each author’s row is reachable by name once two rows share a jti', async () => {
       const jti = 'jti-ambiguous-read'
       const first = 'did:key:b-ambiguous'
@@ -2138,7 +2015,6 @@ export function delegationStoreCases(
       expect((await store.getRevocationByIssuer({ jti, issuer: second }))?.revocation_token).toBe(
         'second-token',
       )
-      // A third party's absence is not answered by either stored row.
       expect(await store.getRevocationByIssuer({ jti, issuer: 'did:key:c-ambiguous' })).toBeNull()
     })
 
@@ -2150,7 +2026,6 @@ export function delegationStoreCases(
       Number.NEGATIVE_INFINITY,
       Number.MAX_SAFE_INTEGER + 1,
     ])('graceSeconds guard rejects %s', async (graceSeconds) => {
-      // Rows a negative grace would reach, so a missing guard changes the count.
       const nowSec = nowSeconds()
       await store.addRevocation(
         revocation({

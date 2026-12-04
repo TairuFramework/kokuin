@@ -50,7 +50,6 @@ function valueType(overrides: Partial<RecordTypeDefinition> = {}): RecordTypeDef
   }
 }
 
-/** A memory store with `getMany`, logging each read and lock with the adapter that served it. */
 function batchStore(initial: ReadonlyArray<SignedRecord> = []) {
   const rows = new Map(initial.map((record) => [recordKeyText(record), record]))
   const events: Array<string> = []
@@ -147,7 +146,6 @@ describe('applyRecordChunk reads the store in batches', () => {
       verifyCapability: async () => false,
     })
     expect(result.applied).toBe(20)
-    // No per-key read outside the transaction, and the recheck follows the lock.
     expect(events.filter((event) => event.startsWith('store:'))).toEqual(['store:getMany:20'])
     const lock = events.indexOf('tx:lock')
     expect(events.slice(lock, lock + 2)).toEqual(['tx:lock', 'tx:getMany:20'])
@@ -205,7 +203,6 @@ describe('applyRecordChunk reads the store in batches', () => {
       seen.length = 0
       return await applyRecordChunk({
         opKind: TEST_OP_KIND,
-        // The parent arrives last; type order stores it first.
         records: [...children, parentRecord],
         store,
         types,
@@ -221,10 +218,8 @@ describe('applyRecordChunk reads the store in batches', () => {
     const result = await run(store)
     expect(result).toEqual({ applied: 21, parked: [], rejected: [], conflicts: [] })
     expect(seen).toEqual(children.map(() => true))
-    // One batched read inside the transaction covers 21 records and their shared dependency.
     expect(events.filter((event) => event.startsWith('tx:'))).toEqual(['tx:getMany:21'])
 
-    // Without getMany, the same chunk falls back to one read per distinct key.
     const { store: plain } = batchStore()
     const fallback: RecordStoreAdapter = { ...plain, getMany: undefined }
     fallback.transaction = async (fn) => await fn(fallback)

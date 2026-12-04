@@ -35,10 +35,6 @@ function sameBytes({ a, b }: { a: Uint8Array; b: Uint8Array }): boolean {
 }
 
 beforeEach(() => {
-  // A null-prototype object, not `{}`: a plain object literal collides with '__proto__' and
-  // 'constructor' keyIDs via JS's own prototype chain (unrelated to the code under test), which
-  // would make the prototype-pollution cases below fail on the mock rather than on production
-  // behavior. A real OS keychain has no such surface, so this keeps the mock faithful to that.
   secureStore = Object.create(null)
 })
 
@@ -91,7 +87,7 @@ describe('corrupt credentials', () => {
   })
 
   test('a truncated key never becomes a silently wrong identity', async () => {
-    secureStore.user = 'AAAAAAAAAAA=' // 8 bytes, not 32
+    secureStore.user = 'AAAAAAAAAAA='
     await expect(new ExpoKeyStore().provideIdentity('user')).rejects.toThrow()
   })
 })

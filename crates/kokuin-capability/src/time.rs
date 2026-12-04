@@ -1,12 +1,8 @@
-//! Time claim checks: `src/time.ts`. Claims compare as `f64`, as TS numbers do.
-
 use serde_json::Value;
 
 use crate::CapabilityError;
 use crate::js::defined;
 
-/// A time claim: `None` when absent or `null`, refused when present and not a number (JSON has no
-/// non-finite numbers).
 pub(crate) fn time_claim(payload: &Value, claim: &str) -> Result<Option<f64>, CapabilityError> {
     match defined(payload, claim) {
         None => Ok(None),
@@ -42,7 +38,6 @@ pub(crate) fn assert_valid_not_before(
     }
 }
 
-/// `exp`, then `nbf`, then `iat`: the three claims a payload no `verifyToken` saw is held to.
 pub(crate) fn assert_time_claims(payload: &Value, at_time: f64) -> Result<(), CapabilityError> {
     assert_non_expired(payload, at_time)?;
     assert_valid_not_before(payload, at_time)?;

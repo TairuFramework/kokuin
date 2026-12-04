@@ -1,5 +1,3 @@
-//! Answers out of a folded view, as `packages/controller/src/state-resolver.ts`.
-
 use std::collections::BTreeSet;
 
 use kokuin_token::{
@@ -18,29 +16,18 @@ use crate::policy::{
     CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS,
 };
 
-/// The method segment of `did:kokuin:` (`DID_METHOD`).
 pub const DID_METHOD: &str = "kokuin";
-/// What every answer fails with while the epoch is saturated, before `: <did>`
-/// (`EPOCH_SATURATED`).
 pub const EPOCH_SATURATED: &str = "controller epoch is saturated";
-/// What `resolveMember` refuses a member with that is not live (`MEMBER_NOT_EFFECTIVE`).
 pub const MEMBER_NOT_EFFECTIVE: &str = "not an effective management member";
-/// Historic membership refusals (`MEMBER_NOT_HISTORIC`).
 pub const MEMBER_NOT_HISTORIC: &str = "not a historic management member";
-/// What a token signed by a revoked key is refused with, before `: #<key>` (`KEY_REVOKED`).
 pub const KEY_REVOKED: &str = "kid names a key the controller has revoked";
 
-/// A folded log as every answer reads it (`FoldedView`): `states` for the historic key scan,
-/// `head` for every live answer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FoldedView {
-    /// One state per chain event.
     pub states: Vec<KeyState>,
-    /// The last chain state merged with the current epoch.
     pub head: KeyState,
 }
 
-/// The `kid` fragment's body, or `None` when the header names no key (`keyFromKid`).
 fn key_from_kid(did: &str, kid: Option<&Value>) -> Result<Option<String>, ControllerError> {
     match kid {
         None | Some(Value::Null) => Ok(None),
@@ -50,7 +37,6 @@ fn key_from_kid(did: &str, kid: Option<&Value>) -> Result<Option<String>, Contro
                 "Controller {did} kid is not a key fragment: {kid}"
             ))),
         },
-        // `kid.startsWith` on a non-string.
         Some(_) => Err(ControllerError::TypeError(
             "kid.startsWith is not a function".into(),
         )),
@@ -63,7 +49,6 @@ fn first_key(did: &str, head: &KeyState) -> Result<String, ControllerError> {
     })
 }
 
-/// The key `kid` names out of the head's key set alone (`headSigningKey`).
 fn head_signing_key(
     did: &str,
     head: &KeyState,
@@ -80,7 +65,6 @@ fn head_signing_key(
     Ok(key)
 }
 
-/// The key `kid` names out of every position of the current generation (`historicSigningKey`).
 fn historic_signing_key(
     did: &str,
     view: &FoldedView,
@@ -102,7 +86,6 @@ fn historic_signing_key(
     )))
 }
 
-/// The signing key `header` names; a revoked key answers neither question (`signingKeyFrom`).
 pub fn signing_key_from(
     did: &str,
     view: &FoldedView,
@@ -140,7 +123,6 @@ pub fn signing_key_from(
     }
 }
 
-/// The head's key agreement set, minus anything it has revoked (`agreementKeysFrom`).
 pub fn agreement_keys_from(
     did: &str,
     head: &KeyState,
@@ -167,8 +149,6 @@ pub fn agreement_keys_from(
     Ok(keys)
 }
 
-/// The deny set a capability check reads: every raw entry and its canonical DID form
-/// (`resolveDenySet`).
 pub fn deny_set_from(head: &KeyState) -> BTreeSet<String> {
     let mut denied = BTreeSet::new();
     for entry in head.deny.iter() {
@@ -179,7 +159,6 @@ pub fn deny_set_from(head: &KeyState) -> BTreeSet<String> {
 }
 
 fn lease_seconds(lease: f64) -> u64 {
-    // A lease is a non-negative safe integer on every path that admits a member.
     lease.max(0.0) as u64
 }
 
@@ -209,7 +188,6 @@ fn ed25519_member(
     }
 }
 
-/// The key and lease the head pins for one live member of its generation (`memberFrom`).
 pub fn member_from(
     did: &str,
     head: &KeyState,
@@ -243,8 +221,6 @@ pub fn member_from(
     ed25519_member(member, refuse)
 }
 
-/// Incarnation evidence within the current generation, never proof of signing time
-/// (`historicMemberFrom`).
 pub fn historic_member_from(
     did: &str,
     view: &FoldedView,

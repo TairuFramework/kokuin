@@ -21,7 +21,6 @@ import {
 
 const kokuinDID = 'did:kokuin:zTestProfile'
 
-/** Builds a resolver-backed profile with a real X25519 agreement key, and its decrypter. */
 function buildProfile(): {
   resolver: DIDMethodResolver
   profileAgreement: KeyAgreementIdentity
@@ -78,7 +77,6 @@ describe('createTokenEncrypterAsync()', () => {
     })
     expect(encrypter.recipientID).toBe(identity.id)
 
-    // Confirm the sync path actually ran: the encrypter agrees with what the identity derives.
     const jwe = await encryptToken({ encrypter, plaintext: encoder.encode('hi') })
     expect(decoder.decode(await decryptToken({ decrypter: identity, jwe }))).toBe('hi')
   })
@@ -125,9 +123,6 @@ describe('createTokenEncrypterAsync()', () => {
     })
     expect(isPeer4(identity.id)).toBe(true)
 
-    // No resolver registered for the 'peer' method, so findMethodResolver returns undefined and
-    // the call falls to the sync path. That path's own precise error must survive, not be
-    // replaced by a generic "no resolver registered for did:peer" message.
     await expect(
       createTokenEncrypterAsync({ recipient: identity.id, methods: [] }),
     ).rejects.toThrow(/short form/)

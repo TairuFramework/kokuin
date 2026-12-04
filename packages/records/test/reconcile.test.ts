@@ -306,11 +306,6 @@ test('a numeric-string version pulls the numeric winner from the responder', asy
   expect(result.fetched).toEqual([JSON.stringify([key.type, owner, key.id])])
 })
 
-/**
- * The responder side of a pass, scanning its visible rows on every request: a summary per
- * type, a split or leaf list for a range that differs, and the records themselves for a range
- * the requester holds nothing in.
- */
 function responder(visible: ReadonlyArray<RangeLeaf>) {
   return {
     sent: [] as Array<unknown>,
@@ -361,7 +356,6 @@ type PassResult = {
   requests: Array<Array<RequesterStep>>
 }
 
-/** Drive one pull pass to completion; the final `records/get` counts as one more round trip. */
 async function runPass(
   local: ReadonlyArray<RangeLeaf>,
   visible: ReadonlyArray<RangeLeaf>,
@@ -443,7 +437,6 @@ function scenario(count: number, kind: Scenario) {
 }
 
 describe('a pull pass with the measured configuration', () => {
-  // Round trips include the opening `records/sync` and the closing `records/get`.
   const expected: Record<Scenario, Record<number, number>> = {
     'in-sync': { 10: 1, 100: 1, 1000: 1 },
     'one-stale': { 10: 3, 100: 4, 1000: 5 },
@@ -457,7 +450,6 @@ describe('a pull pass with the measured configuration', () => {
       const result = await runPass(local, visible)
       expect(result.state.complete).toBe(true)
       expect(result.state.pending).toEqual([])
-      // The guard: the pass finds exactly the diff, nothing vacuous and nothing extra.
       expect([...result.fetched].sort()).toEqual([...fetch].sort())
       expect([...result.delivered].sort()).toEqual([...deliver].sort())
       expect(result.roundTrips).toBe(expected[kind][count])
@@ -480,7 +472,6 @@ describe('a pull pass with the measured configuration', () => {
     const entries = leaves(1000)
     const keys = leaves(40, 'credential.key')
     const hidden = leaves(30, 'credential.wrapping')
-    // The responder filters to what the requester may see before it answers.
     const visible = [...entries, ...keys]
     const result = await runPass([], visible, ['credential.entry', 'credential.key'])
     expect(result.roundTrips).toBe(2)
@@ -660,7 +651,6 @@ describe('advanceRecordPull', () => {
       },
     })
     expect(first.state.requested).toEqual([{ type: TYPE, owner: OWNER, id: 'c' }])
-    // The part holding `c` is answered; the same list again answers no pending range.
     await expect(async () => {
       return await advanceRecordPull({
         state: first.state,
@@ -671,7 +661,6 @@ describe('advanceRecordPull', () => {
         },
       })
     }).rejects.toThrow(RecordRangeError)
-    // And a list for what remains ignores a leaf outside it.
     const rest = await advanceRecordPull({
       state: first.state,
       local: [],
@@ -922,7 +911,6 @@ describe('fetched records still pass through apply', () => {
         ?.copies[0]?.opHash,
     ).toBe(mineNew.opHash)
 
-    // A second pass finds nothing left to pull.
     const again = await runPass(await leavesOf(requesterStore), await leavesOf(responderStore))
     expect(again.state).toEqual({ pending: [], requested: [], complete: true })
   })

@@ -46,31 +46,12 @@ type IsDependencyUnsatisfiedByParams = {
 } & CryptoOptions &
   YieldOptions
 
-/** The authenticated peer asking for records, and the controller it acts for, if any. */
 export type RecordRequester = { peerDID: string; controllerDID: string | null }
 
-/**
- * What a responding peer knows when it decides whether a requester may receive a record.
- *
- * - `proofs` are records the requester presented as its own, such as its wrapping of a key.
- *   They are hostile input: the responder checks them and never stores or forwards them.
- * - `store` is the responder's own store, read for its holdings and for proof dependencies.
- * - `authorizeProof` is the authorizer apply would run on the proof, bound to the resolvers
- *   and to this context's `store`, which it passes as the authorizer's `store`.
- *   `stored` is the responder's verified row for the proof's record, or `null` when it holds
- *   none, as apply passes it.
- * - `currentKeyVersion` is the responder's current version of the key `keyID` of `owner` (a
- *   normalized DID), `null` when it holds none. A key id names a key only within its owner.
- * - `holderTypes` are the types whose records show that their recipient holds a key, keyed by
- *   type; a proof's dependencies come from its definition. A record of any other type is
- *   never a holding, whatever its `meta` says, so a revocation naming a key and a recipient
- *   cannot pass for a wrapping. Empty, no one is a key holder.
- */
 export type VisibilityContext = CryptoOptions &
   YieldOptions & {
     requester: RecordRequester
     opKind: string
-    /** Caller-owned transport state, passed unchanged and never signed. */
     transportContext?: unknown
     proofs: ReadonlyArray<SignedRecord>
     store: RecordStoreAdapter
@@ -81,20 +62,8 @@ export type VisibilityContext = CryptoOptions &
     methods?: MethodRegistry
   }
 
-/**
- * What an authorizer reads beside the verified op.
- *
- * - `record` is the record being authorized. Its payload has not been checked against the
- *   signed digest yet: an authorizer that reads the payload must call `recordPayloadMatches`
- *   first, or it reasons over bytes nobody signed.
- * - `stored` is the record's current verified row, or `null` on a first write.
- * - `store` is the store the decision runs against: the chunk's transaction in apply, the
- *   responder's store for a holder proof. An authorizer reads other records through it,
- *   never through a store bound outside the transaction.
- */
 export type RecordReceiveContext = CryptoOptions &
   YieldOptions & {
-    /** Caller-owned transport state, passed unchanged and never signed. */
     transportContext?: unknown
   }
 
@@ -102,75 +71,31 @@ export type RecordAuthorizeContext = RecordReceiveContext & {
   record: SignedRecord
   stored: SignedRecord | null
   store: RecordStoreAdapter
-  /**
-   * Another record's decision as the chunk has left it, records stored earlier in the chunk
-   * included. Apply serves it from the chunk's batched reads. Absent outside apply: read
-   * `store` instead.
-   */
   decision?: (key: RecordKey) => Promise<RecordDecision | null>
   resolveController: (did: string) => Promise<string | null>
   verifyCapability: (params: RecordAuthorizeContextVerifyCapabilityParams) => Promise<boolean>
 }
 
-/**
- * A record this one needs before it can be authorized. It is satisfied when the store holds
- * a verified op for `(type, id)` and, if given, `satisfiedBy` accepts that op — a wrapping for
- * key version 3 is not satisfied by version 2 of the key. An unsatisfied dependency parks the
- * record, the same as a missing one, until a later op satisfies it.
- */
 export type RecordDependency = RecordKey & {
   satisfiedBy?: (stored: VerifiedRecordOp) => boolean | Promise<boolean>
 }
 
-/**
- * How the apply engine treats one record type.
- *
- * - `authorize` decides whether the op's verified issuer may write this record. `stored` is
- *   the record's current op, or `null` on a first write. The engine itself refuses an owner
- *   change under `lww` and `monotonic`, whatever `authorize` answers. `immutable` skips this
- *   owner-continuity check. Owner-qualified keys keep different owners' records separate.
- *   WARNING: bind `claim.owner` to the owner of the record an immutable record depends on.
- *   Checking only the issuer against `claim.owner` can admit a dependent under the wrong owner.
- * - `precheck` is a stateless issuer and signed-shape check before dependencies are read.
- * - `dependsOn` lists the types whose records this one may need, and orders a chunk.
- * - `dependencies` names the exact records this one needs before it can be authorized. It
- *   runs only after the signature has verified, and should read the signed claim in `op`:
- *   the payload is not checked against its digest until after the merge decision.
- * - `onEqual` must answer the same for (a, b) as for (b, a).
- * - `afterApply` runs inside the chunk's transaction, once the record is stored.
- *
- * Apply keeps every decision it reads for the rest of the chunk and updates it with its own
- * writes. Hooks may write other state through the store, never a record decision.
- */
 export type RecordTypeDefinition = {
   type: string
   policy: MergePolicy
   dependsOn: ReadonlyArray<string>
-  /**
-   * Whether the op's issuer may write this record. For an `immutable` type the engine skips
-   * the owner-continuity check, so this must bind `op.claim.owner` to the owner of the
-   * record it depends on.
-   */
   authorize(params: RecordTypeDefinitionAuthorizeParams): Promise<boolean>
   precheck?: (params: RecordTypeDefinitionPrecheckParams) => Promise<boolean>
   visibleTo?: (params: RecordTypeDefinitionVisibleToParams) => Promise<boolean>
   dependencies(params: RecordTypeDefinitionDependenciesParams): ReadonlyArray<RecordDependency>
   onEqual?: (params: RecordTypeDefinitionOnEqualParams) => EqualVersionDecision
   afterApply?: (params: RecordTypeDefinitionAfterApplyParams) => Promise<void>
-  /** Retain authenticated branch evidence even when the merge keeps another current op. */
   afterAuthorize?: (params: RecordTypeDefinitionAfterAuthorizeParams) => Promise<void>
-  /** Keys this write can affect; `stored` is a speculative read before the chunk locks. */
   lockKeys?: (
     params: RecordTypeDefinitionLockKeysParams,
   ) => ReadonlyArray<RecordLockKey> | Promise<ReadonlyArray<RecordLockKey>>
 }
 
-/**
- * Two different ops met at one version of a record. `record` is the incoming one; whichever
- * op won is the one the store now holds. `forked` when the type's `onEqual` hook kept both as
- * branches: the store still holds only the greater `opHash`, and retaining the other branch
- * is the type's work.
- */
 export type RecordConflict = {
   record: SignedRecord
   storedOpHash: string
@@ -178,18 +103,6 @@ export type RecordConflict = {
   forked: boolean
 }
 
-/**
- * - `applied`: records stored by this chunk.
- * - `parked`: records whose dependencies are not stored, or not yet satisfied. They passed the clock and
- *   signature and precheck checks; the caller keeps them and passes them to a later
- *   chunk or session, since another peer may hold the dependency.
- * - `rejected`: `reason` is the first check that failed — `clock`, `unknown-type`,
- *   `signature`, `owner`, `unauthorized`, the policy's own reason (such as `version-invalid`),
- *   or `digest`.
- * - `conflicts`: every equal-version meeting of two different ops, in either outcome.
- *
- * A record that loses the merge, or repeats the stored op, appears in none of them.
- */
 export type ApplyResult = {
   applied: number
   parked: Array<SignedRecord>
@@ -206,12 +119,10 @@ export type ApplyRecordChunkParams = RecordReceiveContext & {
   maxDriftMS: number
   receiveClock: (stamp: HLCTimestamp) => void
   methods?: MethodRegistry
-  /** Called for several DIDs at once before the chunk locks; must accept concurrent calls. */
   resolveController: (did: string) => Promise<string | null>
   verifyCapability: (params: ApplyRecordChunkParamsVerifyCapabilityParams) => Promise<boolean>
 }
 
-/** Thrown when the registered types' `dependsOn` is cyclic or names an unregistered type. */
 export class RecordTypeGraphError extends Error {
   constructor({ message }: RecordTypeGraphErrorParams) {
     super(message)
@@ -219,7 +130,6 @@ export class RecordTypeGraphError extends Error {
   }
 }
 
-/** A speculative lock set changed; an ambient transaction must roll back before retrying. */
 export class RecordSourceChangedError extends Error {
   constructor() {
     super('Record source changed while acquiring locks')
@@ -227,7 +137,6 @@ export class RecordSourceChangedError extends Error {
   }
 }
 
-/** A type hook refused one signed record's content permanently. */
 export class RecordContentRefusalError extends Error {
   constructor({ message }: RecordContentRefusalErrorParams) {
     super(message)
@@ -235,7 +144,6 @@ export class RecordContentRefusalError extends Error {
   }
 }
 
-/** Each type's position in an order where every type comes after the types it depends on. */
 function rankTypes(types: ReadonlyMap<string, RecordTypeDefinition>): Map<string, number> {
   const ranks = new Map<string, number>()
   const visiting = new Set<string>()
@@ -263,7 +171,6 @@ function rankTypes(types: ReadonlyMap<string, RecordTypeDefinition>): Map<string
   return ranks
 }
 
-/** A record that passed the clock and signature checks. */
 type Candidate = {
   record: SignedRecord
   op: VerifiedRecordOp
@@ -271,10 +178,8 @@ type Candidate = {
   definition: RecordTypeDefinition
 }
 
-/** Each candidate's `dependencies` answer, asked once per chunk: it reads only the signed op. */
 type DependencyLists = Map<Candidate, ReadonlyArray<RecordDependency>>
 
-/** What one transactional pass over a chunk of candidates settled. */
 type ProcessedChunk = {
   applied: Array<Candidate>
   conflicts: Array<RecordConflict>
@@ -294,9 +199,7 @@ type ChunkContext = RecordReceiveContext & {
   methods?: MethodRegistry
   decisions: Map<string, DecisionSnapshot>
   dependencies: DependencyLists
-  /** Verifies each distinct op token once in this transaction. */
   verify: (record: SignedRecord) => Promise<VerifiedRecordOp | null>
-  /** Why the batched read failed, if it did. */
   prefetchError?: unknown
 }
 
@@ -329,8 +232,6 @@ async function decisionSnapshot(key: RecordKey, ctx: ChunkContext): Promise<Deci
   try {
     decision = await ctx.tx.get(key)
   } catch (error) {
-    // After a failed batch, its error is the store's first failure in this transaction. On a
-    // store where a failed statement aborts the transaction, this read only reports that.
     throw ctx.prefetchError ?? error
   }
   const snapshot = await snapshotOf(decision, ctx)
@@ -338,11 +239,6 @@ async function decisionSnapshot(key: RecordKey, ctx: ChunkContext): Promise<Deci
   return snapshot
 }
 
-/**
- * Loads the decisions of `keys` the chunk has not read yet, in one batched read. `known` holds
- * decisions already read in this transaction. A failed batch seeds nothing: each key is then
- * read on first use, and a failing read there reports the batch's error.
- */
 async function prefetchSnapshots({
   keys,
   ctx,
@@ -358,7 +254,6 @@ async function prefetchSnapshots({
   try {
     loaded = await getRecordDecisions({ store: ctx.tx, keys: [...missing.values()] })
   } catch (error) {
-    // Kept, not dropped: a later single read that fails reports this original error.
     ctx.prefetchError = error
     missing.clear()
   }
@@ -372,7 +267,6 @@ async function prefetchSnapshots({
   }
 }
 
-/** The decision a store read would return now: copies follow pruning as well as storing. */
 function currentDecision(snapshot: DecisionSnapshot): RecordDecision | null {
   if (snapshot.decision === null) return null
   return { ...snapshot.decision, copies: snapshot.verified.map(({ copy }) => copy) }
@@ -413,7 +307,6 @@ function rememberCopy(
   if (decision === null) snapshot.checkedPrior = true
 }
 
-/** Whether the store lacks a dependency, or holds an op for it that does not satisfy it. */
 export async function isDependencyUnsatisfied({
   dependency,
   tx,
@@ -430,7 +323,6 @@ export async function isDependencyUnsatisfied({
   })
 }
 
-/** As {@link isDependencyUnsatisfied}, against a decision already read. */
 export async function isDependencyUnsatisfiedBy({
   dependency,
   stored,
@@ -439,7 +331,6 @@ export async function isDependencyUnsatisfiedBy({
   ...options
 }: IsDependencyUnsatisfiedByParams): Promise<boolean> {
   if (stored === null || stored.key.owner !== dependency.owner) return true
-  // Settle every check before matching or propagating the first failure.
   const results = await Promise.allSettled(
     stored.copies.map((copy) => {
       return verifySignedRecord({
@@ -482,7 +373,6 @@ async function isParked(candidate: Candidate, ctx: ChunkContext): Promise<boolea
       op: candidate.op,
     })
   for (const dependency of dependencies) {
-    // The chunk's view, as `isDependencyUnsatisfied` would read it from the store now.
     const snapshot = await decisionSnapshot(dependency, ctx)
     const stored = currentDecision(snapshot)
     const satisfied =
@@ -499,7 +389,6 @@ async function isParked(candidate: Candidate, ctx: ChunkContext): Promise<boolea
   return false
 }
 
-/** Checks three to five, against the store as the chunk has left it so far. */
 async function applyCandidate(candidate: Candidate, ctx: ChunkContext): Promise<Outcome> {
   const { record, op, definition } = candidate
   const { tx } = ctx
@@ -515,14 +404,10 @@ async function applyCandidate(candidate: Candidate, ctx: ChunkContext): Promise<
   if (await isParked(candidate, ctx)) {
     return { status: 'parked' }
   }
-  // A stored op that no longer verifies is not a record, so it binds no owner and yields to
-  // any incoming op, as the policy treats a stored op it cannot order.
   const storedRecord = storedDecision?.copies[0] ?? null
   const storedOp = storedRecord === null ? null : (snapshot.verified[0]?.op ?? null)
   const stored = storedOp === null ? null : storedRecord
 
-  // Owner binding holds even against a permissive authorizer. Under `immutable`, two ops
-  // with different owners are a conflict that the policy settles instead.
   if (
     storedOp !== null &&
     definition.policy.kind !== 'immutable' &&
@@ -614,7 +499,6 @@ async function applyCandidate(candidate: Candidate, ctx: ChunkContext): Promise<
     merge.conflict === undefined
       ? undefined
       : { record, ...merge.conflict, forked: merge.status === 'fork' }
-  // A fork still needs one op in the store, and the same one on every peer.
   const wins =
     merge.status === 'apply' ||
     (merge.status === 'fork' && storedOp !== null && op.contentDigest > storedOp.contentDigest)
@@ -647,35 +531,6 @@ class RefusedCandidate extends Error {
   }
 }
 
-/**
- * Apply a chunk of records received from a peer, in one transaction.
- *
- * Each record passes checks in order, and stops at the first it fails:
- * 1. its `hlc` is canonical and within `maxDriftMS` of `nowMS`;
- * 2. its op verifies, and signs exactly the record's `type`, `id`, `owner`, `hlc` and
- *    `opHash`;
- * 3. its type's stateless precheck accepts the issuer, before dependency lookup;
- * 4. dependencies are present and satisfied, or the record parks;
- * 5. its type's authorizer accepts the issuer after the owner binding;
- * 6. its type's merge policy prefers it to the stored op, or admits it as a first write;
- * 7. its payload matches the signed digest.
- *
- * Nothing about a record is read before the first check — not the store, not its signature
- * — and `receiveClock` advances the local clock from stored records after the chunk's
- * transaction returns. An owned transaction has committed at that point. Inside a
- * caller-owned transaction, apply advances `receiveClock` before the enclosing transaction
- * commits. Callers needing commit-only clock effects must defer them until that commit.
- * Records apply in the types' dependency order; one whose dependencies are not
- * stored or not yet satisfied is retried after each pass that stored something, and returned
- * as parked when a pass stores nothing.
- *
- * An error from the store, a hook or a resolver rolls the chunk back and propagates. A type
- * hook may use `RecordContentRefusalError` for a deterministic refusal of one record's content.
- *
- * @throws RecordTypeGraphError when the types' dependencies are cyclic or unregistered.
- * @throws RecordSourceChangedError when a changed lock set requires an ambient transaction
- * to roll back, or five owned transaction attempts all observe a changed lock set.
- */
 export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<ApplyResult> {
   const params = {
     ...input,
@@ -700,10 +555,7 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
   })
   const rejected: ApplyResult['rejected'] = []
   const candidates: Array<Candidate> = []
-  // Refused records await one batched read of the store, which may show them as replays.
   const refusedReplays: Array<SignedRecord> = []
-  // The clock and type checks run first for every record. Signatures of the records that pass
-  // them settle together before the remaining checks run in record order.
   const screened = records.map((record) => {
     const stamp = parseBoundedHLC({ hlc: record.hlc, nowMS, maxDriftMS })
     const definition = stamp === null ? undefined : types.get(record.type)
@@ -731,7 +583,6 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
       rejected.push({ record, reason: 'signature' })
       continue
     }
-    // Stateless refusal must precede authority reads, locks and dependencies.
     try {
       if (
         definition.precheck !== undefined &&
@@ -749,7 +600,6 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
     candidates.push({ record, op, stamp, definition })
   }
   if (refusedReplays.length > 0) {
-    // A replay stays a no-op even if its issuer or content is no longer admissible.
     const stored = await getRecordDecisions({ store, keys: refusedReplays })
     const replays = new Set(
       refusedReplays.filter((record) => {
@@ -763,7 +613,6 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
       rejected.splice(0, rejected.length, ...kept)
     }
   }
-  // Stable, so records of one type keep their arrival order.
   candidates.sort((left, right) => {
     return (ranks.get(left.record.type) as number) - (ranks.get(right.record.type) as number)
   })
@@ -794,10 +643,6 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
         }),
       )
     }
-    // Each candidate's controller and stored-copy reads run together, up to `CONCURRENCY_LIMIT`
-    // at once, and shared reads are made once. The lock-key hooks then run one at a time, in
-    // candidate order, as before. Failures are thrown in candidate order: a candidate's reads,
-    // then its hook.
     const reads = await settleLimited(active, async (candidate) => {
       if (candidate.op.issuer !== candidate.op.claim.owner) {
         await prefetchController(candidate.op.issuer)
@@ -837,7 +682,6 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
       for (const key of keys) allKeys.set(JSON.stringify([key.type, key.key]), key)
     }
     return await store.transaction(async (tx) => {
-      // Preflight runs on the caller's store. Only transactions opened here override it.
       const ownsTransaction = store.isTransaction !== true
       const transactionYield = ownsTransaction ? false : params.yield
       if (allKeys.size > 0 && tx.lock === undefined) {
@@ -847,7 +691,6 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
         await tx.lock?.(
           [...allKeys.values()].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
         )
-      // Re-read under the locks: the prefetch above ran before them.
       const checked = await getRecordDecisions({
         store: tx,
         keys: [...expected.keys()].map((candidate) => candidate.record),
@@ -909,9 +752,6 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
             ]
           }),
         ),
-        // A fresh scope per transaction: a resolved issuer's key removed before the locks must
-        // not pass on a verification made before them. Self-certifying issuers still hit the
-        // process-wide memo.
         verify: createRecordVerifier({
           opKind: params.opKind,
           methods: params.methods,
@@ -919,8 +759,6 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
           yield: transactionYield,
         }),
       }
-      // One batched read for every decision the chunk will consult: each record's own and its
-      // dependencies'. Writes made by this chunk update these snapshots in place.
       await prefetchSnapshots({
         keys: active.flatMap((candidate) => {
           return [candidate.record, ...(ctx.dependencies.get(candidate) ?? [])]
@@ -961,7 +799,6 @@ export async function applyRecordChunk(input: ApplyRecordChunkParams): Promise<A
             parked.push(candidate)
           }
         }
-        // Parking reads only the store, so a pass that stored nothing parks the same records.
         if (parked.length === 0 || applied.length === appliedBefore) {
           return { applied, conflicts, refused, parked }
         }

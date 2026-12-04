@@ -8,7 +8,6 @@ import { delegationStoreCases, indexNames } from '../../../packages/store-delega
 import { type Backend, backends } from '../src/backends.js'
 import { type RawDB, rawStore } from '../src/helpers.js'
 
-// Databases written by an earlier in-application implementation use a custom prefix.
 const PREFIX = 'legacy'
 
 function harness(b: Backend) {
@@ -75,8 +74,6 @@ describe.each(backends())('$name', (b) => {
     )
   })
 
-  // Postgres names the constraint in its catalog. SQLite keeps no constraint catalog, and its
-  // primary-key index is an unnamed `sqlite_autoindex_*`, so only the stored DDL holds the name.
   test('primary keys carry the prefix', async () => {
     const expected = [
       ['legacy_controller_logs', 'legacy_controller_logs_pkey'],

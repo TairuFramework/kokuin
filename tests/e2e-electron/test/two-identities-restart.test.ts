@@ -31,7 +31,6 @@ const launchArgs = [
 ]
 
 test('two identities coexist and persist independently across an app restart', async () => {
-  // First launch: sign with two different keyIDs and confirm they produce distinct identities.
   const app1 = await electron.launch({ executablePath, args: launchArgs })
   const page1 = await app1.firstWindow()
   await page1.waitForLoadState('domcontentloaded')
@@ -50,8 +49,6 @@ test('two identities coexist and persist independently across an app restart', a
 
   await app1.close()
 
-  // Second launch (fresh process, same userData dir): alpha's key must still be the one
-  // persisted on disk, not clobbered by beta's set() during the first session.
   const app2 = await electron.launch({ executablePath, args: launchArgs })
   const page2 = await app2.firstWindow()
   await page2.waitForLoadState('domcontentloaded')

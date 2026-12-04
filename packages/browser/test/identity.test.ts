@@ -25,8 +25,6 @@ describe('createBrowserIdentity', () => {
   test('decrypts a JWE addressed to its DID — the whole point of the import mechanism', async () => {
     const identity = await createBrowserIdentity(await generateKeyRecord())
 
-    // The sender knows only the DID. If the agreement key were independently generated, this
-    // would fail — which is exactly what subtle.generateKey would have produced.
     const jwe = await encryptToken({
       encrypter: createTokenEncrypter({ recipient: identity.id }),
       plaintext: new TextEncoder().encode('secret'),
@@ -60,7 +58,6 @@ describe('createLegacyES256Identity', () => {
 
   test('still signs verifiable tokens, with low-S normalization', async () => {
     const identity = await createLegacyES256Identity(await legacyRecord())
-    // Repeat: WebCrypto emits high-S about half the time, and the verifier runs lowS: true.
     for (let i = 0; i < 8; i++) {
       const token = await identity.signToken({ payload: { sub: `test-${i}` } })
       expect(token.header.alg).toBe('ES256')

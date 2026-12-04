@@ -15,8 +15,6 @@ import {
 import type { VerifierParams } from '../src/verifier.js'
 import { getVerifier } from '../src/verifier.js'
 
-// noble's curve objects are frozen, so `vi.spyOn` cannot wrap `verify`: replace them with
-// pass-through copies whose `verify` is a spy.
 vi.mock('@noble/curves/ed25519.js', async (importOriginal) => {
   const original = await importOriginal<typeof ed25519Module>()
   return {
@@ -35,7 +33,6 @@ vi.mock('@noble/curves/nist.js', async (importOriginal) => {
 
 const ed25519Sign = vi.mocked(ed25519.sign)
 const ed25519Verify = vi.mocked(ed25519.verify)
-// The pass-through implementations the mocks were created with: the real noble functions.
 const actual = {
   ed25519: {
     sign: ed25519Sign.getMockImplementation() as typeof ed25519.sign,
@@ -68,7 +65,6 @@ describe('memoizeVerifier()', () => {
     const { publicKey, signature, message } = signed()
 
     expect(verify({ signature, message, publicKey })).toBe(true)
-    // Equal bytes, different objects: still a hit.
     expect(
       verify({
         signature: signature.slice(),
@@ -89,7 +85,6 @@ describe('memoizeVerifier()', () => {
     const tampered = message.slice()
     tampered.set([(tampered[0] ?? 0) ^ 1])
     expect(verify({ signature, message: tampered, publicKey })).toBe(false)
-    // The rejection did not displace or poison the remembered success.
     expect(verify({ signature, message, publicKey })).toBe(true)
   })
 
@@ -123,7 +118,6 @@ describe('memoizeVerifier()', () => {
       message,
       publicKey: new Uint8Array([1, 2]),
     })
-    // Same concatenated bytes, split differently.
     verify({
       signature: new Uint8Array([2, 3, 4]),
       message,
@@ -203,7 +197,6 @@ describe('getVerifier()', () => {
   test('default EdDSA verifier is memoized', async () => {
     const verify = getVerifier({ algorithm: 'EdDSA' })
     const { publicKey, signature, message } = signed()
-    // A miss yields to the event loop first, so it is asynchronous; a hit answers synchronously.
     await expect(verify({ signature, message, publicKey })).resolves.toBe(true)
     expect(verify({ signature, message, publicKey })).toBe(true)
     expect(ed25519Verify).toHaveBeenCalledTimes(1)
@@ -248,7 +241,6 @@ describe('verifyToken() with the memo', () => {
   test('re-verifying the same serialized token verifies its signature once', async () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { test: true } })
-    // Fresh objects each time, as a caller re-parsing a stored copy would have.
     const copy = () => JSON.parse(JSON.stringify(token))
     await verifyToken({ token: copy() })
     await verifyToken({ token: copy() })
@@ -259,9 +251,7 @@ describe('verifyToken() with the memo', () => {
 
 function busy(ms: number): void {
   const end = Date.now() + ms
-  while (Date.now() < end) {
-    // Stand-in for slow curve math (20-35 ms per operation on a phone).
-  }
+  while (Date.now() < end) {}
 }
 
 describe('cooperative yields', () => {
@@ -333,7 +323,6 @@ test('the memo is bounded and evicts the least recently used entry', () => {
     verify({ signature: sig(i), message, publicKey })
   }
   expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
-  // Touch the oldest so it is no longer the least recently used.
   verify({ signature: sig(0), message, publicKey })
   expect(underlying).toHaveBeenCalledTimes(VERIFIED_MEMO_SIZE)
 
@@ -341,8 +330,8 @@ test('the memo is bounded and evicts the least recently used entry', () => {
   expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
 
   underlying.mockClear()
-  verify({ signature: sig(0), message, publicKey }) // kept: recently used
+  verify({ signature: sig(0), message, publicKey })
   expect(underlying).toHaveBeenCalledTimes(0)
-  verify({ signature: sig(1), message, publicKey }) // evicted
+  verify({ signature: sig(1), message, publicKey })
   expect(underlying).toHaveBeenCalledTimes(1)
 })

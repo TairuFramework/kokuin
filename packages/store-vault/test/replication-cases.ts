@@ -240,7 +240,6 @@ async function dependent({
   })
 }
 
-// The consumer owns this in-memory transport. The wire contains signed records, never a second policy.
 async function exchange(source: RecordStoreAdapter, receiver: VaultRecords, context?: unknown) {
   const records = (await source.list(TYPES)).flatMap((decision) => decision.copies)
   return await receiver.apply({ records: structuredClone(records), transportContext: context })
@@ -400,7 +399,6 @@ export function replicationCases(harness: StoreHarness): void {
               expect(did).toBe(signer.id)
               let timer: NodeJS.Timeout | undefined
               try {
-                // Release a deadlocked verification so failed tests can close the database.
                 const row = await Promise.race([
                   resolverStore.getKey(source.address),
                   new Promise<never>((_, reject) => {
@@ -827,9 +825,7 @@ export function replicationCases(harness: StoreHarness): void {
         () => left.store.deleteEntry(entryAddress),
         () => left.store.deleteWrapping(wrappingAddress),
         () => left.store.deleteWrappingsBelowVersion({ ...source.address, keyVersion: 2 }),
-        // A replicated row anywhere in a batch refuses the batch.
         () => left.store.putEntries([storedEntry(source.address, { entryID: 'local-entry' }), row]),
-        // A replicated row reports its mode before a second key for it would refuse the batch.
         () => left.store.putEntries([row, { ...row, keyID: 'other-key' }]),
         () => left.store.deleteEntries([entryAddress]),
         () => left.store.deleteWrappings([wrappingAddress]),
@@ -970,7 +966,6 @@ export function replicationCases(harness: StoreHarness): void {
               if (left.kind === 'postgres') {
                 vi.mocked(withKeyLocks).mockClear()
                 contender = left.records.apply({ records: [next.key] })
-                // Observe rejection immediately while the holder is still running.
                 void contender.catch(() => {})
                 await vi.waitFor(() => expect(withKeyLocks).toHaveBeenCalled())
               }
@@ -988,7 +983,6 @@ export function replicationCases(harness: StoreHarness): void {
           await contender
         })
       if (left.kind !== 'postgres') {
-        // SQLite serialises independent transactions. Check both first-use writes' SQL contract.
         expect((await left.records.apply({ records: [next.key] })).applied).toBe(1)
       }
       expect(
@@ -1583,7 +1577,6 @@ export function replicationCases(harness: StoreHarness): void {
           options: { id: 'b-verified', deleted },
         })
         expect((await left.records.apply({ records: [bad, good] })).rejected).toEqual([])
-        // Corrupt persisted signatures after admission, using the real SQL store.
         for (const name of ['vault_records', 'vault_entry_candidates']) {
           const table = sql.table(name)
           await sql`update ${table} set op_jwt = ${'invalid'} where id = ${bad.id}`.execute(
@@ -1599,7 +1592,6 @@ export function replicationCases(harness: StoreHarness): void {
           throw new Error('Missing candidate fixture')
         expect(await verifySignedRecord({ record: unverifiable, opKind: OP_KIND })).toBeNull()
         expect(await verifySignedRecord({ record: verifiable, opKind: OP_KIND })).not.toBeNull()
-        // Candidate enumeration grants no authority and does not weaken decision reads.
         await expect(left.records.adapter.get(bad)).rejects.toThrow(VaultRecordRowError)
         expect((await left.records.adapter.get(good))?.copies).toEqual([good])
       },

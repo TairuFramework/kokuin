@@ -48,7 +48,6 @@ describe('canonicalBytes()', () => {
   })
 
   test('sorts numeric-looking keys lexicographically, not numerically', () => {
-    // "10" comes before "9" in lexicographic order
     expect(decoder.decode(canonicalBytes({ '9': 'a', '10': 'b' }))).toBe('{"10":"b","9":"a"}')
   })
 
@@ -104,9 +103,6 @@ describe('verifyDigest()', () => {
   })
 
   test('answers a value it cannot canonicalize with false rather than throwing', () => {
-    // The other half of "total", and the untrusted one: the digest is usually ours and the value is
-    // whatever arrived. A value nested past the bound matches no digest this package ever issued,
-    // because issuing one would have thrown.
     let deep: unknown = 1
     for (let i = 0; i < 5000; i++) {
       deep = [deep]
@@ -116,7 +112,6 @@ describe('verifyDigest()', () => {
       value = verifyDigest({ digest: digestOf({ a: 1 }), value: deep })
     }).not.toThrow()
     expect(value).toBe(false)
-    // Control: the same call one level *inside* the bound answers on the merits.
     let shallow: unknown = 1
     for (let i = 0; i < MAX_CANONICAL_DEPTH - 2; i++) {
       shallow = [shallow]

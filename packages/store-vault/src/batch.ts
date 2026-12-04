@@ -4,13 +4,8 @@ import { chunk } from '@hozon/db'
 import type { VaultKeyBranchTable, VaultRecordsTables } from './record-tables.js'
 import type { VaultEntryTable, VaultStoreTables, VaultWrappingTable } from './tables.js'
 
-/**
- * Bound parameters allowed in one statement. Well under SQLite's oldest default limit (999) and
- * Postgres's (65535), and the cap the store's own reads keep to.
- */
 export const PARAMETER_BUDGET = 500
 
-/** Splits `items` so no statement binds more than `PARAMETER_BUDGET` parameters. */
 export function statementChunks<Item>(
   items: Iterable<Item>,
   parametersPerItem: number,
@@ -28,7 +23,6 @@ export type EntryKey = { owner_did: string; entry_id: string }
 
 export type DecisionKey = { type: string; owner: string; id: string }
 
-/** Parameters each row binds. */
 export const WRAPPING_COLUMNS = 10
 
 export const ENTRY_COLUMNS = 11
@@ -37,10 +31,6 @@ export const DECISION_COLUMNS = 6
 
 export const KEY_BRANCH_COLUMNS = 6
 
-/**
- * One multi-row upsert. A row whose stored wrapping belongs to another key is left alone and
- * not counted, as the single-row upsert does.
- */
 export function upsertWrappings(db: Kysely<VaultStoreTables>, rows: Array<WrappingValues>) {
   return db
     .insertInto('vault_wrappings')
@@ -64,7 +54,6 @@ export function upsertWrappings(db: Kysely<VaultStoreTables>, rows: Array<Wrappi
     })
 }
 
-/** As `upsertWrappings`, for entries. */
 export function upsertEntries(db: Kysely<VaultStoreTables>, rows: Array<EntryValues>) {
   return db
     .insertInto('vault_entries')
@@ -118,7 +107,6 @@ export function selectEntries(db: Kysely<VaultStoreTables>, keys: Array<EntryKey
     })
 }
 
-/** Deletes each wrapping only while it still belongs to the named key. */
 export function deleteWrappingRows(
   db: Kysely<VaultStoreTables>,
   rows: Array<WrappingKey & { key_id: string }>,
@@ -136,7 +124,6 @@ export function deleteWrappingRows(
   })
 }
 
-/** Deletes each entry only while it still belongs to the named key. */
 export function deleteEntryRows(
   db: Kysely<VaultStoreTables>,
   rows: Array<EntryKey & { key_id: string }>,
@@ -186,10 +173,6 @@ export function selectDecisionModes(db: Kysely<VaultRecordsTables>, keys: Array<
     })
 }
 
-/**
- * Claims a record key for replicated mode and records its decision, in one statement. A key held
- * in local mode is left alone and counts no row.
- */
 export function upsertReplicatedDecision(
   db: Kysely<VaultRecordsTables>,
   decision: DecisionKey & { content_digest: string; decision_hlc: string },
@@ -208,7 +191,6 @@ export function upsertReplicatedDecision(
     })
 }
 
-/** One multi-row upsert of key-branch projection rows. A record ID moves to its new key. */
 export function upsertKeyBranches(
   db: Kysely<VaultRecordsTables>,
   rows: Array<VaultKeyBranchTable>,

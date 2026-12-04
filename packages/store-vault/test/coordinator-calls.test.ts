@@ -29,10 +29,8 @@ import {
   vaultStoreDefinition,
 } from '../src/index.js'
 
-// Call-count tests sign and verify many records; slow CI runners need more than the default 5 s.
 const CALL_COUNT_TIMEOUT = 30_000
 
-// Counts every token signature verification, the cost the memos below save.
 const verifications = vi.hoisted(() => ({ count: 0 }))
 
 vi.mock('@kokuin/token', async (importOriginal) => {
@@ -51,17 +49,11 @@ vi.mock('@kokuin/token', async (importOriginal) => {
 })
 
 type Measured = {
-  /** Statements executed, including transaction control. */
   total: number
-  /** Single-key `vault.entry` record reads. */
   entryGets: number
-  /** Batched record reads. */
   batchGets: number
-  /** `vault.key-branch` record rows read. */
   branchRows: number
-  /** Token signature verifications. */
   verifies: number
-  /** Most statements built and not yet finished at once. Above 1 means reads overlapped. */
   peak: number
 }
 
@@ -73,7 +65,6 @@ type Fixture = {
   raw: Kysely<Record<string, never>>
   corruptRows: Array<CorruptRow>
   measure(operation: () => Promise<unknown>): Promise<Measured>
-  /** Makes the next HLC allocations wait for `gate`, then reject. */
   failClock(gate: Promise<unknown>): void
 }
 
@@ -83,7 +74,6 @@ const runtime = createRuntime()
 
 type ExclusiveSigner = { signer: SigningIdentity; calls(): number }
 
-/** A signer that fails any call made while another is in flight, as a hardware signer would. */
 function exclusiveSigner(identity: SigningIdentity): ExclusiveSigner {
   let active = false
   let calls = 0
@@ -98,7 +88,6 @@ function exclusiveSigner(identity: SigningIdentity): ExclusiveSigner {
     calls += 1
 
     try {
-      // Hold the call open across a timer, so an overlapping call would arrive while it runs.
       await new Promise((resolve) => setTimeout(resolve, 1))
 
       return await identity.signToken({ payload, ...options })
@@ -137,8 +126,6 @@ async function fixture(
 
     return result
   }
-  // Kysely runs one statement at a time per transaction connection, after building it. Count
-  // from build to completion, so overlapping requests are visible despite that queue.
   const pending = new WeakSet<object>()
   let active = 0
   const dialect = adapter.dialect
@@ -213,7 +200,6 @@ async function fixture(
     migrations: {},
     createAPI: (raw: Kysely<Record<string, never>>) => raw,
   } satisfies StoreDefinition<Record<string, never>, Kysely<Record<string, never>>>)
-  // A local-only deployment registers no records store.
   if (mode === 'replicated') {
     db.register(vaultRecordsStoreDefinition)
     await getVaultRecordsStore({ provider: db, opKind: VAULT_OP_KIND })
@@ -334,24 +320,17 @@ describe('coordinator store calls (replicated)', () => {
     console.table({ put, update, read, open, list, reKey, delete: remove, rotate4, rotate12 })
     console.log('rotate cost per additional entry', perEntry)
 
-    // Each new entry record still costs one read: its copy persistence. Entry-info, precondition,
-    // read-back and apply decision reads are batched.
     expect(perEntry.entryGets).toBeLessThanOrEqual(1)
     expect(rotate12.batchGets).toBe(rotate4.batchGets)
     expect(rotate12.branchRows).toBe(rotate4.branchRows)
-    // Left per entry: its record's copy persistence and projection, one record at a time.
     expect(perEntry.total).toBeLessThanOrEqual(7)
 
-    // Measured with a cold memo: each distinct token is verified once per operation. A rotated
-    // entry costs its stored op and the op that replaces it.
     expect(perEntry.verifies).toBeLessThanOrEqual(2)
     expect(put.verifies).toBeLessThanOrEqual(3)
     expect(update.verifies).toBeLessThanOrEqual(4)
     expect(remove.verifies).toBeLessThanOrEqual(4)
     expect(reKey.verifies).toBeLessThanOrEqual(7)
 
-    // Independent reads inside one transaction are requested together. Reads outside a
-    // transaction, as in openKey, each take the single SQLite connection in turn.
     for (const measured of [put, update, reKey, remove, rotate4])
       expect(measured.peak).toBeGreaterThan(1)
   })
@@ -398,13 +377,10 @@ describe('records apply reads (replicated)', () => {
     console.table({ apply4: small, apply12: large })
     console.log('apply cost per additional entry', perEntry)
 
-    // Left per entry record: its copy persistence, projection and candidate writes.
     expect(perEntry.entryGets).toBeLessThanOrEqual(1)
     expect(perEntry.branchRows).toBe(0)
     expect(large.batchGets).toBe(small.batchGets)
     expect(perEntry.total).toBeLessThanOrEqual(7)
-    // Measured with a cold memo: each incoming token is verified once, however often the
-    // chunk reads it.
     expect(perEntry.verifies).toBeLessThanOrEqual(1)
   })
 })
@@ -425,7 +401,6 @@ describe('coordinator store calls (local)', () => {
     console.table({ rotate4, rotate12 })
     console.log('local rotate statements per additional entry', perEntry)
 
-    // Reads and writes are batched: twelve entries fit the same statements as four.
     expect(rotate12.total).toBe(rotate4.total)
     expect(rotate12.verifies).toBe(0)
   })
@@ -445,8 +420,6 @@ describe('visibility filter (replicated)', () => {
     }
     const vaultTypes = vaultRecordTypes(params)
     const entryType = vaultTypes.get('vault.entry') as RecordTypeDefinition
-    // An entry is shown to a holder of its key. The rule runs against the filter's own context,
-    // so holdings and key versions are read once per call.
     const types = new Map(vaultTypes).set('vault.entry', {
       ...entryType,
       visibleTo: visibilityRules(['keyHolder']),
@@ -486,9 +459,7 @@ describe('visibility filter (replicated)', () => {
     console.table({ filter4: small, filter12: large })
     console.log('visibility cost per additional record', perRecord)
 
-    // The holding and the key version are read once per call, whatever the record count.
     expect(large.total).toBe(small.total)
-    // One verification per record: the record itself, inside its hook.
     expect(perRecord.verifies).toBeLessThanOrEqual(1)
   })
 })
@@ -523,7 +494,6 @@ describe('signer calls (replicated)', () => {
     const replica = await fixture()
 
     expect((await replica.manager.records.apply({ records })).applied).toBe(records.length)
-    // Rotate alone signs a branch, a wrapping and three entries.
     expect(exclusive?.calls()).toBeGreaterThan(10)
   })
 })
@@ -579,7 +549,6 @@ describe('coordinator secret cleanup on partial failure', () => {
       return plaintext
     })
 
-    // The target key does not exist, so only the target open rejects.
     await expect(f.manager.reKeyEntry({ ...entry, toKeyID: 'missing-key' })).rejects.toMatchObject({
       name: 'VaultNotFound',
     })
@@ -616,7 +585,6 @@ describe('key-branch lookup', () => {
 
     console.log('key-branch rows per write', { few: few.branchRows, many: many.branchRows })
 
-    // One proof lookup by the coordinator, plus the records apply engine's per-record reads.
     expect(many.branchRows).toBe(few.branchRows)
     expect(many.branchRows).toBeLessThanOrEqual(3)
   })
@@ -653,7 +621,6 @@ describe('key-branch lookup', () => {
     const other = await keyWithEntries(f, 0)
     const otherID = await branchRecordID(f, other)
 
-    // The projection is unique per record, so first drop the other key's row.
     await sql`delete from ${sql.table('vault_key_branches')}
       where owner_did = ${other.ownerDID} and key_id = ${other.keyID}`.execute(f.raw)
     await sql`update ${sql.table('vault_key_branches')} set record_id = ${otherID}
@@ -665,7 +632,6 @@ describe('key-branch lookup', () => {
       expect.objectContaining({ type: 'vault.key-branch', id: otherID }),
     )
 
-    // Repair rewrites the projection from the signed records. The key opens again.
     await f.manager.repairFork({ ...key, excludedRecipients: [], reissue: [] })
     await f.manager.lock(key)
 
@@ -690,7 +656,6 @@ describe('PIN attempts', () => {
     })
   }
 
-  // One more wrong attempt reports what the throttle has left for the key.
   async function remainingAfterOneMore(f: Fixture, key: KeyAddress): Promise<number> {
     const error = await f.manager.unlock({ ...key, inputs: { pin: wrong } }).catch((e) => e)
 
@@ -739,7 +704,6 @@ describe('PIN attempts', () => {
       inputs: { pin },
       ...metadata,
     })
-    // Leaves one entry at version 1 while the other moves to version 2.
     await f.manager.rotate({
       ...key,
       inputs: { pin },

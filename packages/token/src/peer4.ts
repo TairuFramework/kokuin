@@ -44,9 +44,6 @@ export type DIDDoc = FromSchema<typeof didDocSchema>
 
 const didDocValidator = createValidator(didDocSchema)
 
-/**
- * Validate that an unknown value conforms to the DID document schema used inside did:peer:4.
- */
 export function validateDIDDoc(value: unknown): value is DIDDoc {
   return isType(didDocValidator, value)
 }
@@ -55,16 +52,10 @@ const PEER4_PREFIX = 'did:peer:4'
 const JSON_MULTICODEC = new Uint8Array([0x80, 0x04])
 
 const DEFAULT_MAX_DOC_SIZE = 4 * 1024
-// The smallest legal verificationMethod entry — {"id":"","type":"","publicKeyMultibase":""} at 43
-// bytes plus an array separator — serializes to 44. Undercounting here only widens the cap, so the
-// O(1) guard below can never reject a doc the full byte measure would have accepted.
 const MIN_VERIFICATION_METHOD_BYTES = 40
-// base58 expands bytes to characters by log(256) / log(58).
 const BASE58_EXPANSION = 1.3658
-// A SHA-256 multihash is 34 bytes: 47 base58 characters plus the multibase 'z'.
 const MAX_HASH_ENCODED = 64
 
-/** Maximum number of successful long-form decodes kept in the LRU. */
 export const PEER4_DECODE_MEMO_SIZE = 512
 
 type Peer4DecodeMemoEntry = {
@@ -86,18 +77,9 @@ function rememberPeer4Decode(longForm: string, entry: Peer4DecodeMemoEntry): voi
 }
 
 export type DecodePeer4Options = {
-  /** Maximum allowed size of the canonical doc bytes. Default 4 KiB. */
   maxDocSize?: number
 }
 
-/**
- * Throw if a DID document's canonical serialization exceeds `maxSize` bytes.
- * Used to bound a resolver-returned doc before it reaches the O(n^2) base58 encode.
- *
- * The entry-count check runs first and is O(1): `canonicalStringify` below is linear in the
- * document, so an attacker-supplied `verificationMethod` array with millions of entries would
- * otherwise cost linear time before it could be measured and rejected.
- */
 export function assertDocWithinMaxSize(doc: DIDDoc, maxSize: number = DEFAULT_MAX_DOC_SIZE): void {
   const maxEntries = Math.ceil(maxSize / MIN_VERIFICATION_METHOD_BYTES)
   if (Array.isArray(doc.verificationMethod) && doc.verificationMethod.length > maxEntries) {
@@ -111,16 +93,10 @@ export function assertDocWithinMaxSize(doc: DIDDoc, maxSize: number = DEFAULT_MA
   }
 }
 
-/**
- * Check whether a value is a did:peer:4 identifier (either form).
- */
 export function isPeer4(value: unknown): value is string {
   return typeof value === 'string' && value.startsWith(`${PEER4_PREFIX}z`)
 }
 
-/**
- * Extract the short form from either a short or long did:peer:4 string.
- */
 export function getPeer4ShortForm(did: string): string {
   if (!isPeer4(did)) {
     throw new Error('Invalid did:peer:4 identifier')
@@ -133,10 +109,6 @@ function startsWithJsonCodec(bytes: Uint8Array): boolean {
   return bytes.length >= 2 && bytes[0] === JSON_MULTICODEC[0] && bytes[1] === JSON_MULTICODEC[1]
 }
 
-/**
- * Decode a did:peer:4 long form into its DID document.
- * Verifies the embedded hash against the encoded doc; throws on mismatch.
- */
 export type DecodePeer4Params = { longForm: string } & DecodePeer4Options
 
 export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
@@ -154,7 +126,6 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
   const hashEncoded = longForm.slice(PEER4_PREFIX.length, sep)
   const encodedDoc = longForm.slice(sep + 1)
 
-  // Both segments feed an O(n^2) base58 decode, so bound them before decoding.
   if (hashEncoded.length > MAX_HASH_ENCODED) {
     throw new Error('did:peer:4 hash too large')
   }
@@ -189,9 +160,6 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
     throw new Error(`did:peer:4 doc too large: ${docBytes.length} > ${maxSize}`)
   }
 
-  // The doc is attacker-chosen and its hash binds only its bytes, not its shape, so parse it with
-  // the `@sozai/json` nesting bound (128) like every other untrusted JSON here. `b64uToJSON` is the
-  // codec's entry to that parser: strict UTF-8, then `parse` with default options.
   const doc = b64uToJSON<unknown>(toB64U(docBytes))
   if (!validateDIDDoc(doc)) {
     throw new Error('did:peer:4 doc failed schema validation')
@@ -211,10 +179,6 @@ export function clearPeer4DecodeMemo(): void {
   peer4DecodeMemo.clear()
 }
 
-/**
- * Encode a DID document as a did:peer:4 identifier.
- * Returns both the long form (self-contained, doc embedded) and short form (hash only).
- */
 export function encodePeer4(doc: DIDDoc): {
   longForm: DIDString
   shortForm: DIDString

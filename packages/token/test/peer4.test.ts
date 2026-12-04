@@ -195,7 +195,6 @@ describe('decodePeer4', () => {
 })
 
 describe('decodePeer4 bounds', () => {
-  // 4 KiB default doc + 2 multicodec bytes, times the base58 expansion ratio, plus slack.
   const maxEncoded = Math.ceil((4 * 1024 + 2) * 1.3658) + 8
 
   const validDoc: DIDDoc = {
@@ -211,7 +210,6 @@ describe('decodePeer4 bounds', () => {
   }
 
   it('rejects an oversized hash segment before decoding it', () => {
-    // '0' is not in the base58 alphabet: without the length check, decodeMultibase throws.
     const longForm = `did:peer:4z${'0'.repeat(70)}:z6MkAbc`
     expect(() => decodePeer4({ longForm })).toThrow('did:peer:4 hash too large')
   })
@@ -239,7 +237,6 @@ describe('decodePeer4 bounds', () => {
   })
 
   it('rejects an embedded doc nested deeper than 128 levels, hash correct', () => {
-    // The hash binds the doc segment, not its shape: a hash-correct long form can carry any JSON.
     const deepDoc = `{"verificationMethod":[{"id":"#k","type":"Multikey","publicKeyMultibase":"z"}],"x":${'['.repeat(128)}${']'.repeat(128)}}`
     const tagged = new Uint8Array([0x80, 0x04, ...new TextEncoder().encode(deepDoc)])
     const encodedDoc = multibase.encodeMultibase(tagged)
@@ -292,14 +289,12 @@ describe('assertDocWithinMaxSize', () => {
   })
 
   it('rejects on entry count before measuring the serialized doc', () => {
-    // 4 KiB default / 40 bytes minimum per entry = 103 entries allowed.
     expect(() => assertDocWithinMaxSize(docWithEntries(104))).toThrow(
       'did:peer:4 resolver doc has too many verification methods: 104 > 103',
     )
   })
 
   it('scales the entry cap with maxSize', () => {
-    // 200 / 40 = 5 entries allowed.
     expect(() => assertDocWithinMaxSize(docWithEntries(6), 200)).toThrow(
       'did:peer:4 resolver doc has too many verification methods: 6 > 5',
     )

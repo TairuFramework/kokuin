@@ -1,5 +1,3 @@
-//! The root-chain fold, as `packages/controller/src/fold.ts`.
-
 use std::collections::HashSet;
 
 use serde_json::Value;
@@ -18,70 +16,40 @@ use crate::members::{
 };
 use crate::ordered::{OrderedMap, OrderedSet};
 
-/// A reset opens a generation with no removed incarnations (`RESET_HAS_TOMBSTONES`).
 pub const RESET_HAS_TOMBSTONES: &str = "reset must not carry removed incarnations";
-/// What a log padded past [`MAX_SKIPPED_SLACK`] fails with (`TOO_MANY_UNKNOWN_EVENTS`).
 pub const TOO_MANY_UNKNOWN_EVENTS: &str = "too many unknown events";
-/// Unknown events a log may carry beyond the number it understands (`MAX_SKIPPED_SLACK`).
 pub const MAX_SKIPPED_SLACK: usize = 8;
-/// What a log entry that is not a signed event at all fails with.
 const MALFORMED_EVENT: &str = "malformed event";
 
-/// One management member as a state holds it (`MemberState`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemberState {
-    /// The snapshot or add entry.
     pub entry: MemberEntry,
-    /// Whether a removal has ended it.
     pub removed: bool,
-    /// Present, not removed and not denied: whether it may act.
     pub effective: bool,
 }
 
-/// The key state at one position of a controller log (`KeyState`).
-///
-/// `generation`, `seq`, `key_generation` and `key_seq` are TS `gen`, `seq`, `keyGen` and `keySeq`,
-/// held as the doubles TS holds.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyState {
-    /// The controller DID.
     pub did: String,
-    /// The generation, incremented only by a reset.
     pub generation: f64,
-    /// The sequence within the generation.
     pub seq: f64,
-    /// Generation in which the current `keys` were established.
     pub key_generation: f64,
-    /// Derivation index of the current `keys`.
     pub key_seq: f64,
-    /// Authority public keys.
     pub keys: Vec<String>,
-    /// Key agreement public keys.
     pub agreement: Vec<String>,
-    /// Pre-rotation commitments.
     pub next: Vec<String>,
-    /// The inception's recovery commitment.
     pub recovery: String,
-    /// Denied holders (`did:…`) and signers (`#<key>`).
     pub deny: OrderedSet,
-    /// The management set, by add digest.
     pub members: OrderedMap<MemberState>,
-    /// Removed incarnations a snapshot carried, by add digest.
     pub tombstones: OrderedMap<MemberEntry>,
-    /// Digest of the chain event that opened this state's epoch.
     pub epoch: String,
-    /// Whether the epoch holds more events than a verifier evaluates.
     pub saturated: bool,
-    /// Digest of the event that produced this state.
     pub digest: String,
 }
 
-/// Why a log did not fold: the reason and the chain index, `-1` for a request limit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FoldFailure {
-    /// The TS reason string.
     pub reason: String,
-    /// The failing chain event, or `-1` when no one event is at fault.
     pub index: i64,
 }
 
@@ -94,25 +62,17 @@ impl FoldFailure {
     }
 }
 
-/// A folded log (`FoldResult` with `ok: true`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Folded {
-    /// One state per chain event.
     pub states: Vec<KeyState>,
-    /// The last chain state merged with the current epoch.
     pub head: KeyState,
-    /// Digests of the epoch events that applied, parents first.
     pub applied: Vec<String>,
-    /// Well-formed epoch events still waiting on a parent.
     pub pending: usize,
-    /// Epoch events refused.
     pub rejected: usize,
 }
 
-/// What [`fold_log`] answers (`FoldResult`).
 pub type FoldOutcome = Result<Folded, FoldFailure>;
 
-/// Whether a log entry has the envelope shape everything downstream reads (`isSignedEventShape`).
 fn is_signed_event_shape(value: &Value) -> bool {
     let Some(event) = prop(value, "event") else {
         return false;
@@ -145,7 +105,6 @@ enum Step {
     Skipped(KeyState),
 }
 
-/// Validate one chain event against the state so far and produce the next state (`stepEvent`).
 fn step_event(
     did: &str,
     inception: &Value,
@@ -189,7 +148,6 @@ fn step_event(
     Ok(Step::Skipped(prior.clone()))
 }
 
-/// The `rot` branch of `stepEvent`: a rotate or a reset.
 fn rotate(
     did: &str,
     inception: &Value,
@@ -229,7 +187,6 @@ fn rotate(
         }
     }
 
-    // Verified above: a rotate's `k`, `ka` and `n` are key lists, its `g` and `s` numbers.
     let keys = key_list(prop(event, "k")).unwrap_or_default();
     let agreement = key_list(prop(event, "ka")).unwrap_or_default();
     let next = key_list(prop(event, "n")).unwrap_or_default();
@@ -336,7 +293,6 @@ fn rotate(
     })
 }
 
-/// Validate the inception and seed the state list (`initFold`).
 fn init_fold(did: &str, events: &[Value]) -> Result<KeyState, FoldFailure> {
     let Some(first) = events.first() else {
         return Err(FoldFailure::new("empty log", 0));
@@ -351,7 +307,6 @@ fn init_fold(did: &str, events: &[Value]) -> Result<KeyState, FoldFailure> {
     if !verify_inception(event, sigs_of(first), did) {
         return Err(FoldFailure::new("invalid inception", 0));
     }
-    // `verify_inception` admits only `g === 0` and `s === 0`, so both are numbers here.
     let (Some(generation), Some(seq)) = (
         prop(event, "g").and_then(Value::as_f64),
         prop(event, "s").and_then(Value::as_f64),
@@ -381,8 +336,6 @@ fn init_fold(did: &str, events: &[Value]) -> Result<KeyState, FoldFailure> {
     })
 }
 
-/// The chain alone: one state per event, or the first event that does not fold (`foldChain`).
-/// `events` must already be snapshotted.
 pub(crate) fn fold_chain(did: &str, events: &[Value]) -> Result<Vec<KeyState>, FoldFailure> {
     let first = init_fold(did, events)?;
     let inception = prop(&events[0], "event").cloned().unwrap_or(Value::Null);
@@ -409,16 +362,10 @@ pub(crate) fn fold_chain(did: &str, events: &[Value]) -> Result<Vec<KeyState>, F
     Ok(states)
 }
 
-/// [`fold_chain`] over an unsnapshotted chain: the chain half of `foldLog` with no epoch events.
 pub(crate) fn fold_chain_only(did: &str, chain: &[Value]) -> Result<Vec<KeyState>, FoldFailure> {
     fold_chain(did, &snapshot_entries(chain))
 }
 
-/// Fold a controller log into per-position key state and the head the current epoch makes of the
-/// last one (`foldLog`). `input` is untrusted: anything that is not a log fails `malformed log`,
-/// including a value nesting deeper than `MAX_INPUT_DEPTH` containers (see
-/// [`ControllerLog::from_value`]). The caller still owns `input` and drops it: one too deep for the
-/// default recursive drop is the caller's to take apart.
 pub fn fold_log(did: &str, input: &Value) -> FoldOutcome {
     let Some(log) = ControllerLog::from_value(input) else {
         return Err(FoldFailure::new(MALFORMED_LOG, 0));
@@ -426,8 +373,6 @@ pub fn fold_log(did: &str, input: &Value) -> FoldOutcome {
     fold_controller_log(did, &log)
 }
 
-/// [`fold_log`] over a log already in hand, which must satisfy [`ControllerLog`]'s depth
-/// precondition.
 pub fn fold_controller_log(did: &str, log: &ControllerLog) -> FoldOutcome {
     if log.events.len() > MAX_LOG_EVENTS {
         return Err(FoldFailure::new(LOG_TOO_LARGE, -1));
@@ -445,7 +390,6 @@ pub fn fold_controller_log(did: &str, log: &ControllerLog) -> FoldOutcome {
     })
 }
 
-/// The state at `position`, when the fold succeeded (`keyStateAt`).
 pub fn key_state_at(outcome: &FoldOutcome, position: usize) -> Option<&KeyState> {
     outcome.as_ref().ok()?.states.get(position)
 }

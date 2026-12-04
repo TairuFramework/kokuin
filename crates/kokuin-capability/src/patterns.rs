@@ -1,11 +1,7 @@
-//! Permission patterns: `src/patterns.ts`.
-
 use serde_json::Value;
 
 use crate::CapabilityError;
 
-/// A permission: actions and resources. A TS string is a one-entry list, which every check below
-/// treats exactly as TS treats the bare string.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Permission {
     pub act: Vec<String>,
@@ -13,7 +9,6 @@ pub struct Permission {
 }
 
 impl Permission {
-    /// Reads `{ act, res }`, each a string or an array of strings.
     pub fn from_value(value: &Value) -> Result<Self, CapabilityError> {
         Ok(Self {
             act: string_or_strings(&value["act"]).ok_or_else(|| invalid_permission("act"))?,
@@ -22,7 +17,6 @@ impl Permission {
     }
 }
 
-/// `isStringOrStringArray`, keeping the strings.
 fn string_or_strings(value: &Value) -> Option<Vec<String>> {
     match value {
         Value::String(single) => Some(vec![single.clone()]),
@@ -40,7 +34,6 @@ fn invalid_permission(field: &str) -> CapabilityError {
     ))
 }
 
-/// Component characters: ASCII alphanumerics and `-_.:#`.
 fn is_component_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':' | '#')
 }
@@ -49,8 +42,6 @@ fn invalid_pattern(reason: &str) -> CapabilityError {
     CapabilityError::invalid(format!("Invalid pattern: {reason}"))
 }
 
-/// Validates one pattern: `*`, or `/`-separated components with `*` only as a whole last
-/// component. The checks run in the TS order, so the first failure reports the same message.
 pub fn assert_valid_pattern(pattern: &str) -> Result<(), CapabilityError> {
     if pattern == "*" {
         return Ok(());
@@ -85,14 +76,10 @@ pub fn assert_valid_pattern(pattern: &str) -> Result<(), CapabilityError> {
     Ok(())
 }
 
-/// Whether `value` (the requested side) equals `pattern` (the granted side), or `pattern` is `*`.
 pub fn is_match(pattern: &str, value: &str) -> bool {
     value == pattern || pattern == "*"
 }
 
-/// `hasPartsMatch`: the grant's segments match the request's at the same depth, a `*` grant
-/// segment matching the remainder. A grant deeper than the request does not authorize it, and
-/// there is no implicit descent.
 fn has_parts_match(pattern: &str, value: &str) -> bool {
     let requested: Vec<&str> = value.split('/').collect();
     let granted: Vec<&str> = pattern.split('/').collect();
@@ -117,8 +104,6 @@ fn grants(act: &str, res: &str, requested_act: &str, requested_res: &str) -> boo
     has_parts_match(act, requested_act) && has_parts_match(res, requested_res)
 }
 
-/// Whether `granted` authorizes every requested action on every requested resource: each pair
-/// must be covered by some granted action on some granted resource.
 pub fn has_permission(granted: &Permission, requested: &Permission) -> bool {
     requested.act.iter().all(|requested_act| {
         requested.res.iter().all(|requested_res| {

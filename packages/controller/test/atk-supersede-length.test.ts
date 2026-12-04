@@ -14,11 +14,6 @@ async function build() {
   return { icp, did: didFromInception(icp.event) }
 }
 
-/**
- * A run of `length` rotates from the inception, each a settlement denying `${tag}${i}`. Two runs
- * with different tags diverge at their first rotate: both are signed by the pre-committed key, so
- * neither supersedes the other there.
- */
 async function rotateRun({ did, icp, length, tag }: RotateRunParams): Promise<Array<SignedEvent>> {
   const branch: Array<SignedEvent> = [icp]
   let prior = icp.event
@@ -36,10 +31,6 @@ async function rotateRun({ did, icp, length, tag }: RotateRunParams): Promise<Ar
   return branch
 }
 
-// `resolveBranches` compares branches at the point they diverge instead of at their heads, so branch
-// LENGTH never decides between two histories that contradict each other. The root chain holds only
-// `icp`/`rot`, so two branches that both fold and contradict each other diverge on two rotates, and
-// no amount of extension on one side settles that: it is duplicity, for a reset to resolve.
 describe('superseding is not decided by branch LENGTH', () => {
   test('ROW 1: a longer run of rotates does not outrank a rotate it contradicts', async () => {
     const { icp, did } = await build()

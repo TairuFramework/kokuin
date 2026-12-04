@@ -9,8 +9,6 @@ import { verifyToken } from '../src/token.js'
 import type { DIDString } from '../src/types.js'
 import { stringifyToken } from '../src/utils.js'
 
-// A method whose keys are not recoverable from the identifier. Nothing in this package can
-// resolve it without a registry entry, which is the point.
 const did = 'did:kokuin:zTestProfile' as DIDString
 
 function buildProfile(): {
@@ -50,8 +48,6 @@ describe('VerifyTokenOptions.methods', () => {
 
   test('verifies a compact-string token — the form capability chains carry', async () => {
     const { identity, resolver } = buildProfile()
-    // Serialized links are what `checkCapability` and `checkDelegationChain` hand to
-    // `verifyToken`, so the string path is the live one for chain verification, not an edge case.
     const compact = stringifyToken(await identity.signToken({ payload: { hello: 'world' } }))
 
     const verified = await verifyToken({ token: compact, methods: [resolver] })
@@ -69,8 +65,6 @@ describe('VerifyTokenOptions.methods', () => {
   test('uses the key the method resolved, not one recovered from the token', async () => {
     const { identity, resolver } = buildProfile()
     const compact = stringifyToken(await identity.signToken({ payload: { hello: 'world' } }))
-    // Same DID, different key: if verification consulted anything other than the registry's
-    // answer, this would still pass.
     const impostor: DIDMethodResolver = {
       method: 'kokuin',
       resolve: async () => {
@@ -84,7 +78,6 @@ describe('VerifyTokenOptions.methods', () => {
     await expect(verifyToken({ token: compact, methods: [impostor] })).rejects.toThrow(
       'Invalid signature',
     )
-    // Control: only the resolved key differs between this and the passing test above.
     await expect(verifyToken({ token: compact, methods: [resolver] })).resolves.toBeDefined()
   })
 
@@ -93,16 +86,12 @@ describe('VerifyTokenOptions.methods', () => {
     const identity = createSigningIdentity({ privateKey: ed25519.utils.randomSecretKey() })
     const compact = stringifyToken(await identity.signToken({ payload: { hello: 'world' } }))
 
-    // `resolve` throws for anything but the kokuin DID, so reaching it here would fail the test.
     const verified = await verifyToken({ token: compact, methods: [resolver] })
     expect(verified.payload.iss).toBe(identity.id)
   })
 })
 
 describe('VerifyTokenOptions.historic', () => {
-  // A method whose key set rotates: `resolve` answers only for the current key, `resolveHistoric`
-  // for either. That is the shape `did:kokuin:` has, spelled out here so the option's behaviour is
-  // pinned in the package that owns it rather than only where it is consumed.
   function buildRotating() {
     const oldKey = ed25519.utils.randomSecretKey()
     const newKey = ed25519.utils.randomSecretKey()
@@ -143,7 +132,6 @@ describe('VerifyTokenOptions.historic', () => {
   })
 
   test('control: a token from the current key verifies under both', async () => {
-    // So the rejection above is the key being retired and not the option breaking verification.
     const { current, resolver } = buildRotating()
     const token = await current.signToken({ payload: { hello: 'world' } })
 
@@ -152,8 +140,6 @@ describe('VerifyTokenOptions.historic', () => {
   })
 
   test('a historically verified token object is re-checked when handed back without the opt-in', async () => {
-    // The `verifiedTokens` fast path must not launder the weaker check into the stronger one: the
-    // same object, verified once historically, is asked the current-key question and refused.
     const { retired, resolver } = buildRotating()
     const token = await retired.signToken({
       payload: { hello: 'world' },
@@ -164,14 +150,12 @@ describe('VerifyTokenOptions.historic', () => {
     await expect(verifyToken({ token: verified, methods: [resolver] })).rejects.toThrow(
       /Invalid signature/,
     )
-    // Control: the same object re-verified historically still takes the fast path and passes.
     await expect(
       verifyToken({ token: verified, methods: [resolver], historic: true }),
     ).resolves.toBeDefined()
   })
 
   test('a strictly verified token object stays verified when re-checked historically', async () => {
-    // The other direction needs no re-check: the strict answer already implies the loose one.
     const { current, resolver } = buildRotating()
     const token = await current.signToken({ payload: { hello: 'world' } })
     const verified = await verifyToken({ token, methods: [resolver] })

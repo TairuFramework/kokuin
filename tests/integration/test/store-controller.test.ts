@@ -24,8 +24,6 @@ describe.each(backends())('$name', (b) => {
 describe.each(backendsNamed('postgres'))('$name jsonb log column', (b) => {
   afterAll(() => b.cleanup())
 
-  // postgres.js serialises a bare JS array parameter as a Postgres array literal, so a
-  // passing `get` alone would not show the column holds JSON with the chain as a JSON array.
   test('a stored log is a JSON object with a chain array and round-trips', async () => {
     const seed = new Uint8Array(32).fill(7)
     const icp = await createInception({ seed, profile: 0 })

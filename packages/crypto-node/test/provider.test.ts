@@ -10,8 +10,6 @@ import { expect, test } from 'vitest'
 import { nodeCrypto } from '../src/index.js'
 
 const N = p256.Point.CURVE().n
-// The random comparisons run strict noble ES256 at about 1.7 ms per operation, which a loaded CI
-// runner stretches past the 5s default.
 const RANDOM = { timeout: 30_000 }
 
 function vector(name: string) {
@@ -28,7 +26,6 @@ test('runs the complete provider contract', async () => {
   for (const entry of cryptoConformance(nodeCrypto)) await entry.run()
 })
 
-// About a thousand operations, half on strict noble: about 1s locally, far slower on a busy runner.
 test('passes every pinned upstream vector', { timeout: 120_000 }, async () => {
   for (const entry of externalConformance(nodeCrypto)) await entry.run()
 })
