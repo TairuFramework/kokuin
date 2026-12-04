@@ -15,7 +15,7 @@ An [exploratory physical Android probe](crypto-benchmarks/2026-10-27-android-pro
 ## Installation
 
 After a registry release, portable consumers install `@kokuin/crypto`.
-React Native consumers install `@kokuin/crypto-native` and `react-native-nitro-modules@0.37.1`.
+React Native consumers install `@kokuin/crypto-native` and `react-native-nitro-modules@0.37.2`.
 Native consumers rebuild their application after installation.
 The package includes Rust libraries. Consumers need no Rust toolchain or crate downloads.
 
@@ -30,7 +30,7 @@ overrides:
 
 ```sh
 pnpm add ./kokuin-crypto-0.7.0.tgz
-pnpm add ./kokuin-crypto-native-0.7.0.tgz react-native-nitro-modules@0.37.1
+pnpm add ./kokuin-crypto-native-0.7.0.tgz react-native-nitro-modules@0.37.2
 ```
 
 Portable applications require only the first command.
@@ -222,7 +222,7 @@ The weakened noble verifiers show which upstream set catches each guard:
 ## Native targets and failures
 
 Supported libraries cover iOS 16.4+, arm64 devices, arm64/x86_64 simulators, and Android API 24+, arm64-v8a and x86_64.
-The tested peers are React Native 0.88 and Nitro 0.37.1.
+The tested peers are React Native 0.88 and Nitro 0.37.2.
 Expo applications require a native build rather than Expo Go.
 
 Missing native registration and incompatible ABIs fail construction: `createNativeCrypto()` throws, and

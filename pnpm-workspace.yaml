@@ -69,7 +69,7 @@ catalog:
   '@sozai/runtime': ^0.1.1
   '@sozai/runtime-expo': ^0.3.1
   '@sozai/schema': ^0.1.7
-  '@napi-rs/cli': ^3.10.12
+  '@napi-rs/cli': ^3.11.1
   '@napi-rs/keyring': ^2.1.2
   '@noble/ciphers': ^2.4.0
   '@noble/curves': ^2.4.0
@@ -101,8 +101,8 @@ catalog:
   uint8arrays: ^6.1.1
   vite: ^8.4.1
   '@kigu/dev': ^0.3.5
-  nitrogen: 0.37.1
-  react-native-nitro-modules: 0.37.1
+  nitrogen: 0.37.2
+  react-native-nitro-modules: 0.37.2
 
 catalogMode: prefer
 

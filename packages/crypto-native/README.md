@@ -10,7 +10,7 @@ Correctness checks on simulators and emulators do not establish latency improvem
 After publication, install the provider and its tested Nitro peer:
 
 ```sh
-pnpm add @kokuin/crypto-native react-native-nitro-modules@0.37.1
+pnpm add @kokuin/crypto-native react-native-nitro-modules@0.37.2
 ```
 
 Rebuild the native application after installation. Expo Go cannot load this module.
@@ -36,7 +36,7 @@ Every operation uses the native implementation, including every item in a batch.
 No operation routes have been selected through performance measurements yet.
 
 Supported targets are iOS 16.4+, arm64 devices and arm64/x86_64 simulators, and Android API 24+, arm64-v8a and x86_64.
-The tested JavaScript peers are React Native 0.88 and Nitro 0.37.1.
+The tested JavaScript peers are React Native 0.88 and Nitro 0.37.2.
 Applications still need their platform's normal Xcode or Android build environment.
 Android builds honour the supported subset requested through `reactNativeArchitectures`, including ARM64-only physical-device builds.
 Unsupported entries in that list are dropped from the native build, so those APK slices omit the library.
