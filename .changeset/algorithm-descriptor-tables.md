@@ -8,6 +8,7 @@
 "@kokuin/ledger-device": patch
 "@kokuin/crypto-node": patch
 "@kokuin/crypto-native": patch
+"@kokuin/crypto-napi": patch
 ---
 
 Centralise signature and agreement algorithm descriptors and make controller, record-op and management-member algorithm policies explicit. Controller event signing batches each key under its own algorithm while preserving signature order.
