@@ -15,6 +15,7 @@ export {
   createCapability,
   DEFAULT_MAX_DELEGATION_DEPTH,
 } from './delegation.js'
+export { CAPABILITY_DIGEST_PATTERN, capabilityDigest } from './digest.js'
 export type { AssertMemberRootParams } from './member.js'
 export {
   assertMemberRoot,
