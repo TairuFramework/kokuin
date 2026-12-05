@@ -1,5 +1,11 @@
 # @kokuin/store-delegation
 
+## 0.7.5
+
+### Patch Changes
+
+- Add atomic delegation token install and revoke batches with store-owned HLC stamping and injectable wall clocks. Serialize concurrent batches and seed clocks above all stored conflict candidates.
+
 ## 0.7.4
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/store-delegation",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "description": "Hozon-backed delegation token and revocation store",
   "keywords": [
     "capability",
@@ -38,7 +38,8 @@
     "@hozon/adapter": "catalog:",
     "@hozon/db": "catalog:",
     "@kokuin/capability": "workspace:^",
-    "@kokuin/token": "workspace:^"
+    "@kokuin/token": "workspace:^",
+    "@sozai/hlc": "catalog:"
   },
   "devDependencies": {
     "@hozon/node-sqlite": "catalog:",
