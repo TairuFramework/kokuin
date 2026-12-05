@@ -371,6 +371,10 @@
   dir: packages/store-delegation
   intents:
     - runtime-clock
+"@kokuin/store-delegation@0.7.5":
+  dir: packages/store-delegation
+  intents:
+    - delegation-store-hlc
 "@kokuin/store-vault@0.1.1":
   dir: packages/store-vault
   intents:
