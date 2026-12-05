@@ -867,6 +867,9 @@ importers:
       '@kokuin/token':
         specifier: workspace:^
         version: link:../token
+      '@sozai/hlc':
+        specifier: 'catalog:'
+        version: 0.1.2
     devDependencies:
       '@hozon/node-sqlite':
         specifier: 'catalog:'
