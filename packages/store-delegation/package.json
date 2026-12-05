@@ -38,7 +38,8 @@
     "@hozon/adapter": "catalog:",
     "@hozon/db": "catalog:",
     "@kokuin/capability": "workspace:^",
-    "@kokuin/token": "workspace:^"
+    "@kokuin/token": "workspace:^",
+    "@sozai/hlc": "catalog:"
   },
   "devDependencies": {
     "@hozon/node-sqlite": "catalog:",

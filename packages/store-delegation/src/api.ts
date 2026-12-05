@@ -1,6 +1,7 @@
 import type { Adapter } from '@hozon/adapter'
 import { type Kysely, type StoreContext, sql, withKeyLock, withStoreTransaction } from '@hozon/db'
 import { normalizeDID } from '@kokuin/token'
+import { HLC } from '@sozai/hlc'
 
 import type {
   DelegationStoreTables,
@@ -28,7 +29,31 @@ export type HeldTokenPage = {
 
 export const MAX_HELD_TOKEN_PAGE_SIZE = 1_000
 
+export type DelegationStoreAPIInstallDelegationTokensParams = {
+  grantor: string
+  audience: string
+  nodeID: string
+  atTime: number
+  now?: () => number
+  tokens: Array<Omit<DelegationStoreAPIAddDelegationTokenParams, 'hlc'>>
+}
+
+export type DelegationStoreAPIRevokeDelegationTokensParams = {
+  grantor: string
+  audience: string
+  nodeID: string
+  atTime: number
+  now?: () => number
+  revocations: Array<Omit<DelegationStoreAPIAddRevocationParams, 'hlc'>>
+}
+
 export type DelegationStoreAPI = {
+  installDelegationTokens(
+    params: DelegationStoreAPIInstallDelegationTokensParams,
+  ): Promise<Array<boolean>>
+  revokeDelegationTokens(
+    params: DelegationStoreAPIRevokeDelegationTokensParams,
+  ): Promise<Array<boolean>>
   addDelegationToken(token: DelegationStoreAPIAddDelegationTokenParams): Promise<boolean>
   getDelegationTokens(params: {
     grantor: string
@@ -170,6 +195,89 @@ export function createDelegationStore({
   }
 
   const api: DelegationStoreAPI = {
+    async installDelegationTokens(params) {
+      const grantor = normalizeDID(params.grantor)
+      const audience = normalizeDID(params.audience)
+      return await withKeyLock(
+        context.provider,
+        'delegation_tokens',
+        [grantor, audience],
+        async (tx) => {
+          const store = (await tx.getStore('delegation')) as DelegationStoreAPI
+          const trx = storeDatabases.get(store)
+          if (trx == null) throw new Error('Delegation store database is unavailable')
+          const floor = await trx
+            .selectFrom('delegation_tokens')
+            .select((eb) => eb.fn.max('hlc').as('hlc'))
+            .where('grantor', '=', grantor)
+            .where('audience', '=', audience)
+            .executeTakeFirst()
+          const clock = new HLC({ nodeID: params.nodeID, now: params.now })
+          if (floor?.hlc != null) clock.receive(HLC.parse(floor.hlc))
+          const changed: Array<boolean> = []
+          for (const token of params.tokens) {
+            if (
+              normalizeDID(token.grantor) !== grantor ||
+              normalizeDID(token.audience) !== audience
+            ) {
+              throw new Error('Delegation token does not match the batch grantor and audience')
+            }
+            changed.push(
+              await store.addDelegationToken({
+                ...token,
+                hlc: HLC.serialize(clock.now()),
+                atTime: params.atTime,
+              }),
+            )
+          }
+          return changed
+        },
+      )
+    },
+
+    async revokeDelegationTokens(params) {
+      const grantor = normalizeDID(params.grantor)
+      const audience = normalizeDID(params.audience)
+      return await withKeyLock(
+        context.provider,
+        'delegation_tokens',
+        [grantor, audience],
+        async (tx) => {
+          return await withKeyLock(tx, 'revoked_capabilities', [grantor], async (locked) => {
+            const store = (await locked.getStore('delegation')) as DelegationStoreAPI
+            const trx = storeDatabases.get(store)
+            if (trx == null) throw new Error('Delegation store database is unavailable')
+            const floor = await trx
+              .selectFrom('revoked_capabilities')
+              .select((eb) => eb.fn.max('hlc').as('hlc'))
+              .where('revoker_did', '=', grantor)
+              .executeTakeFirst()
+            const clock = new HLC({ nodeID: params.nodeID, now: params.now })
+            if (floor?.hlc != null) clock.receive(HLC.parse(floor.hlc))
+            const changed: Array<boolean> = []
+            for (const revocation of params.revocations) {
+              if (normalizeDID(revocation.revoker_did) !== grantor) {
+                throw new Error('Revocation does not match the batch grantor')
+              }
+              await trx
+                .deleteFrom('delegation_tokens')
+                .where('grantor', '=', grantor)
+                .where('audience', '=', audience)
+                .where('jti', '=', revocation.jti)
+                .execute()
+              changed.push(
+                await store.addRevocation({
+                  ...revocation,
+                  hlc: HLC.serialize(clock.now()),
+                  atTime: params.atTime,
+                }),
+              )
+            }
+            return changed
+          })
+        },
+      )
+    },
     async addDelegationToken(token: DelegationStoreAPIAddDelegationTokenParams): Promise<boolean> {
       const grantor = normalizeDID(token.grantor)
       const audience = normalizeDID(token.audience)
