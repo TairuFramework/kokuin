@@ -396,6 +396,9 @@ importers:
       '@kokuin/token':
         specifier: workspace:^
         version: link:../token
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.4.0
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0
