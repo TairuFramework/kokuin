@@ -1,5 +1,11 @@
 # @kokuin/capability
 
+## 0.7.5
+
+### Patch Changes
+
+- Export capabilityDigest and CAPABILITY_DIGEST_PATTERN for naming capability records by the lowercase hexadecimal BLAKE3 digest of token UTF-8 bytes.
+
 ## 0.7.4
 
 ### Patch Changes

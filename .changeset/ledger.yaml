@@ -64,6 +64,10 @@
   dir: packages/capability
   intents:
     - algorithm-descriptor-tables
+"@kokuin/capability@0.7.5":
+  dir: packages/capability
+  intents:
+    - capability-digest
 "@kokuin/controller-conformance@0.1.1":
   dir: packages/controller-conformance
   intents:
