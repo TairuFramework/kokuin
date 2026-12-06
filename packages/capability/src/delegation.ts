@@ -68,7 +68,12 @@ export async function createCapability<
   assertValidPattern(payload.res)
 
   if (normalizeDID(payload.sub) === normalizeDID(signerID)) {
-    return await signer.signToken({ payload, header, yield: capturedOptions?.yield })
+    return await signer.signToken({
+      payload,
+      header,
+      embedLongForm: true,
+      yield: capturedOptions?.yield,
+    })
   }
 
   if (capturedOptions?.member != null) {
@@ -85,6 +90,7 @@ export async function createCapability<
     return await signer.signToken({
       payload: { ...payload, mbr: { add: member.add, g: member.g } },
       header,
+      embedLongForm: true,
       yield: capturedOptions.yield,
     })
   }
@@ -132,7 +138,12 @@ export async function createCapability<
     throw new Error('Invalid capability: delegated permission exceeds parent capability')
   }
 
-  return await signer.signToken({ payload, header, yield: capturedOptions?.yield })
+  return await signer.signToken({
+    payload,
+    header,
+    embedLongForm: true,
+    yield: capturedOptions?.yield,
+  })
 }
 
 export type AssertValidDelegationParams = {
