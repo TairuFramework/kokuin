@@ -68,6 +68,10 @@
   dir: packages/capability
   intents:
     - capability-digest
+"@kokuin/capability@0.7.6":
+  dir: packages/capability
+  intents:
+    - capability-self-contained-peer4
 "@kokuin/controller-conformance@0.1.1":
   dir: packages/controller-conformance
   intents:
