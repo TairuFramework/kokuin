@@ -8,13 +8,14 @@ import { expect, test } from 'vitest'
 
 import { CODECS, getDID, getSignatureInfo, normalizeDID } from '../src/did.js'
 import { createIdentity, createSigningIdentity } from '../src/identity.js'
-import { encodeMultibase, multihashSHA256 } from '../src/multibase.js'
+import { decodeMultibase, encodeMultibase, multihashSHA256 } from '../src/multibase.js'
 import {
   assertDocWithinMaxSize,
   type DIDDoc,
   decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
+  validatePeer4LongForm,
 } from '../src/peer4.js'
 import { createUnsignedToken, isVerifiedToken, signToken, verifyToken } from '../src/token.js'
 import { stringifyToken } from '../src/utils.js'
@@ -351,12 +352,12 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     }),
   )
 
-  const unencodable: DIDDoc = { ...doc, service: 'x'.repeat(2500) }
-  expect(Buffer.byteLength(canonicalStringify(unencodable))).toBeLessThan(4096)
+  const largeDoc: DIDDoc = { ...doc, service: 'x'.repeat(2500) }
+  expect(Buffer.byteLength(canonicalStringify(largeDoc))).toBeLessThan(4096)
   cases.push(
-    await rejectedCase('did:peer:4: reject resolver doc over the encode limit', {
+    await rejectedCase('did:peer:4: reject large resolver doc with another hash', {
       token: shortToken,
-      resolver: { [shortForm]: unencodable },
+      resolver: { [shortForm]: largeDoc },
     }),
   )
   cases.push(
@@ -434,3 +435,22 @@ test.skipIf(process.env.UPDATE_GOLDEN === '1')(
     expect(statSync(file).mtimeMs).toBe(before.mtime)
   },
 )
+
+test('golden: maximum-size encodings', () => {
+  const path = fileURLToPath(new URL('./golden/large-encodings.json', import.meta.url))
+  const doc: DIDDoc = {
+    label: '',
+    verificationMethod: [{ id: '#key-0', publicKeyMultibase: 'z', type: 'Multikey' }],
+  }
+  doc.label = 'x'.repeat(4096 - Buffer.byteLength(canonicalStringify(doc)))
+  const bytes = new Uint8Array(4098).fill(255)
+  const encoded = encodeMultibase(bytes)
+  expect(decodeMultibase(encoded)).toEqual(bytes)
+  assertDocWithinMaxSize(doc)
+  const { longForm, shortForm } = encodePeer4(doc)
+  expect(validatePeer4LongForm(longForm)).toEqual({ shortForm, doc })
+  checkGolden(path, [
+    { name: 'base58btc: maximum input', input: { byte: 255, length: 4098 }, expected: encoded },
+    { name: 'did:peer:4: maximum document', input: { doc }, expected: { longForm, shortForm } },
+  ])
+})

@@ -5,6 +5,7 @@ import { createValidator, type FromSchema, isType, type Schema } from '@sozai/sc
 
 import { UnresolvableIssuerError } from './did.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256, verifyMultihash } from './multibase.js'
+import { DEFAULT_MAX_DOC_SIZE, JSON_MULTICODEC } from './peer4-limits.js'
 import type { DIDString } from './types.js'
 
 /** @internal */
@@ -50,9 +51,6 @@ export function validateDIDDoc(value: unknown): value is DIDDoc {
 }
 
 const PEER4_PREFIX = 'did:peer:4'
-const JSON_MULTICODEC = new Uint8Array([0x80, 0x04])
-
-const DEFAULT_MAX_DOC_SIZE = 4 * 1024
 const MIN_VERIFICATION_METHOD_BYTES = 40
 const BASE58_EXPANSION = 1.3658
 const MAX_HASH_ENCODED = 64

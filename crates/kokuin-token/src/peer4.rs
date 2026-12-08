@@ -6,7 +6,7 @@ use crate::multibase::{self, js_length, multihash_sha256, verify_multihash};
 use crate::schema::validate_did_doc;
 
 const PREFIX: &str = "did:peer:4";
-const JSON_MULTICODEC: [u8; 2] = [0x80, 0x04];
+pub(crate) const JSON_MULTICODEC: [u8; 2] = [0x80, 0x04];
 
 pub const DEFAULT_MAX_DOC_SIZE: usize = 4 * 1024;
 const MIN_VERIFICATION_METHOD_BYTES: usize = 40;
@@ -407,10 +407,27 @@ mod tests {
     }
 
     #[test]
+    fn round_trips_maximum_size_documents() {
+        for size in [DEFAULT_MAX_DOC_SIZE - 1, DEFAULT_MAX_DOC_SIZE] {
+            let mut large = doc();
+            large["label"] = json!("");
+            large["label"] = json!("x".repeat(size - canonical(&large).unwrap().len()));
+            assert_eq!(canonical(&large).unwrap().len(), size);
+            assert_doc_within_max_size(&large, DEFAULT_MAX_DOC_SIZE).unwrap();
+            let encoded = encode(&large).unwrap();
+            let (short, decoded) = validate_long_form(&encoded.long_form).unwrap();
+            assert_eq!(short, encoded.short_form);
+            assert_eq!(decoded.as_value(), &large);
+        }
+    }
+
+    #[test]
     fn encode_refuses_what_base58_cannot_hold() {
         let mut big = doc();
-        big["pad"] = json!("x".repeat(2100));
-        assert_eq!(encode(&big).unwrap_err().to_string(), "invalid length");
+        big["label"] = json!("");
+        big["label"] = json!("x".repeat(DEFAULT_MAX_DOC_SIZE + 1 - canonical(&big).unwrap().len()));
+        assert_eq!(canonical(&big).unwrap().len(), DEFAULT_MAX_DOC_SIZE + 1);
+        assert_eq!(encode(&big), Err(TokenError::invalid("invalid length")));
     }
 
     #[test]

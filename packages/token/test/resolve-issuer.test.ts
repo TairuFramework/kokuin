@@ -320,7 +320,7 @@ describe('resolveIssuerWithDoc', () => {
     expect((thrown as Error).message).toBe('did:peer:4 doc failed schema validation')
   })
 
-  it('types a resolver doc too large to encode as unresolvable', async () => {
+  it('types a large resolver doc with another hash as unresolvable', async () => {
     const resolver = (): DIDDoc => {
       return {
         verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: 'z' }],
@@ -334,7 +334,7 @@ describe('resolveIssuerWithDoc', () => {
       resolver,
     }).catch((error: unknown) => error)
     expect(isUnresolvableIssuerError(thrown)).toBe(true)
-    expect((thrown as Error).message).toBe('invalid length')
+    expect((thrown as Error).message).toBe('DIDResolver: short form/doc hash mismatch')
   })
 
   it("does not type a method resolver's key-not-found as unresolvable", async () => {

@@ -1,3 +1,4 @@
+import { canonicalStringify } from '@sozai/json'
 import { describe, expect, it, vi } from 'vitest'
 
 import * as multibase from '../src/multibase.js'
@@ -11,6 +12,7 @@ import {
   isPeer4,
   PEER4_DECODE_MEMO_SIZE,
   validateDIDDoc,
+  validatePeer4LongForm,
 } from '../src/peer4.js'
 
 describe('validateDIDDoc', () => {
@@ -62,6 +64,21 @@ describe('encodePeer4', () => {
     verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: 'z6MkAbc' }],
     authentication: ['#key-0'],
   }
+
+  it.each([4095, 4096])('round-trips a %i-byte document', (size) => {
+    const largeDoc = { ...doc, label: '' }
+    largeDoc.label = 'x'.repeat(size - Buffer.byteLength(canonicalStringify(largeDoc)))
+    expect(Buffer.byteLength(canonicalStringify(largeDoc))).toBe(size)
+    expect(() => assertDocWithinMaxSize(largeDoc)).not.toThrow()
+    const { longForm, shortForm } = encodePeer4(largeDoc)
+    expect(validatePeer4LongForm(longForm)).toEqual({ shortForm, doc: largeDoc })
+  })
+
+  it('rejects a document one byte above the encodable size', () => {
+    const largeDoc = { ...doc, label: '' }
+    largeDoc.label = 'x'.repeat(4097 - Buffer.byteLength(canonicalStringify(largeDoc)))
+    expect(() => encodePeer4(largeDoc)).toThrow(new Error('invalid length'))
+  })
 
   it('rejects an invalid doc on encode', () => {
     expect(() => encodePeer4({ '@context': [] } as unknown as DIDDoc)).toThrow(/schema validation/)

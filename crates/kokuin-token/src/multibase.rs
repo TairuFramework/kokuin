@@ -1,10 +1,11 @@
 use sha2::{Digest, Sha256};
 
 use crate::TokenError;
+use crate::peer4::{DEFAULT_MAX_DOC_SIZE, JSON_MULTICODEC};
 
 const ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-const MAX_ENCODE_BYTES: usize = 2048;
-const MAX_DECODE_CHARS: usize = 4096;
+const MAX_ENCODE_BYTES: usize = DEFAULT_MAX_DOC_SIZE + JSON_MULTICODEC.len();
+const MAX_DECODE_CHARS: usize = (MAX_ENCODE_BYTES * 138).div_ceil(100);
 
 const MULTIBASE_BASE58BTC: char = 'z';
 const MULTIHASH_SHA256_CODE: u8 = 0x12;
@@ -135,14 +136,15 @@ mod tests {
     #[test]
     fn base58_limits_and_letters() {
         assert_eq!(
-            base58_encode(&[1; 2049]),
+            base58_encode(&[1; 4099]),
             Err(TokenError::invalid("invalid length"))
         );
-        assert!(base58_encode(&[1; 2048]).is_ok());
+        assert!(base58_encode(&[1; 4098]).is_ok());
         assert_eq!(
-            base58_decode(&"2".repeat(4097)),
+            base58_decode(&"2".repeat(5657)),
             Err(TokenError::invalid("invalid length"))
         );
+        assert_eq!(base58_decode(&"1".repeat(5656)).unwrap(), vec![0; 5656]);
         assert!(
             base58_decode("0")
                 .unwrap_err()
