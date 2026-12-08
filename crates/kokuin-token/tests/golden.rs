@@ -253,3 +253,15 @@ fn golden_maximum_size_encodings() {
         doc
     );
 }
+
+#[test]
+fn golden_random_base58_encoding() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/fixtures/base58-random.json"
+    ))
+    .unwrap();
+    let bytes = hex::decode(fixture["hex"].as_str().unwrap()).unwrap();
+    let expected = fixture["encoded"].as_str().unwrap();
+    assert_eq!(kokuin_token::multibase::encode(&bytes).unwrap(), expected);
+    assert_eq!(kokuin_token::multibase::decode(expected).unwrap(), bytes);
+}
