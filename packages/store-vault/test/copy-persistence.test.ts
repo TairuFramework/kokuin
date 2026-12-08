@@ -60,7 +60,7 @@ const sentinel = new Error('copy participant rejected')
 let params: VaultRecordsParams
 
 async function referenceDB(provider: StoreProvider): Promise<Kysely<References>> {
-  return provider.getStore<Kysely<References>>('copy-references')
+  return provider.getStore('copy-references') as Promise<Kysely<References>>
 }
 
 async function participate(action: 'store' | 'remove', copy: VaultRecordCopyPersistenceParams) {
