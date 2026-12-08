@@ -240,7 +240,7 @@ export async function resolveIssuerWithDoc({
       })
     }
     if (doc == null) {
-      throw new UnresolvableIssuerError({ message: `Unknown DID: ${shortForm}` })
+      throw new DIDDocumentMissingError(shortForm)
     }
     try {
       assertDocWithinMaxSize(doc)

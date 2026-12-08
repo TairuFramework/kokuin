@@ -116,7 +116,7 @@ impl RevocationCheck for RevocationChecker<'_> {
             return Ok(());
         }
         match error {
-            TokenError::UnresolvableIssuer(_) => Err(error.into()),
+            _ if error.is_unresolvable_issuer() => Err(error.into()),
             TokenError::IssuerKeyNotFound(_)
                 if self.names_a_denied_key(&unverified.header, &unverified.payload)? =>
             {

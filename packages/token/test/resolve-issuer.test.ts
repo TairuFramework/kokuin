@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createInMemoryDIDCache } from '../src/cache.js'
 import {
   CODECS,
+  DIDDocumentMissingError,
   getDID,
   IssuerKeyNotFoundError,
   isIssuerKeyNotFoundError,
@@ -47,14 +48,14 @@ describe('resolveIssuer', () => {
     expect(key).toEqual(pub)
   })
 
-  it('throws UnknownDID when peer:4 short form is unresolvable', async () => {
+  it('identifies a missing peer:4 short-form document', async () => {
     await expect(
       resolveIssuer({
         iss: 'did:peer:4zAAAAA',
         header: { kid: '#key-0' },
         resolver: () => undefined,
       }),
-    ).rejects.toThrow(/Unknown DID/)
+    ).rejects.toThrow(DIDDocumentMissingError)
   })
 
   it('falls back to first authentication entry when kid missing', async () => {

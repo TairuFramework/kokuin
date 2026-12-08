@@ -466,3 +466,23 @@ fn golden_chain() {
 fn golden_revocation() {
     check(Runner::Revocation, run_revocation);
 }
+
+#[test]
+fn missing_peer4_document_escapes_revocation_check() {
+    let mut case = load()
+        .into_iter()
+        .find(|case| case.name == "unit: revocation: revocation a short-form did:peer:4 record revokes when the checker is given a resolver (resolver)")
+        .unwrap();
+    let issuer = case.input["revocations"][0]["issuer"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    case.input["peerResolver"] = json!({});
+    assert_eq!(
+        run_revocation_check(&case).unwrap(),
+        json!({
+            "error": "DIDDocumentMissingError",
+            "message": format!("DID document missing: {issuer}"),
+        })
+    );
+}

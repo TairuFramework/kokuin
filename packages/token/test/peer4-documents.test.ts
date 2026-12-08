@@ -114,3 +114,22 @@ test('verified peer4 tokens remain self-certifying when the registered method ch
   ).toBe(verified)
   expect(load).not.toHaveBeenCalled()
 })
+
+test('legacy resolver misses identify the missing short-form document', async () => {
+  const identity = await peerIdentity()
+  const token = await identity.signToken({ payload: {}, embedLongForm: false })
+  await expect(verifyToken({ token, resolver: async () => undefined })).rejects.toSatisfy(
+    (error: unknown) =>
+      isDIDDocumentMissingError(error) &&
+      error.shortForm === identity.id &&
+      isUnresolvableIssuerError(error),
+  )
+})
+
+test('a short-form issuer without a resolver retains the generic resolution error', async () => {
+  const identity = await peerIdentity()
+  const token = await identity.signToken({ payload: {}, embedLongForm: false })
+  await expect(verifyToken({ token })).rejects.toSatisfy(
+    (error: unknown) => isUnresolvableIssuerError(error) && !isDIDDocumentMissingError(error),
+  )
+})

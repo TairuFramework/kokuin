@@ -7284,7 +7284,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "error": "UnresolvableIssuerError",
         "message": "did:peer:4 hash mismatch"
       }
     },
@@ -8635,8 +8635,8 @@
         "cache": []
       },
       "expected": {
-        "error": "UnresolvableIssuerError",
-        "message": "Unknown DID: did:peer:4zQmYgra9Lo5DQ3A3A7tFAqmHVrTviFhGtiu4fttYuL6gnyz"
+        "error": "DIDDocumentMissingError",
+        "message": "DID document missing: did:peer:4zQmYgra9Lo5DQ3A3A7tFAqmHVrTviFhGtiu4fttYuL6gnyz"
       }
     },
     {
@@ -21285,7 +21285,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "error": "UnresolvableIssuerError",
         "message": "did:peer:4 hash mismatch"
       }
     },
@@ -24869,8 +24869,8 @@
         "cache": []
       },
       "expected": {
-        "error": "UnresolvableIssuerError",
-        "message": "Unknown DID: did:peer:4zQmd2QUhrEuPi9Rk5JM2mZqfptNy8MU5JV4gzn6wxZWkoXy"
+        "error": "DIDDocumentMissingError",
+        "message": "DID document missing: did:peer:4zQmd2QUhrEuPi9Rk5JM2mZqfptNy8MU5JV4gzn6wxZWkoXy"
       }
     },
     {
