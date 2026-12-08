@@ -222,6 +222,9 @@ async function resolveRecipientKey(
   recipient: string,
   options: ResolveRecipientOptions,
 ): Promise<{ key: Uint8Array; id: string }> {
+  if (isPeer4(recipient) && recipient !== getPeer4ShortForm(recipient)) {
+    return resolveX25519Key(recipient)
+  }
   const resolver = findMethodResolver({ registry: options.methods, did: recipient })
   if (resolver != null) {
     return resolveViaMethodResolver(recipient, resolver)
