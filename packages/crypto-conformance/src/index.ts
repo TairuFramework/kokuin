@@ -1,6 +1,7 @@
 import type { CryptoProvider } from '@kokuin/crypto'
 import { hexToBytes } from '@noble/hashes/utils.js'
 
+import xwingVectors from '../vectors/xwing.json' with { type: 'json' }
 import { type CorpusVerifyCase, corpus } from './corpus.js'
 
 export type {
@@ -296,6 +297,45 @@ export function cryptoConformance(provider: CryptoProvider): Array<CryptoConform
         await rejects(provider.blake3({ input: new Uint8Array(), dkLen: length }), RangeError)
       },
     })
+  }
+  for (const vector of xwingVectors.vectors) {
+    if (provider.xwingDeriveKeyPair) {
+      const derive = provider.xwingDeriveKeyPair.bind(provider)
+      cases.push({
+        name: `xwing derive: ${vector.seed}`,
+        async run() {
+          const pair = await derive({ seed: hexToBytes(vector.seed) })
+          equal(pair.secretKey, hexToBytes(vector.sk))
+          equal(pair.publicKey, hexToBytes(vector.pk))
+        },
+      })
+    }
+    if (provider.xwingEncapsulate) {
+      const encapsulate = provider.xwingEncapsulate.bind(provider)
+      cases.push({
+        name: `xwing encapsulate: ${vector.seed}`,
+        async run() {
+          const result = await encapsulate({
+            publicKey: hexToBytes(vector.pk),
+            randomness: hexToBytes(vector.eseed),
+          })
+          equal(result.sharedSecret, hexToBytes(vector.ss))
+          equal(result.enc, hexToBytes(vector.ct))
+        },
+      })
+    }
+    if (provider.xwingDecapsulate) {
+      const decapsulate = provider.xwingDecapsulate.bind(provider)
+      cases.push({
+        name: `xwing decapsulate: ${vector.seed}`,
+        async run() {
+          equal(
+            await decapsulate({ secretKey: hexToBytes(vector.sk), enc: hexToBytes(vector.ct) }),
+            hexToBytes(vector.ss),
+          )
+        },
+      })
+    }
   }
   return cases
 }
