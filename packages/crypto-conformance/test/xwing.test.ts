@@ -5,8 +5,13 @@ import { expect, test } from 'vitest'
 import { cryptoConformance } from '../src/index.js'
 import fixture from '../vectors/xwing.json' with { type: 'json' }
 
-const [vector] = fixture.vectors
-if (vector == null) throw new Error('missing X-Wing vector')
+function firstVector<TVector>(vectors: Array<TVector>): TVector {
+  const [vector] = vectors
+  if (vector == null) throw new Error('missing X-Wing vector')
+  return vector
+}
+
+const vector = firstVector(fixture.vectors)
 
 function cases(provider: object) {
   return cryptoConformance({ ...nobleCrypto, ...provider }).filter((entry) =>
