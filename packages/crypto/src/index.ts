@@ -22,6 +22,11 @@ export type {
   CryptoProviderBlake3Params,
   CryptoProviderSignBatchParams,
   CryptoProviderSignParams,
+  CryptoProviderXWingDecapsulateParams,
+  CryptoProviderXWingDeriveKeyPairParams,
+  CryptoProviderXWingDeriveKeyPairResult,
+  CryptoProviderXWingEncapsulateParams,
+  CryptoProviderXWingEncapsulateResult,
   SignItem,
   VerifyItem,
 } from './types.js'

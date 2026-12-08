@@ -18,7 +18,32 @@ export type CryptoProviderSignBatchParams = { alg: SignatureAlgorithmName; items
 export type CryptoProviderBlake3Params = { input: Uint8Array; dkLen: number }
 export type CryptoProviderBlake3BatchParams = { inputs: Array<Uint8Array>; dkLen: number }
 
+export type CryptoProviderXWingDeriveKeyPairParams = { seed: Uint8Array }
+export type CryptoProviderXWingDeriveKeyPairResult = {
+  secretKey: Uint8Array
+  publicKey: Uint8Array
+}
+export type CryptoProviderXWingEncapsulateParams = {
+  publicKey: Uint8Array
+  randomness: Uint8Array
+}
+export type CryptoProviderXWingEncapsulateResult = {
+  sharedSecret: Uint8Array
+  enc: Uint8Array
+}
+export type CryptoProviderXWingDecapsulateParams = {
+  secretKey: Uint8Array
+  enc: Uint8Array
+}
+
 export type CryptoProvider = {
+  xwingDeriveKeyPair?(
+    params: CryptoProviderXWingDeriveKeyPairParams,
+  ): Promise<CryptoProviderXWingDeriveKeyPairResult>
+  xwingEncapsulate?(
+    params: CryptoProviderXWingEncapsulateParams,
+  ): Promise<CryptoProviderXWingEncapsulateResult>
+  xwingDecapsulate?(params: CryptoProviderXWingDecapsulateParams): Promise<Uint8Array>
   sign(params: CryptoProviderSignParams): Promise<Uint8Array>
   signBatch(params: CryptoProviderSignBatchParams): Promise<Array<Uint8Array>>
   verify(params: VerifyItem): Promise<boolean>

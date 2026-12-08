@@ -2,6 +2,9 @@
 pub enum CryptoError {
     InvalidSeed,
     InvalidOutputLength,
+    InvalidPublicKey,
+    InvalidRandomness,
+    InvalidEncapsulation,
     UnsupportedAlgorithm,
 }
 
@@ -19,6 +22,8 @@ pub fn verify(algorithm: Algorithm, signature: &[u8], message: &[u8], public_key
         && descriptor.verify_key_lengths.contains(&public_key.len())
         && (descriptor.verify)(signature, message, public_key)
 }
+pub mod xwing;
+
 mod algorithm;
 mod ed25519;
 mod hash;
