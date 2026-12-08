@@ -1,6 +1,9 @@
 import {
   createIdentity,
+  createPeer4DocumentMethod,
+  decodeSignedToken,
   getDIDForKey,
+  isDIDDocumentMissingError,
   normalizeDID,
   randomIdentity,
   type SigningIdentity,
@@ -12,10 +15,11 @@ import { blake3 } from '@noble/hashes/blake3.js'
 import { b64uFromUTF, fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { HLC } from '@sozai/hlc'
 import { canonicalStringify } from '@sozai/json'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import {
   canonicalRecordClaim,
+  createRecordVerifier,
   isRecordClaim,
   MAX_RECORD_ID_LENGTH,
   RECORD_OP_ALGORITHMS,
@@ -315,7 +319,7 @@ describe('signRecordOp / verifyRecordOp', () => {
         const opJWT = stringifyToken(
           await identity.signToken({
             payload: { kind: TEST_OP_KIND, claim: encoded },
-            embedLongForm: true,
+            embedLongForm: false,
             kid,
           }),
         )
@@ -331,12 +335,22 @@ describe('signRecordOp / verifyRecordOp', () => {
       }),
     )
     expect(
-      (await verifySignedRecord({ record: copies[0] as SignedRecord, opKind: TEST_OP_KIND }))
-        ?.issuer,
+      (
+        await verifySignedRecord({
+          record: copies[0] as SignedRecord,
+          opKind: TEST_OP_KIND,
+          methods: [createPeer4DocumentMethod({ load: async () => identity.longForm })],
+        })
+      )?.issuer,
     ).toBe(claim.owner)
     expect(
-      (await verifySignedRecord({ record: copies[1] as SignedRecord, opKind: TEST_OP_KIND }))
-        ?.issuer,
+      (
+        await verifySignedRecord({
+          record: copies[1] as SignedRecord,
+          opKind: TEST_OP_KIND,
+          methods: [createPeer4DocumentMethod({ load: async () => identity.longForm })],
+        })
+      )?.issuer,
     ).toBe(claim.owner)
     const base = {
       key: { type: claim.type, owner: claim.owner, id: claim.id },
@@ -418,6 +432,7 @@ describe('signRecordOp / verifyRecordOp', () => {
             await signRecordOp({ identity: peer4, claim: short, opKind: TEST_OP_KIND })
           ).opJWT,
           opKind: TEST_OP_KIND,
+          methods: [createPeer4DocumentMethod({ load: async () => peer4.longForm })],
         })
       )?.claim,
     ).toEqual(short)
@@ -727,4 +742,98 @@ test('refuses a record op whose header names an algorithm outside the record op 
   const opJWT = `${data}.${toB64U(p256.sign(fromUTF(data), privateKey))}`
   expect(await verifyToken({ token: opJWT })).toHaveProperty('verifiedPublicKey')
   expect(await verifyRecordOp({ opJWT, opKind: TEST_OP_KIND })).toBeNull()
+})
+
+describe('peer4 document record ops', () => {
+  const peerIdentity = () =>
+    createIdentity({ didMethod: 'peer:4', keys: [{ purpose: 'sig', alg: 'EdDSA' }] })
+
+  test('record op issuer is the short form', async () => {
+    const identity = await peerIdentity()
+    const claim = await liveClaim(identity, new Uint8Array([1]))
+    const { opJWT } = await signRecordOp({ identity, claim, opKind: TEST_OP_KIND })
+    expect(decodeSignedToken(opJWT).payload.iss).toBe(identity.id)
+  })
+
+  test('verifyRecordOp resolves a short-form issuer through methods', async () => {
+    const identity = await peerIdentity()
+    const claim = await liveClaim(identity, new Uint8Array([1]))
+    const { opJWT } = await signRecordOp({ identity, claim, opKind: TEST_OP_KIND })
+    const load = vi.fn(async () => identity.longForm)
+    expect(
+      await verifyRecordOp({
+        opJWT,
+        opKind: TEST_OP_KIND,
+        methods: [createPeer4DocumentMethod({ load })],
+      }),
+    ).toMatchObject({ issuer: identity.id, claim })
+    expect(load).toHaveBeenCalledWith(identity.id)
+  })
+
+  test('verifyRecordOp rethrows DIDDocumentMissingError', async () => {
+    const identity = await peerIdentity()
+    const claim = await liveClaim(identity, new Uint8Array([1]))
+    const record = await signedRecord(identity, claim, new Uint8Array([1]))
+    const methods = [createPeer4DocumentMethod({ load: async () => undefined })]
+    await expect(
+      verifyRecordOp({ opJWT: record.opJWT, opKind: TEST_OP_KIND, methods }),
+    ).rejects.toSatisfy(isDIDDocumentMissingError)
+    await expect(verifySignedRecord({ record, opKind: TEST_OP_KIND, methods })).rejects.toSatisfy(
+      isDIDDocumentMissingError,
+    )
+    const verify = createRecordVerifier({ opKind: TEST_OP_KIND, methods })
+    await expect(verify(record)).rejects.toSatisfy(isDIDDocumentMissingError)
+  })
+
+  test('record op with a long-form peer4 issuer is rejected', async () => {
+    const identity = await peerIdentity()
+    const claim = await liveClaim(identity, new Uint8Array([1]))
+    const opJWT = await signRaw(identity, {
+      kind: TEST_OP_KIND,
+      claim: toB64U(canonicalRecordClaim(claim)),
+    })
+    expect(await verifyRecordOp({ opJWT, opKind: TEST_OP_KIND })).toBeNull()
+  })
+
+  test('short-form record op is memoised with a peer method registered', async () => {
+    const identity = await peerIdentity()
+    const claim = await liveClaim(identity, new Uint8Array([1]))
+    const { opJWT } = await signRecordOp({ identity, claim, opKind: TEST_OP_KIND })
+    const load = vi.fn(async () => identity.longForm)
+    const methods = [createPeer4DocumentMethod({ load })]
+    const first = await verifyRecordOp({ opJWT, opKind: TEST_OP_KIND, methods })
+    expect(first?.issuer).toBe(identity.id)
+    expect(await verifyRecordOp({ opJWT, opKind: TEST_OP_KIND, methods })).toEqual(first)
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  test('missing-document failure is not memoised', async () => {
+    const identity = await peerIdentity()
+    const claim = await liveClaim(identity, new Uint8Array([1]))
+    const record = await signedRecord(identity, claim, new Uint8Array([1]))
+    let stored: string | undefined
+    const load = vi.fn(async () => stored)
+    const methods = [createPeer4DocumentMethod({ load })]
+    const verify = createRecordVerifier({ opKind: TEST_OP_KIND, methods })
+    await expect(verify(record)).rejects.toSatisfy(isDIDDocumentMissingError)
+    stored = identity.longForm
+    expect((await verify(record))?.issuer).toBe(identity.id)
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  test('verifyRecordOp returns null for a forged signature', async () => {
+    const identity = await peerIdentity()
+    const claim = await liveClaim(identity, new Uint8Array([1]))
+    const { opJWT } = await signRecordOp({ identity, claim, opKind: TEST_OP_KIND })
+    const parts = opJWT.split('.')
+    const signature = fromB64U(decodeSignedToken(opJWT).signature)
+    parts[2] = toB64U(signature.map((byte, index) => (index === 0 ? byte ^ 1 : byte)))
+    expect(
+      await verifyRecordOp({
+        opJWT: parts.join('.'),
+        opKind: TEST_OP_KIND,
+        methods: [createPeer4DocumentMethod({ load: async () => identity.longForm })],
+      }),
+    ).toBeNull()
+  })
 })

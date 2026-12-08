@@ -1,6 +1,7 @@
 import type * as TokenModule from '@kokuin/token'
 import {
   createIdentity,
+  createPeer4DocumentMethod,
   normalizeDID,
   randomIdentity,
   type SigningIdentity,
@@ -645,7 +646,7 @@ describe('authorization', () => {
     expect(read('test.value', 'one', takeover.owner)).toEqual(takeover)
   })
 
-  test('a peer:4 owner, signing with its long form embedded, keeps its record', async () => {
+  test('a peer:4 owner with a stored document keeps its record', async () => {
     const peer4 = await createIdentity({
       didMethod: 'peer:4',
       keys: [{ purpose: 'sig', alg: 'EdDSA' }],
@@ -655,6 +656,7 @@ describe('authorization', () => {
     const { store, read } = memoryStore()
     const result = await applyWith({
       records: [first, second],
+      params: { methods: [createPeer4DocumentMethod({ load: async () => peer4.longForm })] },
       store,
       types: typesOf(valueType()),
     })

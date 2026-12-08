@@ -40,6 +40,15 @@ pub fn resolve_issuer(
     params: &ResolveIssuerParams<'_>,
 ) -> Result<ResolvedIssuer, TokenError> {
     let table = params.algorithms.unwrap_or(SIGNATURE_ALGORITHMS);
+    if peer4::is_peer4(iss) && iss != peer4::short_form(iss)? {
+        let (short_form, doc) = peer4::validate_long_form(iss)?;
+        let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref())?;
+        return Ok(ResolvedIssuer {
+            alg,
+            public_key,
+            peer4_doc: Some((short_form, doc)),
+        });
+    }
     if let Some(method) = find_method_resolver(params.methods, iss) {
         let resolved = if params.historic {
             method.resolve_historic(iss, header).ok_or_else(|| {
@@ -61,21 +70,13 @@ pub fn resolve_issuer(
 
     if peer4::is_peer4(iss) {
         let short_form = peer4::short_form(iss)?;
-        if iss != short_form {
-            let doc = peer4::decode(iss, None)?.doc;
-            let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref())?;
-            return Ok(ResolvedIssuer {
-                alg,
-                public_key,
-                peer4_doc: Some((short_form, doc)),
-            });
-        }
         let unknown = || TokenError::UnresolvableIssuer(format!("Unknown DID: {short_form}"));
         let Some(resolver) = params.resolver else {
             return Err(unknown());
         };
         let doc = match resolver.resolve(&short_form) {
             Ok(Some(doc)) if !doc.is_null() => doc,
+            Ok(None) => return Err(TokenError::DocumentMissing(short_form)),
             _ => return Err(unknown()),
         };
         if let Err(error) = peer4::assert_doc_within_max_size(&doc, DEFAULT_MAX_DOC_SIZE) {

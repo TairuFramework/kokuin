@@ -184,11 +184,127 @@ pub fn encode(doc: &Value) -> Result<Peer4, TokenError> {
     })
 }
 
+pub fn validate_long_form(long_form: &str) -> Result<(String, DIDDoc), TokenError> {
+    let validate = || {
+        let decoded = decode(long_form, None)?;
+        let encoded = encode(decoded.doc.as_value())?;
+        if encoded.long_form != long_form || encoded.short_form != decoded.short_form {
+            return Err(TokenError::invalid("Non-canonical did:peer:4 long form"));
+        }
+        Ok((decoded.short_form, decoded.doc))
+    };
+    validate().map_err(|error| TokenError::UnresolvableIssuer(error.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn validate_long_form_matches_shared_vectors() {
+        let vectors: Value = serde_json::from_str(include_str!(
+            "../../../packages/token/test/fixtures/peer4-long-forms.json"
+        ))
+        .unwrap();
+        for vector in vectors.as_array().unwrap() {
+            let long_form = vector["longForm"].as_str().unwrap();
+            let result = validate_long_form(long_form);
+            if vector["valid"].as_bool().unwrap() {
+                let (short, doc) = result.unwrap();
+                assert_eq!(short, vector["shortForm"].as_str().unwrap());
+                assert_eq!(encode(doc.as_value()).unwrap().long_form, long_form);
+            } else {
+                assert!(
+                    matches!(result, Err(TokenError::UnresolvableIssuer(_))),
+                    "{}",
+                    vector["name"]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn resolve_issuer_decodes_long_form_before_methods() {
+        use crate::method::{
+            DIDMethodResolver, MethodError, ResolveIssuerHeader, ResolvedSigningKey,
+        };
+        use crate::resolve::{ResolveIssuerParams, resolve_issuer};
+
+        struct PanicMethod;
+        impl DIDMethodResolver for PanicMethod {
+            fn method(&self) -> &str {
+                "peer"
+            }
+            fn resolve(
+                &self,
+                _: &str,
+                _: &ResolveIssuerHeader,
+            ) -> Result<ResolvedSigningKey, MethodError> {
+                panic!("long-form resolution must not consult methods")
+            }
+        }
+        let vectors: Value = serde_json::from_str(include_str!(
+            "../../../packages/token/test/fixtures/peer4-long-forms.json"
+        ))
+        .unwrap();
+        let vector = &vectors[0];
+        let method = PanicMethod;
+        let methods: [&dyn DIDMethodResolver; 1] = [&method];
+        for historic in [false, true] {
+            let resolved = resolve_issuer(
+                vector["longForm"].as_str().unwrap(),
+                &ResolveIssuerHeader::default(),
+                &ResolveIssuerParams {
+                    methods: &methods,
+                    historic,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                resolved.peer4_doc.unwrap().0,
+                vector["shortForm"].as_str().unwrap()
+            );
+            assert_eq!(resolved.public_key.len(), 32);
+        }
+    }
+
+    #[test]
+    fn resolver_none_for_short_form_is_document_missing() {
+        use crate::method::ResolveIssuerHeader;
+        use crate::resolve::{DIDResolver, ResolveIssuerParams, resolve_issuer};
+
+        struct MissingResolver;
+        impl DIDResolver for MissingResolver {
+            fn resolve(&self, _: &str) -> Result<Option<Value>, String> {
+                Ok(None)
+            }
+        }
+        let short = encode(&doc()).unwrap().short_form;
+        let error = resolve_issuer(
+            &short,
+            &ResolveIssuerHeader::default(),
+            &ResolveIssuerParams {
+                resolver: Some(&MissingResolver),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error, TokenError::DocumentMissing(short.clone()));
+        assert_eq!(error.name(), "DIDDocumentMissingError");
+        assert!(error.is_unresolvable_issuer());
+        assert_eq!(error.to_string(), format!("DID document missing: {short}"));
+        assert!(matches!(
+            resolve_issuer(
+                &short,
+                &ResolveIssuerHeader::default(),
+                &ResolveIssuerParams::default()
+            ),
+            Err(TokenError::UnresolvableIssuer(_))
+        ));
+    }
 
     fn doc() -> Value {
         json!({

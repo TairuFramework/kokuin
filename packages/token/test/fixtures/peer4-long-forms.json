@@ -1,0 +1,26 @@
+[
+  {
+    "name": "canonical",
+    "longForm": "did:peer:4zQmbF2buYsd8BhuZUSj5SzXFPuz1BSxC8e1eRKRS583uP3Y:z4ti8htSuYorcyetaYKcZtsTBdRp61MBPQhCbuxw1joPvKbBtLXXrD1fx2v2z6XQER6MdzRTy2WdkLeuNjGMHkBRAQsT5nSgp1gFctGyDembCXsKFSi3igYTYwRorgGmUfxAdMboC16JYwbFAwMePQLtbX6gRZrQTPPeQPuBk74cqBg5ZxQi6avLN2FcpvaDepvqPV6keD5XzKx78LApJtXWRQjn",
+    "shortForm": "did:peer:4zQmbF2buYsd8BhuZUSj5SzXFPuz1BSxC8e1eRKRS583uP3Y",
+    "valid": true
+  },
+  {
+    "name": "reordered keys",
+    "longForm": "did:peer:4zQmTe3kP1Ff7xQVtdQCRfEBJK4betxfwvhUnQrorscNf6Qk:z4ti8htYYkMpG6U9tyno79bBFQ5mpFgQBoTUzNWzSnU2DTcxm99mjryt9EDaqwomdnCXwLDRUgDLwxqsnXARYjdeWxMXv8TK7L37BVoXcGtinAJ8DqGacgGCn78cnRARt3ndqp4FUejrfR3viRHuKctZeXmmjHU342i5H1ErUu1MRidVv6PTDjFcXao3VDWdbSk31U1Wh5EdnFbJhrne2jcekU8t",
+    "shortForm": "did:peer:4zQmTe3kP1Ff7xQVtdQCRfEBJK4betxfwvhUnQrorscNf6Qk",
+    "valid": false
+  },
+  {
+    "name": "hash mismatch",
+    "longForm": "did:peer:4zQmbF2buYsd8BhuZUSj5SzXFPuz1BSxC8e1eRKRS583uP3Y:z4ti8htYYkMpG6U9tyno79bBFQ5mpFgQBoTUzNWzSnU2DTcxm99mjryt9EDaqwomdnCXwLDRUgDLwxqsnXARYjdeWxMXv8TK7L37BVoXcGtinAJ8DqGacgGCn78cnRARt3ndqp4FUejrfR3viRHuKctZeXmmjHU342i5H1ErUu1MRidVv6PTDjFcXao3VDWdbSk31U1Wh5EdnFbJhrne2jcekU8t",
+    "shortForm": "did:peer:4zQmbF2buYsd8BhuZUSj5SzXFPuz1BSxC8e1eRKRS583uP3Y",
+    "valid": false
+  },
+  {
+    "name": "truncated",
+    "longForm": "did:peer:4zQmbF2buYsd8BhuZUSj5SzXFPuz1BSxC8e1eRKRS583uP3Y:z4ti8htSuYorcyetaYKcZtsTBdRp61MBPQhCbuxw1joPvKbBtLXXrD1fx2v2z6XQER6MdzRTy2WdkLeuNjGMHkBRAQsT5nSgp1gFctGyDembCXsKFSi3igYTYwRorgGmUfxAdMboC16JYwbFAwMePQLtbX6gRZrQTPPeQPuBk74cqBg5ZxQi6avLN2FcpvaDepvqPV6keD5XzKx78L",
+    "shortForm": "did:peer:4zQmbF2buYsd8BhuZUSj5SzXFPuz1BSxC8e1eRKRS583uP3Y",
+    "valid": false
+  }
+]

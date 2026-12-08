@@ -3,6 +3,7 @@ import { fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { b64uToJSON, canonicalStringify } from '@sozai/json'
 import { createValidator, type FromSchema, isType, type Schema } from '@sozai/schema'
 
+import { UnresolvableIssuerError } from './did.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256, verifyMultihash } from './multibase.js'
 import type { DIDString } from './types.js'
 
@@ -195,4 +196,21 @@ export function encodePeer4(doc: DIDDoc): {
   const shortForm: DIDString = `${PEER4_PREFIX}${hash}`
   const longForm: DIDString = `${shortForm}:${encodedDoc}`
   return { longForm, shortForm, doc }
+}
+
+export function validatePeer4LongForm(longForm: string): { shortForm: string; doc: DIDDoc } {
+  try {
+    const { shortForm, doc } = decodePeer4({ longForm })
+    const encoded = encodePeer4(doc)
+    if (encoded.longForm !== longForm || encoded.shortForm !== shortForm) {
+      throw new Error('Non-canonical did:peer:4 long form')
+    }
+    return { shortForm, doc }
+  } catch (cause) {
+    const options = { cause }
+    throw new UnresolvableIssuerError({
+      message: cause instanceof Error ? cause.message : 'Invalid did:peer:4 long form',
+      options,
+    })
+  }
 }

@@ -16,12 +16,14 @@ export type {
 } from './did.js'
 export {
   CODECS,
+  DIDDocumentMissingError,
   getAgreementKey,
   getAlgorithmAndPublicKey,
   getDID,
   getDIDForKey,
   getSignatureInfo,
   IssuerKeyNotFoundError,
+  isDIDDocumentMissingError,
   isIssuerKeyNotFoundError,
   isUnresolvableIssuerError,
   normalizeDID,
@@ -108,7 +110,9 @@ export {
   isPeer4,
   type VerificationMethod,
   validateDIDDoc,
+  validatePeer4LongForm,
 } from './peer4.js'
+export { createPeer4DocumentMethod, type Peer4DocumentLoader } from './peer4-documents.js'
 export { MEMBER_PIN_ALGORITHMS } from './policy.js'
 export {
   type CreateSignedHeaderValidatorParams,
