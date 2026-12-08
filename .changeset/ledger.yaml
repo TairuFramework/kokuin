@@ -120,6 +120,10 @@
   dir: packages/crypto-conformance
   intents:
     - conformance-package-metadata
+"@kokuin/crypto-conformance@0.1.2":
+  dir: packages/crypto-conformance
+  intents:
+    - native-xwing-conformance
 "@kokuin/crypto-napi@0.7.0":
   dir: packages/crypto-napi
   intents:
@@ -183,6 +187,10 @@
   dir: packages/crypto
   intents:
     - algorithm-descriptor-tables
+"@kokuin/crypto@0.7.3":
+  dir: packages/crypto
+  intents:
+    - native-xwing-kem
 "@kokuin/deterministic@0.2.4":
   dir: packages/deterministic
   intents:

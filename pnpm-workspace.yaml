@@ -69,8 +69,8 @@ catalog:
   '@napi-rs/cli': ^3.11.1
   '@napi-rs/keyring': ^2.1.2
   '@noble/ciphers': ^2.4.0
-  '@noble/curves': ^2.4.0
-  '@noble/hashes': ^2.4.0
+  '@noble/curves': ^2.5.0
+  '@noble/hashes': ^2.5.0
   '@playwright/test': 1.65.2
   '@scure/base': ^2.4.0
   '@scure/bip39': ^2.4.0

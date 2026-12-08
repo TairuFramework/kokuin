@@ -1,5 +1,11 @@
 # @kokuin/crypto
 
+## 0.7.3
+
+### Patch Changes
+
+- Add optional X-Wing key derivation, deterministic encapsulation and decapsulation provider methods with exported parameter and result types.
+
 ## 0.7.2
 
 ### Patch Changes

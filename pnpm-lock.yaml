@@ -214,11 +214,11 @@ catalogs:
       specifier: ^2.4.0
       version: 2.4.0
     '@noble/curves':
-      specifier: ^2.4.0
-      version: 2.4.0
+      specifier: ^2.5.0
+      version: 2.5.0
     '@noble/hashes':
-      specifier: ^2.4.0
-      version: 2.4.0
+      specifier: ^2.5.0
+      version: 2.5.0
     '@opentelemetry/api':
       specifier: ^1.10.0
       version: 1.10.0
@@ -364,7 +364,7 @@ importers:
         version: link:../token
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@sozai/async':
         specifier: 'catalog:'
         version: 0.4.6
@@ -398,7 +398,7 @@ importers:
         version: link:../token
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0
@@ -429,10 +429,10 @@ importers:
         version: link:../token
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@scure/base':
         specifier: 'catalog:'
         version: 2.4.0
@@ -465,10 +465,10 @@ importers:
     dependencies:
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
     devDependencies:
       '@kokuin/test-utils':
         specifier: workspace:^
@@ -481,11 +481,11 @@ importers:
         version: link:../crypto
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
     devDependencies:
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
 
   packages/crypto-napi:
     dependencies:
@@ -504,10 +504,10 @@ importers:
         version: 3.11.1(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(@types/node@26.6.11)(supports-color@8.1.1)
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -580,10 +580,10 @@ importers:
         version: link:../crypto-conformance
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -694,10 +694,10 @@ importers:
         version: 2.4.0
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0
@@ -743,7 +743,7 @@ importers:
         version: link:../deterministic
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@scure/bip39':
         specifier: 'catalog:'
         version: 2.4.0
@@ -783,7 +783,7 @@ importers:
     dependencies:
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0
@@ -816,7 +816,7 @@ importers:
         version: link:../token
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0
@@ -832,7 +832,7 @@ importers:
     devDependencies:
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
@@ -925,7 +925,7 @@ importers:
     dependencies:
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -941,10 +941,10 @@ importers:
         version: link:../otel
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@scure/base':
         specifier: 'catalog:'
         version: 2.4.0
@@ -999,7 +999,7 @@ importers:
         version: 2.4.0
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@sozai/codec':
         specifier: 'catalog:'
         version: 0.5.0
@@ -1085,10 +1085,10 @@ importers:
         version: link:../../packages/token
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@noble/hashes':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@sozai/runtime-expo':
         specifier: 'catalog:'
         version: 0.3.1(expo@58.1.1(@babel/core@7.29.17(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3))
@@ -1236,7 +1236,7 @@ importers:
         version: link:../../packages/token
       '@noble/curves':
         specifier: 'catalog:'
-        version: 2.4.0
+        version: 2.5.0
       '@scure/bip39':
         specifier: 'catalog:'
         version: 2.4.0
@@ -2910,8 +2910,16 @@ packages:
     resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
     engines: {node: '>= 20.19.0'}
 
+  '@noble/curves@2.5.0':
+    resolution: {integrity: sha512-5PmvPl+TYtKIANX9oGbLxmwjRI2LDwO4jtu5KdHZxm+jVKpRcs8BGlBj3kZjIPkYnVMyEzEzdSXHtsuhcMuidQ==}
+    engines: {node: '>= 20.19.0'}
+
   '@noble/hashes@2.4.0':
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
+    engines: {node: '>= 20.19.0'}
+
+  '@noble/hashes@2.5.0':
+    resolution: {integrity: sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==}
     engines: {node: '>= 20.19.0'}
 
   '@nodelib/fs.scandir@2.1.5':
@@ -8387,7 +8395,13 @@ snapshots:
     dependencies:
       '@noble/hashes': 2.4.0
 
+  '@noble/curves@2.5.0':
+    dependencies:
+      '@noble/hashes': 2.5.0
+
   '@noble/hashes@2.4.0': {}
+
+  '@noble/hashes@2.5.0': {}
 
   '@nodelib/fs.scandir@2.1.5':
     dependencies:
