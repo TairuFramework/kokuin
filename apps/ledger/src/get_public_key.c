@@ -13,7 +13,8 @@ int handler_get_public_key(buffer_t *cdata) {
     int consumed = parse_bip32_path(cdata->ptr, cdata->size,
                                      G_context.bip32_path,
                                      &G_context.bip32_path_len);
-    if (consumed < 0) {
+    if (consumed < 0 || !is_signing_path(G_context.bip32_path,
+                                           G_context.bip32_path_len)) {
         return io_send_sw(SW_INVALID_DATA);
     }
 

@@ -6,12 +6,12 @@ BOLOS application for Ledger Nano S+ providing Ed25519 signing and consent-contr
 
 **CLA**: `0xE0`
 
-| INS    | Command           | Input                                | Output                        | Confirmation |
-| ------ | ----------------- | ------------------------------------ | ----------------------------- | ------------ |
-| `0x01` | `GET_APP_VERSION` | none                                 | 3 bytes (major, minor, patch) | No           |
-| `0x02` | `GET_PUBLIC_KEY`  | encoded path                         | 32-byte Ed25519 public key    | No           |
-| `0x03` | `SIGN_MESSAGE`    | encoded path + chunked message       | 64-byte Ed25519 signature     | Yes          |
-| `0x05` | `EXPORT_KA_SEED`  | encoded agreement path               | 32-byte X-Wing seed            | Yes          |
+| INS    | Command           | Input                          | Output                        | Confirmation |
+| ------ | ----------------- | ------------------------------ | ----------------------------- | ------------ |
+| `0x01` | `GET_APP_VERSION` | none                           | 3 bytes (major, minor, patch) | No           |
+| `0x02` | `GET_PUBLIC_KEY`  | encoded path                   | 32-byte Ed25519 public key    | No           |
+| `0x03` | `SIGN_MESSAGE`    | encoded path + chunked message | 64-byte Ed25519 signature     | Yes          |
+| `0x05` | `EXPORT_KA_SEED`  | encoded agreement path         | 32-byte X-Wing seed           | Yes          |
 
 ### Derivation Path Encoding
 
@@ -22,6 +22,14 @@ BOLOS application for Ledger Nano S+ providing Ed25519 signing and consent-contr
 All components must be hardened (SLIP-0010 Ed25519). Example: `m/44'/876'/0'` encodes as `03 8000002C 8000036C 80000000`.
 
 `EXPORT_KA_SEED` accepts exactly `m/44'/876'/0'/<profile>'/1'/<gen>'/<seq>'`, with no trailing bytes. Invalid paths return `0x6A80`. Empty input returns `0x6700`. The removed instruction `0x04` returns `0x6D00`.
+
+`GET_PUBLIC_KEY` and `SIGN_MESSAGE` retain legacy paths of up to six components.
+Seven-component paths must be authority paths, `m/44'/876'/0'/<profile>'/0'/<gen>'/<seq>'`.
+Agreement nodes cannot be used for Ed25519 signatures or public keys.
+
+While either review is pending, the dispatcher refuses every APDU with `0x6985` without changing the pending context.
+The SDK may refuse the command earlier with `0x6901` (APDU command not allowed).
+SDK UX events remain available to approve or reject the original request.
 
 ### SIGN_MESSAGE Chunking
 
@@ -34,16 +42,16 @@ All components must be hardened (SLIP-0010 Ed25519). Example: `m/44'/876'/0'` en
 
 ### Status Words
 
-| Code     | Meaning           |
-| -------- | ----------------- |
-| `0x9000` | Success           |
-| `0x6700` | Wrong data length |
-| `0x6985` | User rejected     |
-| `0x6A80` | Invalid data      |
-| `0x6A82` | App not open      |
-| `0x6D00` | Unknown INS       |
-| `0x6E00` | Unknown CLA       |
-| `0x6F00` | Internal error    |
+| Code     | Meaning                         |
+| -------- | ------------------------------- |
+| `0x9000` | Success                         |
+| `0x6700` | Wrong data length               |
+| `0x6985` | User rejected or review pending |
+| `0x6A80` | Invalid data                    |
+| `0x6A82` | App not open                    |
+| `0x6D00` | Unknown INS                     |
+| `0x6E00` | Unknown CLA                     |
+| `0x6F00` | Internal error                  |
 
 ### Approval screens
 
@@ -101,7 +109,7 @@ Integration tests in `tests/ledger/test/speculos.test.ts`:
 - **Signing**: `signToken()` produces JWTs verifiable by standard Ed25519 verification
 - **Seed export**: `exportAgreementSeed()` matches the software X-Wing seed derivation
 - **Review rejection and guards**: rejecting the SIGN or seed export review returns `0x6985`; a stray continuation chunk after a completed signature returns `0x6A80`
-- **Cross-compatibility**: same mnemonic produces identical DIDs, verifiable signatures, and agreement seeds as `@kokuin/deterministic`
+- **Cross-compatibility**: same mnemonic produces identical DIDs and verifiable signatures as `@kokuin/deterministic`; agreement seeds match `@kokuin/controller`
 
 The suite runs unattended: the harness posts a Speculos automation ruleset that drives the NBGL review to Approve (and, for the rejection tests, to Reject).
 
@@ -131,15 +139,17 @@ The BOLOS SDK returns Ed25519 public keys in 65-byte uncompressed format: `0x04 
 
 The approved export derives the SLIP-10 Ed25519 private node at the agreement path.
 HKDF-SHA256 extracts with a 32-byte zero salt and expands with info `did:kokuin/v1|X-Wing` to 32 bytes.
+Approval revalidates all seven hardened agreement-path components before deriving.
+Stale approval and rejection callbacks do not send unsolicited responses.
 A shared cleanup path clears the private node, HMAC context, salt, PRK, output seed, SDK response buffer, and request context.
 The cleanup also runs on cryptographic errors and caught SDK exceptions.
 
 ### SDK Functions
 
-| Function                                                           | Purpose                                      |
-| ------------------------------------------------------------------ | -------------------------------------------- |
-| `bip32_derive_with_seed_init_privkey_256(HDW_ED25519_SLIP10, ...)` | SLIP-10 Ed25519 key derivation               |
-| `bip32_derive_with_seed_get_pubkey_256(HDW_ED25519_SLIP10, ...)`   | Ed25519 public key (65-byte uncompressed)    |
-| `cx_eddsa_sign_no_throw`                                           | Ed25519 signing                              |
-| `cx_hmac_sha256_init_no_throw`                                    | HKDF-SHA256 HMAC initialisation              |
-| `cx_hmac_no_throw`                                                | HKDF extract and expand                     |
+| Function                                                           | Purpose                                   |
+| ------------------------------------------------------------------ | ----------------------------------------- |
+| `bip32_derive_with_seed_init_privkey_256(HDW_ED25519_SLIP10, ...)` | SLIP-10 Ed25519 key derivation            |
+| `bip32_derive_with_seed_get_pubkey_256(HDW_ED25519_SLIP10, ...)`   | Ed25519 public key (65-byte uncompressed) |
+| `cx_eddsa_sign_no_throw`                                           | Ed25519 signing                           |
+| `cx_hmac_sha256_init_no_throw`                                     | HKDF-SHA256 HMAC initialisation           |
+| `cx_hmac_no_throw`                                                 | HKDF extract and expand                   |

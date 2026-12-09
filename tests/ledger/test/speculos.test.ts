@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+import { createConnection } from 'node:net'
 import { agreementPath, authorityPath, deriveKeyMaterial } from '@kokuin/controller'
 import { HDKeyStore } from '@kokuin/deterministic'
 import {
@@ -8,6 +10,7 @@ import {
   type LedgerTransport,
 } from '@kokuin/ledger-device'
 import { isSigningIdentity, verifyToken } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { mnemonicToSeedSync } from '@scure/bip39'
 import { beforeEach, describe, expect, test } from 'vitest'
 
@@ -140,6 +143,71 @@ async function exchangeAPDU(apduHex: string): Promise<APDUResponse> {
   return { data: hexToBytes(responseHex.slice(0, -4)), sw }
 }
 
+async function pressButton(button = 'right'): Promise<void> {
+  const response = await fetch(`${SPECULOS_API_URL}/button/${button}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'press-and-release' }),
+  })
+  expect(response.ok).toBe(true)
+}
+
+async function screenText(): Promise<Array<string>> {
+  const response = await fetch(`${SPECULOS_API_URL}/events?currentscreenonly=true`)
+  const screen = (await response.json()) as { events: Array<{ text: string }> }
+  return screen.events.map((event) => event.text)
+}
+
+async function expectExportReview(): Promise<void> {
+  const response = await fetch(`${SPECULOS_API_URL}/events`)
+  const review = (await response.json()) as { events: Array<{ text: string }> }
+  const texts = review.events.map((event) => event.text)
+  for (const [label, value] of [['Profile', '2'], ['Generation', '3'], ['Sequence', '4']] as const) {
+    const index = texts.indexOf(label)
+    expect(index).toBeGreaterThanOrEqual(0)
+    expect(texts[index + 1]).toBe(value)
+  }
+  const start = texts.indexOf('Warning (1/2)')
+  const end = texts.indexOf('Export seed', start)
+  expect(start).toBeGreaterThanOrEqual(0)
+  expect(end).toBeGreaterThan(start)
+  expect(texts.slice(start + 1, end).filter((text) => text !== 'Warning (2/2)').join(' ').replace(/\s+/g, ' ').trim()).toBe(
+    'Exports a decryption key to this computer. Anything encrypted to it can be read there.',
+  )
+}
+
+async function openRawAPDU() {
+  const socket = createConnection({ host: new URL(SPECULOS_API_URL).hostname, port: 40000 })
+  socket.setTimeout(10000, () => socket.destroy(new Error('Raw APDU timed out')))
+  await once(socket, 'connect')
+  let buffered = Buffer.alloc(0)
+  return {
+    send(params: EncodeAPDUParams): void {
+      const apdu = Buffer.from(encodeAPDU(params), 'hex')
+      const header = Buffer.alloc(4)
+      header.writeUInt32BE(apdu.length)
+      socket.write(Buffer.concat([header, apdu]))
+    },
+    async receive(): Promise<APDUResponse> {
+      while (buffered.length < 4 || buffered.length < 6 + buffered.readUInt32BE(0)) {
+        const chunk = socket.read() as Buffer | null
+        if (chunk == null) {
+          await once(socket, 'readable')
+        } else {
+          buffered = Buffer.concat([buffered, chunk])
+        }
+      }
+      const size = buffered.readUInt32BE(0) + 2
+      const data = buffered.subarray(4, 4 + size)
+      buffered = buffered.subarray(4 + size)
+      return { data: new Uint8Array(data.subarray(0, -2)), sw: data.readUInt16BE(size - 2) }
+    },
+    close(): void {
+      socket.destroy()
+    },
+  }
+}
+
 function createSpeculosTransport(): LedgerTransport {
   return {
     async send(
@@ -216,13 +284,110 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
   })
 
   test('rejected review returns a deny status', async () => {
+    await fetch(`${SPECULOS_API_URL}/events`, { method: 'DELETE' })
     await setAutomation(REJECT_RULES)
 
-    const data = encodeDerivationPath(agreementPath({ profile: 0, gen: 0, seq: 0 }))
+    const data = encodeDerivationPath(agreementPath({ profile: 2, gen: 3, seq: 4 }))
     const response = await exchangeAPDU(
       encodeAPDU({ cla: CLA, ins: INS.EXPORT_KA_SEED, p1: 0x00, p2: 0x00, data }),
     )
     expect(response.sw).toBe(SW_USER_REJECTED)
+    expect(response.data.length).toBe(0)
+    await expectExportReview()
+    await pressButton('both')
+    const version = await exchangeAPDU(encodeAPDU({ cla: CLA, ins: INS.GET_APP_VERSION, p1: 0, p2: 0 }))
+    expect(version.sw).toBe(SW_OK)
+    expect(version.data).toEqual(new Uint8Array([0, 1, 0]))
+  })
+
+  test.each([
+    { name: 'valid public key', ins: INS.GET_PUBLIC_KEY, data: encodeDerivationPath(authorityPath({ profile: 9, gen: 8, seq: 7 })) },
+    { name: 'partially invalid public key', ins: INS.GET_PUBLIC_KEY, data: (() => {
+      const data = encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 }))
+      data[25] = 0
+      return data
+    })() },
+    { name: 'second export', ins: INS.EXPORT_KA_SEED, data: encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 })) },
+    { name: 'sign', ins: INS.SIGN_MESSAGE, data: encodeDerivationPath(TEST_PATH) },
+    { name: 'version', ins: INS.GET_APP_VERSION },
+  ])('export review refuses $name without changing the approved seed', async ({ ins, data }) => {
+    await setAutomation({ version: 1, rules: [] })
+    const raw = await openRawAPDU()
+    try {
+      raw.send({ cla: CLA, ins: INS.EXPORT_KA_SEED, p1: 0, p2: 0,
+        data: encodeDerivationPath(agreementPath({ profile: 2, gen: 3, seq: 4 })) })
+      await expect.poll(screenText).toContain('Review key export')
+      raw.send({ cla: CLA, ins, p1: 0, p2: 0, data })
+      const interloper = await raw.receive()
+      await setAutomation(APPROVE_RULES)
+      const approved = raw.receive()
+      await pressButton()
+      const result = await approved
+      expect([0x6901, SW_USER_REJECTED]).toContain(interloper.sw)
+      expect(interloper.data.length).toBe(0)
+      expect(result.sw).toBe(SW_OK)
+      expect(result.data).toEqual(deriveKeyMaterial({ seed: mnemonicToSeedSync(MNEMONIC),
+        path: agreementPath({ profile: 2, gen: 3, seq: 4 }), alg: 'X-Wing' }))
+    } finally {
+      raw.close()
+    }
+  })
+
+  test('multi-chunk signing still accumulates data before review', async () => {
+    const transport = createSpeculosTransport()
+    const path = encodeDerivationPath(TEST_PATH)
+    const publicKey = await transport.send(CLA, INS.GET_PUBLIC_KEY, 0, 0, path)
+    expect(await transport.send(CLA, INS.SIGN_MESSAGE, 0, 0x80,
+      new Uint8Array([...path, 1]))).toHaveLength(0)
+    expect(await transport.send(CLA, INS.SIGN_MESSAGE, 0x80, 0x80,
+      new Uint8Array([2]))).toHaveLength(0)
+    const signature = await transport.send(CLA, INS.SIGN_MESSAGE, 0x80, 0,
+      new Uint8Array([3]))
+    expect(ed25519.verify(signature, new Uint8Array([1, 2, 3]), publicKey)).toBe(true)
+  })
+
+  test('sign review refuses path changes and continuation chunks', async () => {
+    const path = encodeDerivationPath(TEST_PATH)
+    const message = new TextEncoder().encode('pending-sign')
+    const publicKey = await createSpeculosTransport().send(CLA, INS.GET_PUBLIC_KEY, 0, 0, path)
+    await setAutomation({ version: 1, rules: [] })
+    const raw = await openRawAPDU()
+    try {
+      raw.send({ cla: CLA, ins: INS.SIGN_MESSAGE, p1: 0, p2: 0,
+        data: new Uint8Array([...path, ...message]) })
+      await expect.poll(screenText).toContain('Review message')
+      for (const command of [
+        { ins: INS.GET_PUBLIC_KEY, p1: 0, data: encodeDerivationPath("m/44'/876'/9'") },
+        { ins: INS.SIGN_MESSAGE, p1: 0x80, data: new Uint8Array([0x41]) },
+        { ins: INS.EXPORT_KA_SEED, p1: 0, data: encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 })) },
+      ]) {
+        raw.send({ cla: CLA, p2: 0, ...command })
+        const response = await raw.receive()
+        expect([0x6901, SW_USER_REJECTED]).toContain(response.sw)
+        expect(response.data.length).toBe(0)
+      }
+      await setAutomation(APPROVE_RULES)
+      const approved = raw.receive()
+      await pressButton()
+      const result = await approved
+      expect(result.sw).toBe(SW_OK)
+      expect(ed25519.verify(result.data, message, publicKey)).toBe(true)
+    } finally {
+      raw.close()
+    }
+  })
+
+  test.each([INS.GET_PUBLIC_KEY, INS.SIGN_MESSAGE])('instruction %i accepts authority keys', async (ins) => {
+    const response = await exchangeAPDU(encodeAPDU({ cla: CLA, ins, p1: 0, p2: 0,
+      data: encodeDerivationPath(authorityPath({ profile: 2, gen: 3, seq: 4 })) }))
+    expect(response.sw).toBe(SW_OK)
+    expect(response.data.length).toBe(ins === INS.GET_PUBLIC_KEY ? 32 : 64)
+  })
+
+  test.each([INS.GET_PUBLIC_KEY, INS.SIGN_MESSAGE])('instruction %i refuses agreement signing keys', async (ins) => {
+    const response = await exchangeAPDU(encodeAPDU({ cla: CLA, ins, p1: 0, p2: 0,
+      data: encodeDerivationPath(agreementPath({ profile: 2, gen: 3, seq: 4 })) }))
+    expect(response.sw).toBe(SW_INVALID_DATA)
     expect(response.data.length).toBe(0)
   })
 
@@ -354,12 +519,7 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app + hd-keystore cross-compatibili
 
     expect(exported.length).toBe(32)
     expect(exported).toEqual(expected)
-    const response = await fetch(`${SPECULOS_API_URL}/events`)
-    const review = (await response.json()) as { events: Array<{ text: string }> }
-    const text = review.events.map((event) => event.text).join(' ')
-    expect(text).toMatch(/Profile.*2.*Generation.*3.*Sequence.*4/s)
-    const warning =
-      'Exports a decryption key to this computer. Anything encrypted to it can be read there.'
-    expect(text).toMatch(new RegExp(warning.replaceAll('.', '\\.').split(' ').join('.*'), 's'))
+    await expectExportReview()
+
   })
 })

@@ -10,6 +10,11 @@
 #include "sw.h"
 
 int apdu_dispatcher(const command_t *cmd) {
+    if (G_context.req_type == REQ_EXPORT_KA_SEED ||
+        G_context.req_type == REQ_SIGN_MESSAGE_REVIEW) {
+        return io_send_sw(SW_USER_REJECTED);
+    }
+
     if (cmd->cla != CLA) {
         return io_send_sw(SW_UNKNOWN_CLA);
     }

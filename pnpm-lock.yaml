@@ -1239,11 +1239,10 @@ importers:
         version: 26.6.11
 
   tests/ledger:
-    dependencies:
+    devDependencies:
       '@kokuin/controller':
         specifier: workspace:^
         version: link:../../packages/controller
-    devDependencies:
       '@kokuin/deterministic':
         specifier: workspace:^
         version: link:../../packages/deterministic

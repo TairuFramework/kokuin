@@ -10,10 +10,8 @@
     "test:types": "tsc --noEmit --skipLibCheck",
     "test:unit": "vitest run"
   },
-  "dependencies": {
-    "@kokuin/controller": "workspace:^"
-  },
   "devDependencies": {
+    "@kokuin/controller": "workspace:^",
     "@kokuin/deterministic": "workspace:^",
     "@kokuin/jwe": "workspace:^",
     "@kokuin/ledger-device": "workspace:^",

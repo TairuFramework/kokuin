@@ -12,7 +12,27 @@
 #include "export_ka_seed.h"
 #include "display.h"
 
+static bool is_agreement_path(void) {
+    if (G_context.bip32_path_len != 7 ||
+        G_context.bip32_path[0] != (0x80000000u | 44u) ||
+        G_context.bip32_path[1] != (0x80000000u | 876u) ||
+        G_context.bip32_path[2] != 0x80000000u ||
+        G_context.bip32_path[4] != (0x80000000u | 1u)) {
+        return false;
+    }
+    for (uint8_t i = 0; i < G_context.bip32_path_len; i++) {
+        if ((G_context.bip32_path[i] & 0x80000000u) == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool export_ka_seed_approved(void) {
+    if (G_context.req_type != REQ_EXPORT_KA_SEED) {
+        return false;
+    }
+
     struct {
         cx_ecfp_private_key_t node;
         cx_hmac_sha256_t hmac;
@@ -26,10 +46,10 @@ bool export_ka_seed_approved(void) {
     BEGIN_TRY {
         TRY {
             do {
-                if (G_context.req_type != REQ_EXPORT_KA_SEED) {
+                G_context.req_type = REQ_NONE;
+                if (!is_agreement_path()) {
                     break;
                 }
-                G_context.req_type = REQ_NONE;
                 if (derive_ed25519_keys(G_context.bip32_path, G_context.bip32_path_len,
                                         &secrets.node, NULL) != 0) {
                     break;
@@ -69,6 +89,9 @@ bool export_ka_seed_approved(void) {
 }
 
 void export_ka_seed_rejected(void) {
+    if (G_context.req_type != REQ_EXPORT_KA_SEED) {
+        return;
+    }
     explicit_bzero(&G_context, sizeof(G_context));
     io_send_sw(SW_USER_REJECTED);
 }
@@ -78,11 +101,7 @@ int handler_export_ka_seed(buffer_t *cdata) {
     int consumed = parse_bip32_path(cdata->ptr, cdata->size,
                                     G_context.bip32_path, &G_context.bip32_path_len);
     if (consumed < 0 || (size_t) consumed != cdata->size ||
-        G_context.bip32_path_len != 7 ||
-        G_context.bip32_path[0] != (0x80000000u | 44u) ||
-        G_context.bip32_path[1] != (0x80000000u | 876u) ||
-        G_context.bip32_path[2] != 0x80000000u ||
-        G_context.bip32_path[4] != (0x80000000u | 1u)) {
+        !is_agreement_path()) {
         explicit_bzero(&G_context, sizeof(G_context));
         return io_send_sw(SW_INVALID_DATA);
     }

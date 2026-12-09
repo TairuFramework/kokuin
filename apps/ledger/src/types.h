@@ -12,6 +12,7 @@ typedef enum {
     REQ_GET_PUBLIC_KEY,
     REQ_SIGN_MESSAGE,
     REQ_EXPORT_KA_SEED,
+    REQ_SIGN_MESSAGE_REVIEW,
 } request_type_e;
 
 /**
