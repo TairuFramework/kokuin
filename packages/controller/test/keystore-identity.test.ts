@@ -1,9 +1,10 @@
-import { HDKeyStore } from '@kokuin/deterministic'
 import { createTokenEncrypterAsync, decryptToken, encryptToken } from '@kokuin/jwe'
 import type { KeyEntry } from '@kokuin/token'
 import { isKEMIdentity } from '@kokuin/token'
+import { mnemonicToSeedSync } from '@scure/bip39'
 import { describe, expect, test } from 'vitest'
 
+import { deriveKeyMaterial } from '../src/derivation.js'
 import { createRevoke } from '../src/epoch-events.js'
 import { createInception, createRotate, didFromInception } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
@@ -140,14 +141,16 @@ test('the resolved KEMIdentity decrypts a JWE encrypted to its agreement key', a
   expect(decrypted).toEqual(plaintext)
 })
 
-test('drives end to end from a real @kokuin/deterministic KeyStore', async () => {
-  const keyStore = HDKeyStore.fromMnemonic({
-    mnemonic: 'test test test test test test test test test test test junk',
+test('drives end to end from mnemonic-derived key material', async () => {
+  const seed = deriveKeyMaterial({
+    seed: mnemonicToSeedSync('test test test test test test test test test test test junk'),
+    path: "m/44'/876'/0'",
+    alg: 'EdDSA',
   })
   const logStore = createMemoryLogStore()
 
   const identity = await provideControllerIdentity({
-    entry: keyStore.entry('0'),
+    entry: memoryEntry(seed),
     profile: 0,
     logStore,
   })
@@ -156,7 +159,7 @@ test('drives end to end from a real @kokuin/deterministic KeyStore', async () =>
   expect(isKEMIdentity(identity)).toBe(true)
 
   const again = await provideControllerIdentity({
-    entry: keyStore.entry('0'),
+    entry: memoryEntry(seed),
     profile: 0,
     logStore,
   })

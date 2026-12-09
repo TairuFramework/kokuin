@@ -40,6 +40,10 @@ export function authorityPath({ seq, gen, profile }: AuthorityPathParams): strin
 
 export type AgreementPathParams = { profile: number; gen: number; seq: number }
 
+export type AgreementSeedSource = {
+  exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array>
+}
+
 export function agreementPath({ seq, gen, profile }: AgreementPathParams): string {
   assertIndex('gen', gen)
   assertIndex('seq', seq)

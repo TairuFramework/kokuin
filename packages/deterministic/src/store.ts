@@ -1,3 +1,9 @@
+import {
+  type AgreementPathParams,
+  type AgreementSeedSource,
+  agreementPath,
+  deriveKeyMaterial,
+} from '@kokuin/controller'
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import type { KeyStore } from '@kokuin/token'
@@ -25,7 +31,10 @@ export type HDKeyStoreFromMnemonicParams = { mnemonic: string } & HDKeyStoreOpti
 export type HDKeyStoreFromSeedParams = HDKeyStoreParams
 
 export class HDKeyStore
-  implements KeyStore<Uint8Array, HDKeyEntry>, IdentityProvider<SigningIdentity>
+  implements
+    KeyStore<Uint8Array, HDKeyEntry>,
+    IdentityProvider<SigningIdentity>,
+    AgreementSeedSource
 {
   #seed: Uint8Array
   #basePath: string
@@ -54,6 +63,15 @@ export class HDKeyStore
       path: resolveDerivationPath({ keyID, basePath: this.#basePath }),
     })
     return this.#entries[keyID]
+  }
+
+  async exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array> {
+    for (const value of [params.profile, params.gen, params.seq]) {
+      if (!Number.isInteger(value) || value < 0 || value >= 0x80000000) {
+        throw new Error('Invalid agreementPath index')
+      }
+    }
+    return deriveKeyMaterial({ seed: this.#seed, path: agreementPath(params), alg: 'X-Wing' })
   }
 
   async provideIdentity(keyID: string): Promise<SigningIdentity> {

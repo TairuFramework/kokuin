@@ -1,4 +1,8 @@
-import { type AgreementPathParams, agreementPath } from '@kokuin/controller'
+import {
+  type AgreementPathParams,
+  type AgreementSeedSource,
+  agreementPath,
+} from '@kokuin/controller'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import type { SigningIdentitySignTokenParams } from '@kokuin/token'
 import {
@@ -66,9 +70,7 @@ export type CreateLedgerIdentityProviderParams = {
   transport: LedgerTransport
 } & LedgerIdentityProviderOptions
 
-export type LedgerIdentityProvider = IdentityProvider<SigningIdentity> & {
-  exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array>
-}
+export type LedgerIdentityProvider = IdentityProvider<SigningIdentity> & AgreementSeedSource
 
 export function createLedgerIdentityProvider({
   transport,

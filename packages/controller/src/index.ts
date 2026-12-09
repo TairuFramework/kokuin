@@ -13,6 +13,7 @@ export {
 } from './canonical.js'
 export type {
   AgreementPathParams,
+  AgreementSeedSource,
   AuthorityPathParams,
   DeriveKeyMaterialParams,
   DeriveKeyPairParams,

@@ -1,13 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { HDKeyStore } from '@kokuin/deterministic'
 import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
-import {
-  type DIDDoc,
-  encodePeer4,
-  type MemberQuery,
-  verifyToken,
-} from '@kokuin/token'
+import { type DIDDoc, encodePeer4, type MemberQuery, verifyToken } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
@@ -41,11 +35,14 @@ const LEASE = 1_800_000_000
 type Json = unknown
 type Device = { did: string; key: string; privateKey: Uint8Array }
 
-const devices = HDKeyStore.fromSeed({ seed: new Uint8Array(32).fill(9) })
+const deviceSeed = new Uint8Array(32).fill(9)
 
 async function device(name: string): Promise<Device> {
-  const privateKey = await devices.entry(name).provideAsync()
-  const publicKey = ed25519.getPublicKey(privateKey)
+  const { privateKey, publicKey } = deriveKeyPair({
+    seed: deviceSeed,
+    path: `m/44'/876'/${name}'`,
+    alg: 'EdDSA',
+  })
   return {
     did: memberDID(encodeKey({ publicKey, alg: 'EdDSA' })),
     key: encodeKey({ publicKey, alg: 'EdDSA' }),

@@ -26,3 +26,9 @@ See [provider adoption](../../docs/reference/crypto-provider.md) for selection, 
 | --- | --- | --- |
 | `HDKeyStore.fromSeed` | `HDKeyStoreFromSeedParams` | `fromSeed(seed, options?)` |
 | `HDKeyStore.fromMnemonic` | `HDKeyStoreFromMnemonicParams` | `fromMnemonic(mnemonic, options?)` |
+
+## Agreement seed export
+
+`HDKeyStore.exportAgreementSeed({ profile, gen, seq })` exports the 32-byte X-Wing seed at the controller agreement path, identical to the Ledger export for the same mnemonic. Each index must be a non-negative integer below `0x80000000`. The path is independent of the store’s signing `basePath`.
+
+Use the seed to initialise X-Wing key generation. This method accepts only agreement indexes and does not export the master seed, derivation nodes, or authority or recovery material.
