@@ -22,8 +22,8 @@ describe('multibase', () => {
   })
 
   it('accepts the decode character cap and rejects one character above it', () => {
-    expect(decodeMultibase('z' + '1'.repeat(5656))).toEqual(new Uint8Array(5656))
-    expect(() => decodeMultibase('z' + '1'.repeat(5657))).toThrow(new Error('invalid length'))
+    expect(decodeMultibase(`z${'1'.repeat(5656)}`)).toEqual(new Uint8Array(5656))
+    expect(() => decodeMultibase(`z${'1'.repeat(5657)}`)).toThrow(new Error('invalid length'))
   })
 
   it('matches the previous encoding of random maximum-sized input', () => {

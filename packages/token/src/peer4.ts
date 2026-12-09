@@ -205,10 +205,9 @@ export function validatePeer4LongForm(longForm: string): { shortForm: string; do
     }
     return { shortForm, doc }
   } catch (cause) {
-    const options = { cause }
-    throw new UnresolvableIssuerError({
-      message: cause instanceof Error ? cause.message : 'Invalid did:peer:4 long form',
-      options,
-    })
+    throw new UnresolvableIssuerError(
+      cause instanceof Error ? cause.message : 'Invalid did:peer:4 long form',
+      { cause },
+    )
   }
 }

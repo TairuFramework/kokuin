@@ -97,8 +97,11 @@ export class UnresolvableIssuerError extends Error {
     return UNRESOLVABLE_ISSUER_BRAND
   }
 
-  constructor({ message, options }: UnresolvableIssuerErrorParams) {
-    super(message, options)
+  constructor(message?: string | UnresolvableIssuerErrorParams, options?: ErrorOptions) {
+    super(
+      typeof message === 'object' ? message.message : message,
+      options ?? (typeof message === 'object' ? message.options : undefined),
+    )
     this.name = 'UnresolvableIssuerError'
   }
 }
@@ -126,8 +129,8 @@ export class DIDDocumentMissingError extends UnresolvableIssuerError {
     return this.#shortForm
   }
 
-  constructor(shortForm: string) {
-    super({ message: `DID document missing: ${shortForm}` })
+  constructor(shortForm: string, options?: ErrorOptions) {
+    super(`DID document missing: ${shortForm}`, options)
     this.name = 'DIDDocumentMissingError'
     this.#shortForm = shortForm
   }
