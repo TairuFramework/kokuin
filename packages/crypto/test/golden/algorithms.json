@@ -4,7 +4,10 @@
       "jose": "ES256",
       "multicodec": "8024",
       "did_key_length": 33,
-      "verify_key_lengths": [33, 65],
+      "verify_key_lengths": [
+        33,
+        65
+      ],
       "signature_length": 64,
       "max_encoded_key": 64,
       "abi_id": 2
@@ -13,7 +16,9 @@
       "jose": "EdDSA",
       "multicodec": "ed01",
       "did_key_length": 32,
-      "verify_key_lengths": [32],
+      "verify_key_lengths": [
+        32
+      ],
       "signature_length": 64,
       "max_encoded_key": 64,
       "abi_id": 1
@@ -25,6 +30,12 @@
       "multicodec": "ec01",
       "public_key_length": 32,
       "max_encoded_key": 64
+    },
+    {
+      "name": "X-Wing",
+      "multicodec": "8180c001",
+      "public_key_length": 1216,
+      "max_encoded_key": 1668
     }
   ]
 }

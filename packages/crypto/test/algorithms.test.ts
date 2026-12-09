@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { TEST_BLAKE3_DESCRIPTOR, testBlake3Sign, testBlake3Verify } from '@kokuin/test-utils'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { blake3 } from '@noble/hashes/blake3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import { expect, test } from 'vitest'
 
 import {
@@ -20,10 +21,8 @@ const seed = new Uint8Array(32).fill(7)
 const message = new Uint8Array([1, 2, 3])
 
 test('matches every field and row order in the golden algorithm file', () => {
-  const golden: unknown = JSON.parse(
-    readFileSync(new URL('./golden/algorithms.json', import.meta.url), 'utf8'),
-  )
-  expect({
+  const path = new URL('./golden/algorithms.json', import.meta.url)
+  const actual = {
     signature: SIGNATURE_ALGORITHM_DESCRIPTORS.map((descriptor) => ({
       jose: descriptor.name,
       multicodec: bytesToHex(descriptor.multicodec),
@@ -39,10 +38,15 @@ test('matches every field and row order in the golden algorithm file', () => {
       public_key_length: descriptor.publicKeyLength,
       max_encoded_key: descriptor.maxEncodedKey,
     })),
-  }).toEqual(golden)
+  }
+  if (process.env.UPDATE_GOLDEN === '1') {
+    writeFileSync(path, `${JSON.stringify(actual, null, 2)}\n`)
+  }
+  const golden: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  expect(actual).toEqual(golden)
   expect(SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ signs }) => signs)).toEqual([false, true])
   expect(signatureAlgorithms.maxEncodedKey).toBe(64)
-  expect(agreementAlgorithms.maxEncodedKey).toBe(64)
+  expect(agreementAlgorithms.maxEncodedKey).toBe(1668)
   expect(agreementAlgorithms.get('X25519')).toEqual(AGREEMENT_ALGORITHM_DESCRIPTORS[0])
   expect(agreementAlgorithms.get('unknown')).toBeUndefined()
 })
@@ -189,4 +193,32 @@ test('freezes shipped descriptor objects and arrays', () => {
   for (const descriptor of SIGNATURE_ALGORITHM_DESCRIPTORS) {
     expect(Object.isFrozen(descriptor.verifyKeyLengths)).toBe(true)
   }
+})
+
+test('X-Wing descriptor encodes and decodes a 1216-byte key', () => {
+  const publicKey = xwing.keygen(new Uint8Array(32)).publicKey
+  const descriptor = agreementAlgorithms.get('X-Wing')
+  expect(descriptor).toEqual({
+    name: 'X-Wing',
+    multicodec: new Uint8Array([0x81, 0x80, 0xc0, 0x01]),
+    publicKeyLength: 1216,
+    maxEncodedKey: 1668,
+  })
+  if (descriptor == null) throw new Error('missing X-Wing descriptor')
+  const encoded = new Uint8Array([...descriptor.multicodec, ...publicKey])
+  const decoded = agreementAlgorithms.splitMulticodec(encoded)
+  expect(decoded?.descriptor.name).toBe('X-Wing')
+  expect(decoded?.publicKey).toEqual(publicKey)
+  expect(descriptor.maxEncodedKey).toBe(Math.ceil((1220 * Math.log(256)) / Math.log(58)) + 1)
+})
+
+test('rejects a 1215-byte X-Wing key', () => {
+  const prefix = [0x81, 0x80, 0xc0, 0x01]
+  for (const length of [1215, 1217]) {
+    expect(
+      agreementAlgorithms.splitMulticodec(new Uint8Array([...prefix, ...new Uint8Array(length)])),
+    ).toBeNull()
+  }
+  expect(agreementAlgorithms.splitMulticodec(new Uint8Array([0x81, 0x80]))).toBeNull()
+  expect(agreementAlgorithms.splitMulticodec(new Uint8Array([0xff]))).toBeNull()
 })

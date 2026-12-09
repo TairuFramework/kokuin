@@ -202,3 +202,32 @@ fn algorithm_identity_uses_jose() {
     assert_eq!(HashSet::from([first, second]).len(), 1);
     assert_eq!(format!("{first:?}"), "X-TEST-BLAKE3");
 }
+
+#[test]
+fn x_wing_descriptor_round_trips() {
+    let algorithm = AgreementAlgorithm::X_WING;
+    let descriptor = algorithm.descriptor();
+    let (_, public_key) = kokuin_crypto::xwing::xwing_derive_key_pair(&[0; 32]).unwrap();
+    assert_eq!(algorithm.as_str(), "X-Wing");
+    assert_eq!(descriptor.multicodec, &[0x81, 0x80, 0xc0, 0x01]);
+    assert_eq!(descriptor.public_key_length, 1216);
+    assert_eq!(descriptor.max_encoded_key, 1668);
+    let encoded = [descriptor.multicodec, public_key.as_slice()].concat();
+    let decoded = AGREEMENT_ALGORITHMS.iter().find_map(|algorithm| {
+        let descriptor = algorithm.descriptor();
+        encoded
+            .strip_prefix(descriptor.multicodec)
+            .filter(|key| key.len() == descriptor.public_key_length)
+            .map(|key| (*algorithm, key))
+    });
+    assert_eq!(decoded, Some((algorithm, public_key.as_slice())));
+}
+
+#[test]
+fn x_wing_prefix_does_not_overlap() {
+    let prefix = AgreementAlgorithm::X_WING.descriptor().multicodec;
+    for other in [&[0xec, 0x01][..], &[0xed, 0x01], &[0x80, 0x24]] {
+        assert!(!prefix.starts_with(other));
+        assert!(!other.starts_with(prefix));
+    }
+}
