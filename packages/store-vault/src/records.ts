@@ -55,9 +55,15 @@ export type VaultRecordCopyPersistenceParams = {
   issuerDID: string
 }
 
+export type VaultRecordCopyRemovalParams = {
+  provider: StoreProvider
+  key: RecordKey
+  opHash: string
+}
+
 export type VaultRecordCopyPersistence = {
   storeCopy(params: VaultRecordCopyPersistenceParams): Promise<void>
-  removeCopy(params: VaultRecordCopyPersistenceParams): Promise<void>
+  removeCopy(params: VaultRecordCopyRemovalParams): Promise<void>
 }
 
 export type VaultRecordsParams = Omit<VaultRecordTypeParams, 'portsFor'> & {

@@ -21,7 +21,6 @@ import type { VaultDatabase } from './record-context.js'
 import type { VaultRecordsTables, VaultRecordTable } from './record-tables.js'
 import type { VaultRecordCopyPersistenceParams, VaultRecordsParams } from './records.js'
 import type { VaultMethods } from './records-methods.js'
-import { settleAll } from './settle.js'
 import type { VaultStoreAPI } from './types.js'
 
 export type VaultRecordRowErrorParams = RecordKey & { cause?: unknown }
@@ -104,7 +103,11 @@ export async function deleteCopies({ bound, key, opHashes }: DeleteCopiesParams)
       .execute()
 
     for (const row of removed.sort((a, b) => a.op_hash.localeCompare(b.op_hash)))
-      await bound.params.copyPersistence?.removeCopy(copyPersistenceParams(row, bound))
+      await bound.params.copyPersistence?.removeCopy({
+        provider: bound.context.provider,
+        key: { type: row.type, owner: row.owner, id: row.id },
+        opHash: row.op_hash,
+      })
   }
 }
 

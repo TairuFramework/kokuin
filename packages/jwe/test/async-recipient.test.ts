@@ -196,7 +196,7 @@ describe.each([
     }
   })
 
-  test('keeps short-form peer4 on the signing-only registry error path', async () => {
+  test('refuses short-form peer4 consistently with and without a registered document method', async () => {
     const identity = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
@@ -204,9 +204,9 @@ describe.each([
       ],
     })
     const peerMethod = createPeer4DocumentMethod({ load: async () => identity.longForm })
-    await expect(resolve({ recipient: identity.id, methods: [peerMethod] })).rejects.toThrow(
-      'Cannot encrypt: peer does not support key agreement',
-    )
+    const error = `Cannot encrypt to a did:peer:4 short form: ${identity.id}. Pass the long form, which carries the document.`
+    await expect(resolve({ recipient: identity.id, methods: [] })).rejects.toThrow(error)
+    await expect(resolve({ recipient: identity.id, methods: [peerMethod] })).rejects.toThrow(error)
   })
 
   test('reports a long-form peer4 without X25519 before consulting the registry', async () => {

@@ -1,5 +1,5 @@
 import type { Kysely, StoreDefinition, StoreProvider } from '@hozon/db'
-import { withStoreTransaction } from '@hozon/db'
+import { sql, withStoreTransaction } from '@hozon/db'
 import { NodeSQLiteAdapter } from '@hozon/node-sqlite'
 import type { SignedRecord } from '@kokuin/records'
 import {
@@ -23,6 +23,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 
 import type {
   VaultRecordCopyPersistenceParams,
+  VaultRecordCopyRemovalParams,
   VaultRecords,
   VaultRecordsParams,
 } from '../src/index.js'
@@ -54,7 +55,11 @@ const references: StoreDefinition<References, Kysely<References>> = {
 let opened: VaultTestDB
 let records: VaultRecords
 let signer: SigningIdentity
-let calls: Array<{ action: 'store' | 'remove'; copy: VaultRecordCopyPersistenceParams }>
+type CopyCall =
+  | { action: 'store'; copy: VaultRecordCopyPersistenceParams }
+  | { action: 'remove'; copy: VaultRecordCopyRemovalParams }
+
+let calls: Array<CopyCall>
 let failure: 'store' | 'remove' | undefined
 const sentinel = new Error('copy participant rejected')
 let params: VaultRecordsParams
@@ -63,21 +68,21 @@ async function referenceDB(provider: StoreProvider): Promise<Kysely<References>>
   return provider.getStore('copy-references') as Promise<Kysely<References>>
 }
 
-async function participate(action: 'store' | 'remove', copy: VaultRecordCopyPersistenceParams) {
-  expect(copy.provider.isTransactionBound).toBe(true)
-  calls.push({ action, copy })
-  const db = await referenceDB(copy.provider)
+async function participate(call: CopyCall) {
+  expect(call.copy.provider.isTransactionBound).toBe(true)
+  calls.push(call)
+  const db = await referenceDB(call.copy.provider)
   await withStoreTransaction(db, async (tx) => {
-    if (action === 'store') {
+    if (call.action === 'store') {
       await tx
         .insertInto('refs')
-        .values({ op_hash: copy.opHash, issuer_did: copy.issuerDID })
+        .values({ op_hash: call.copy.opHash, issuer_did: call.copy.issuerDID })
         .execute()
     } else {
-      await tx.deleteFrom('refs').where('op_hash', '=', copy.opHash).execute()
+      await tx.deleteFrom('refs').where('op_hash', '=', call.copy.opHash).execute()
     }
   })
-  if (failure === action) throw sentinel
+  if (failure === call.action) throw sentinel
 }
 
 async function key(version = 1): Promise<SignedRecord> {
@@ -139,8 +144,8 @@ beforeEach(async () => {
     nowMS: () => Date.parse('2026-10-01T01:00:00.000Z'),
     maxDriftMS: 60_000,
     copyPersistence: {
-      storeCopy: (copy) => participate('store', copy),
-      removeCopy: (copy) => participate('remove', copy),
+      storeCopy: (copy) => participate({ action: 'store', copy }),
+      removeCopy: (copy) => participate({ action: 'remove', copy }),
     },
   }
   records = createVaultRecords(params)
@@ -175,8 +180,14 @@ test('replacing a decision removes the old copy before storing the new copy', as
   await put(old)
   calls.length = 0
   await put(next)
-  expect(calls.map(({ action, copy }) => [action, copy.opHash, copy.issuerDID])).toEqual([
-    ['remove', old.opHash, signer.id],
+  expect(
+    calls.map((call) => [
+      call.action,
+      call.copy.opHash,
+      call.action === 'store' ? call.copy.issuerDID : undefined,
+    ]),
+  ).toEqual([
+    ['remove', old.opHash, undefined],
     ['store', next.opHash, signer.id],
   ])
   expect((await records.adapter.get(old))?.copies).toEqual([next])
@@ -190,6 +201,40 @@ test('identical re-put does not participate again', async () => {
   await put(record)
   expect(calls).toEqual([])
   expect(await refs()).toEqual([{ op_hash: record.opHash, issuer_did: signer.id }])
+})
+
+test('endorsement prunes a malformed stored JWT with copy persistence enabled', async () => {
+  const record = await key()
+  const malformed = await secondCopy(record)
+  const endorsement = await secondCopy(record)
+  await put(record)
+  await put(malformed)
+  await sql`update ${sql.table('vault_records')} set op_jwt = ${'invalid-signature'} where op_hash = ${malformed.opHash}`.execute(
+    opened.raw,
+  )
+  expect((await records.adapter.get(record))?.copies).toEqual([record])
+  calls.length = 0
+
+  await put(endorsement)
+
+  expect((await records.adapter.get(record))?.copies.map((copy) => copy.opHash).sort()).toEqual(
+    [record.opHash, endorsement.opHash].sort(),
+  )
+  expect(calls[0]).toEqual({
+    action: 'remove',
+    copy: {
+      provider: expect.anything(),
+      key: { type: malformed.type, owner: malformed.owner, id: malformed.id },
+      opHash: malformed.opHash,
+    },
+  })
+  expect(calls.map(({ action, copy }) => [action, copy.opHash])).toEqual([
+    ['remove', malformed.opHash],
+    ['store', endorsement.opHash],
+  ])
+  expect((await refs()).map((row) => row.op_hash)).toEqual(
+    [record.opHash, endorsement.opHash].sort(),
+  )
 })
 
 async function secondCopy(record: SignedRecord): Promise<SignedRecord> {
@@ -214,9 +259,13 @@ test('pruning removes only the selected signer and repeated or last-copy pruning
     if (op === null) throw new Error('Invalid fixture')
     await tx.pruneCopy({ key: record, signerDID: op.issuer })
   })
-  expect(calls.map(({ action, copy }) => [action, copy.opHash, copy.issuerDID])).toEqual([
-    ['remove', record.opHash, signer.id],
-  ])
+  expect(
+    calls.map((call) => [
+      call.action,
+      call.copy.opHash,
+      call.action === 'store' ? call.copy.issuerDID : undefined,
+    ]),
+  ).toEqual([['remove', record.opHash, undefined]])
   expect((await records.adapter.get(record))?.copies).toEqual([other])
   expect((await refs()).map((row) => row.op_hash)).toEqual([other.opHash])
 })
@@ -297,8 +346,6 @@ test('replicated coordinator writes use the same transactional participant', asy
 test('replacement removes every prior signer copy exactly once', async () => {
   const old = await key()
   const other = await secondCopy(old)
-  const otherOp = await verifySignedRecord({ record: other, opKind: VAULT_OP_KIND })
-  if (otherOp === null) throw new Error('Invalid fixture')
   await put(old)
   await put(other)
   calls.length = 0
@@ -307,14 +354,9 @@ test('replacement removes every prior signer copy exactly once', async () => {
   expect(
     calls
       .filter(({ action }) => action === 'remove')
-      .map(({ copy }) => [copy.opHash, copy.issuerDID])
+      .map(({ copy }) => copy.opHash)
       .sort(),
-  ).toEqual(
-    [
-      [old.opHash, signer.id],
-      [other.opHash, otherOp.issuer],
-    ].sort(),
-  )
+  ).toEqual([old.opHash, other.opHash].sort())
   expect(calls.map(({ action }) => action)).toEqual(['remove', 'remove', 'store'])
   expect(await refs()).toEqual([{ op_hash: next.opHash, issuer_did: signer.id }])
 })
@@ -394,7 +436,8 @@ test('peer4 copy persistence receives the short-form issuer stored in the signed
   const record = await key()
   await put(record)
   expect(calls).toHaveLength(1)
-  expect(calls[0]?.copy.issuerDID).toBe(identity.id)
+  const call = calls[0]
+  expect(call?.action === 'store' ? call.copy.issuerDID : undefined).toBe(identity.id)
   expect(identity.id).not.toBe(identity.longForm)
   expect(await refs()).toEqual([{ op_hash: record.opHash, issuer_did: identity.id }])
 })
