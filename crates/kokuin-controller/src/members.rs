@@ -45,6 +45,9 @@ fn signing_keys_of(did: &str) -> Option<Vec<CarriedKey>> {
 }
 
 pub(crate) fn member_carries_key(did: &str, key: &str) -> bool {
+    if !peer4::is_peer4(did) {
+        return false;
+    }
     match signing_keys_of(did) {
         Some(keys) => match keys.as_slice() {
             [(algorithm, public_key)] if MEMBER_PIN_ALGORITHMS.contains(algorithm) => {

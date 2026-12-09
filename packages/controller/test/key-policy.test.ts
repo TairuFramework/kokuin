@@ -207,7 +207,7 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
     key: { alg: 'EdDSA', publicKey },
     lease: 1000,
   })
-  expect(memberCarriesKey(`did:key:${key}`, key)).toBe(true)
+  expect(memberCarriesKey(`did:key:${key}`, key)).toBe(false)
   expect(memberCarriesKey(`did:key:${es256}`, es256)).toBe(false)
   expect(memberCarriesKey(`did:key:${key}`, es256)).toBe(false)
   for (const encoded of [es256, testKey, agreement]) {

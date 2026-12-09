@@ -41,6 +41,7 @@ import { createControllerIdentity } from '../src/identity.js'
 import { decodeKey, encodeKey } from '../src/keys.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import { type ControllerLog, mergeLogs, pruneLog } from '../src/log.js'
+import { memberDID } from './member-fixture.js'
 
 type RevokeParams = { target: string; parents?: Array<string>; signer?: EpochSigner; on?: KeyState }
 
@@ -59,7 +60,7 @@ const did = didFromInception(icp.event)
 const memberPrivateKey = new Uint8Array(32).fill(21)
 const memberKey = encodeKey({ publicKey: ed25519.getPublicKey(memberPrivateKey), alg: 'EdDSA' })
 const member: MemberEntry = {
-  did: `did:key:${memberKey}`,
+  did: memberDID(memberKey),
   key: memberKey,
   add: digestOf('the add that admitted the member'),
   lease: 1_900_000_000,

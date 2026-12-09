@@ -28,6 +28,7 @@ import {
 } from '../src/fold.js'
 import { encodeKey } from '../src/keys.js'
 import { denialTargetsMember, memberCarriesKey, validateSnapshot } from '../src/members.js'
+import { memberDID } from './member-fixture.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
@@ -63,8 +64,8 @@ function edKey(fill: number): string {
   })
 }
 
-function didKeyMember(key: string, add = digestOf({ add: key })): MemberEntry {
-  return { did: `did:key:${key}`, key, add, lease: 1_900_000_000 }
+function peerMember(key: string, add = digestOf({ add: key })): MemberEntry {
+  return { did: memberDID(key), key, add, lease: 1_900_000_000 }
 }
 
 function peerDID(keys: Array<string>): string {
@@ -82,7 +83,7 @@ function peerDID(keys: Array<string>): string {
   return encodePeer4(doc).longForm
 }
 
-const member = didKeyMember(edKey(7))
+const member = peerMember(edKey(7))
 
 async function rotate(
   prior: SignedEvent['event'],
@@ -193,7 +194,7 @@ describe('a rotate carries the whole state', () => {
 describe('snapshot members and root keys are disjoint', () => {
   test('a snapshot member pinning a root key is refused', async () => {
     for (const key of [rootKeyAt(0, 1), rootKeyAt(0, 0)]) {
-      const rot = await rotate(icp.event, { members: [didKeyMember(key)], deny: [] })
+      const rot = await rotate(icp.event, { members: [peerMember(key)], deny: [] })
       expect(rot.event.k).toEqual([rootKeyAt(0, 1)])
       expect(await foldReason([icp, rot])).toEqual({
         reason: SNAPSHOT_MEMBER_KEY_IS_ROOT,
@@ -204,7 +205,7 @@ describe('snapshot members and root keys are disjoint', () => {
 
   test('a snapshot member pinning a committed next key is refused', async () => {
     const next = rootKeyAt(0, 2)
-    const rot = await rotate(icp.event, { members: [didKeyMember(next)], deny: [] })
+    const rot = await rotate(icp.event, { members: [peerMember(next)], deny: [] })
     expect(rot.event.n).toEqual([digestOf(next)])
     expect(await foldReason([icp, rot])).toEqual({ reason: SNAPSHOT_MEMBER_KEY_IS_ROOT, index: 1 })
   })
@@ -215,7 +216,7 @@ describe('snapshot members and root keys are disjoint', () => {
       alg: 'EdDSA',
     })
     expect(digestOf(recoveryKey)).toBe(icp.event.r)
-    const pinned = didKeyMember(recoveryKey)
+    const pinned = peerMember(recoveryKey)
     const rot = await rotate(icp.event, { members: [pinned], deny: [] })
     expect(await foldReason([icp, rot])).toEqual({ reason: SNAPSHOT_MEMBER_KEY_IS_ROOT, index: 1 })
     const reset = await createReset({
@@ -247,7 +248,7 @@ describe('snapshot members and root keys are disjoint', () => {
       seed,
       profile,
       gen: 1,
-      snapshot: { members: [didKeyMember(newKey)], deny: [] },
+      snapshot: { members: [peerMember(newKey)], deny: [] },
     })
     expect(reset.event.k).toEqual([newKey])
     expect(await foldReason([icp, reset])).toEqual({
@@ -261,7 +262,7 @@ describe('snapshot members and root keys are disjoint', () => {
       profile,
       gen: 1,
       snapshot: {
-        members: [didKeyMember(newNext)],
+        members: [peerMember(newNext)],
         deny: [],
       },
     })
@@ -277,7 +278,7 @@ describe('snapshot members and root keys are disjoint', () => {
       seed,
       profile,
       gen: 1,
-      snapshot: { members: [didKeyMember(oldKey)], deny: [] },
+      snapshot: { members: [peerMember(oldKey)], deny: [] },
     })
     expect((await foldLog({ did, input: { chain: [icp, reset], events: [] } })).ok).toBe(true)
   })
@@ -286,7 +287,7 @@ describe('snapshot members and root keys are disjoint', () => {
 describe('a snapshot member DID carries its pinned key', () => {
   test('a did:peer:4 member carrying exactly its pinned key folds', async () => {
     const key = edKey(8)
-    const peer = { ...didKeyMember(key), did: peerDID([key]) }
+    const peer = { ...peerMember(key), did: peerDID([key]) }
     const result = await foldLog({
       did,
       input: {
@@ -299,7 +300,7 @@ describe('a snapshot member DID carries its pinned key', () => {
 
   test('a did:peer:4 member carrying two signing keys is refused', async () => {
     const key = edKey(8)
-    const peer = { ...didKeyMember(key), did: peerDID([key, edKey(9)]) }
+    const peer = { ...peerMember(key), did: peerDID([key, edKey(9)]) }
     const rot = await rotate(icp.event, { members: [peer], deny: [] })
     expect(await foldReason([icp, rot])).toEqual({ reason: SNAPSHOT_MEMBER_DID_MISMATCH, index: 1 })
   })
@@ -309,7 +310,7 @@ describe('a snapshot member DID carries its pinned key', () => {
     const peer = peerDID([key])
     for (const memberDID of [`did:key:${edKey(9)}`, getPeer4ShortForm(peer), 'did:web:x', did]) {
       const rot = await rotate(icp.event, {
-        members: [{ ...didKeyMember(key), did: memberDID }],
+        members: [{ ...peerMember(key), did: memberDID }],
         deny: [],
       })
       expect(await foldReason([icp, rot])).toEqual({
@@ -334,7 +335,7 @@ describe('a snapshot member DID carries its pinned key', () => {
 })
 
 describe('a snapshot entry is well formed', () => {
-  const second = didKeyMember(edKey(8))
+  const second = peerMember(edKey(8))
   const cases: Array<[string, StateSnapshot]> = [
     ['a negative lease', { members: [{ ...member, lease: -1 }], deny: [] }],
     ['a fractional lease', { members: [{ ...member, lease: 1.5 }], deny: [] }],
@@ -585,7 +586,7 @@ describe('a reset', () => {
 
 describe('snapshotOf()', () => {
   test('reads every member and denial back out of a state, minus what is dropped', async () => {
-    const second = didKeyMember(edKey(8))
+    const second = peerMember(edKey(8))
     const rot = await rotate(icp.event, {
       members: [member, second],
       deny: ['did:key:zA', 'did:key:zB'],
@@ -647,7 +648,7 @@ describe('validateSnapshot()', () => {
 describe('denialTargetsMember()', () => {
   const key = edKey(8)
   const long = peerDID([key])
-  const peer: MemberEntry = { ...didKeyMember(key), did: long }
+  const peer: MemberEntry = { ...peerMember(key), did: long }
 
   test('matches the pinned key target and the DID, long or short form', () => {
     expect(denialTargetsMember(keyTarget(key), peer)).toBe(true)

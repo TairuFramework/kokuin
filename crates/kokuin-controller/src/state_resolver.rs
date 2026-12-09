@@ -282,3 +282,29 @@ pub fn historic_member_from(
         removed: !current.is_some_and(|member| member.effective),
     })
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EffectiveMember {
+    pub did: String,
+    pub long_form: String,
+    pub key: String,
+    pub add: String,
+    pub lease: f64,
+}
+
+pub fn list_members(head: &KeyState, at: f64) -> Vec<EffectiveMember> {
+    let mut members: Vec<EffectiveMember> = head
+        .members
+        .values()
+        .filter(|member| member.effective && !member.removed && member.entry.lease > at)
+        .map(|member| EffectiveMember {
+            did: normalize_did(&member.entry.did),
+            long_form: member.entry.did.clone(),
+            key: member.entry.key.clone(),
+            add: member.entry.add.clone(),
+            lease: member.entry.lease,
+        })
+        .collect();
+    members.sort_by(|a, b| a.did.cmp(&b.did));
+    members
+}

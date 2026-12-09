@@ -187,7 +187,8 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
   const deviceC = 'did:key:z6MkfriQZgZXhtFA6kFHzuvhLHGRDDNzGRxeLnpKmZzHwUXR'
 
   function memberOf(did: string, add: string): ConformanceMemberEntry {
-    return { did, key: did.slice('did:key:'.length), add, lease: 1_900_000_000 }
+    const key = did.slice('did:key:'.length)
+    return { did: impl.memberPeerDID(key), key, add, lease: 1_900_000_000 }
   }
 
   async function rotate({
@@ -1262,7 +1263,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         ).toBe(0)
       })
 
-      test('an add whose DID is not an Ed25519 did:key or long-form peer carrying its pin is refused', async () => {
+      test('an add whose DID is not a long-form peer carrying its Ed25519 pin is refused', async () => {
         const fresh = impl.memberKeyPair()
         const peer = impl.memberPeerDID(fresh.key)
         const p256 = 'did:key:zDnaerDaTF5BXEavCrfRZEk316dpbLsfPDZ3WJ5hRTPFU2169'

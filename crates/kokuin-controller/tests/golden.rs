@@ -322,5 +322,17 @@ fn deny_set_from_is_public() {
         fold_log(case.input["did"].as_str().expect("did"), &case.input["log"]).expect("folds");
     let denied = deny_set_from(&folded.head);
     assert!(denied.contains("#zSomeRetiredKey"));
-    assert!(denied.contains("did:key:z6MkwAbZAyrnQT7H7zYbTuYgHd3ovMY9xJVsxzWWwoj4ysJR"));
+    let epoch = &case.input["log"]["events"];
+    let revoked = epoch
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| {
+            event["event"]["t"] == "rev"
+                && event["event"]["x"]
+                    .as_str()
+                    .is_some_and(|target| target.starts_with("did:peer:4"))
+        })
+        .unwrap();
+    assert!(denied.contains(revoked["event"]["x"].as_str().unwrap()));
 }

@@ -3,11 +3,10 @@ import type {
   ConformanceSuite,
   ControllerImplementation,
 } from '@kokuin/controller-conformance'
-import { runControllerConformance } from '@kokuin/controller-conformance'
-import { type DIDDoc, encodePeer4 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
+import { runControllerConformance } from '../../controller-conformance/src/index.js'
 import { digestOf } from '../src/canonical.js'
 import { authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
 import {
@@ -30,6 +29,7 @@ import { foldLog, type KeyState } from '../src/fold.js'
 import { encodeKey } from '../src/keys.js'
 import { enumerateProfiles } from '../src/profiles.js'
 import { resolveBranches } from '../src/supersede.js'
+import { memberDID } from './member-fixture.js'
 
 type AuthorityPrivateKeyParams = { seed: Uint8Array; profile: number; gen: number; seq: number }
 type SignEventParams = { event: EventCommon; privateKeys: Array<Uint8Array> }
@@ -56,16 +56,7 @@ function authorityPrivateKey({ seed, profile, gen, seq }: AuthorityPrivateKeyPar
 function memberKeyPair(): { privateKey: Uint8Array; key: string; did: string } {
   const privateKey = ed25519.utils.randomSecretKey()
   const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
-  return { privateKey, key, did: `did:key:${key}` }
-}
-
-function memberPeerDID(key: string): string {
-  const doc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: key }],
-    authentication: ['#key-0'],
-  } as DIDDoc
-  return encodePeer4(doc).longForm
+  return { privateKey, key, did: memberDID(key) }
 }
 
 async function createEpochEvent({
@@ -119,7 +110,7 @@ const implementation = {
   authorityPrivateKey,
   createEpochEvent,
   memberKeyPair,
-  memberPeerDID,
+  memberPeerDID: memberDID,
   signEvent: async ({ event, privateKeys }: SignEventParams) => {
     return await signEvent(
       event,

@@ -1,5 +1,5 @@
 import { nobleCrypto } from '@kokuin/crypto'
-import type { CryptoOptions, DIDMethodResolver } from '@kokuin/token'
+import type { CryptoOptions } from '@kokuin/token'
 
 import type { EpochLimits } from './epoch.js'
 import { DID_PREFIX } from './events.js'
@@ -11,7 +11,7 @@ import {
   isControllerLog,
   isDigestedControllerLog,
 } from './log.js'
-import { type FoldedView, resolverOver } from './state-resolver.js'
+import { type ControllerMethodResolver, type FoldedView, resolverOver } from './state-resolver.js'
 
 const CONTEXT = 'Controller resolver'
 
@@ -20,7 +20,7 @@ export type ControllerResolverOptions = CryptoOptions & {
   history?: LogStore
 }
 
-export type ControllerResolver = DIDMethodResolver & { frozen(): DIDMethodResolver }
+export type ControllerResolver = ControllerMethodResolver & { frozen(): ControllerMethodResolver }
 
 export function createControllerResolver(options: ControllerResolverOptions): ControllerResolver {
   return createControllerResolverWithin(options)
@@ -87,7 +87,7 @@ export function createControllerResolverWithin(
 
   return {
     ...resolverOver(loadView),
-    frozen(): DIDMethodResolver {
+    frozen(): ControllerMethodResolver {
       const views = new Map<string, Promise<FoldedView>>()
       return resolverOver(async (did) => {
         const known = views.get(did)

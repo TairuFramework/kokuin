@@ -184,7 +184,7 @@ fn keeps_member_pins_ed25519_only() {
         for member_field in ["m", "u"] {
             let mut rotate = json!({"v": 1, "t": "rot", "i": did, "g": 0, "s": 1,
             "p": try_digest_of(&event).unwrap(), "k": [ed_key()], "kt": 1,
-            "n": [], "nt": 0, "ka": event["ka"], "m": [{"did": did_key::encode(Algorithm::Ed25519, &[4; 32]).unwrap(),
+            "n": [], "nt": 0, "ka": event["ka"], "m": [{"did": kokuin_token::peer4::encode(&json!({"@context":["https://www.w3.org/ns/did/v1"], "verificationMethod":[{"id":"#key-0","type":"Multikey","publicKeyMultibase":encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[4;32])}], "authentication":["#key-0"]})).unwrap().long_form,
                 "key": pin, "add": "member-add", "lease": 1000}], "d": []});
             if member_field == "u" {
                 rotate["u"] = rotate["m"].take();

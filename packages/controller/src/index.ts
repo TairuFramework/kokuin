@@ -170,6 +170,11 @@ export {
   type ControllerResolverOptions,
   createControllerResolver,
 } from './resolver.js'
+export type {
+  ControllerMethodResolver,
+  EffectiveMember,
+  ListMembersParams,
+} from './state-resolver.js'
 export { EPOCH_SATURATED, MEMBER_NOT_EFFECTIVE, MEMBER_NOT_HISTORIC } from './state-resolver.js'
 export type { ResolveBranchesParams } from './supersede.js'
 export {

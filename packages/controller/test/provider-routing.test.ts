@@ -30,6 +30,7 @@ import { epochHeads, mergeLogs, pruneLog } from '../src/log.js'
 import { enumerateProfiles } from '../src/profiles.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { resolveBranches } from '../src/supersede.js'
+import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(19)
 
@@ -285,7 +286,7 @@ test('all controller builders and identity signers retain the selected provider'
     ...base,
     seed,
     profile: 0,
-    member: { did: `did:key:${key}`, key, lease: 100 },
+    member: { did: memberDID(key), key, lease: 100 },
   })
   await createRenew({ ...base, signer, add: digestOf(add.event), lease: 200 })
   await createRemove({ ...base, signer, add: digestOf(add.event) })

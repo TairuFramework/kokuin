@@ -41,6 +41,7 @@ import { type FoldResult, foldLog } from '../src/fold.js'
 import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createDenialMatcher, denialTargetsMember } from '../src/members.js'
+import { memberDID } from './member-fixture.js'
 
 type RenewParams = { signer: EpochSigner; target: string; lease: number; parents?: Array<string> }
 
@@ -60,7 +61,7 @@ type KeyPair = { privateKey: Uint8Array; key: string; did: string }
 function memberKeyPair(fill: number): KeyPair {
   const privateKey = new Uint8Array(32).fill(fill)
   const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
-  return { privateKey, key, did: `did:key:${key}` }
+  return { privateKey, key, did: memberDID(key) }
 }
 
 function peerDID(key: string): string {
@@ -275,7 +276,7 @@ describe('adding a member', () => {
   test('an add pinning a non-Ed25519 key is refused', async () => {
     const publicKey = p256.getPublicKey(new Uint8Array(32).fill(7))
     const key = encodeMultibase(new Uint8Array([...CODECS.ES256, ...publicKey]))
-    const refused = await add({ did: `did:key:${key}`, key })
+    const refused = await add({ did: memberDID(key), key })
     expect((await reasonsFor([refused])).get(digest(refused))).toBe(ADD_DID_MISMATCH)
   })
 
@@ -294,7 +295,7 @@ describe('adding a member', () => {
     expect(head.next).toEqual([digestOf(rootKeyAt(0, 2))])
     expect(head.recovery).toBe(digestOf(recovery))
     for (const [label, key] of cases) {
-      const refused = await add({ did: `did:key:${key}`, key })
+      const refused = await add({ did: memberDID(key), key })
       expect((await reasonsFor([refused])).get(digest(refused)), label).toBe(ADD_KEY_IS_ROOT)
     }
   })
@@ -627,5 +628,24 @@ describe('the fold-scoped denial matcher', () => {
       }
     }
     expect(matches(getPeer4ShortForm(peer), at(members, 1))).toBe(true)
+  })
+})
+
+test('add with a did:key member is rejected', async () => {
+  const added = await add({ ...d, did: `did:key:${d.key}` })
+  expect((await reasonsFor([added])).get(digest(added))).toBe(ADD_DID_MISMATCH)
+})
+
+test('snapshot with a did:key member is rejected', async () => {
+  const rot = await createRotate({
+    seed,
+    profile,
+    did,
+    prior: inception.event,
+    snapshot: { members: [{ ...memberA, did: `did:key:${memberA.key}` }], deny: [] },
+  })
+  expect(await foldLog({ did, input: { chain: [inception, rot], events: [] } })).toMatchObject({
+    ok: false,
+    reason: 'snapshot member DID does not carry its key',
   })
 })

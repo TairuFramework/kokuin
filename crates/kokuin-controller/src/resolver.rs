@@ -150,6 +150,17 @@ impl Views for FrozenResolver<'_> {
 macro_rules! answers {
     ($type:ty) => {
         impl $type {
+            pub fn list_members(
+                &self,
+                did: &str,
+                at: f64,
+            ) -> Result<Vec<crate::state_resolver::EffectiveMember>, ControllerError> {
+                Ok(crate::state_resolver::list_members(
+                    &self.live(did)?.head,
+                    at,
+                ))
+            }
+
             pub fn signing_key(
                 &self,
                 did: &str,
