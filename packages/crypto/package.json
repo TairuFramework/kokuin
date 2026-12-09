@@ -31,7 +31,8 @@
   },
   "dependencies": {
     "@noble/curves": "catalog:",
-    "@noble/hashes": "catalog:"
+    "@noble/hashes": "catalog:",
+    "@noble/post-quantum": "catalog:"
   },
   "devDependencies": {
     "@kokuin/test-utils": "workspace:^"

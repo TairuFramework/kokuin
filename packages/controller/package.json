@@ -39,6 +39,7 @@
     "@kokuin/token": "workspace:^",
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
+    "@noble/post-quantum": "catalog:",
     "@scure/base": "catalog:",
     "@sozai/bytes": "catalog:",
     "@sozai/json": "catalog:",
