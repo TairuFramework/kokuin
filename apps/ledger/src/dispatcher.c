@@ -11,7 +11,10 @@
 
 int apdu_dispatcher(const command_t *cmd) {
     if (G_context.req_type == REQ_EXPORT_KA_SEED ||
-        G_context.req_type == REQ_SIGN_MESSAGE_REVIEW) {
+        G_context.req_type == REQ_SIGN_MESSAGE_REVIEW ||
+        (G_context.req_type == REQ_SIGN_MESSAGE &&
+         (cmd->cla != CLA || cmd->ins != INS_SIGN_MESSAGE ||
+          cmd->p1 != P1_CONTINUATION))) {
         return io_send_sw(SW_USER_REJECTED);
     }
 

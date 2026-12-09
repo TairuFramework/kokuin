@@ -333,6 +333,22 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
     }
   })
 
+  test('agreement public-key interloper cannot change an accumulating authority signature', async () => {
+    const transport = createSpeculosTransport()
+    const path = encodeDerivationPath(authorityPath({ profile: 2, gen: 3, seq: 4 }))
+    const publicKey = await transport.send(CLA, INS.GET_PUBLIC_KEY, 0, 0, path)
+    expect(await transport.send(CLA, INS.SIGN_MESSAGE, 0, 0x80,
+      new Uint8Array([...path, 1]))).toHaveLength(0)
+    const interloper = await exchangeAPDU(encodeAPDU({ cla: CLA, ins: INS.GET_PUBLIC_KEY,
+      p1: 0, p2: 0, data: encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 })) }))
+    const result = await exchangeAPDU(encodeAPDU({ cla: CLA, ins: INS.SIGN_MESSAGE,
+      p1: 0x80, p2: 0, data: new Uint8Array([2]) }))
+    expect(result.sw).toBe(SW_OK)
+    expect(ed25519.verify(result.data, new Uint8Array([1, 2]), publicKey)).toBe(true)
+    expect([0x6901, SW_USER_REJECTED]).toContain(interloper.sw)
+    expect(interloper.data).toHaveLength(0)
+  })
+
   test('multi-chunk signing still accumulates data before review', async () => {
     const transport = createSpeculosTransport()
     const path = encodeDerivationPath(TEST_PATH)

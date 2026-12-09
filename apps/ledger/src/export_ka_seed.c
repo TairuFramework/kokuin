@@ -12,16 +12,16 @@
 #include "export_ka_seed.h"
 #include "display.h"
 
-static bool is_agreement_path(void) {
-    if (G_context.bip32_path_len != 7 ||
-        G_context.bip32_path[0] != (0x80000000u | 44u) ||
-        G_context.bip32_path[1] != (0x80000000u | 876u) ||
-        G_context.bip32_path[2] != 0x80000000u ||
-        G_context.bip32_path[4] != (0x80000000u | 1u)) {
+static bool is_agreement_path(const uint32_t *path, uint8_t path_len) {
+    if (path_len != 7 ||
+        path[0] != (0x80000000u | 44u) ||
+        path[1] != (0x80000000u | 876u) ||
+        path[2] != 0x80000000u ||
+        path[4] != (0x80000000u | 1u)) {
         return false;
     }
-    for (uint8_t i = 0; i < G_context.bip32_path_len; i++) {
-        if ((G_context.bip32_path[i] & 0x80000000u) == 0) {
+    for (uint8_t i = 0; i < path_len; i++) {
+        if ((path[i] & 0x80000000u) == 0) {
             return false;
         }
     }
@@ -47,7 +47,7 @@ bool export_ka_seed_approved(void) {
         TRY {
             do {
                 G_context.req_type = REQ_NONE;
-                if (!is_agreement_path()) {
+                if (!is_agreement_path(G_context.bip32_path, G_context.bip32_path_len)) {
                     break;
                 }
                 if (derive_ed25519_keys(G_context.bip32_path, G_context.bip32_path_len,
@@ -97,15 +97,17 @@ void export_ka_seed_rejected(void) {
 }
 
 int handler_export_ka_seed(buffer_t *cdata) {
-    explicit_bzero(&G_context, sizeof(G_context));
-    int consumed = parse_bip32_path(cdata->ptr, cdata->size,
-                                    G_context.bip32_path, &G_context.bip32_path_len);
+    uint32_t path[MAX_BIP32_PATH_LEN];
+    uint8_t path_len = 0;
+    int consumed = parse_bip32_path(cdata->ptr, cdata->size, path, &path_len);
     if (consumed < 0 || (size_t) consumed != cdata->size ||
-        !is_agreement_path()) {
-        explicit_bzero(&G_context, sizeof(G_context));
+        !is_agreement_path(path, path_len)) {
         return io_send_sw(SW_INVALID_DATA);
     }
 
+    explicit_bzero(&G_context, sizeof(G_context));
+    memcpy(G_context.bip32_path, path, path_len * sizeof(uint32_t));
+    G_context.bip32_path_len = path_len;
     G_context.req_type = REQ_EXPORT_KA_SEED;
     ui_display_export_ka_seed();
     return 0;

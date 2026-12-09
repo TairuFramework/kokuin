@@ -27,6 +27,8 @@ All components must be hardened (SLIP-0010 Ed25519). Example: `m/44'/876'/0'` en
 Seven-component paths must be authority paths, `m/44'/876'/0'/<profile>'/0'/<gen>'/<seq>'`.
 Agreement nodes cannot be used for Ed25519 signatures or public keys.
 
+During message accumulation, only `SIGN_MESSAGE` continuation chunks are accepted; every other APDU returns `0x6985` and preserves the original path and message. Invalid chunks leave the accumulation unchanged.
+
 While either review is pending, the dispatcher refuses every APDU with `0x6985` without changing the pending context.
 The SDK may refuse the command earlier with `0x6901` (APDU command not allowed).
 SDK UX events remain available to approve or reject the original request.
@@ -46,7 +48,7 @@ SDK UX events remain available to approve or reject the original request.
 | -------- | ------------------------------- |
 | `0x9000` | Success                         |
 | `0x6700` | Wrong data length               |
-| `0x6985` | User rejected or review pending |
+| `0x6985` | User rejected, review pending, or unrelated APDU during message accumulation |
 | `0x6A80` | Invalid data                    |
 | `0x6A82` | App not open                    |
 | `0x6D00` | Unknown INS                     |
