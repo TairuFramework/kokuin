@@ -27,6 +27,8 @@ describe('package exports', () => {
     'IssuerKeyNotFoundError',
     'isIssuerKeyNotFoundError',
     'createIdentity',
+    'createFullIdentity',
+    'isFullIdentity',
     'isKEMIdentity',
     'createSigningIdentityForDID',
     'decodeSignedToken',
@@ -35,6 +37,11 @@ describe('package exports', () => {
   })
 
   it.each([
+    'KeyAgreementIdentity',
+    'createKeyAgreementIdentity',
+    'createKeyAgreementIdentityForDID',
+    'toMontgomerySecret',
+    'isKeyAgreementIdentity',
     'concatKDF',
     'createTokenEncrypter',
     'decryptToken',
@@ -70,4 +77,19 @@ it('exports KEM identity and agreement key types', () => {
   }
   expect(token.isKEMIdentity(identity)).toBe(true)
   expect(params.key).toBe(key.encoded)
+})
+
+it('creates a full identity with signing capability only', async () => {
+  const privateKey = new Uint8Array(32).fill(17)
+  const params: token.CreateFullIdentityParams = { privateKey }
+  const identity: token.FullIdentity = token.createFullIdentity(params)
+  expect(identity.alg).toBe('EdDSA')
+  expect(identity.publicKey).toEqual(token.createSigningIdentity({ privateKey }).publicKey)
+  expect(token.isFullIdentity(identity)).toBe(true)
+  expect(token.isFullIdentity({ id: identity.id })).toBe(false)
+  expect(token.isFullIdentity(token.randomIdentity())).toBe(true)
+  expect(identity).not.toHaveProperty('agreeKey')
+  expect(token.isKEMIdentity(identity)).toBe(false)
+  const signed = await identity.signToken({ payload: { test: true } })
+  expect((await token.verifyToken({ token: signed })).payload.test).toBe(true)
 })

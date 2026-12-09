@@ -38,6 +38,7 @@ export {
   UnresolvableIssuerError,
 } from './did.js'
 export type {
+  CreateFullIdentityParams,
   CreateSigningIdentityForDIDParams,
   CreateSigningIdentityParams,
   DecapsulateParams,
@@ -48,12 +49,15 @@ export type {
 export {
   type CreateIdentityInput,
   type CryptoOptions,
+  createFullIdentity,
   createIdentity,
   createSigningIdentity,
   createSigningIdentityForDID,
+  type FullIdentity,
   type Identity,
   type IdentityKeySpec,
   type IdentityProvider,
+  isFullIdentity,
   isKEMIdentity,
   isOwnIdentity,
   isSigningIdentity,

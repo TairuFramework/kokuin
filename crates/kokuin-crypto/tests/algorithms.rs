@@ -231,3 +231,15 @@ fn x_wing_prefix_does_not_overlap() {
         assert!(!other.starts_with(prefix));
     }
 }
+
+#[test]
+fn rejects_former_x25519_agreement_multicodec() {
+    let encoded = [&[0xec, 0x01][..], &[0; 32]].concat();
+    assert!(!AGREEMENT_ALGORITHMS.iter().any(|algorithm| {
+        let descriptor = algorithm.descriptor();
+        encoded
+            .strip_prefix(descriptor.multicodec)
+            .is_some_and(|key| key.len() == descriptor.public_key_length)
+    }));
+    assert_eq!(split_multicodec(SIGNATURE_ALGORITHMS, &encoded), None);
+}

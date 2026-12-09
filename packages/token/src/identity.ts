@@ -92,7 +92,9 @@ export function isKEMIdentity(value: unknown): value is KEMIdentity {
   )
 }
 
-export type OwnIdentity = SigningIdentity & { privateKey: Uint8Array }
+export type FullIdentity = SigningIdentity
+
+export type OwnIdentity = FullIdentity & { privateKey: Uint8Array }
 
 export type IdentityProvider<TValue extends SigningIdentity = SigningIdentity> = {
   provideIdentity(keyID: string): Promise<TValue>
@@ -106,8 +108,12 @@ export function isSigningIdentity(identity: Identity): identity is SigningIdenti
   )
 }
 
+export function isFullIdentity(identity: Identity): identity is FullIdentity {
+  return isSigningIdentity(identity)
+}
+
 export function isOwnIdentity(identity: Identity): identity is OwnIdentity {
-  return isSigningIdentity(identity) && 'privateKey' in identity
+  return isFullIdentity(identity) && 'privateKey' in identity
 }
 
 export type CreateSigningIdentityForDIDParams = {
@@ -195,9 +201,15 @@ export function createSigningIdentity({
   })
 }
 
+export type CreateFullIdentityParams = { privateKey: Uint8Array } & CryptoOptions
+
+export function createFullIdentity(params: CreateFullIdentityParams): FullIdentity {
+  return createSigningIdentity(params)
+}
+
 export function randomIdentity(options: CryptoOptions = {}): OwnIdentity {
   const privateKey = ed25519.utils.randomSecretKey()
-  return { ...createSigningIdentity({ ...options, privateKey }), privateKey }
+  return { ...createFullIdentity({ ...options, privateKey }), privateKey }
 }
 
 export type KeyPurpose = 'sig' | 'kem'
