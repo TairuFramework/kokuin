@@ -1,6 +1,6 @@
 import { encapsulateTo } from '@kokuin/jwe'
 import { createIdentity, getAgreementKey } from '@kokuin/token'
-import { fromB64U, toB64, toB64U } from '@sozai/codec'
+import { fromB64, toB64 } from '@sozai/codec'
 import { createRuntime } from '@sozai/runtime'
 import { describe, expect, test } from 'vitest'
 
@@ -79,8 +79,9 @@ describe('suite 1 wrapping', () => {
       },
     })
     if (descriptor == null) throw new Error('missing descriptor')
-    expect(encOf(descriptor)).toMatch(/^[A-Za-z0-9_-]+$/)
-    expect(fromB64U(encOf(descriptor))).toHaveLength(1120)
+    const enc = fromB64(encOf(descriptor))
+    expect(encOf(descriptor)).toBe(toB64(enc))
+    expect(fromB64(encOf(descriptor))).toHaveLength(1120)
   })
 
   test.each(['key', 'enc'])('changing params.%s fails unwrap through AAD', async (field) => {
@@ -89,7 +90,7 @@ describe('suite 1 wrapping', () => {
     const descriptor = wrapped.descriptors[0]
     if (descriptor == null) throw new Error('missing descriptor')
     const secret = await identity.decapsulate({
-      enc: fromB64U(encOf(descriptor)),
+      enc: fromB64(encOf(descriptor)),
       key: String(descriptor.params.key),
     })
     await expect(
@@ -101,7 +102,7 @@ describe('suite 1 wrapping', () => {
             ...descriptor,
             params: {
               ...descriptor.params,
-              [field]: field === 'enc' ? toB64U(new Uint8Array(1120)) : 'altered-key',
+              [field]: field === 'enc' ? toB64(new Uint8Array(1120)) : 'altered-key',
             },
           },
         ],
@@ -131,10 +132,10 @@ describe('suite 1 wrapping', () => {
     if (descriptor == null) {
       throw new Error('wrap produced no descriptor')
     }
-    const bytes = fromB64U(encOf(descriptor))
+    const bytes = fromB64(encOf(descriptor))
     bytes[0] = (bytes[0] ?? 0) ^ 0x01
     const tampered: Array<FactorDescriptor> = [
-      { ...descriptor, params: { ...descriptor.params, enc: toB64U(bytes) } },
+      { ...descriptor, params: { ...descriptor.params, enc: toB64(bytes) } },
     ]
 
     await expect(

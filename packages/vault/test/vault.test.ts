@@ -2,7 +2,7 @@ import { encapsulateTo } from '@kokuin/jwe'
 import { createIdentity } from '@kokuin/token'
 import type * as Aes from '@noble/ciphers/aes.js'
 import { gcm } from '@noble/ciphers/aes.js'
-import { fromB64U } from '@sozai/codec'
+import { fromB64 } from '@sozai/codec'
 import { createRuntime } from '@sozai/runtime'
 import { describe, expect, test, vi } from 'vitest'
 
@@ -226,7 +226,7 @@ describe('vault crypto', () => {
     const { enc, key } = wrapped.descriptors[0]?.params ?? {}
     if (typeof enc !== 'string' || typeof key !== 'string')
       throw new Error('missing KEM parameters')
-    expect(await identity.decapsulate({ enc: fromB64U(enc), key })).toHaveLength(32)
+    expect(await identity.decapsulate({ enc: fromB64(enc), key })).toHaveLength(32)
     const shared = await encapsulateTo({ recipient: recipientDID })
     expect(await identity.decapsulate({ enc: shared.enc, key: shared.key })).toEqual(
       shared.sharedSecret,

@@ -6,7 +6,7 @@ import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { concatBytes } from '@noble/hashes/utils.js'
-import { fromB64, fromB64U, fromUTF, toB64, toB64U } from '@sozai/codec'
+import { fromB64, fromUTF, toB64 } from '@sozai/codec'
 import { canonicalStringify } from '@sozai/json'
 import type { Runtime } from '@sozai/runtime'
 
@@ -178,7 +178,7 @@ async function didFactorSecretForSender({
 
   return {
     secret: sharedSecret,
-    params: { recipient: recipientDID, key, enc: toB64U(enc) },
+    params: { recipient: recipientDID, key, enc: toB64(enc) },
   }
 }
 
@@ -292,7 +292,7 @@ async function didFactorSecretForRecipient(
     throw new VaultTampered({ message: 'did factor descriptor carries no key or enc' })
   }
 
-  return await identity.decapsulate({ enc: fromB64U(enc), key })
+  return await identity.decapsulate({ enc: fromB64(enc), key })
 }
 
 const suite1: VaultSuite = {

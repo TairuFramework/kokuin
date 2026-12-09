@@ -76,7 +76,7 @@ describe('byte compatibility', () => {
     const descriptors = [
       {
         kind: 'did',
-        params: { recipient: identity.longForm, key: agreement.encoded, enc: toB64U(enc) },
+        params: { recipient: identity.longForm, key: agreement.encoded, enc: toB64(enc) },
       },
       { kind: 'passphrase', params: { salt: toB64(salt), ...cost } },
       { kind: 'pin', params: { salt: toB64(pinSalt), ...cost } },
