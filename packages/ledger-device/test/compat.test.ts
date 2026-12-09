@@ -68,8 +68,8 @@ describe('HD keystore + Ledger identity cross-compatibility', () => {
     const hdStore = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
     const ledgerProvider = createLedgerIdentityProvider({ transport: createHDMockTransport(SEED) })
 
-    const hdIdentity = await hdStore.provideIdentity('0')
-    const ledgerIdentity = await ledgerProvider.provideIdentity('0')
+    const hdIdentity = await hdStore.provideIdentity('2')
+    const ledgerIdentity = await ledgerProvider.provideIdentity('2')
 
     expect(hdIdentity.id).toBe(ledgerIdentity.id)
   })
@@ -78,8 +78,8 @@ describe('HD keystore + Ledger identity cross-compatibility', () => {
     const hdStore = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
     const ledgerProvider = createLedgerIdentityProvider({ transport: createHDMockTransport(SEED) })
 
-    const hdIdentity = await hdStore.provideIdentity('0')
-    const ledgerIdentity = await ledgerProvider.provideIdentity('0')
+    const hdIdentity = await hdStore.provideIdentity('2')
+    const ledgerIdentity = await ledgerProvider.provideIdentity('2')
 
     const hdToken = await hdIdentity.signToken({ payload: { source: 'hd' } })
     const ledgerToken = await ledgerIdentity.signToken({ payload: { source: 'ledger' } })
@@ -95,10 +95,10 @@ describe('HD keystore + Ledger identity cross-compatibility', () => {
   })
 
   test('both identities are sign-only', async () => {
-    const hdIdentity = await HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC }).provideIdentity('0')
+    const hdIdentity = await HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC }).provideIdentity('2')
     const ledgerIdentity = await createLedgerIdentityProvider({
       transport: createHDMockTransport(SEED),
-    }).provideIdentity('0')
+    }).provideIdentity('2')
     for (const identity of [hdIdentity, ledgerIdentity]) {
       expect('decapsulate' in identity).toBe(false)
       expect(typeof identity.signToken).toBe('function')

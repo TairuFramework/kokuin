@@ -44,6 +44,14 @@ export type AgreementSeedSource = {
   exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array>
 }
 
+export function assertAgreementIndexes(params: AgreementPathParams): void {
+  for (const value of [params.profile, params.gen, params.seq]) {
+    if (!Number.isInteger(value) || value < 0 || value >= 0x80000000) {
+      throw new Error('Invalid agreementPath index')
+    }
+  }
+}
+
 export function agreementPath({ seq, gen, profile }: AgreementPathParams): string {
   assertIndex('gen', gen)
   assertIndex('seq', seq)

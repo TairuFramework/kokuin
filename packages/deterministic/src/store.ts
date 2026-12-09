@@ -2,6 +2,7 @@ import {
   type AgreementPathParams,
   type AgreementSeedSource,
   agreementPath,
+  assertAgreementIndexes,
   deriveKeyMaterial,
 } from '@kokuin/controller'
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
@@ -66,11 +67,7 @@ export class HDKeyStore
   }
 
   async exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array> {
-    for (const value of [params.profile, params.gen, params.seq]) {
-      if (!Number.isInteger(value) || value < 0 || value >= 0x80000000) {
-        throw new Error('Invalid agreementPath index')
-      }
-    }
+    assertAgreementIndexes(params)
     return deriveKeyMaterial({ seed: this.#seed, path: agreementPath(params), alg: 'X-Wing' })
   }
 

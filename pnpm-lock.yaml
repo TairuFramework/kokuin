@@ -455,15 +455,15 @@ importers:
       '@kokuin/controller-conformance':
         specifier: workspace:^
         version: link:../controller-conformance
-      '@kokuin/deterministic':
-        specifier: workspace:^
-        version: link:../deterministic
       '@kokuin/jwe':
         specifier: workspace:^
         version: link:../jwe
       '@kokuin/test-utils':
         specifier: workspace:^
         version: link:../test-utils
+      '@scure/bip39':
+        specifier: 'catalog:'
+        version: 2.4.0
 
   packages/controller-conformance: {}
 
@@ -599,6 +599,9 @@ importers:
 
   packages/deterministic:
     dependencies:
+      '@kokuin/controller':
+        specifier: workspace:^
+        version: link:../controller
       '@kokuin/crypto':
         specifier: workspace:^
         version: link:../crypto
@@ -624,6 +627,9 @@ importers:
       '@kokuin/keystore-conformance':
         specifier: workspace:^
         version: link:../keystore-conformance
+      '@noble/post-quantum':
+        specifier: 'catalog:'
+        version: 0.7.1
 
   packages/electron:
     dependencies:
@@ -725,6 +731,9 @@ importers:
 
   packages/ledger-device:
     dependencies:
+      '@kokuin/controller':
+        specifier: workspace:^
+        version: link:../controller
       '@kokuin/otel':
         specifier: workspace:^
         version: link:../otel
@@ -1230,6 +1239,10 @@ importers:
         version: 26.6.11
 
   tests/ledger:
+    dependencies:
+      '@kokuin/controller':
+        specifier: workspace:^
+        version: link:../../packages/controller
     devDependencies:
       '@kokuin/deterministic':
         specifier: workspace:^

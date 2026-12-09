@@ -981,10 +981,10 @@ async function memberCases(): Promise<Array<Case>> {
       member: { did: member.did, key: member.key, lease: lease },
     })
   }
-  const member = await device('0')
+  const member = await device('5')
   const added = await addOf(member)
   const add = digestOf(added.event)
-  const peer = await device('1', 'peer')
+  const peer = await device('6', 'peer')
   const peerAdded = await addOf(peer)
   const peerAdd = digestOf(peerAdded.event)
   const classical = await device('4', 'key')

@@ -2,6 +2,7 @@ import {
   type AgreementPathParams,
   type AgreementSeedSource,
   agreementPath,
+  assertAgreementIndexes,
 } from '@kokuin/controller'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import type { SigningIdentitySignTokenParams } from '@kokuin/token'
@@ -166,11 +167,7 @@ export function createLedgerIdentityProvider({
   }
 
   async function exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array> {
-    for (const value of [params.profile, params.gen, params.seq]) {
-      if (!Number.isInteger(value) || value < 0 || value >= 0x80000000) {
-        throw new Error('Invalid agreementPath index')
-      }
-    }
+    assertAgreementIndexes(params)
     const response = await sendAPDU({
       transport,
       ins: INS.EXPORT_KA_SEED,

@@ -1,4 +1,10 @@
-import { agreementPath, deriveKeyMaterial, deriveKeyPair } from '@kokuin/controller'
+import {
+  agreementPath,
+  authorityPath,
+  deriveKeyMaterial,
+  deriveKeyPair,
+  recoveryPath,
+} from '@kokuin/controller'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import { mnemonicToSeedSync } from '@scure/bip39'
 import { describe, expect, test } from 'vitest'
@@ -43,14 +49,22 @@ describe('agreement seed export', () => {
     }
   })
 
-  test('separates agreement material from signing keys and exposes only one export method', async () => {
+  test('separates agreement material and refuses raw controller material through every accessor', async () => {
     const store = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
     const exported = await store.exportAgreementSeed(params)
-    for (const keyID of ['0', '1', "m/44'/876'/5'", agreementPath(params)]) {
-      expect(await store.provideIdentity(keyID)).toBeDefined()
+    for (const keyID of ['2', '3', "m/44'/876'/5'"]) {
       expect(exported).not.toEqual(await store.entry(keyID).provideAsync())
     }
-    expect(exported).not.toEqual(seed)
+    expect(exported).not.toEqual(seed.slice(0, 32))
+    expect(exported).not.toEqual(
+      deriveKeyMaterial({ seed, path: agreementPath(params), alg: 'EdDSA' }),
+    )
+    for (const keyID of ['m', authorityPath(params), agreementPath(params), recoveryPath(2)]) {
+      expect(() => store.entry(keyID)).toThrow(/reserved for controller derivation/)
+      await expect(store.provideIdentity(keyID)).rejects.toThrow(
+        /reserved for controller derivation/,
+      )
+    }
     expect(Object.keys(store)).toEqual([])
     expect(Object.getOwnPropertyNames(HDKeyStore.prototype).sort()).toEqual([
       'constructor',

@@ -10,21 +10,21 @@ const SEED = Uint8Array.from(
 
 describe('HDKeyEntry', () => {
   test('keyID is the caller’s keyID, not the path', () => {
-    const entry = new HDKeyEntry({ seed: SEED, keyID: '0', path: "m/44'/876'/0'" })
-    expect(entry.keyID).toBe('0')
-    expect(entry.path).toBe("m/44'/876'/0'")
+    const entry = new HDKeyEntry({ seed: SEED, keyID: '2', path: "m/44'/876'/2'" })
+    expect(entry.keyID).toBe('2')
+    expect(entry.path).toBe("m/44'/876'/2'")
   })
 
   test('getAsync() returns derived private key', async () => {
-    const entry = new HDKeyEntry({ seed: SEED, keyID: '0', path: "m/44'/876'/0'" })
+    const entry = new HDKeyEntry({ seed: SEED, keyID: '2', path: "m/44'/876'/2'" })
     const key = await entry.getAsync()
     expect(key).toBeInstanceOf(Uint8Array)
     expect(key?.length).toBe(32)
-    expect(key).toEqual(derivePrivateKey({ seed: SEED, path: "m/44'/876'/0'" }))
+    expect(key).toEqual(derivePrivateKey({ seed: SEED, path: "m/44'/876'/2'" }))
   })
 
   test('provideAsync() returns same key as getAsync()', async () => {
-    const entry = new HDKeyEntry({ seed: SEED, keyID: '0', path: "m/44'/876'/0'" })
+    const entry = new HDKeyEntry({ seed: SEED, keyID: '2', path: "m/44'/876'/2'" })
     const a = await entry.getAsync()
     const b = await entry.provideAsync()
     expect(a).toEqual(b)
@@ -48,9 +48,9 @@ describe('HDKeyStore', () => {
 
   test('entry() returns HDKeyEntry for index', async () => {
     const store = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
-    const entry = store.entry('0')
-    expect(entry.keyID).toBe('0')
-    expect(entry.path).toBe("m/44'/876'/0'")
+    const entry = store.entry('2')
+    expect(entry.keyID).toBe('2')
+    expect(entry.path).toBe("m/44'/876'/2'")
     const key = await entry.provideAsync()
     expect(key.length).toBe(32)
   })
@@ -63,18 +63,18 @@ describe('HDKeyStore', () => {
 
   test('same keyID returns same entry', () => {
     const store = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
-    const a = store.entry('0')
-    const b = store.entry('0')
+    const a = store.entry('2')
+    const b = store.entry('2')
     expect(a).toBe(b)
   })
 
   test('index and full-path aliases of the same derivation are distinct entries with own keyID', async () => {
     const store = HDKeyStore.fromSeed({ seed: SEED })
-    const byIndex = store.entry('0')
-    const byPath = store.entry("m/44'/876'/0'")
+    const byIndex = store.entry('2')
+    const byPath = store.entry("m/44'/876'/2'")
     expect(byIndex).not.toBe(byPath)
-    expect(byIndex.keyID).toBe('0')
-    expect(byPath.keyID).toBe("m/44'/876'/0'")
+    expect(byIndex.keyID).toBe('2')
+    expect(byPath.keyID).toBe("m/44'/876'/2'")
     expect(byIndex.path).toBe(byPath.path)
     expect(await byIndex.provideAsync()).toEqual(await byPath.provideAsync())
   })

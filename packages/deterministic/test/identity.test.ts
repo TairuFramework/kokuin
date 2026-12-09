@@ -10,28 +10,28 @@ const MNEMONIC =
 describe('HDKeyStore as IdentityProvider', () => {
   test('provideIdentity() returns SigningIdentity', async () => {
     const store = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
-    const identity = await store.provideIdentity('0')
+    const identity = await store.provideIdentity('2')
     expect(identity.id).toMatch(/^did:key:z/)
     expect(isSigningIdentity(identity)).toBe(true)
   })
 
   test('same keyID produces same DID', async () => {
     const store = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
-    const a = await store.provideIdentity('0')
-    const b = await store.provideIdentity('0')
+    const a = await store.provideIdentity('2')
+    const b = await store.provideIdentity('2')
     expect(a.id).toBe(b.id)
   })
 
   test('different keyID produces different DID', async () => {
     const store = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
-    const a = await store.provideIdentity('0')
-    const b = await store.provideIdentity('1')
+    const a = await store.provideIdentity('2')
+    const b = await store.provideIdentity('3')
     expect(a.id).not.toBe(b.id)
   })
 
   test('identity can sign and verify tokens', async () => {
     const store = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
-    const identity = await store.provideIdentity('0')
+    const identity = await store.provideIdentity('2')
     const token = await identity.signToken({ payload: { data: 'test' } })
     expect(token.payload.iss).toBe(identity.id)
     const verified = await verifyToken({ token: `${token.data}.${token.signature}` })
@@ -39,15 +39,15 @@ describe('HDKeyStore as IdentityProvider', () => {
   })
 
   test('full identities are sign-only', async () => {
-    const identity = await HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC }).provideIdentity('0')
+    const identity = await HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC }).provideIdentity('2')
     expect('decapsulate' in identity).toBe(false)
   })
 
   test('same mnemonic produces same identity', async () => {
     const a = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
     const b = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
-    const idA = await a.provideIdentity('0')
-    const idB = await b.provideIdentity('0')
+    const idA = await a.provideIdentity('2')
+    const idB = await b.provideIdentity('2')
     expect(idA.id).toBe(idB.id)
   })
 })
@@ -63,6 +63,6 @@ test('all deterministic factories capture the signing provider', async () => {
   ]
   options.crypto = { ...nobleCrypto }
   for (const store of stores)
-    await (await store.provideIdentity('0')).signToken({ payload: { value: 1 } })
+    await (await store.provideIdentity('2')).signToken({ payload: { value: 1 } })
   expect(sign).toHaveBeenCalledTimes(3)
 })

@@ -6,7 +6,7 @@ const DEFAULT_BASE_PATH = "44'/876'"
 
 describe('resolveDerivationPath()', () => {
   test('resolves numeric index to full path', () => {
-    expect(resolveDerivationPath({ keyID: '0', basePath: DEFAULT_BASE_PATH })).toBe("m/44'/876'/0'")
+    expect(resolveDerivationPath({ keyID: '2', basePath: DEFAULT_BASE_PATH })).toBe("m/44'/876'/2'")
   })
 
   test('resolves string index to full hardened path', () => {
@@ -24,18 +24,20 @@ describe('resolveDerivationPath()', () => {
   })
 
   test('rejects a non-hardened segment — SLIP-0010 ed25519 has no public derivation', () => {
-    expect(() => resolveDerivationPath({ keyID: "m/44'/876/0'" })).toThrow(/hardened/)
+    expect(() => resolveDerivationPath({ keyID: "m/44'/876/2'" })).toThrow(/hardened/)
     expect(() => resolveDerivationPath({ keyID: "m/44'/876'/0" })).toThrow(/hardened/)
-    expect(() => resolveDerivationPath({ keyID: 'm/0' })).toThrow(/hardened/)
+    expect(() => resolveDerivationPath({ keyID: 'm/2' })).toThrow(/hardened/)
   })
 
   test('accepts hardened segments with either notation', () => {
-    expect(resolveDerivationPath({ keyID: "m/44'/876'/0'" })).toBe("m/44'/876'/0'")
-    expect(resolveDerivationPath({ keyID: 'm/44h/876h/0h' })).toBe('m/44h/876h/0h')
+    expect(resolveDerivationPath({ keyID: "m/44'/876'/2'" })).toBe("m/44'/876'/2'")
+    expect(resolveDerivationPath({ keyID: 'm/44h/876h/2h' })).toBe('m/44h/876h/2h')
   })
 
-  test('accepts the bare master path', () => {
-    expect(resolveDerivationPath({ keyID: 'm' })).toBe('m')
+  test('rejects the bare master path', () => {
+    expect(() => resolveDerivationPath({ keyID: 'm' })).toThrow(
+      /reserved for controller derivation/,
+    )
   })
 })
 
@@ -51,20 +53,20 @@ describe('derivePrivateKey()', () => {
   })
 
   test('derives child key at path', () => {
-    const key = derivePrivateKey({ seed, path: "m/0'" })
+    const key = derivePrivateKey({ seed, path: "m/2'" })
     expect(key).toBeInstanceOf(Uint8Array)
     expect(key.length).toBe(32)
   })
 
   test('same seed + path produces same key', () => {
-    const a = derivePrivateKey({ seed, path: "m/44'/876'/0'" })
-    const b = derivePrivateKey({ seed, path: "m/44'/876'/0'" })
+    const a = derivePrivateKey({ seed, path: "m/44'/876'/2'" })
+    const b = derivePrivateKey({ seed, path: "m/44'/876'/2'" })
     expect(a).toEqual(b)
   })
 
   test('different paths produce different keys', () => {
-    const a = derivePrivateKey({ seed, path: "m/44'/876'/0'" })
-    const b = derivePrivateKey({ seed, path: "m/44'/876'/1'" })
+    const a = derivePrivateKey({ seed, path: "m/44'/876'/2'" })
+    const b = derivePrivateKey({ seed, path: "m/44'/876'/3'" })
     expect(a).not.toEqual(b)
   })
 })

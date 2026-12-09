@@ -29,6 +29,8 @@ See [provider adoption](../../docs/reference/crypto-provider.md) for selection, 
 
 ## Agreement seed export
 
-`HDKeyStore.exportAgreementSeed({ profile, gen, seq })` exports the 32-byte X-Wing seed at the controller agreement path, identical to the Ledger export for the same mnemonic. Each index must be a non-negative integer below `0x80000000`. The path is independent of the store’s signing `basePath`.
+`HDKeyStore.exportAgreementSeed({ profile, gen, seq })` exports the 32-byte X-Wing seed at the controller agreement path, identical to the Ledger export for the same mnemonic. Each index must be a non-negative integer below `0x80000000`. The path is independent of the store's signing `basePath`.
 
-Use the seed to initialise X-Wing key generation. This method accepts only agreement indexes and does not export the master seed, derivation nodes, or authority or recovery material.
+Use the seed to initialise X-Wing key generation. The store refuses `entry()` and `provideIdentity()` access to `m`, `m/44'`, `m/44'/876'`, and both controller subtrees `m/44'/876'/0'` and `m/44'/876'/1'`, including descendants, custom base paths and hardened `h` aliases. Default signing keyIDs start at `2`. Agreement export derives internally and remains available.
+
+The store never exports its root derivation seed or the raw SLIP-10 nodes from which controller keys are derived. Signing entries outside the reserved paths still expose raw signing keys through `getAsync()` and `provideAsync()`.

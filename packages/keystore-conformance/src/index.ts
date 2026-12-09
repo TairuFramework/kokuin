@@ -212,7 +212,7 @@ export function signingIdentityConformanceCases(
     {
       name: 'full identities are sign-only',
       async run() {
-        const identity = await provider.provideIdentity('0')
+        const identity = await provider.provideIdentity('2')
         assert(typeof identity.signToken === 'function', 'identity cannot sign')
         assert(!('decapsulate' in identity), 'identity must be sign-only')
       },

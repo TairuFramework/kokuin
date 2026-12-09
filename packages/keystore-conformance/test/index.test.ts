@@ -225,7 +225,14 @@ test('full identities are sign-only', async () => {
       throw new Error('unused')
     },
   }
-  await runAll(signingIdentityConformanceCases({ provideIdentity: async () => identity }))
+  await runAll(
+    signingIdentityConformanceCases({
+      provideIdentity: async (keyID) => {
+        expect(keyID).toBe('2')
+        return identity
+      },
+    }),
+  )
   await expect(
     runAll(
       signingIdentityConformanceCases({

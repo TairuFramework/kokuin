@@ -20,6 +20,7 @@ export type {
 } from './derivation.js'
 export {
   agreementPath,
+  assertAgreementIndexes,
   authorityPath,
   deriveKeyMaterial,
   deriveKeyPair,
