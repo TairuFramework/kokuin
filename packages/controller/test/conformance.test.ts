@@ -3,10 +3,10 @@ import type {
   ConformanceSuite,
   ControllerImplementation,
 } from '@kokuin/controller-conformance'
+import { runControllerConformance } from '@kokuin/controller-conformance'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
-import { runControllerConformance } from '../../controller-conformance/src/index.js'
 import { digestOf } from '../src/canonical.js'
 import { authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
 import {
