@@ -1,6 +1,7 @@
 import { canonicalStringify } from '@sozai/json'
 import { describe, expect, it, vi } from 'vitest'
 
+import { createIdentity, MAX_PEER4_LONG_FORM_LENGTH } from '../src/index.js'
 import * as multibase from '../src/multibase.js'
 import {
   assertDocWithinMaxSize,
@@ -14,6 +15,12 @@ import {
   validateDIDDoc,
   validatePeer4LongForm,
 } from '../src/peer4.js'
+import {
+  DEFAULT_MAX_DOC_SIZE,
+  getPeer4MaxEncodedDocLength,
+  PEER4_MAX_HASH_ENCODED,
+  PEER4_PREFIX,
+} from '../src/peer4-limits.js'
 
 describe('validateDIDDoc', () => {
   it('accepts a minimal valid doc', () => {
@@ -212,7 +219,7 @@ describe('decodePeer4', () => {
 })
 
 describe('decodePeer4 bounds', () => {
-  const maxEncoded = Math.ceil((4 * 1024 + 2) * 1.3658) + 8
+  const maxEncoded = getPeer4MaxEncodedDocLength()
 
   const validDoc: DIDDoc = {
     '@context': ['https://www.w3.org/ns/did/v1'],
@@ -225,6 +232,39 @@ describe('decodePeer4 bounds', () => {
     keyAgreement: ['#key-1'],
     assertionMethod: ['#key-2'],
   }
+
+  it('decodes a document at the default byte bound within the exported DID bound', () => {
+    const boundedDoc = { ...validDoc, label: '' }
+    boundedDoc.label = 'x'.repeat(
+      DEFAULT_MAX_DOC_SIZE - Buffer.byteLength(canonicalStringify(boundedDoc)),
+    )
+    expect(Buffer.byteLength(canonicalStringify(boundedDoc))).toBe(DEFAULT_MAX_DOC_SIZE)
+    const { longForm } = encodePeer4(boundedDoc)
+    expect(longForm.length).toBeLessThanOrEqual(MAX_PEER4_LONG_FORM_LENGTH)
+    expect(decodePeer4({ longForm }).doc).toEqual(boundedDoc)
+  })
+
+  it('passes the decoder length gates at the exported bound', () => {
+    const hash = `z${'1'.repeat(PEER4_MAX_HASH_ENCODED - 1)}`
+    const encodedDoc = `z${'1'.repeat(maxEncoded - 1)}`
+    const longForm = `${PEER4_PREFIX}${hash}:${encodedDoc}`
+    expect(longForm.length).toBe(MAX_PEER4_LONG_FORM_LENGTH)
+    expect(() => decodePeer4({ longForm })).toThrow('did:peer:4 hash mismatch')
+    expect(() => decodePeer4({ longForm: `${longForm}1` })).toThrow(/encoded doc too large/)
+  })
+
+  it('bounds a real EdDSA and X-Wing long form', async () => {
+    const identity = await createIdentity({
+      didMethod: 'peer:4',
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+      ],
+    })
+    expect(identity.longForm.length).toBeGreaterThan(1024)
+    expect(identity.longForm.length).toBeLessThanOrEqual(MAX_PEER4_LONG_FORM_LENGTH)
+    expect(decodePeer4({ longForm: identity.longForm }).doc).toEqual(identity.doc)
+  })
 
   it('rejects an oversized hash segment before decoding it', () => {
     const longForm = `did:peer:4z${'0'.repeat(70)}:z6MkAbc`

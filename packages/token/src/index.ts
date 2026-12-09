@@ -110,6 +110,7 @@ export {
   validatePeer4LongForm,
 } from './peer4.js'
 export { createPeer4DocumentMethod, type Peer4DocumentLoader } from './peer4-documents.js'
+export { MAX_PEER4_LONG_FORM_LENGTH } from './peer4-limits.js'
 export { MEMBER_PIN_ALGORITHMS } from './policy.js'
 export {
   type CreateSignedHeaderValidatorParams,
