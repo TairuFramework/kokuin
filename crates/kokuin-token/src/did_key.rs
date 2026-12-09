@@ -80,7 +80,7 @@ mod tests {
         let unknown = format!("did:key:z{}", base58_encode(&[0xec, 0x01, 1, 2]).unwrap());
         assert_eq!(error(&unknown), "Unsupported DID signature codec");
         assert_eq!(
-            encode(SignatureAlgorithm::Ed25519, &[1; 2047]),
+            encode(SignatureAlgorithm::Ed25519, &[1; 4097]),
             Err(TokenError::invalid("invalid length"))
         );
     }

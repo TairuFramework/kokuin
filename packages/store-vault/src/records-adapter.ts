@@ -22,6 +22,7 @@ import {
   assertDomain,
   boundAdapters,
   checked,
+  copyPersistenceParams,
   decision,
   deleteCopies,
   GET_MANY_CHUNK,
@@ -237,12 +238,7 @@ export function makeAdapter(bound: Bound): RecordStoreAdapter {
                 recordMeta: op.claim.meta,
                 ...bound.params,
               })
-        await db
-          .deleteFrom('vault_records')
-          .where('type', '=', record.type)
-          .where('owner', '=', record.owner)
-          .where('id', '=', record.id)
-          .execute()
+        await deleteCopies({ bound, key: record, opHashes: previousRows.map((row) => row.op_hash) })
 
         await projection(record, decoded, bound)
       } else {
@@ -259,15 +255,20 @@ export function makeAdapter(bound: Bound): RecordStoreAdapter {
           })
           .map((row) => row.op_hash)
 
-        if (dropped.length > 0) await deleteCopies(db, record, dropped)
+        if (dropped.length > 0) await deleteCopies({ bound, key: record, opHashes: dropped })
       }
 
-      if (keepHash === record.opHash)
-        await db
+      if (keepHash === record.opHash) {
+        const row = values(record, op, bound)
+        const inserted = await db
           .insertInto('vault_records')
-          .values(values(record, op, bound))
+          .values(row)
           .onConflict((oc) => oc.columns(['type', 'owner', 'id', 'op_hash']).doNothing())
-          .execute()
+          .executeTakeFirstOrThrow()
+
+        if (inserted.numInsertedOrUpdatedRows !== 0n)
+          await bound.params.copyPersistence?.storeCopy(copyPersistenceParams(row, bound))
+      }
 
       const claimed = await upsertReplicatedDecision(db, {
         type: record.type,
@@ -308,7 +309,7 @@ export function makeAdapter(bound: Bound): RecordStoreAdapter {
         .filter(({ op }) => op?.issuer === signerDID)
         .map(({ copy }) => copy.opHash)
 
-      if (dropped.length > 0) await deleteCopies(db, key, dropped)
+      if (dropped.length > 0) await deleteCopies({ bound, key, opHashes: dropped })
     },
   }
 

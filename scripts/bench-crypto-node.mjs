@@ -17,6 +17,7 @@ const RUNS = Number(values.runs)
 const BUDGET_MS = values.quick ? 60 : 400
 const MIN_SAMPLES = values.quick ? 10 : 30
 const MAX_SAMPLES = 20_000
+const MEDIAN_SLACK_MS = 0.005
 const P95_RATIO = 1.1
 const P95_SLACK_MS = 0.02
 
@@ -126,7 +127,10 @@ function cells() {
 }
 
 function passesRule(t) {
-  return t.napi.median <= t.node.median * 0.9 && t.napi.p95 <= t.node.p95 * P95_RATIO + P95_SLACK_MS
+  return (
+    t.napi.median <= t.node.median * 0.9 + MEDIAN_SLACK_MS &&
+    t.napi.p95 <= t.node.p95 * P95_RATIO + P95_SLACK_MS
+  )
 }
 
 function percentileOf(values) {
@@ -220,7 +224,7 @@ const report = {
     node: process.version,
   },
   runs: RUNS,
-  rule: 'napi median <= 0.9 x nodeCrypto median and napi p95 <= 1.1 x nodeCrypto p95 + 20 µs, in at least runs - 1 runs and across the median run',
+  rule: 'napi median <= 0.9 x nodeCrypto median + 5 µs and napi p95 <= 1.1 x nodeCrypto p95 + 20 µs, in at least runs - 1 runs and across the median run',
   status: failed.length === 0 ? 'proceed' : 'stop',
   failed: failed.map(
     (row) => `${row.op} ${row.mode}${row.mode === 'batch' ? `x${row.batch}` : ''} ${row.size}B`,

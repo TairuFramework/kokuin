@@ -13,14 +13,14 @@ import {
   recordPayloadMatches,
   verifySignedRecord,
 } from '@kokuin/records'
+import { decodeSignedToken } from '@kokuin/token'
 import { decodeVaultRecord, VAULT_RECORD_TYPES, VaultRecordPayloadError } from '@kokuin/vault'
 
 import { PARAMETER_BUDGET } from './batch.js'
 import type { VaultDatabase } from './record-context.js'
 import type { VaultRecordsTables, VaultRecordTable } from './record-tables.js'
-import type { VaultRecordsParams } from './records.js'
+import type { VaultRecordCopyPersistenceParams, VaultRecordsParams } from './records.js'
 import type { VaultMethods } from './records-methods.js'
-import { settleAll } from './settle.js'
 import type { VaultStoreAPI } from './types.js'
 
 export type VaultRecordRowErrorParams = RecordKey & { cause?: unknown }
@@ -85,22 +85,46 @@ export function groupRows(rows: Array<VaultRecordTable>): Map<string, Array<Vaul
   return groups
 }
 
-export async function deleteCopies(
-  db: Kysely<VaultRecordsTables>,
-  key: RecordKey,
-  opHashes: Array<string>,
-): Promise<void> {
-  await settleAll(
-    chunk(opHashes, PARAMETER_BUDGET - 3).map((part) => {
-      return db
-        .deleteFrom('vault_records')
-        .where('type', '=', key.type)
-        .where('owner', '=', key.owner)
-        .where('id', '=', key.id)
-        .where('op_hash', 'in', part)
-        .execute()
-    }),
-  )
+export type DeleteCopiesParams = {
+  bound: Bound
+  key: RecordKey
+  opHashes: Array<string>
+}
+
+export async function deleteCopies({ bound, key, opHashes }: DeleteCopiesParams): Promise<void> {
+  for (const part of chunk(opHashes, PARAMETER_BUDGET - 3)) {
+    const removed = await bound.db
+      .deleteFrom('vault_records')
+      .where('type', '=', key.type)
+      .where('owner', '=', key.owner)
+      .where('id', '=', key.id)
+      .where('op_hash', 'in', part)
+      .returningAll()
+      .execute()
+
+    for (const row of removed.sort((a, b) => a.op_hash.localeCompare(b.op_hash)))
+      await bound.params.copyPersistence?.removeCopy({
+        provider: bound.context.provider,
+        key: { type: row.type, owner: row.owner, id: row.id },
+        opHash: row.op_hash,
+      })
+  }
+}
+
+export function copyPersistenceParams(
+  row: VaultRecordTable,
+  bound: Bound,
+): VaultRecordCopyPersistenceParams {
+  const issuerDID = decodeSignedToken(row.op_jwt).payload.iss
+
+  if (typeof issuerDID !== 'string') throw new VaultRecordRowError(row)
+
+  return {
+    provider: bound.context.provider,
+    key: { type: row.type, owner: row.owner, id: row.id },
+    opHash: row.op_hash,
+    issuerDID,
+  }
 }
 
 export function whereKey(db: Kysely<VaultRecordsTables>, key: RecordKey) {

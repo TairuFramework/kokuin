@@ -18,6 +18,7 @@ import {
   encodePeer4,
   getPeer4ShortForm,
   isPeer4,
+  validatePeer4LongForm,
 } from './peer4.js'
 import type { DIDString } from './types.js'
 
@@ -83,6 +84,8 @@ export function readDIDKey({
   return { alg: split.descriptor.name, publicKey: new Uint8Array(split.publicKey) }
 }
 
+const DID_DOCUMENT_MISSING_BRAND = '@kokuin/token/DIDDocumentMissingError'
+
 const UNRESOLVABLE_ISSUER_BRAND = '@kokuin/token/UnresolvableIssuerError'
 
 export class UnresolvableIssuerError extends Error {
@@ -94,15 +97,48 @@ export class UnresolvableIssuerError extends Error {
     return UNRESOLVABLE_ISSUER_BRAND
   }
 
-  constructor({ message, options }: UnresolvableIssuerErrorParams) {
-    super(message, options)
+  constructor(message?: string | UnresolvableIssuerErrorParams, options?: ErrorOptions) {
+    super(
+      typeof message === 'object' ? message.message : message,
+      options ?? (typeof message === 'object' ? message.options : undefined),
+    )
     this.name = 'UnresolvableIssuerError'
   }
 }
 
 export function isUnresolvableIssuerError(value: unknown): value is UnresolvableIssuerError {
   return (
-    value instanceof Error && (value as { brand?: unknown }).brand === UNRESOLVABLE_ISSUER_BRAND
+    value instanceof Error &&
+    ((value as { brand?: unknown }).brand === UNRESOLVABLE_ISSUER_BRAND ||
+      isDIDDocumentMissingError(value))
+  )
+}
+
+export class DIDDocumentMissingError extends UnresolvableIssuerError {
+  #shortForm: string
+
+  static get brand(): string {
+    return DID_DOCUMENT_MISSING_BRAND
+  }
+
+  get brand(): string {
+    return DID_DOCUMENT_MISSING_BRAND
+  }
+
+  get shortForm(): string {
+    return this.#shortForm
+  }
+
+  constructor(shortForm: string, options?: ErrorOptions) {
+    super(`DID document missing: ${shortForm}`, options)
+    this.name = 'DIDDocumentMissingError'
+    this.#shortForm = shortForm
+  }
+}
+
+export function isDIDDocumentMissingError(value: unknown): value is DIDDocumentMissingError {
+  return (
+    value instanceof Error && (value as { brand?: unknown }).brand === DID_DOCUMENT_MISSING_BRAND
   )
 }
 
@@ -156,6 +192,12 @@ export async function resolveIssuerWithDoc({
   historic = false,
   algorithms = signatureAlgorithms,
 }: ResolveIssuerParams): Promise<ResolveIssuerWithDocResult> {
+  if (isPeer4(iss) && iss !== getPeer4ShortForm(iss)) {
+    const { shortForm, doc } = validatePeer4LongForm(iss)
+    const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, algorithms)
+    return { alg, publicKey, peer4Doc: { shortForm, doc } }
+  }
+
   if (methods != null) {
     const methodResolver = findMethodResolver({ registry: methods, did: iss })
     if (methodResolver != null) {
@@ -171,7 +213,7 @@ export async function resolveIssuerWithDoc({
             ? await methodResolver.resolveHistoric({ did: iss, header })
             : await methodResolver.resolve({ did: iss, header })
       } catch (cause) {
-        if (isIssuerKeyNotFoundError(cause)) {
+        if (isIssuerKeyNotFoundError(cause) || isDIDDocumentMissingError(cause)) {
           throw cause
         }
         // biome-ignore lint/style/useErrorCause: the params object forwards options.cause.
@@ -187,12 +229,6 @@ export async function resolveIssuerWithDoc({
   if (isPeer4(iss)) {
     const shortForm = getPeer4ShortForm(iss)
 
-    if (iss !== shortForm) {
-      const { doc } = decodePeer4({ longForm: iss })
-      const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, algorithms)
-      return { alg, publicKey, peer4Doc: { shortForm, doc } }
-    }
-
     if (resolver == null) {
       throw new UnresolvableIssuerError({ message: `Unknown DID: ${shortForm}` })
     }
@@ -207,7 +243,7 @@ export async function resolveIssuerWithDoc({
       })
     }
     if (doc == null) {
-      throw new UnresolvableIssuerError({ message: `Unknown DID: ${shortForm}` })
+      throw new DIDDocumentMissingError(shortForm)
     }
     try {
       assertDocWithinMaxSize(doc)
@@ -264,7 +300,7 @@ export async function resolveIssuer({
   return [alg, publicKey]
 }
 
-function resolveKidOrAuth(
+export function resolveKidOrAuth(
   doc: DIDDoc,
   kid: string | undefined,
   algorithms: SignatureAlgorithms,

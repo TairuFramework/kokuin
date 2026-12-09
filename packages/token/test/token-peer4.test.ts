@@ -4,6 +4,7 @@ import { b64uFromJSON } from '@sozai/json'
 import { describe, expect, it } from 'vitest'
 
 import { createInMemoryDIDCache } from '../src/cache.js'
+import { DIDDocumentMissingError } from '../src/did.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
 import { verifyToken } from '../src/token.js'
@@ -42,10 +43,12 @@ describe('verifyToken with did:peer:4', () => {
     )
   })
 
-  it('throws UnknownDID when peer:4 doc is not cached', async () => {
+  it('identifies a missing peer:4 document from the resolver', async () => {
     const priv = ed25519.utils.randomSecretKey()
     const { token } = buildPeer4Token(priv)
-    await expect(verifyToken({ token, resolver: () => undefined })).rejects.toThrow(/Unknown DID/)
+    await expect(verifyToken({ token, resolver: () => undefined })).rejects.toThrow(
+      DIDDocumentMissingError,
+    )
   })
 
   it('verifies an audience-less token cold, then a short-form one from the populated cache', async () => {

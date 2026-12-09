@@ -228,3 +228,40 @@ fn golden_tokens() {
         failures.join("\n")
     );
 }
+
+#[test]
+fn golden_maximum_size_encodings() {
+    let file: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/golden/large-encodings.json"
+    ))
+    .unwrap();
+    let cases = file["cases"].as_array().unwrap();
+    let bytes = vec![255; 4098];
+    let encoded = kokuin_token::multibase::encode(&bytes).unwrap();
+    assert_eq!(encoded, cases[0]["expected"].as_str().unwrap());
+    assert_eq!(kokuin_token::multibase::decode(&encoded).unwrap(), bytes);
+    let doc = &cases[1]["input"]["doc"];
+    peer4::assert_doc_within_max_size(doc, peer4::DEFAULT_MAX_DOC_SIZE).unwrap();
+    let encoded = peer4::encode(doc).unwrap();
+    assert_eq!(encoded.long_form, cases[1]["expected"]["longForm"]);
+    assert_eq!(encoded.short_form, cases[1]["expected"]["shortForm"]);
+    assert_eq!(
+        peer4::validate_long_form(&encoded.long_form)
+            .unwrap()
+            .1
+            .as_value(),
+        doc
+    );
+}
+
+#[test]
+fn golden_random_base58_encoding() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/fixtures/base58-random.json"
+    ))
+    .unwrap();
+    let bytes = hex::decode(fixture["hex"].as_str().unwrap()).unwrap();
+    let expected = fixture["encoded"].as_str().unwrap();
+    assert_eq!(kokuin_token::multibase::encode(&bytes).unwrap(), expected);
+    assert_eq!(kokuin_token::multibase::decode(expected).unwrap(), bytes);
+}

@@ -1,8 +1,10 @@
+import type { StoreProvider } from '@hozon/db'
 import { withStoreTransaction } from '@hozon/db'
 import { nobleCrypto } from '@kokuin/crypto'
 import type {
   ApplyRecordChunkParams,
   ApplyResult,
+  RecordKey,
   RecordStoreAdapter,
   SignedRecord,
   VerifiedRecordOp,
@@ -46,9 +48,28 @@ export type VaultWritePreconditions = {
   entry?: EntryAddress & { expectedHLC: string | null }
 }
 
+export type VaultRecordCopyPersistenceParams = {
+  provider: StoreProvider
+  key: RecordKey
+  opHash: string
+  issuerDID: string
+}
+
+export type VaultRecordCopyRemovalParams = {
+  provider: StoreProvider
+  key: RecordKey
+  opHash: string
+}
+
+export type VaultRecordCopyPersistence = {
+  storeCopy(params: VaultRecordCopyPersistenceParams): Promise<void>
+  removeCopy(params: VaultRecordCopyRemovalParams): Promise<void>
+}
+
 export type VaultRecordsParams = Omit<VaultRecordTypeParams, 'portsFor'> & {
   store: VaultStoreAPI
   methodsFor?: VaultMethodsFor
+  copyPersistence?: VaultRecordCopyPersistence
   nowMS: () => number
   maxDriftMS: number
   receiveClock?: ApplyRecordChunkParams['receiveClock']

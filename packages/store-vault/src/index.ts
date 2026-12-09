@@ -28,6 +28,9 @@ export {
 } from './record-definition.js'
 export type * from './record-tables.js'
 export type {
+  VaultRecordCopyPersistence,
+  VaultRecordCopyPersistenceParams,
+  VaultRecordCopyRemovalParams,
   VaultRecords,
   VaultRecordsApplyParams,
   VaultRecordsParams,

@@ -2,6 +2,7 @@ import type { KeyAgreementIdentityAgreeKeyParams } from '@kokuin/token'
 import {
   CODECS,
   createIdentity,
+  createPeer4DocumentMethod,
   type DIDMethodResolver,
   getDID,
   isPeer4,
@@ -165,6 +166,72 @@ describe('deriveSharedSecretAsync()', () => {
     const notAString = new Uint8Array(32) as unknown as string
     await expect(deriveSharedSecretAsync({ recipient: notAString, methods: [] })).rejects.toThrow(
       /DID string/,
+    )
+  })
+})
+
+describe.each([
+  { name: 'createTokenEncrypterAsync', resolve: createTokenEncrypterAsync },
+  { name: 'deriveSharedSecretAsync', resolve: deriveSharedSecretAsync },
+])('$name recipient ordering', ({ resolve }) => {
+  test('resolves long-form peer4 inline before a signing-only peer method', async () => {
+    const identity = await createIdentity({
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X25519' },
+      ],
+    })
+    const peerMethod = createPeer4DocumentMethod({ load: async () => identity.longForm })
+    const result = await resolve({ recipient: identity.longForm, methods: [peerMethod] })
+    if ('encrypt' in result) {
+      expect(result.recipientID).toBe(identity.id)
+      const jwe = await result.encrypt(encoder.encode('inline recipient'))
+      expect(decoder.decode(await decryptToken({ decrypter: identity, jwe }))).toBe(
+        'inline recipient',
+      )
+    } else {
+      expect(await identity.agreeKey({ ephemeralPublicKey: result.ephemeralPublicKey })).toEqual(
+        result.sharedSecret,
+      )
+    }
+  })
+
+  test('refuses short-form peer4 consistently with and without a registered document method', async () => {
+    const identity = await createIdentity({
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X25519' },
+      ],
+    })
+    const peerMethod = createPeer4DocumentMethod({ load: async () => identity.longForm })
+    const error = `Cannot encrypt to a did:peer:4 short form: ${identity.id}. Pass the long form, which carries the document.`
+    await expect(resolve({ recipient: identity.id, methods: [] })).rejects.toThrow(error)
+    await expect(resolve({ recipient: identity.id, methods: [peerMethod] })).rejects.toThrow(error)
+  })
+
+  test('reports a long-form peer4 without X25519 before consulting the registry', async () => {
+    const identity = await createIdentity({
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'sig', alg: 'EdDSA' },
+      ],
+    })
+    const peerMethod = createPeer4DocumentMethod({ load: async () => identity.longForm })
+    await expect(resolve({ recipient: identity.longForm, methods: [peerMethod] })).rejects.toThrow(
+      `Recipient publishes no X25519 keyAgreement key: ${identity.id}`,
+    )
+  })
+
+  test('keeps registry precedence for did:key', async () => {
+    const identity = randomIdentity()
+    const method: DIDMethodResolver = {
+      method: 'key',
+      resolve: async () => {
+        throw new Error('unused')
+      },
+    }
+    await expect(resolve({ recipient: identity.id, methods: [method] })).rejects.toThrow(
+      'Cannot encrypt: key does not support key agreement',
     )
   })
 })

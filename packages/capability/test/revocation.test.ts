@@ -6,6 +6,7 @@ import type {
 import {
   createIdentity,
   createInMemoryDIDCache,
+  createPeer4DocumentMethod,
   createSigningIdentityForDID,
   type DIDDoc,
   type DIDMethodResolver,
@@ -13,6 +14,7 @@ import {
   decodePeer4,
   decodeSignedToken,
   IssuerKeyNotFoundError,
+  isDIDDocumentMissingError,
   normalizeDID,
   randomIdentity,
   randomPrivateKey,
@@ -466,6 +468,36 @@ describe('revocation', () => {
       UnresolvableIssuerError,
     )
   })
+
+  test.each(['resolver', 'method'] as const)(
+    'a missing peer4 document escapes the revocation check through a %s',
+    async (source) => {
+      const { signer, record, doc } = await buildShortFormRecord('cap-missing-document')
+      const capability = await createCapability({
+        signer,
+        payload: {
+          sub: signer.id,
+          aud: 'did:key:bob',
+          act: '*',
+          res: '*',
+          jti: 'cap-missing-document',
+        },
+      })
+      const backend = createMemoryRevocationBackend({ resolver: () => doc })
+      await backend.add(record)
+      const checker = createRevocationChecker({
+        backend,
+        ...(source === 'resolver'
+          ? { resolver: async () => undefined }
+          : { methods: [createPeer4DocumentMethod({ load: async () => undefined })] }),
+      })
+      await expect(
+        checker({ token: capability, raw: stringifyToken(capability) }),
+      ).rejects.toSatisfy(
+        (error: unknown) => isDIDDocumentMissingError(error) && error.shortForm === signer.id,
+      )
+    },
+  )
 
   test('a resolver that throws denies rather than silently passing', async () => {
     const { signer, record, doc } = await buildShortFormRecord('cap-throwing')

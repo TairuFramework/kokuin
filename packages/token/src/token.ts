@@ -83,7 +83,7 @@ function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
   }
 }
 
-function samePolicy(known: Provenance, policy: VerificationPolicy): boolean {
+function samePolicy(known: Provenance, policy: VerificationPolicy, iss: unknown): boolean {
   const prior = known.policy
   return (
     prior.algorithms === policy.algorithms &&
@@ -93,17 +93,18 @@ function samePolicy(known: Provenance, policy: VerificationPolicy): boolean {
     prior.cache === policy.cache &&
     prior.cacheGet === policy.cacheGet &&
     prior.cacheSet === policy.cacheSet &&
-    (prior.methodPolicy?.length ?? 0) === (policy.methodPolicy?.length ?? 0) &&
-    (prior.methodPolicy ?? []).every((method, index) => {
-      const next = policy.methodPolicy?.[index]
-      return (
-        next !== undefined &&
-        method.source === next.source &&
-        method.method === next.method &&
-        method.resolve === next.resolve &&
-        method.resolveHistoric === next.resolveHistoric
-      )
-    })
+    ((typeof iss === 'string' && iss.startsWith('did:peer:4')) ||
+      ((prior.methodPolicy?.length ?? 0) === (policy.methodPolicy?.length ?? 0) &&
+        (prior.methodPolicy ?? []).every((method, index) => {
+          const next = policy.methodPolicy?.[index]
+          return (
+            next !== undefined &&
+            method.source === next.source &&
+            method.method === next.method &&
+            method.resolve === next.resolve &&
+            method.resolveHistoric === next.resolveHistoric
+          )
+        })))
   )
 }
 
@@ -377,7 +378,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     if (
       guards.isVerifiedToken(token) &&
       known !== undefined &&
-      samePolicy(known, policy) &&
+      samePolicy(known, policy, token.payload.iss) &&
       known.signature === token.signature &&
       known.publicKey === toB64U(token.verifiedPublicKey) &&
       !(historic !== true && historicallyVerifiedTokens.has(token))

@@ -8,10 +8,11 @@ type CoordinatorFixture = VaultTestDB & {
   calls: Array<CredentialAuthorityRequest>
   deny: () => void
   identity: OwnIdentity
+  documents: Map<string, string>
 }
 
 import { recordClaimDigest, verifySignedRecord } from '@kokuin/records'
-import { createIdentity, randomIdentity } from '@kokuin/token'
+import { createIdentity, createPeer4DocumentMethod, randomIdentity } from '@kokuin/token'
 import {
   getSuite,
   InvalidVaultFactors,
@@ -44,7 +45,11 @@ export function coordinatorCases(harness: StoreHarness): void {
         decisions
           .flatMap((decision) => decision.copies)
           .map(async (record) => {
-            const op = await verifySignedRecord({ record, opKind: VAULT_OP_KIND })
+            const op = await verifySignedRecord({
+              record,
+              opKind: VAULT_OP_KIND,
+              methods: f.params.mode === 'replicated' ? f.params.records.methods : undefined,
+            })
             if (op === null) throw new Error('Invalid signed record')
             return { record, op }
           }),
@@ -699,6 +704,8 @@ export function coordinatorCases(harness: StoreHarness): void {
     ): Promise<CoordinatorFixture> {
       const opened = await openVaultTestDB(harness, mode === 'replicated')
       databases.push(opened)
+      const documents = new Map<string, string>()
+      const methods = [createPeer4DocumentMethod({ load: async (did) => documents.get(did) })]
       const calls: Array<CredentialAuthorityRequest> = []
       let refuse = false
       const authority = {
@@ -719,6 +726,7 @@ export function coordinatorCases(harness: StoreHarness): void {
               mode: 'replicated',
               signer: identity,
               records: {
+                methods,
                 opKind: VAULT_OP_KIND,
                 nowMS,
                 maxDriftMS: 60_000,
@@ -737,6 +745,7 @@ export function coordinatorCases(harness: StoreHarness): void {
           refuse = true
         },
         identity,
+        documents,
       }
     }
 
@@ -944,7 +953,11 @@ export function coordinatorCases(harness: StoreHarness): void {
             })
             const op =
               record?.copies[0] &&
-              (await verifySignedRecord({ record: record.copies[0], opKind: VAULT_OP_KIND }))
+              (await verifySignedRecord({
+                record: record.copies[0],
+                opKind: VAULT_OP_KIND,
+                methods: f.params.mode === 'replicated' ? f.params.records.methods : undefined,
+              }))
             expect(op?.claim.meta.contentHLC).toBe(before?.hlc)
             expect(await f.manager.records.listRevocations(key)).toEqual([dropped.id])
           }
@@ -1201,7 +1214,9 @@ export function coordinatorCases(harness: StoreHarness): void {
           { purpose: 'kem', alg: 'X25519' },
         ],
       })
+      f.documents.set(survivor.id, survivor.longForm)
       if (f.params.mode !== 'replicated') throw new Error('wrong mode')
+      const methods = f.params.records.methods
       const manager = createVaultCoordinator({
         ...f.params,
         signer: survivor,
@@ -1212,7 +1227,7 @@ export function coordinatorCases(harness: StoreHarness): void {
       if (copies === undefined) throw new Error('Missing endorsed record')
       expect(copies).toHaveLength(2)
       const ops = await Promise.all(
-        copies.map((r) => verifySignedRecord({ record: r, opKind: VAULT_OP_KIND })),
+        copies.map((r) => verifySignedRecord({ record: r, opKind: VAULT_OP_KIND, methods })),
       )
       expect(ops.map((o) => o?.issuer)).toContain(survivor.id)
       expect(
@@ -1437,6 +1452,7 @@ export function coordinatorCases(harness: StoreHarness): void {
           ],
         })
         const f = await fixture(mode, identity)
+        f.documents.set(identity.id, identity.longForm)
         let now = 0
         const manager = createVaultCoordinator({ ...f.params, cache: { ttl: 10, now: () => now } })
         const key = await manager.createKey({ ownerDID: identity.id })

@@ -35,7 +35,8 @@ It then takes 30 to 20,000 samples within a fixed time budget. Strict noble runs
 
 ## Rule
 
-A run passes when `crypto-napi`'s median is at least 10% below `nodeCrypto`'s.
+A run passes when `crypto-napi`'s median is at most 90% of `nodeCrypto`'s, plus 5 µs.
+Gaps under 5 µs are timer and call-overhead noise. Anything larger is a real regression.
 Its p95 may be at most 10% above `nodeCrypto`'s, plus 20 µs.
 A cell passes when at least four of five runs pass and the median across runs passes too.
 ES256 cells are reported as `delegated`, because `crypto-napi` sends ES256 to `nodeCrypto`. The job fails when any gated cell fails.

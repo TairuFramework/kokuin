@@ -2,6 +2,7 @@ import { type CryptoProvider, nobleCrypto, type SignatureAlgorithmName } from '@
 import {
   type CryptoOptions,
   findMethodResolver,
+  isDIDDocumentMissingError,
   isVerifiedToken,
   type MethodRegistry,
   normalizeDID,
@@ -64,7 +65,8 @@ type OpMemoEntry = { iss: string; op: VerifiedRecordOp }
 const opMemo = new Map<string, OpMemoEntry>()
 
 function selfCertifying(iss: string, methods?: MethodRegistry): boolean {
-  if (!iss.startsWith('did:key:') && !iss.startsWith('did:peer:4')) return false
+  if (iss.startsWith('did:peer:4')) return true
+  if (!iss.startsWith('did:key:')) return false
   return methods == null || findMethodResolver({ registry: methods, did: iss }) === undefined
 }
 
@@ -155,7 +157,7 @@ function hasRecordOpEnvelope(
         headerKeys[2] !== 'typ') ||
     (iss.startsWith('did:key:') && kid !== undefined) ||
     ((iss.startsWith('did:peer:4') || iss.startsWith('did:kokuin:')) && kid === undefined) ||
-    (iss.startsWith('did:peer:4') && normalizeDID(iss) === iss)
+    (iss.startsWith('did:peer:4') && normalizeDID(iss) !== iss)
   )
 }
 
@@ -173,7 +175,7 @@ export async function signRecordOp({
   const signing = previous.then(async () => {
     const signed = await identity.signToken({
       payload: { kind: opKind, claim: toB64U(bytes) },
-      embedLongForm: true,
+      embedLongForm: false,
       yield: options.yield,
     })
     const opJWT = stringifyToken(signed)
@@ -242,6 +244,7 @@ export async function verifyRecordOp({
       yield: options.yield,
     })
   } catch (error) {
+    if (isDIDDocumentMissingError(error)) throw error
     if (error instanceof ProviderFailure) throw error.cause
     return null
   }

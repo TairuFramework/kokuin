@@ -3,7 +3,9 @@ import { fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { b64uToJSON, canonicalStringify } from '@sozai/json'
 import { createValidator, type FromSchema, isType, type Schema } from '@sozai/schema'
 
+import { UnresolvableIssuerError } from './did.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256, verifyMultihash } from './multibase.js'
+import { DEFAULT_MAX_DOC_SIZE, JSON_MULTICODEC } from './peer4-limits.js'
 import type { DIDString } from './types.js'
 
 /** @internal */
@@ -49,9 +51,6 @@ export function validateDIDDoc(value: unknown): value is DIDDoc {
 }
 
 const PEER4_PREFIX = 'did:peer:4'
-const JSON_MULTICODEC = new Uint8Array([0x80, 0x04])
-
-const DEFAULT_MAX_DOC_SIZE = 4 * 1024
 const MIN_VERIFICATION_METHOD_BYTES = 40
 const BASE58_EXPANSION = 1.3658
 const MAX_HASH_ENCODED = 64
@@ -195,4 +194,20 @@ export function encodePeer4(doc: DIDDoc): {
   const shortForm: DIDString = `${PEER4_PREFIX}${hash}`
   const longForm: DIDString = `${shortForm}:${encodedDoc}`
   return { longForm, shortForm, doc }
+}
+
+export function validatePeer4LongForm(longForm: string): { shortForm: string; doc: DIDDoc } {
+  try {
+    const { shortForm, doc } = decodePeer4({ longForm })
+    const encoded = encodePeer4(doc)
+    if (encoded.longForm !== longForm || encoded.shortForm !== shortForm) {
+      throw new Error('Non-canonical did:peer:4 long form')
+    }
+    return { shortForm, doc }
+  } catch (cause) {
+    throw new UnresolvableIssuerError(
+      cause instanceof Error ? cause.message : 'Invalid did:peer:4 long form',
+      { cause },
+    )
+  }
 }

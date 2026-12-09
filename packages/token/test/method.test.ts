@@ -191,7 +191,7 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
     )
   })
 
-  test('a registered method takes precedence over the built-in did:peer:4 path', async () => {
+  test('a long-form peer4 document takes precedence over a registered method', async () => {
     const priv = ed25519.utils.randomSecretKey()
     const embeddedPub = ed25519.getPublicKey(priv)
     const ed25519Codec = new Uint8Array([0xed, 0x01])
@@ -216,7 +216,7 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
       resolver: undefined,
       methods: [override],
     })
-    expect(result.publicKey).toEqual(publicKey)
-    expect(result.publicKey).not.toEqual(embeddedPub)
+    expect(result.publicKey).toEqual(embeddedPub)
+    expect(result.publicKey).not.toEqual(publicKey)
   })
 })
