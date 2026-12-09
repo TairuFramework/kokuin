@@ -44,7 +44,7 @@ export async function buildTwoKeyLog(seed: Uint8Array, profile = 0): Promise<Two
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen: 0, seq: 0 }),
-    alg: 'X25519',
+    alg: 'X-Wing',
   })
   const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' })
 
@@ -57,7 +57,7 @@ export async function buildTwoKeyLog(seed: Uint8Array, profile = 0): Promise<Two
     s: 0,
     crit: true,
     k: [cosignerKey, controllerKey],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X25519' })],
+    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
     n: [
       digestOf(encodeKey({ publicKey: cosignerNext.publicKey, alg: 'EdDSA' })),
       digestOf(encodeKey({ publicKey: controllerNext.publicKey, alg: 'EdDSA' })),

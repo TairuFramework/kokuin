@@ -39,6 +39,8 @@ export {
 
 export type MemberState = MemberEntry & { removed: boolean; effective: boolean }
 
+export type AgreementRecord = { keyGen: number; keySeq: number; key: string }
+
 export type KeyState = {
   did: string
   gen: number
@@ -46,6 +48,7 @@ export type KeyState = {
   keyGen: number
   keySeq: number
   keys: Array<string>
+  agreementHistory: Array<AgreementRecord>
   agreement: Array<string>
   next: Array<string>
   recovery: string
@@ -213,6 +216,14 @@ async function stepEvent({
         keySeq: isReset ? 0 : prior.keySeq + 1,
         keys: rot.event.k,
         agreement: rot.event.ka,
+        agreementHistory: [
+          ...prior.agreementHistory,
+          ...rot.event.ka.map((key) => ({
+            keyGen: rot.event.g,
+            keySeq: isReset ? 0 : prior.keySeq + 1,
+            key,
+          })),
+        ],
         next: rot.event.n,
         recovery: prior.recovery,
         deny: denyAfter,
@@ -304,6 +315,7 @@ async function initFold(
         keySeq: 0,
         keys: first.event.k,
         agreement: first.event.ka,
+        agreementHistory: first.event.ka.map((key) => ({ keyGen: first.event.g, keySeq: 0, key })),
         next: first.event.n,
         recovery: first.event.r,
         deny: new Set<string>(),

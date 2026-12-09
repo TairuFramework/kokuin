@@ -59,7 +59,7 @@ fn is_enforced_threshold(threshold: Option<&Value>, keys: &[String]) -> bool {
 
 fn verify_agreement_keys(ka: Option<&Value>) -> bool {
     match key_list(ka) {
-        Some(keys) if !keys.is_empty() => keys.iter().all(|key| {
+        Some(keys) if keys.len() == 1 => keys.iter().all(|key| {
             matches!(
                 try_decode_key_in(key, &[], CONTROLLER_AGREEMENT_ALGORITHMS),
                 Some((KeyAlgorithm::Agreement(_), _))

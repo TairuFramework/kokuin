@@ -38,7 +38,7 @@ async function twoKeyInception(kt: unknown, nt: unknown, signers: 'both' | 'firs
   const agreement = deriveKeyPair({
     seed: seedA,
     path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
-    alg: 'X25519',
+    alg: 'X-Wing',
   })
   const recovery = deriveKeyPair({ seed: seedA, path: recoveryPath(0), alg: 'EdDSA' })
 
@@ -52,7 +52,7 @@ async function twoKeyInception(kt: unknown, nt: unknown, signers: 'both' | 'firs
       encodeKey({ publicKey: a.publicKey, alg: 'EdDSA' }),
       encodeKey({ publicKey: b.publicKey, alg: 'EdDSA' }),
     ],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X25519' })],
+    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
     n: [
       digestOf(encodeKey({ publicKey: aNext.publicKey, alg: 'EdDSA' })),
       digestOf(encodeKey({ publicKey: bNext.publicKey, alg: 'EdDSA' })),

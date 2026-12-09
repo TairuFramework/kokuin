@@ -1,8 +1,8 @@
-import type { CryptoOptions, FullIdentity, KeyEntry } from '@kokuin/token'
+import type { CryptoOptions, KeyEntry } from '@kokuin/token'
 
 import { createInception, didFor } from './events.js'
 import type { LogStore } from './history.js'
-import { createControllerIdentity } from './identity.js'
+import { type ControllerIdentity, createControllerIdentity } from './identity.js'
 
 export type ProvideControllerIdentityParams = CryptoOptions & {
   entry: KeyEntry<Uint8Array>
@@ -15,7 +15,7 @@ export async function provideControllerIdentity({
   profile,
   logStore,
   crypto,
-}: ProvideControllerIdentityParams): Promise<FullIdentity> {
+}: ProvideControllerIdentityParams): Promise<ControllerIdentity> {
   const seed = (await entry.provideAsync()).slice()
   const did = didFor({ seed, profile })
   let log = await logStore.get(did)

@@ -287,7 +287,7 @@ describe('verifyRotate()', () => {
     ).toBe(false)
   })
 
-  test('rejects a rotate whose ka holds a key that is not X25519-tagged', async () => {
+  test('rejects a rotate whose ka holds a key that is not X-Wing-tagged', async () => {
     const { inception, did, priorDigest } = await setup()
     const signed = await createRotate({
       seed,

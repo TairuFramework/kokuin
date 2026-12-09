@@ -83,6 +83,7 @@ function stateOf(state: KeyState): Json {
     keySeq: state.keySeq,
     keys: state.keys,
     agreement: state.agreement,
+    agreementHistory: state.agreementHistory,
     next: state.next,
     recovery: state.recovery,
     deny: [...state.deny],

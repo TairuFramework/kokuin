@@ -1,6 +1,7 @@
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import HDKey from 'micro-key-producer/slip10.js'
 
 import { VERSION_TAG } from './version.js'
@@ -53,6 +54,7 @@ export function recoveryPath(profile: number): string {
 const KEY_LENGTHS: Record<string, number> = {
   EdDSA: 32,
   X25519: 32,
+  'X-Wing': 32,
   'ML-DSA-65': 32,
   'ML-KEM-768': 64,
 }
@@ -84,6 +86,9 @@ export function deriveKeyPair({ alg, path, seed }: DeriveKeyPairParams): {
   }
   if (alg === 'X25519') {
     return { privateKey, publicKey: x25519.getPublicKey(privateKey) }
+  }
+  if (alg === 'X-Wing') {
+    return { privateKey, publicKey: xwing.keygen(privateKey).publicKey }
   }
   throw new Error(`Derivation: Unsupported algorithm for key pair derivation: ${alg}`)
 }

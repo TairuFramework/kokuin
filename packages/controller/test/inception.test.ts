@@ -132,7 +132,7 @@ describe('verifyInception()', () => {
     expect(await verifyInception({ signed: tampered, did })).toBe(false)
   })
 
-  test('rejects an inception whose ka holds a key that is not X25519-tagged', async () => {
+  test('rejects an inception whose ka holds a key that is not X-Wing-tagged', async () => {
     const { event } = await createInception({ seed: seedA, profile: 0 })
     const signingKey = event.k[0]
     if (signingKey === undefined) throw new Error('expected a signing key')

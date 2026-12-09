@@ -236,12 +236,12 @@ export async function pruneLog({ input, did, ...options }: PruneLogParams): Prom
         : `${LOG_UNFOLDABLE}: ${did}: ${held.reason} at event ${held.index}`,
     )
   }
-  const { states, head } = held.result
+  const { states } = held.result
   const chain: Array<SignedEvent> = []
   for (const [i, signed] of log.chain.entries()) {
     const state = states[i]
     const prior = states[i - 1]
-    if (i === 0 || (state?.gen === head.gen && state.digest !== prior?.digest)) {
+    if (i === 0 || (state !== undefined && state.digest !== prior?.digest)) {
       chain.push(signed)
     }
   }

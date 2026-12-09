@@ -87,7 +87,7 @@ export {
   verifyRotate,
   verifySignatures,
 } from './events.js'
-export type { FoldLogParams, KeyStateAtParams, SnapshotOfParams } from './fold.js'
+export type { AgreementRecord, FoldLogParams, KeyStateAtParams, SnapshotOfParams } from './fold.js'
 export {
   type FoldResult,
   foldLog,
@@ -115,6 +115,7 @@ export {
   type LogStore,
 } from './history.js'
 export type {
+  ControllerIdentity,
   CreateControllerIdentityParams,
   CreateControllerIdentityWithKeyParams,
 } from './identity.js'

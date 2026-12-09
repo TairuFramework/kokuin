@@ -597,7 +597,7 @@ describe('pruneLog()', () => {
     }
 
     const pruned = await pruneLog({ did, input: full })
-    expect(pruned.chain).toEqual([icp, reset, genOneRot])
+    expect(pruned.chain).toEqual(fullChain)
     expect(stored(pruned)).toEqual([live, liveMember].map(digest).sort())
 
     const a = await folded(full)

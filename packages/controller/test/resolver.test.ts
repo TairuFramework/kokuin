@@ -358,7 +358,7 @@ describe('createControllerResolver().resolveAgreementKey()', () => {
     expect(keys).toHaveLength(1)
     const key = keys?.[0]
     if (key === undefined) throw new Error('expected an agreement key')
-    expect(key.alg).toBe('X25519')
+    expect(key.alg).toBe('X-Wing')
     expect(key.publicKey).toEqual(decodeKey(at(icp.event.ka, 0)).publicKey)
     expect(key.encoded).toBe(at(icp.event.ka, 0))
   })

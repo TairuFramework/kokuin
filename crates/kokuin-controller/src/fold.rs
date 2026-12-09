@@ -29,6 +29,13 @@ pub struct MemberState {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct AgreementRecord {
+    pub key_generation: f64,
+    pub key_seq: f64,
+    pub key: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct KeyState {
     pub did: String,
     pub generation: f64,
@@ -37,6 +44,7 @@ pub struct KeyState {
     pub key_seq: f64,
     pub keys: Vec<String>,
     pub agreement: Vec<String>,
+    pub agreement_history: Vec<AgreementRecord>,
     pub next: Vec<String>,
     pub recovery: String,
     pub deny: OrderedSet,
@@ -274,6 +282,12 @@ fn rotate(
     let generation = g.and_then(Value::as_f64).unwrap_or(f64::NAN);
     let seq = prop(event, "s").and_then(Value::as_f64).unwrap_or(f64::NAN);
     let digest = digest_of(event);
+    let mut agreement_history = prior.agreement_history.clone();
+    agreement_history.extend(agreement.iter().map(|key| AgreementRecord {
+        key_generation: generation,
+        key_seq: if is_reset { 0.0 } else { prior.key_seq + 1.0 },
+        key: key.clone(),
+    }));
     Ok(KeyState {
         did: did.to_owned(),
         generation,
@@ -282,6 +296,7 @@ fn rotate(
         key_seq: if is_reset { 0.0 } else { prior.key_seq + 1.0 },
         keys,
         agreement,
+        agreement_history,
         next,
         recovery: prior.recovery.clone(),
         deny,
@@ -322,6 +337,15 @@ fn init_fold(did: &str, events: &[Value]) -> Result<KeyState, FoldFailure> {
         key_seq: 0.0,
         keys: key_list(prop(event, "k")).unwrap_or_default(),
         agreement: key_list(prop(event, "ka")).unwrap_or_default(),
+        agreement_history: key_list(prop(event, "ka"))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|key| AgreementRecord {
+                key_generation: generation,
+                key_seq: 0.0,
+                key,
+            })
+            .collect(),
         next: key_list(prop(event, "n")).unwrap_or_default(),
         recovery: prop(event, "r")
             .and_then(Value::as_str)

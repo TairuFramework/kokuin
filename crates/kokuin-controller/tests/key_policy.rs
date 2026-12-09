@@ -58,7 +58,7 @@ fn test_signature(event: &Value, public_key: &[u8]) -> Value {
 fn inception(keys: &[String]) -> Value {
     json!({"v": 1, "t": "icp", "g": 0, "s": 0, "k": keys, "kt": keys.len(),
         "n": [try_digest_of(&json!(ed_key())).unwrap()], "nt": 1, "r": "recovery",
-        "ka": [encode_key(KeyAlgorithm::Agreement(AgreementAlgorithm::X25519), &[3; 32])]})
+        "ka": [encode_key(KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING), &[3; 1216])]})
 }
 
 #[test]
@@ -221,8 +221,8 @@ fn resolves_member_pins_and_preserves_refusal_messages() {
         generation: 0,
     };
     let agreement_pin = encode_key(
-        KeyAlgorithm::Agreement(AgreementAlgorithm::X25519),
-        &[3; 32],
+        KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING),
+        &[3; 1216],
     );
     let es256_pin = encode_key(KeyAlgorithm::Signature(Algorithm::Es256), &[2; 33]);
     let test_pin = encode_key(
@@ -233,7 +233,7 @@ fn resolves_member_pins_and_preserves_refusal_messages() {
         (
             agreement_pin,
             format!(
-                "Controller {did} did:key:member is not an effective management member: pinned key is not Ed25519: X25519"
+                "Controller {did} did:key:member is not an effective management member: pinned key is not Ed25519: X-Wing"
             ),
         ),
         (
@@ -272,5 +272,23 @@ fn resolves_member_pins_and_preserves_refusal_messages() {
         } else {
             assert_eq!(result.unwrap_err().message(), expected);
         }
+    }
+}
+
+#[test]
+fn accepts_x_wing_ka_and_rejects_x25519_ka() {
+    for (algorithm, public_key, accepted) in [
+        (AgreementAlgorithm::X_WING, vec![3; 1216], true),
+        (AgreementAlgorithm::X25519, vec![3; 32], false),
+    ] {
+        let mut event = inception(&[ed_key()]);
+        event["ka"] = json!([encode_key(KeyAlgorithm::Agreement(algorithm), &public_key)]);
+        let result = fold_log(
+            &did_from_inception(&event),
+            &json!({
+                "chain": [{"event": event, "sigs": [ed_signature(&event)]}], "events": []
+            }),
+        );
+        assert_eq!(result.is_ok(), accepted, "{result:?}");
     }
 }

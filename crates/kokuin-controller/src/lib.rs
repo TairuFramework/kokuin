@@ -34,7 +34,7 @@ pub use events::{
     verify_signatures,
 };
 pub use fold::{
-    FoldFailure, FoldOutcome, Folded, KeyState, MAX_SKIPPED_SLACK, MemberState,
+    AgreementRecord, FoldFailure, FoldOutcome, Folded, KeyState, MAX_SKIPPED_SLACK, MemberState,
     RESET_HAS_TOMBSTONES, TOO_MANY_UNKNOWN_EVENTS, fold_controller_log, fold_log, key_state_at,
 };
 pub use history::{AuthoritativeLog, LogStore, LogUpdate, MemoryLogStore, authoritative_log};

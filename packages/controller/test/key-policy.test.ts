@@ -84,10 +84,12 @@ test('matches the whole codec prefix', () => {
 test('bounds the encoded key against the role policy before decoding', () => {
   const decode = vi.spyOn(token, 'decodeMultibase')
   expect(
-    tryDecodeKeyIn({ value: `${testKey}${'1'.repeat(81)}`, signing, agreement: [], algorithms }),
+    tryDecodeKeyIn({ value: `${testKey}${'1'.repeat(1700)}`, signing, agreement: [], algorithms }),
   ).toBeUndefined()
   expect(decode).not.toHaveBeenCalled()
   expect(tryDecodeKey(testKey)).toBeUndefined()
+  expect(decode).toHaveBeenCalledOnce()
+  decode.mockClear()
   expect(tryDecodeKeyIn({ value: testKey, signing: [], agreement: [], algorithms })).toBeUndefined()
   expect(decode).not.toHaveBeenCalled()
   expect(tryDecodeKeyIn({ value: testKey, signing, agreement: [], algorithms })).toEqual({
@@ -100,7 +102,7 @@ test('bounds the encoded key against the role policy before decoding', () => {
 
 test('refuses keys outside the role policy', async () => {
   expect(CONTROLLER_SIGNING_ALGORITHMS).toEqual(['EdDSA'])
-  expect(CONTROLLER_AGREEMENT_ALGORITHMS).toEqual(['X25519'])
+  expect(CONTROLLER_AGREEMENT_ALGORITHMS).toEqual(['X-Wing'])
   expect(MEMBER_PIN_ALGORITHMS).toEqual(['EdDSA'])
   expect(MEMBER_PIN_ALGORITHMS).toBe(token.MEMBER_PIN_ALGORITHMS)
   const value = encodeMultibase(concatBytes([new Uint8Array([0x80, 0x24]), new Uint8Array(33)]))
@@ -169,14 +171,14 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
   if (!folded.ok) throw new Error(folded.reason)
   const head = { ...folded.head, members: new Map(folded.head.members) }
   const query = { did: 'did:key:member', add: 'member-add', gen: 0 }
-  const agreement = encodeKey({ alg: 'X25519', publicKey: new Uint8Array(32).fill(3) })
+  const agreement = encodeKey({ alg: 'X-Wing', publicKey: new Uint8Array(1216).fill(3) })
   const es256 = encodeMultibase(
     concatBytes([new Uint8Array([0x80, 0x24]), new Uint8Array(33).fill(2)]),
   )
   for (const [key, message] of [
     [
       agreement,
-      `Controller ${did} did:key:member is not an effective management member: pinned key is not Ed25519: X25519`,
+      `Controller ${did} did:key:member is not an effective management member: pinned key is not Ed25519: X-Wing`,
     ],
     [es256, `Unrecognised key encoding: ${es256}`],
     [testKey, `Unrecognised key encoding: ${testKey}`],
@@ -212,7 +214,7 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
     head.keys = [encoded]
     expect(() => signingKeyFrom({ did, view: { ...folded, head }, header: {} })).toThrow(
       encoded === agreement
-        ? `Controller ${did} signing key is not a signature algorithm: X25519`
+        ? `Controller ${did} signing key is not a signature algorithm: X-Wing`
         : `Unrecognised key encoding: ${encoded}`,
     )
   }
