@@ -174,6 +174,34 @@ function sameSignatures(a: Array<string>, b: Array<string>): boolean {
   return a.length === b.length && a.every((sig, i) => sig === b[i])
 }
 
+export async function retainChainHistory({
+  did,
+  a: winner,
+  b: other,
+  ...options
+}: SettledChainParams): Promise<Array<SignedEvent>> {
+  const held = await foldLog({ ...options, did, input: { chain: winner, events: [] } })
+  const source = await foldLog({ ...options, did, input: { chain: other, events: [] } })
+  if (!held.ok || !source.ok) return winner
+
+  let chain = winner
+  const kept = new Set(held.states.map(({ digest }) => digest))
+  for (const [i, state] of source.states.entries()) {
+    if (kept.has(state.digest) || state.digest === source.states[i - 1]?.digest) continue
+    const entry = other[i]
+    if (entry === undefined) continue
+    const before = chain.findIndex(({ event }) => event.g > state.gen)
+    if (before === -1) continue
+    const candidate = [...chain.slice(0, before), entry, ...chain.slice(before)]
+    const folded = await foldLog({ ...options, did, input: { chain: candidate, events: [] } })
+    if (folded.ok && folded.head.digest === held.head.digest) {
+      chain = candidate
+      kept.add(state.digest)
+    }
+  }
+  return chain
+}
+
 async function settledChain({
   did,
   a,
@@ -185,14 +213,19 @@ async function settledChain({
   if (left.ok && right.ok) {
     const through = left.states[left.states.length - 1]?.digest
     if (right.states.some((state) => state.digest === through)) {
-      return b
+      return await retainChainHistory({ ...options, did, a: b, b: a })
     }
   }
   const resolved = await resolveBranches({ ...options, did, chains: [a, b] })
   if (!resolved.ok) {
     throw new Error(`${resolved.failure === 'duplicity' ? LOG_FORKED : LOG_UNFOLDABLE}: ${did}`)
   }
-  return resolved.winner
+  return await retainChainHistory({
+    ...options,
+    did,
+    a: resolved.winner,
+    b: resolved.winner === a ? b : a,
+  })
 }
 
 export async function mergeLogs({

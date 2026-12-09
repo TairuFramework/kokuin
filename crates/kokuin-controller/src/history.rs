@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::canonical::{dismantle, within_input_depth};
 use crate::epoch::EpochLimits;
 use crate::fold::{FoldFailure, Folded, KeyState, fold_chain_only};
+use crate::js::{prop, to_number};
 use crate::limits::MAX_LOG_EVENTS;
 use crate::log::{
     ControllerLog, LOG_FORKED, LOG_NOT_AUTHORITATIVE, LOG_TOO_LARGE, MALFORMED_LOG, applied_copies,
@@ -85,6 +86,45 @@ fn recall(did: &str, seen: Option<&ControllerLog>) -> Option<(ControllerLog, Key
     Some((seen.clone(), head))
 }
 
+fn retain_chain_history(did: &str, winner: Vec<Value>, other: &[Value]) -> Vec<Value> {
+    let Ok(held) = fold_chain_only(did, &winner) else {
+        return winner;
+    };
+    let Ok(source) = fold_chain_only(did, other) else {
+        return winner;
+    };
+    let Some(head) = held.last() else {
+        return winner;
+    };
+    let mut kept: std::collections::HashSet<_> =
+        held.iter().map(|state| state.digest.clone()).collect();
+    let mut chain = winner;
+    for (i, state) in source.iter().enumerate() {
+        if kept.contains(&state.digest)
+            || i.checked_sub(1)
+                .is_some_and(|prior| source[prior].digest == state.digest)
+        {
+            continue;
+        }
+        let Some(before) = chain.iter().position(|entry| {
+            to_number(prop(entry, "event").and_then(|event| prop(event, "g"))) > state.generation
+        }) else {
+            continue;
+        };
+        let mut candidate = chain.clone();
+        candidate.insert(before, other[i].clone());
+        if fold_chain_only(did, &candidate).is_ok_and(|states| {
+            states
+                .last()
+                .is_some_and(|state| state.digest == head.digest)
+        }) {
+            chain = candidate;
+            kept.insert(state.digest.clone());
+        }
+    }
+    chain
+}
+
 pub fn authoritative_log(
     did: &str,
     loaded: &Value,
@@ -142,6 +182,11 @@ pub fn authoritative_log(
         };
         chain = winner;
         states = winner_states;
+    }
+
+    if let Some((memory_log, _)) = &memory {
+        chain = retain_chain_history(did, chain, &memory_log.chain);
+        states = fold_chain_only(did, &chain).map_err(invalid)?;
     }
 
     let trusted = memory.as_ref().map(|(log, _)| log.events.as_slice());

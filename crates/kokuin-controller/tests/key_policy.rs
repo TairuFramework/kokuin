@@ -292,3 +292,78 @@ fn accepts_x_wing_ka_and_rejects_x25519_ka() {
         assert_eq!(result.is_ok(), accepted, "{result:?}");
     }
 }
+
+#[test]
+fn merge_keeps_rotations_superseded_by_a_reset() {
+    use kokuin_controller::{
+        ControllerLog, EpochLimits, LogStore, MemoryLogStore, authoritative_log,
+    };
+
+    let mut icp = inception(&[ed_key()]);
+    icp["r"] = json!(try_digest_of(&json!(ed_key())).unwrap());
+    let did = did_from_inception(&icp);
+    let signed = |event: &Value| json!({"event": event, "sigs": [ed_signature(event)]});
+    let rotate = |prior: &Value, generation: u64, seq: u64, ka: u8| {
+        json!({"v": 1, "t": "rot", "i": did, "g": generation, "s": seq,
+            "p": try_digest_of(prior).unwrap(), "k": [ed_key()], "kt": 1,
+            "n": [try_digest_of(&json!(ed_key())).unwrap()], "nt": 1,
+            "ka": [encode_key(KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING), &[ka; 1216])],
+            "m": [], "d": ["did:key:zRecovery"]})
+    };
+    let r1 = rotate(&icp, 0, 1, 4);
+    let r2 = rotate(&r1, 0, 2, 5);
+    let reset = rotate(&icp, 1, 0, 6);
+    let mut signed_reset = signed(&reset);
+    signed_reset["recoveryKey"] = json!(ed_key());
+    let next = rotate(&reset, 1, 1, 7);
+    let recovery = json!({"chain": [signed(&icp), signed_reset, signed(&next)], "events": []});
+    for include_reset in [false, true] {
+        let mut chain = vec![signed(&icp), signed(&r1), signed(&r2)];
+        if include_reset {
+            chain.push(signed_reset.clone());
+        }
+        let full = ControllerLog {
+            chain,
+            events: vec![],
+        };
+        fold_log(&did, &full.to_value()).unwrap();
+        let store = MemoryLogStore::default();
+        store.merge(&did, &mut |_| Ok(full.clone())).unwrap();
+        let merged = store
+            .merge(&did, &mut |seen| {
+                Ok(authoritative_log(&did, &recovery, seen, "test", EpochLimits::default())?.log)
+            })
+            .unwrap();
+        let head = fold_log(&did, &merged.to_value()).unwrap().head;
+        assert_eq!(head.digest, try_digest_of(&next).unwrap());
+        assert_eq!(head.agreement, vec![next["ka"][0].as_str().unwrap()]);
+        assert_eq!(
+            head.agreement_history
+                .iter()
+                .map(|record| record.key.as_str())
+                .collect::<Vec<_>>(),
+            [&icp, &r1, &r2, &reset, &next].map(|event| event["ka"][0].as_str().unwrap())
+        );
+        assert_eq!(store.get(&did), Some(merged));
+    }
+}
+
+#[test]
+fn resolver_omits_a_denied_current_agreement_key() {
+    use kokuin_controller::{agreement_keys_from, key_target};
+
+    let event = inception(&[ed_key()]);
+    let did = did_from_inception(&event);
+    let mut head = fold_log(
+        &did,
+        &json!({"chain": [{"event": event,
+        "sigs": [ed_signature(&event)]}], "events": []}),
+    )
+    .unwrap()
+    .head;
+    let current = head.agreement[0].clone();
+    assert_eq!(agreement_keys_from(&did, &head).unwrap().len(), 1);
+    head.deny.insert(&key_target(&current));
+    assert!(head.deny.contains(&key_target(&current)));
+    assert!(agreement_keys_from(&did, &head).unwrap().is_empty());
+}

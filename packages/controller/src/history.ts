@@ -13,6 +13,7 @@ import {
   LOG_NOT_AUTHORITATIVE,
   LOG_TOO_LARGE,
   MALFORMED_LOG,
+  retainChainHistory,
   withEpoch,
 } from './log.js'
 import { snapshotLog } from './log-snapshot.js'
@@ -157,6 +158,15 @@ export async function authoritativeLogWithin(
     }
     chain = resolved.winner
     states = winner.states
+  }
+
+  if (memory !== undefined) {
+    chain = await retainChainHistory({ did, a: chain, b: memory.log.chain, crypto })
+    if (chain !== loaded.chain) {
+      const retained = await foldLog({ did, input: { chain, events: [] }, crypto })
+      if (!retained.ok) throw invalid(retained.reason, retained.index)
+      states = retained.states
+    }
   }
 
   const held = await withEpoch({
