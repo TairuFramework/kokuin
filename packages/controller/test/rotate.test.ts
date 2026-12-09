@@ -241,7 +241,7 @@ describe('verifyRotate()', () => {
     ).toBe(true)
   })
 
-  test('rejects a key presented as an authority key when it is X25519-tagged, not EdDSA', async () => {
+  test('rejects a key presented as an authority key when it is X-Wing-tagged, not EdDSA', async () => {
     const { inception, did } = await setup()
     const signed = await createRotate({
       seed,
@@ -257,7 +257,7 @@ describe('verifyRotate()', () => {
     })
     const event = {
       ...signed.event,
-      k: [encodeKey({ publicKey: current.publicKey, alg: 'X25519' })],
+      k: signed.event.ka,
     }
     const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }])
     expect(await verifySignatures({ event, sigs, keys: event.k })).toBe(false)

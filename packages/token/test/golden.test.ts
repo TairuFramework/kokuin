@@ -17,6 +17,7 @@ import {
   getPeer4ShortForm,
   validatePeer4LongForm,
 } from '../src/peer4.js'
+import { DEFAULT_MAX_DOC_SIZE } from '../src/peer4-limits.js'
 import { createUnsignedToken, isVerifiedToken, signToken, verifyToken } from '../src/token.js'
 import { stringifyToken } from '../src/utils.js'
 
@@ -233,7 +234,7 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     didMethod: 'peer:4',
     keys: [
       { purpose: 'sig', alg: 'EdDSA', privateKey: Buffer.from(sigSeed, 'hex') },
-      { purpose: 'kem', alg: 'X25519', privateKey: Buffer.from(kemSeed, 'hex') },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: Buffer.from(kemSeed, 'hex') },
     ],
   })
   const { longForm, id: shortForm, doc } = identity
@@ -352,7 +353,10 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
     }),
   )
 
-  const largeDoc: DIDDoc = { ...doc, service: 'x'.repeat(2500) }
+  const largeDoc: DIDDoc = { ...doc, service: '' }
+  largeDoc.service = 'x'.repeat(
+    DEFAULT_MAX_DOC_SIZE - 1 - Buffer.byteLength(canonicalStringify(largeDoc)),
+  )
   expect(Buffer.byteLength(canonicalStringify(largeDoc))).toBeLessThan(4096)
   cases.push(
     await rejectedCase('did:peer:4: reject large resolver doc with another hash', {

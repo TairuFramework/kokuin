@@ -132,12 +132,6 @@ const X_WING_PRIVATE_USE_MULTICODEC = new Uint8Array([0x81, 0x80, 0xc0, 0x01])
 export const AGREEMENT_ALGORITHM_DESCRIPTORS: ReadonlyArray<AgreementAlgorithmDescriptor> =
   Object.freeze([
     Object.freeze({
-      name: 'X25519',
-      multicodec: new Uint8Array([0xec, 0x01]),
-      publicKeyLength: 32,
-      maxEncodedKey: 64,
-    }),
-    Object.freeze({
       name: 'X-Wing',
       multicodec: X_WING_PRIVATE_USE_MULTICODEC,
       publicKeyLength: 1216,

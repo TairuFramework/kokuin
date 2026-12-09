@@ -269,7 +269,7 @@ mod tests {
         assert!(canonical(&value).unwrap().len() < DEFAULT_MAX_DOC_SIZE);
         let mut bad = value.clone();
         let oversized = [
-            kokuin_crypto::AgreementAlgorithm::X25519
+            kokuin_crypto::AgreementAlgorithm::X_WING
                 .descriptor()
                 .multicodec,
             &[1; 80],

@@ -47,7 +47,7 @@ test('matches every field and row order in the golden algorithm file', () => {
   expect(SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ signs }) => signs)).toEqual([false, true])
   expect(signatureAlgorithms.maxEncodedKey).toBe(64)
   expect(agreementAlgorithms.maxEncodedKey).toBe(1668)
-  expect(agreementAlgorithms.get('X25519')).toEqual(AGREEMENT_ALGORITHM_DESCRIPTORS[0])
+  expect(agreementAlgorithms.get('X-Wing')).toEqual(AGREEMENT_ALGORITHM_DESCRIPTORS[0])
   expect(agreementAlgorithms.get('unknown')).toBeUndefined()
 })
 
@@ -97,7 +97,7 @@ test('refuses duplicate names and equal or overlapping codecs in either order', 
   }
   const agreement = {
     name: 'test',
-    multicodec: new Uint8Array([0xec, 0x01, 0x00]),
+    multicodec: new Uint8Array([0x81, 0x80, 0xc0, 0x01, 0x00]),
     publicKeyLength: 48,
     maxEncodedKey: 80,
   }
@@ -221,4 +221,11 @@ test('rejects a 1215-byte X-Wing key', () => {
   }
   expect(agreementAlgorithms.splitMulticodec(new Uint8Array([0x81, 0x80]))).toBeNull()
   expect(agreementAlgorithms.splitMulticodec(new Uint8Array([0xff]))).toBeNull()
+})
+
+test('ships only the hybrid agreement descriptor', () => {
+  expect(AGREEMENT_ALGORITHM_DESCRIPTORS.map(({ name }) => name)).toEqual(['X-Wing'])
+  expect(
+    agreementAlgorithms.splitMulticodec(new Uint8Array([0xec, 0x01, ...new Uint8Array(32)])),
+  ).toBeNull()
 })

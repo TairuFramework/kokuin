@@ -47,7 +47,6 @@ describe('createLedgerIdentityProvider()', () => {
     const identity = await provider.provideIdentity('0')
     expect(identity.id).toMatch(/^did:key:z/)
     expect(isSigningIdentity(identity)).toBe(true)
-    expect('agreeKey' in identity).toBe(false)
   })
 
   test('same keyID returns same DID', async () => {

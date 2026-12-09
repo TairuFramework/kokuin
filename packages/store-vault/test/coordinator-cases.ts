@@ -1222,7 +1222,7 @@ export function coordinatorCases(harness: StoreHarness): void {
       const survivor = await createIdentity({
         keys: [
           { purpose: 'sig', alg: 'EdDSA' },
-          { purpose: 'kem', alg: 'X25519' },
+          { purpose: 'kem', alg: 'X-Wing' },
         ],
       })
       f.documents.set(survivor.id, survivor.longForm)

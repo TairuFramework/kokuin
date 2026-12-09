@@ -1,6 +1,5 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import {
-  type AgreementAlgorithm,
   type AgreementKey,
   createUnsignedToken,
   type DIDMethodResolver,
@@ -8,14 +7,11 @@ import {
   findMethodResolver,
   getAgreementKey,
   getPeer4ShortForm,
-  getSignatureInfo,
   isKEMIdentity,
   isPeer4,
   isUnsignedToken,
   type KEMIdentity,
-  type KeyAgreementIdentity,
   type MethodRegistry,
-  type ResolvedAgreementKey,
   type SigningIdentity,
   stringifyToken,
   type Verifiers,
@@ -24,8 +20,6 @@ import {
 } from '@kokuin/token'
 import { gcm } from '@noble/ciphers/aes.js'
 import { randomBytes } from '@noble/ciphers/utils.js'
-import { ed25519, x25519 } from '@noble/curves/ed25519.js'
-import { sha256 } from '@noble/hashes/sha2.js'
 import { concatBytes } from '@sozai/bytes'
 import { fromB64U, toB64U } from '@sozai/codec'
 import { b64uFromJSON, b64uToJSON } from '@sozai/json'
@@ -36,141 +30,9 @@ const HPKE_ALG = 'HPKE-XWING-SHA512-A256GCM-KE'
 
 export type HPKEJWEHeader = { alg: string; enc: string; ek: string; kid: string }
 
-export type ConcatKDFParams = {
-  sharedSecret: Uint8Array
-  keyLength: number
-  algorithmID: string
-  partyUInfo: Uint8Array
-  partyVInfo: Uint8Array
-}
-
-export type JWEHeader = {
-  alg: string
-  enc: string
-  epk: { kty: string; crv: string; x: string }
-  apu?: string
-  apv?: string
-}
-
 export type TokenEncrypter = {
   recipientID?: string
   encrypt(plaintext: Uint8Array): Promise<string>
-}
-
-export type EncryptOptions = {
-  algorithm: 'X25519'
-}
-
-export type SharedSecretResult = {
-  sharedSecret: Uint8Array
-  ephemeralPublicKey: Uint8Array
-}
-
-function uint32BE(value: number): Uint8Array {
-  const buf = new Uint8Array(4)
-  const view = new DataView(buf.buffer)
-  view.setUint32(0, value, false)
-  return buf
-}
-
-function lengthPrefixed(data: Uint8Array): Uint8Array {
-  const prefix = uint32BE(data.length)
-  return concatBytes([prefix, data])
-}
-
-export function concatKDF(params: ConcatKDFParams): Uint8Array {
-  const { sharedSecret, keyLength, algorithmID, partyUInfo, partyVInfo } = params
-  const encoder = new TextEncoder()
-
-  const algID = lengthPrefixed(encoder.encode(algorithmID))
-  const apu = lengthPrefixed(partyUInfo)
-  const apv = lengthPrefixed(partyVInfo)
-  const keyDataLen = uint32BE(keyLength)
-
-  const round = uint32BE(1)
-
-  const parts = [round, sharedSecret, algID, apu, apv, keyDataLen]
-  return sha256(concatBytes(parts)).slice(0, keyLength / 8)
-}
-
-function agreeWithKey(recipientPublicKey: Uint8Array): SharedSecretResult {
-  const ephemeralPrivateKey = x25519.utils.randomSecretKey()
-  return {
-    ephemeralPublicKey: x25519.getPublicKey(ephemeralPrivateKey),
-    sharedSecret: x25519.getSharedSecret(ephemeralPrivateKey, recipientPublicKey),
-  }
-}
-
-function encryptWithX25519(recipientPublicKey: Uint8Array, plaintext: Uint8Array): string {
-  const { sharedSecret, ephemeralPublicKey } = agreeWithKey(recipientPublicKey)
-
-  const cek = concatKDF({
-    sharedSecret,
-    keyLength: 256,
-    algorithmID: 'A256GCM',
-    partyUInfo: new Uint8Array(0),
-    partyVInfo: new Uint8Array(0),
-  })
-
-  const iv = randomBytes(12)
-
-  const protectedHeader: JWEHeader = {
-    alg: 'ECDH-ES',
-    enc: 'A256GCM',
-    epk: {
-      kty: 'OKP',
-      crv: 'X25519',
-      x: toB64U(ephemeralPublicKey),
-    },
-  }
-
-  const encodedHeader = b64uFromJSON(protectedHeader as unknown as Record<string, unknown>)
-
-  const aad = new TextEncoder().encode(encodedHeader)
-
-  const cipher = gcm(cek, iv, aad)
-  const ciphertextWithTag = cipher.encrypt(plaintext)
-
-  const ciphertext = ciphertextWithTag.slice(0, ciphertextWithTag.length - 16)
-  const tag = ciphertextWithTag.slice(ciphertextWithTag.length - 16)
-
-  return [encodedHeader, '', toB64U(iv), toB64U(ciphertext), toB64U(tag)].join('.')
-}
-
-function resolveX25519Key(recipient: string): { key: Uint8Array; id: string }
-function resolveX25519Key(recipient: Uint8Array): { key: Uint8Array; id?: undefined }
-function resolveX25519Key(recipient: Uint8Array | string): { key: Uint8Array; id?: string } {
-  if (typeof recipient !== 'string') {
-    return { key: recipient }
-  }
-
-  if (isPeer4(recipient)) {
-    const shortForm = getPeer4ShortForm(recipient)
-    if (recipient === shortForm) {
-      throw new Error(
-        `Cannot encrypt to a did:peer:4 short form: ${shortForm}. Pass the long form, which carries the document.`,
-      )
-    }
-    const { doc } = decodePeer4({ longForm: recipient })
-    const key = getAgreementKey(doc)
-    if (key == null || key.alg !== 'X25519') {
-      throw new Error(`Recipient publishes no X25519 keyAgreement key: ${shortForm}`)
-    }
-    return { key: key.publicKey, id: shortForm }
-  }
-
-  const [algorithm, publicKey] = getSignatureInfo(recipient)
-  if (algorithm === 'EdDSA') {
-    return { key: ed25519.utils.toMontgomery(publicKey), id: recipient }
-  }
-  throw new Error(`Unsupported DID algorithm for encryption: ${algorithm}`)
-}
-
-export function deriveSharedSecret(recipient: string): SharedSecretResult {
-  if (typeof recipient !== 'string') {
-    throw new Error('deriveSharedSecret requires a DID string')
-  }
-  return agreeWithKey(resolveX25519Key(recipient).key)
 }
 
 export type EncapsulationResult = { sharedSecret: Uint8Array; enc: Uint8Array; key: string }
@@ -268,94 +130,13 @@ function createHPKEEncrypter(params: {
   }
 }
 
-export type CreateTokenEncrypterParams =
-  | ({ recipient: Uint8Array } & EncryptOptions)
-  | { recipient: string; algorithm?: 'X25519' }
+export type CreateTokenEncrypterParams = { recipient: string }
 
-export function createTokenEncrypter({
-  recipient,
-  ...options
-}: CreateTokenEncrypterParams): TokenEncrypter {
-  if (typeof recipient !== 'string' && options.algorithm !== 'X25519') {
-    throw new Error(`Unsupported algorithm: ${options.algorithm}`)
-  }
-
-  if (typeof recipient === 'string') {
-    return createHPKEEncrypter({
-      key: resolveXWingPeer(recipient),
-      recipientID: getPeer4ShortForm(recipient),
-    })
-  }
-  const { key, id } = resolveX25519Key(recipient)
-
-  return {
-    recipientID: id,
-    async encrypt(plaintext: Uint8Array): Promise<string> {
-      return encryptWithX25519(key, plaintext)
-    },
-  }
-}
-
-export type ResolveRecipientOptions = {
-  methods: MethodRegistry
-}
-
-const AGREEMENT_PREFERENCE: Array<AgreementAlgorithm> = ['X25519']
-
-async function resolveViaMethodResolver(
-  recipient: string,
-  resolver: DIDMethodResolver,
-): Promise<{ key: Uint8Array; id: string }> {
-  if (resolver.resolveAgreementKey == null) {
-    throw new Error(`Cannot encrypt: ${resolver.method} does not support key agreement`)
-  }
-  const keys: Array<ResolvedAgreementKey> = await resolver.resolveAgreementKey(recipient)
-  for (const alg of AGREEMENT_PREFERENCE) {
-    const match = keys.find((key) => key.alg === alg)
-    if (match != null) {
-      return { key: match.publicKey, id: recipient }
-    }
-  }
-  throw new Error(
-    `Cannot encrypt to ${recipient}: no supported key agreement algorithm in [${keys
-      .map((key) => key.alg)
-      .join(', ')}]`,
-  )
-}
-
-function isSelfContainedRecipient(recipient: string): boolean {
-  return recipient.startsWith('did:peer:4z') || recipient.startsWith('did:key:')
-}
-
-async function resolveRecipientKey(
-  recipient: string,
-  options: ResolveRecipientOptions,
-): Promise<{ key: Uint8Array; id: string }> {
-  if (recipient.startsWith('did:peer:4z')) {
-    return resolveX25519Key(recipient)
-  }
-  const resolver = findMethodResolver({ registry: options.methods, did: recipient })
-  if (resolver != null) {
-    return resolveViaMethodResolver(recipient, resolver)
-  }
-  if (isSelfContainedRecipient(recipient)) {
-    return resolveX25519Key(recipient)
-  }
-  const method = recipient.split(':').slice(0, 2).join(':')
-  throw new Error(`Cannot encrypt: no resolver registered for ${method}`)
-}
-
-export type DeriveSharedSecretAsyncParams = { recipient: string } & ResolveRecipientOptions
-
-export async function deriveSharedSecretAsync({
-  recipient,
-  ...options
-}: DeriveSharedSecretAsyncParams): Promise<SharedSecretResult> {
-  if (typeof recipient !== 'string') {
-    throw new Error('deriveSharedSecretAsync requires a DID string')
-  }
-  const { key } = await resolveRecipientKey(recipient, options)
-  return agreeWithKey(key)
+export function createTokenEncrypter({ recipient }: CreateTokenEncrypterParams): TokenEncrypter {
+  return createHPKEEncrypter({
+    key: resolveXWingPeer(recipient),
+    recipientID: getPeer4ShortForm(recipient),
+  })
 }
 
 export type CreateTokenEncrypterAsyncParams = {
@@ -389,7 +170,7 @@ export async function encryptToken({ plaintext, encrypter }: EncryptTokenParams)
   return encrypter.encrypt(plaintext)
 }
 
-export type DecryptTokenParams = { decrypter: KeyAgreementIdentity | KEMIdentity; jwe: string }
+export type DecryptTokenParams = { decrypter: KEMIdentity; jwe: string }
 
 export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Promise<Uint8Array> {
   const parts = jwe.split('.')
@@ -407,7 +188,7 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
     throw new Error('Invalid JWE format: expected 5 parts separated by dots')
   }
 
-  const header = b64uToJSON<JWEHeader | HPKEJWEHeader>(encodedHeader)
+  const header = b64uToJSON<HPKEJWEHeader>(encodedHeader)
   if (header.alg === HPKE_ALG) {
     if (header.enc !== 'A256GCM') throw new Error(`Unsupported JWE encryption: ${header.enc}`)
     if (
@@ -434,37 +215,7 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
     )
   }
 
-  if (header.alg !== 'ECDH-ES') {
-    throw new Error(`Unsupported JWE algorithm: ${header.alg}`)
-  }
-  if (header.enc !== 'A256GCM') {
-    throw new Error(`Unsupported JWE encryption: ${header.enc}`)
-  }
-
-  if (!('epk' in header) || !('agreeKey' in decrypter))
-    throw new Error('Invalid ECDH-ES header or decrypter')
-  const ephemeralPublicKey = fromB64U(header.epk.x)
-
-  const sharedSecret = await decrypter.agreeKey({ ephemeralPublicKey })
-
-  const cek = concatKDF({
-    sharedSecret,
-    keyLength: 256,
-    algorithmID: 'A256GCM',
-    partyUInfo: header.apu != null ? fromB64U(header.apu) : new Uint8Array(0),
-    partyVInfo: header.apv != null ? fromB64U(header.apv) : new Uint8Array(0),
-  })
-
-  const iv = fromB64U(encodedIV)
-  const ciphertext = fromB64U(encodedCiphertext)
-  const tag = fromB64U(encodedTag)
-
-  const ciphertextWithTag = concatBytes([ciphertext, tag])
-
-  const aad = new TextEncoder().encode(encodedHeader)
-
-  const cipher = gcm(cek, iv, aad)
-  return cipher.decrypt(ciphertextWithTag)
+  throw new Error(`Unsupported JWE algorithm: ${header.alg}`)
 }
 
 export type EnvelopeMode = 'plain' | 'jws' | 'jws-in-jwe' | 'jwe-in-jws'
@@ -482,7 +233,7 @@ export type WrapOptions = YieldOptions & {
 
 export type UnwrapOptions = YieldOptions & {
   crypto?: CryptoProvider
-  decrypter?: KeyAgreementIdentity | KEMIdentity
+  decrypter?: KEMIdentity
   verifiers?: Verifiers
 }
 

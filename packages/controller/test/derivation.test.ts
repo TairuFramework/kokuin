@@ -111,14 +111,14 @@ describe('deriveKeyPair()', () => {
     ).toThrow(/Unsupported/)
   })
 
-  test('derives a 32-byte x25519 keypair', () => {
+  test('derives an X-Wing keypair', () => {
     const { privateKey, publicKey } = deriveKeyPair({
       seed,
       path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'X25519',
+      alg: 'X-Wing',
     })
     expect(privateKey.length).toBe(32)
-    expect(publicKey.length).toBe(32)
+    expect(publicKey.length).toBe(1216)
   })
 
   test('the agreement key at a position is unrelated to the authority key at the same position', () => {
@@ -130,7 +130,7 @@ describe('deriveKeyPair()', () => {
     const agreement = deriveKeyPair({
       seed,
       path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'X25519',
+      alg: 'X-Wing',
     })
     expect(agreement.privateKey).not.toEqual(authority.privateKey)
   })

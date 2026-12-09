@@ -167,7 +167,7 @@ fn checks_did_key_lengths_per_algorithm() {
 #[test]
 fn agreement_algorithm_identity_uses_name() {
     static SAME_NAME: AgreementDescriptor = AgreementDescriptor {
-        name: "X25519",
+        name: "X-Wing",
         multicodec: &[0xff],
         public_key_length: 99,
         max_encoded_key: 120,
@@ -176,12 +176,12 @@ fn agreement_algorithm_identity_uses_name() {
         name: "X-TEST",
         ..SAME_NAME
     };
-    let first = AgreementAlgorithm::X25519;
+    let first = AgreementAlgorithm::X_WING;
     let second = AgreementAlgorithm::new(&SAME_NAME);
     assert_eq!(first, second);
     assert_ne!(first, AgreementAlgorithm::new(&OTHER_NAME));
     assert_eq!(HashSet::from([first, second]).len(), 1);
-    assert_eq!(format!("{first:?}"), "X25519");
+    assert_eq!(format!("{first:?}"), "X-Wing");
 }
 
 #[test]

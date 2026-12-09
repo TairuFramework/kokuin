@@ -351,9 +351,9 @@ describe('a snapshot entry is well formed', () => {
               publicKey: deriveKeyPair({
                 seed,
                 path: agreementPath({ profile: 0, gen: 5, seq: 0 }),
-                alg: 'X25519',
+                alg: 'X-Wing',
               }).publicKey,
-              alg: 'X25519',
+              alg: 'X-Wing',
             }),
           },
         ],

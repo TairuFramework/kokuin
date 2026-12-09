@@ -229,7 +229,7 @@ test('full identities are sign-only', async () => {
   await expect(
     runAll(
       signingIdentityConformanceCases({
-        provideIdentity: async () => ({ ...identity, agreeKey: async () => new Uint8Array(32) }),
+        provideIdentity: async () => ({ ...identity, decapsulate: async () => new Uint8Array(32) }),
       }),
     ),
   ).rejects.toThrow(/sign-only/)

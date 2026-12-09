@@ -15,7 +15,7 @@ describe('createIdentity', () => {
     const identity = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
     expect(isPeer4(identity.id)).toBe(true)
@@ -28,7 +28,7 @@ describe('createIdentity', () => {
       createIdentity({
         keys: [
           { purpose: 'sig', alg: 'EdDSA' },
-          { purpose: 'kem', alg: 'X25519' },
+          { purpose: 'kem', alg: 'X-Wing' },
         ],
         didMethod: 'key',
       }),
@@ -79,15 +79,14 @@ describe('createIdentity', () => {
     const identity = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
     const kemKey = identity.keys.find((k) => k.purpose === 'kem')
     if (kemKey == null) throw new Error('no kem key')
     const plaintext = new TextEncoder().encode('hello world')
     const encrypter = createTokenEncrypter({
-      recipient: kemKey.publicKey,
-      algorithm: 'X25519',
+      recipient: identity.longForm,
     })
     const jwe = await encryptToken({ encrypter, plaintext })
     const decrypted = await decryptToken({
@@ -97,26 +96,7 @@ describe('createIdentity', () => {
     expect(new TextDecoder().decode(decrypted)).toBe('hello world')
   })
 
-  it('decrypts via the birational map when no explicit KEM key is present (did:key)', async () => {
-    const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
-    })
-    const plaintext = new TextEncoder().encode('hello world')
-    const key = identity.keys[0]
-    if (key == null) throw new Error('missing signing key')
-    const encrypter = createTokenEncrypter({
-      recipient: ed25519.utils.toMontgomery(key.publicKey),
-      algorithm: 'X25519',
-    })
-    const jwe = await encryptToken({ encrypter, plaintext })
-    const decrypted = await decryptToken({
-      decrypter: identity,
-      jwe,
-    })
-    expect(new TextDecoder().decode(decrypted)).toBe('hello world')
-  })
-
-  it('throws when agreeing without any agreement key (did:peer:4, no kem key)', async () => {
+  it('throws when decapsulating without any agreement key (did:peer:4, no kem key)', async () => {
     const identity = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
@@ -124,8 +104,8 @@ describe('createIdentity', () => {
       ],
     })
     expect(isPeer4(identity.id)).toBe(true)
-    await expect(identity.agreeKey({ ephemeralPublicKey: new Uint8Array(32) })).rejects.toThrow(
-      /no KEM key|no kem key/i,
-    )
+    await expect(
+      identity.decapsulate({ enc: new Uint8Array(1120), key: 'unknown' }),
+    ).rejects.toThrow(/Unknown KEM key/)
   })
 })

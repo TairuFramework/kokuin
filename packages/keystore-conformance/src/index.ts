@@ -214,10 +214,7 @@ export function signingIdentityConformanceCases(
       async run() {
         const identity = await provider.provideIdentity('0')
         assert(typeof identity.signToken === 'function', 'identity cannot sign')
-        assert(
-          !('agreeKey' in identity) && !('decapsulate' in identity),
-          'identity must be sign-only',
-        )
+        assert(!('decapsulate' in identity), 'identity must be sign-only')
       },
     },
   ]

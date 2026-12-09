@@ -12,7 +12,6 @@ import { beforeEach, expect, test } from 'vitest'
 
 import { CODECS, getDID } from '../src/did.js'
 import {
-  createFullIdentity,
   createIdentity,
   createSigningIdentity,
   createSigningIdentityForDID,
@@ -77,7 +76,6 @@ test('identity helpers capture the provider and sign exact raw JWS bytes', async
   const seed = new Uint8Array(32).fill(7)
   const identities = [
     createSigningIdentity({ privateKey: seed, ...options }),
-    createFullIdentity({ privateKey: seed, ...options }),
     randomIdentity(options),
     createSigningIdentityForDID({ id: 'did:kokuin:test', privateKey: seed, ...options }),
     await createIdentity({
@@ -99,7 +97,7 @@ test('identity helpers capture the provider and sign exact raw JWS bytes', async
     expect(fromB64U(token.signature)).toEqual(ed25519.sign(fromUTF(token.data), input.key))
   }
   expect(routed.calls).toEqual({
-    sign: 6,
+    sign: identities.length,
     signBatch: 0,
     verify: 0,
     verifyBatch: 0,

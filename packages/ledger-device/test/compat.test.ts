@@ -99,7 +99,9 @@ describe('HD keystore + Ledger identity cross-compatibility', () => {
     const ledgerIdentity = await createLedgerIdentityProvider({
       transport: createHDMockTransport(SEED),
     }).provideIdentity('0')
-    expect('agreeKey' in hdIdentity).toBe(false)
-    expect('agreeKey' in ledgerIdentity).toBe(false)
+    for (const identity of [hdIdentity, ledgerIdentity]) {
+      expect('decapsulate' in identity).toBe(false)
+      expect(typeof identity.signToken).toBe('function')
+    }
   })
 })

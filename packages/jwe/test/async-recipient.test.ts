@@ -7,12 +7,7 @@ import {
 } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
-import {
-  createTokenEncrypterAsync,
-  decryptToken,
-  deriveSharedSecretAsync,
-  encapsulateTo,
-} from '../src/index.js'
+import { createTokenEncrypterAsync, decryptToken, encapsulateTo } from '../src/index.js'
 import { createKEMRecipient } from './kem-fixture.js'
 
 const recipient = 'did:kokuin:zTestProfile'
@@ -101,7 +96,7 @@ describe('HPKE async recipients', () => {
         throw new Error('unused')
       },
       resolveAgreementKey: async () => [
-        { alg: 'X25519', publicKey: new Uint8Array(32), encoded: 'unused' },
+        { alg: 'unsupported', publicKey: new Uint8Array(32), encoded: 'unused' },
       ],
     }
     await expect(encapsulateTo({ recipient, methods: resolver })).rejects.toThrow(recipient)
@@ -137,21 +132,10 @@ describe('HPKE async recipients', () => {
   })
 })
 
-test('deriveSharedSecretAsync retains the classical helper', async () => {
-  const identity = randomIdentity()
-  const { sharedSecret, ephemeralPublicKey } = await deriveSharedSecretAsync({
-    recipient: identity.id,
-    methods: [],
-  })
-  expect(await identity.agreeKey({ ephemeralPublicKey })).toEqual(sharedSecret)
-})
-
-test('rejects X25519 peer4 recipients', async () => {
+test('rejects peer4 recipients without a KEM key', async () => {
   const identity = await createIdentity({
-    keys: [
-      { purpose: 'sig', alg: 'EdDSA' },
-      { purpose: 'kem', alg: 'X25519' },
-    ],
+    didMethod: 'peer:4',
+    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
   })
   await expect(createTokenEncrypterAsync({ recipient: identity.longForm })).rejects.toThrow(
     identity.longForm,

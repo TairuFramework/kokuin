@@ -27,7 +27,6 @@ describe('createBrowserIdentity', () => {
     const importKey = vi.spyOn(crypto.subtle, 'importKey')
     try {
       const identity = await createBrowserIdentity(record)
-      expect('agreeKey' in identity).toBe(false)
       expect('decapsulate' in identity).toBe(false)
       expect(importKey).not.toHaveBeenCalled()
     } finally {
@@ -72,7 +71,6 @@ describe('createLegacyES256Identity', () => {
     const identity = await createLegacyES256Identity(await legacyRecord())
     expect(identity.id).toMatch(/^did:key:z/)
     expect('decrypt' in identity).toBe(false)
-    expect('agreeKey' in identity).toBe(false)
   })
 
   test('still signs verifiable tokens, with low-S normalization', async () => {

@@ -54,8 +54,8 @@ fn shipped_tables_match_the_golden_file() {
         json!({"signature": signature, "agreement": agreement}),
         golden
     );
-    let agreement = AgreementAlgorithm::new(AgreementAlgorithm::X25519.descriptor());
-    assert_eq!(agreement.as_str(), "X25519");
+    let agreement = AgreementAlgorithm::new(AgreementAlgorithm::X_WING.descriptor());
+    assert_eq!(agreement.as_str(), "X-Wing");
 }
 
 #[test]

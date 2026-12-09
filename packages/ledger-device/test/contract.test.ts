@@ -66,6 +66,5 @@ describe('ledger implements IdentityProvider and neither storage type', () => {
     const identity = await provider.provideIdentity('0')
     expect(identity.id).toMatch(/^did:key:z/)
     expect(typeof identity.signToken).toBe('function')
-    expect('agreeKey' in identity).toBe(false)
   })
 })

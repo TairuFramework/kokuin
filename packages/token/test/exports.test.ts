@@ -27,8 +27,6 @@ describe('package exports', () => {
     'IssuerKeyNotFoundError',
     'isIssuerKeyNotFoundError',
     'createIdentity',
-    'createKeyAgreementIdentity',
-    'isKeyAgreementIdentity',
     'isKEMIdentity',
     'createSigningIdentityForDID',
     'decodeSignedToken',
@@ -40,7 +38,6 @@ describe('package exports', () => {
     'concatKDF',
     'createTokenEncrypter',
     'decryptToken',
-    'deriveSharedSecret',
     'encryptToken',
     'unwrapEnvelope',
     'wrapEnvelope',
@@ -53,9 +50,9 @@ describe('package exports', () => {
   })
 
   it('exports the agreement key resolution types from the barrel', () => {
-    const alg: AgreementAlgorithm = 'X25519'
+    const alg: AgreementAlgorithm = 'X-Wing'
     const key: ResolvedAgreementKey = { alg, publicKey: new Uint8Array(), encoded: 'test-key' }
-    expect(key.alg).toBe('X25519')
+    expect(key.alg).toBe('X-Wing')
   })
 })
 

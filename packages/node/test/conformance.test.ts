@@ -76,13 +76,11 @@ describe('NodeKeyStore.provideIdentity', () => {
     expect(first.id).toMatch(/^did:key:z/)
     expect(second.id).toBe(first.id)
     expect(typeof first.signToken).toBe('function')
-    expect('agreeKey' in first).toBe(false)
   })
 
   test('the sync twin agrees with the async one', async () => {
     const store = new NodeKeyStore({ service: 'identity-sync-test' })
     const asyncIdentity = await store.provideIdentity('user')
-    expect('agreeKey' in store.provideIdentitySync('user')).toBe(false)
     expect(store.provideIdentitySync('user').id).toBe(asyncIdentity.id)
   })
 })

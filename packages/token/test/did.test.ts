@@ -170,7 +170,9 @@ test('getAgreementKey skips an oversized entry for its codec but accepts a 1216-
       {
         id: '#bad',
         type: 'Multikey',
-        publicKeyMultibase: encodeMultibase(new Uint8Array([0xec, 0x01, ...new Uint8Array(80)])),
+        publicKeyMultibase: encodeMultibase(
+          new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...new Uint8Array(1217)]),
+        ),
       },
       { id: '#xwing', type: 'Multikey', publicKeyMultibase: encoded },
     ],
@@ -180,8 +182,8 @@ test('getAgreementKey skips an oversized entry for its codec but accepts a 1216-
 })
 
 test('getAgreementKey skips a malformed entry', () => {
-  const publicKey = new Uint8Array(32).fill(7)
-  const encoded = encodeMultibase(new Uint8Array([0xec, 0x01, ...publicKey]))
+  const publicKey = new Uint8Array(1216).fill(7)
+  const encoded = encodeMultibase(new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...publicKey]))
   for (const malformed of ['', 'uabc', 'z0']) {
     expect(
       getAgreementKey({
@@ -191,7 +193,7 @@ test('getAgreementKey skips a malformed entry', () => {
         ],
         keyAgreement: ['#bad', '#valid'],
       }),
-    ).toEqual({ alg: 'X25519', publicKey, encoded })
+    ).toEqual({ alg: 'X-Wing', publicKey, encoded })
   }
 })
 
@@ -203,9 +205,7 @@ test('getAgreementKey rethrows unexpected agreement registry errors', () => {
   try {
     expect(() =>
       getAgreementKey({
-        verificationMethod: [
-          { id: '#key', type: 'Multikey', publicKeyMultibase: 'z1' },
-        ],
+        verificationMethod: [{ id: '#key', type: 'Multikey', publicKeyMultibase: 'z1' }],
         keyAgreement: ['#key'],
       }),
     ).toThrow(failure)

@@ -114,8 +114,8 @@ fn refuses_keys_outside_the_role_policy() {
         );
     }
     let event = inception(&[encode_key(
-        KeyAlgorithm::Agreement(AgreementAlgorithm::X25519),
-        &[3; 32],
+        KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING),
+        &[3; 1216],
     )]);
     assert_eq!(
         fold_log(
@@ -174,8 +174,8 @@ fn keeps_member_pins_ed25519_only() {
     let did = did_from_inception(&event);
     for (algorithm, key) in [
         (
-            KeyAlgorithm::Agreement(AgreementAlgorithm::X25519),
-            vec![3; 32],
+            KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING),
+            vec![3; 1216],
         ),
         (KeyAlgorithm::Signature(Algorithm::Es256), vec![2; 33]),
         (KeyAlgorithm::Signature(Algorithm::Ed25519), vec![4; 32]),
@@ -276,10 +276,10 @@ fn resolves_member_pins_and_preserves_refusal_messages() {
 }
 
 #[test]
-fn accepts_x_wing_ka_and_rejects_x25519_ka() {
+fn accepts_x_wing_ka_and_rejects_wrong_length_ka() {
     for (algorithm, public_key, accepted) in [
         (AgreementAlgorithm::X_WING, vec![3; 1216], true),
-        (AgreementAlgorithm::X25519, vec![3; 32], false),
+        (AgreementAlgorithm::X_WING, vec![3; 32], false),
     ] {
         let mut event = inception(&[ed_key()]);
         event["ka"] = json!([encode_key(KeyAlgorithm::Agreement(algorithm), &public_key)]);

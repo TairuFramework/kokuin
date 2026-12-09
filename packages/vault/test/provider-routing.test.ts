@@ -1,7 +1,7 @@
 import type { CryptoProviderBlake3Params } from '@kokuin/crypto'
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { recordPayloadDigest } from '@kokuin/records'
-import { createFullIdentity } from '@kokuin/token'
+import { createSigningIdentity } from '@kokuin/token'
 import { toB64U } from '@sozai/codec'
 import { expect, test, vi } from 'vitest'
 
@@ -128,7 +128,7 @@ test('descriptor validation captures both descriptors and expected digest before
 })
 
 async function keyFixture() {
-  const owner = createFullIdentity({ privateKey: new Uint8Array(32).fill(9) }).id
+  const owner = createSigningIdentity({ privateKey: new Uint8Array(32).fill(9) }).id
   const unique = new Uint8Array(16).fill(7)
   const id = await createVaultKeyID({ owner, unique })
   const payload = encodeVaultRecordPayload({
@@ -223,14 +223,14 @@ test.each(['cyclic', 'bigint'])('decoding wraps %s metadata snapshot failures', 
 
 test('wrong owner commitment refuses metadata', async () => {
   const fixture = await keyFixture()
-  fixture.claim.owner = createFullIdentity({ privateKey: new Uint8Array(32).fill(8) }).id
+  fixture.claim.owner = createSigningIdentity({ privateKey: new Uint8Array(32).fill(8) }).id
   expect(await vaultRecordMeta({ type: 'vault.key', claim: fixture.claim })).toBeNull()
 })
 
 test('every provider rejection escapes vault record authorisation and proof decoding', async () => {
   const { chain, dependent, memoryStore, verified } = await import('./record-fixture.js')
   const { vaultRecordTypes, vaultProofAuthorizer } = await import('../src/record-types.js')
-  const signer = createFullIdentity({ privateKey: new Uint8Array(32).fill(12) })
+  const signer = createSigningIdentity({ privateKey: new Uint8Array(32).fill(12) })
   const source = await chain(signer)
   const record = await dependent({ signer, source, type: 'vault.wrapping' })
   const op = await verified(record)

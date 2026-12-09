@@ -1,122 +1,10 @@
-import {
-  createFullIdentity,
-  createIdentity,
-  createKeyAgreementIdentity,
-  getAgreementKey,
-  type KEMIdentity,
-  randomIdentity,
-  randomPrivateKey,
-} from '@kokuin/token'
-import { ed25519 } from '@noble/curves/ed25519.js'
+import { createIdentity, getAgreementKey, type KEMIdentity, randomIdentity } from '@kokuin/token'
 import { fromB64U, toB64U } from '@sozai/codec'
 import { b64uFromJSON, b64uToJSON } from '@sozai/json'
 import { describe, expect, test } from 'vitest'
 
-import { concatKDF, createTokenEncrypter, decryptToken, encryptToken } from '../src/index.js'
+import { createTokenEncrypter, decryptToken, encryptToken } from '../src/index.js'
 import { createKEMRecipient } from './kem-fixture.js'
-
-describe('concatKDF', () => {
-  test('derives 256-bit key from shared secret', () => {
-    const sharedSecret = new Uint8Array(32).fill(0xab)
-    const key = concatKDF({
-      sharedSecret,
-      keyLength: 256,
-      algorithmID: 'A256GCM',
-      partyUInfo: new Uint8Array(0),
-      partyVInfo: new Uint8Array(0),
-    })
-    expect(key).toBeInstanceOf(Uint8Array)
-    expect(key.length).toBe(32)
-  })
-
-  test('different algorithmID produces different key', () => {
-    const sharedSecret = new Uint8Array(32).fill(0xab)
-    const key1 = concatKDF({
-      sharedSecret,
-      keyLength: 256,
-      algorithmID: 'A256GCM',
-      partyUInfo: new Uint8Array(0),
-      partyVInfo: new Uint8Array(0),
-    })
-    const key2 = concatKDF({
-      sharedSecret,
-      keyLength: 256,
-      algorithmID: 'A256KW',
-      partyUInfo: new Uint8Array(0),
-      partyVInfo: new Uint8Array(0),
-    })
-    expect(Buffer.from(key1).equals(Buffer.from(key2))).toBe(false)
-  })
-
-  test('different partyInfo produces different key', () => {
-    const sharedSecret = new Uint8Array(32).fill(0xab)
-    const params = {
-      sharedSecret,
-      keyLength: 256,
-      algorithmID: 'A256GCM',
-    }
-    const key1 = concatKDF({
-      ...params,
-      partyUInfo: new Uint8Array([1]),
-      partyVInfo: new Uint8Array(0),
-    })
-    const key2 = concatKDF({
-      ...params,
-      partyUInfo: new Uint8Array([2]),
-      partyVInfo: new Uint8Array(0),
-    })
-    expect(Buffer.from(key1).equals(Buffer.from(key2))).toBe(false)
-  })
-})
-
-function edToX25519Public(edPrivateKey: Uint8Array): Uint8Array {
-  const edPublicKey = ed25519.getPublicKey(edPrivateKey)
-  return ed25519.utils.toMontgomery(edPublicKey)
-}
-
-describe('JWE encrypt and decrypt', () => {
-  test('round-trip encrypt/decrypt with X25519 ECDH-ES', async () => {
-    const privateKey = ed25519.utils.randomSecretKey()
-    const x25519Public = edToX25519Public(privateKey)
-
-    const encrypter = createTokenEncrypter({ recipient: x25519Public, algorithm: 'X25519' })
-    const decrypter = createKeyAgreementIdentity(privateKey)
-
-    const plaintext = new TextEncoder().encode('hello world')
-    const jwe = await encryptToken({ encrypter, plaintext })
-    const decrypted = await decryptToken({ decrypter, jwe })
-
-    expect(new TextDecoder().decode(decrypted)).toBe('hello world')
-  })
-
-  test('JWE compact serialization has 5 parts', async () => {
-    const privateKey = ed25519.utils.randomSecretKey()
-    const x25519Public = edToX25519Public(privateKey)
-
-    const encrypter = createTokenEncrypter({ recipient: x25519Public, algorithm: 'X25519' })
-    const plaintext = new TextEncoder().encode('test')
-    const jwe = await encryptToken({ encrypter, plaintext })
-
-    const parts = jwe.split('.')
-    expect(parts.length).toBe(5)
-    expect(parts[1]).toBe('')
-  })
-
-  test('decrypt fails with wrong key', async () => {
-    const privateKey1 = ed25519.utils.randomSecretKey()
-    const x25519Public1 = edToX25519Public(privateKey1)
-
-    const privateKey2 = ed25519.utils.randomSecretKey()
-
-    const encrypter = createTokenEncrypter({ recipient: x25519Public1, algorithm: 'X25519' })
-    const decrypter = createKeyAgreementIdentity(privateKey2)
-
-    const plaintext = new TextEncoder().encode('secret')
-    const jwe = await encryptToken({ encrypter, plaintext })
-
-    await expect(decryptToken({ decrypter, jwe })).rejects.toThrow(/^aes-gcm: invalid tag$/)
-  })
-})
 
 describe('HPKE JWE', () => {
   test('round-trips a token to a long-form did:peer:4', async () => {
@@ -159,10 +47,8 @@ describe('HPKE JWE', () => {
 
   test('rejects a non-X-Wing recipient', async () => {
     const identity = await createIdentity({
-      keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
-      ],
+      didMethod: 'peer:4',
+      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
     })
     expect(() => createTokenEncrypter({ recipient: identity.longForm })).toThrow(identity.longForm)
   })
@@ -209,30 +95,9 @@ describe('HPKE JWE', () => {
   })
 })
 
-describe('createTokenEncrypter', () => {
-  test('caches recipient public key across encrypt calls', async () => {
-    const privateKey = ed25519.utils.randomSecretKey()
-    const x25519Public = edToX25519Public(privateKey)
-
-    const encrypter = createTokenEncrypter({ recipient: x25519Public, algorithm: 'X25519' })
-    const decrypter = createKeyAgreementIdentity(privateKey)
-
-    const plaintext = new TextEncoder().encode('test')
-    const jwe1 = await encryptToken({ encrypter, plaintext })
-    const jwe2 = await encryptToken({ encrypter, plaintext })
-
-    expect(jwe1).not.toBe(jwe2)
-
-    const d1 = await decryptToken({ decrypter, jwe: jwe1 })
-    const d2 = await decryptToken({ decrypter, jwe: jwe2 })
-    expect(new TextDecoder().decode(d1)).toBe('test')
-    expect(new TextDecoder().decode(d2)).toBe('test')
-  })
-})
-
 describe('decryptToken() error paths', () => {
   test('rejects JWE with wrong number of parts', async () => {
-    const decrypter = createKeyAgreementIdentity(ed25519.utils.randomSecretKey())
+    const decrypter = await createKEMRecipient()
     await expect(decryptToken({ decrypter, jwe: 'a.b.c' })).rejects.toThrow('Invalid JWE format')
     await expect(decryptToken({ decrypter, jwe: 'a.b.c.d' })).rejects.toThrow('Invalid JWE format')
     await expect(decryptToken({ decrypter, jwe: 'a.b.c.d.e.f' })).rejects.toThrow(
@@ -241,7 +106,7 @@ describe('decryptToken() error paths', () => {
   })
 
   test('rejects JWE with unsupported algorithm', async () => {
-    const decrypter = createKeyAgreementIdentity(ed25519.utils.randomSecretKey())
+    const decrypter = await createKEMRecipient()
     const header = { alg: 'RSA-OAEP', enc: 'A256GCM', epk: { kty: 'RSA', crv: '', x: '' } }
     const encodedHeader = b64uFromJSON(header as unknown as Record<string, unknown>)
     const jwe = `${encodedHeader}..AAAA.BBBB.CCCC`
@@ -249,35 +114,11 @@ describe('decryptToken() error paths', () => {
   })
 
   test('rejects JWE with unsupported encryption', async () => {
-    const decrypter = createKeyAgreementIdentity(ed25519.utils.randomSecretKey())
-    const header = { alg: 'ECDH-ES', enc: 'A128GCM', epk: { kty: 'OKP', crv: 'X25519', x: '' } }
+    const decrypter = await createKEMRecipient()
+    const header = { alg: 'HPKE-XWING-SHA512-A256GCM-KE', enc: 'A128GCM' }
     const encodedHeader = b64uFromJSON(header as unknown as Record<string, unknown>)
     const jwe = `${encodedHeader}..AAAA.BBBB.CCCC`
     await expect(decryptToken({ decrypter, jwe })).rejects.toThrow('Unsupported JWE encryption')
-  })
-})
-
-describe('createTokenEncrypter() error paths', () => {
-  test('rejects Uint8Array recipient with unsupported algorithm', () => {
-    const key = new Uint8Array(32)
-    expect(() => createTokenEncrypter({ recipient: key, algorithm: 'RSA' as never })).toThrow(
-      'Unsupported algorithm',
-    )
-  })
-})
-
-describe('decryptToken() with a FullIdentity', () => {
-  test('decrypts JWE encrypted to identity DID', async () => {
-    const privateKey = randomPrivateKey()
-    const identity = createFullIdentity({ privateKey })
-    const encrypter = createTokenEncrypter({
-      recipient: edToX25519Public(privateKey),
-      algorithm: 'X25519',
-    })
-    const plaintext = new TextEncoder().encode('hello world')
-    const jwe = await encrypter.encrypt(plaintext)
-    const decrypted = await decryptToken({ decrypter: identity, jwe })
-    expect(decrypted).toEqual(plaintext)
   })
 })
 
@@ -294,7 +135,7 @@ test.each([1, 2, 3, 4])('rejects corruption in JWE segment %i', async (segment) 
   )
 })
 
-test('HPKE decrypts through a KEMIdentity with no agreeKey method', async () => {
+test('HPKE decrypts through a KEMIdentity', async () => {
   const identity = await createKEMRecipient()
   const jwe = await createTokenEncrypter({ recipient: identity.longForm }).encrypt(
     new Uint8Array([42]),

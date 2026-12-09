@@ -79,8 +79,6 @@ describe('ExpoKeyStore', () => {
     const store = new ExpoKeyStore()
     const identity = await store.provideIdentity('user')
     expect(identity.id).toMatch(/^did:key:z/)
-    expect('agreeKey' in identity).toBe(false)
-    expect('agreeKey' in store.provideIdentitySync('user')).toBe(false)
     expect(store.provideIdentitySync('user').id).toBe(identity.id)
   })
 })

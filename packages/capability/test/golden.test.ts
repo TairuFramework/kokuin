@@ -3139,7 +3139,7 @@ async function unitRevocationCases(): Promise<Array<Case>> {
     return await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(fill) },
-        { purpose: 'kem', alg: 'X25519', privateKey: new Uint8Array(32).fill(fill + 1) },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(fill + 1) },
       ],
     })
   }

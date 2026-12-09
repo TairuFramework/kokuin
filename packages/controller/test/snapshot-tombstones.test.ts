@@ -152,7 +152,7 @@ describe('snapshot removed incarnations', () => {
       [[], [entry, entry]],
       [[], {}],
       [[], [{ ...entry, lease: -1 }]],
-      [[], [{ ...entry, key: encodeKey({ publicKey: new Uint8Array(32), alg: 'X25519' }) }]],
+      [[], [{ ...entry, key: encodeKey({ publicKey: new Uint8Array(32), alg: 'X-Wing' }) }]],
     ] as Array<[Array<MemberEntry>, unknown]>) {
       expect(await folded(members, removed)).toMatchObject({
         ok: false,

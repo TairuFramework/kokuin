@@ -87,13 +87,10 @@ function peerDID(key: string): string {
   return encodePeer4(doc).longForm
 }
 
-function memberOf(fill: number, form: 'key' | 'peer' = 'key'): Member {
+function memberOf(fill: number): Member {
   const privateKey = new Uint8Array(32).fill(fill)
   const plain = createSigningIdentity({ privateKey })
   const key = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
-  if (form === 'key') {
-    return { signer: plain, key, did: plain.id }
-  }
   const long = peerDID(key)
   return {
     signer: createSigningIdentityForDID({ id: asDID(long), privateKey }),
@@ -118,7 +115,7 @@ async function addOf(member: Member, lease = LEASE): Promise<SignedEvent<EpochEv
 const m = memberOf(51)
 const added = await addOf(m)
 const add = digest(added)
-const peer = memberOf(52, 'peer')
+const peer = memberOf(52)
 const peerAdded = await addOf(peer)
 const peerAdd = digest(peerAdded)
 const base: ControllerLog = { chain: [icp], events: [added, peerAdded] }

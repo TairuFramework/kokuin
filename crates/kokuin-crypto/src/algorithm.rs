@@ -93,13 +93,6 @@ pub struct AgreementDescriptor {
     pub max_encoded_key: usize,
 }
 
-static X25519: AgreementDescriptor = AgreementDescriptor {
-    name: "X25519",
-    multicodec: &[0xec, 0x01],
-    public_key_length: 32,
-    max_encoded_key: 64,
-};
-
 static X_WING: AgreementDescriptor = AgreementDescriptor {
     name: "X-Wing",
     multicodec: &[0x81, 0x80, 0xc0, 0x01],
@@ -111,7 +104,6 @@ static X_WING: AgreementDescriptor = AgreementDescriptor {
 pub struct AgreementAlgorithm(&'static AgreementDescriptor);
 
 impl AgreementAlgorithm {
-    pub const X25519: AgreementAlgorithm = AgreementAlgorithm::new(&X25519);
     pub const X_WING: AgreementAlgorithm = AgreementAlgorithm::new(&X_WING);
 
     pub const fn new(descriptor: &'static AgreementDescriptor) -> Self {
@@ -149,7 +141,7 @@ impl fmt::Debug for AgreementAlgorithm {
 
 pub const SIGNATURE_ALGORITHMS: &[Algorithm] = &[Algorithm::Es256, Algorithm::Ed25519];
 pub const AGREEMENT_ALGORITHMS: &[AgreementAlgorithm] =
-    &[AgreementAlgorithm::X25519, AgreementAlgorithm::X_WING];
+    &[AgreementAlgorithm::X_WING];
 
 const fn starts_with(bytes: &[u8], prefix: &[u8]) -> bool {
     if bytes.len() < prefix.len() {

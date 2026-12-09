@@ -24,7 +24,7 @@ describe('tagged key encoding', () => {
 
   test('the same bytes under two algorithms encode differently', () => {
     expect(encodeKey({ publicKey: ed, alg: 'EdDSA' })).not.toBe(
-      encodeKey({ publicKey: ed, alg: 'X25519' }),
+      encodeKey({ publicKey: ed, alg: 'X-Wing' }),
     )
   })
 

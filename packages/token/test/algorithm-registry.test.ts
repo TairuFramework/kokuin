@@ -119,9 +119,12 @@ it("checks the signature with the resolved key's algorithm", async () => {
   expect((await verifyToken({ token })).verifiedPublicKey).toEqual(key)
 })
 
-it('keeps an X25519 codec out of did:key', () => {
-  const did = getDID({ codec: new Uint8Array([0xec, 0x01]), publicKey: new Uint8Array(32) })
-  expect(() => readDIDKey({ did })).toThrow('Unsupported DID signature codec')
+it('keeps an X-Wing codec out of did:key', () => {
+  const did = getDID({
+    codec: new Uint8Array([0x81, 0x80, 0xc0, 0x01]),
+    publicKey: new Uint8Array(1216),
+  })
+  expect(() => readDIDKey({ did })).toThrow('Invalid DID format: key too large')
   expect(() => getDIDForKey({ alg: 'unknown', publicKey })).toThrow(
     'Unsupported DID signature codec',
   )

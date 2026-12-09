@@ -16,7 +16,7 @@ function multikey(codec: Uint8Array, publicKey: Uint8Array): string {
   return encodeMultibase(concatBytes([codec, publicKey]))
 }
 
-const X25519_CODEC = new Uint8Array([0xec, 0x01])
+const X_WING_CODEC = new Uint8Array([0x81, 0x80, 0xc0, 0x01])
 
 function docWith(
   methods: Array<{ id: string; publicKeyMultibase: string }>,
@@ -49,12 +49,12 @@ describe('signingKeysOf', () => {
   })
 
   test('a long-form did:peer:4 carries only its authentication keys', () => {
-    const agreement = ed25519.keygen().publicKey
+    const agreement = new Uint8Array(1216).fill(7)
     const { longForm } = encodePeer4(
       docWith(
         [
           { id: '#key-0', publicKeyMultibase: multikey(CODECS.EdDSA, publicKey) },
-          { id: '#key-1', publicKeyMultibase: multikey(X25519_CODEC, agreement) },
+          { id: '#key-1', publicKeyMultibase: multikey(X_WING_CODEC, agreement) },
         ],
         { authentication: ['#key-0'], keyAgreement: ['#key-1'] },
       ),

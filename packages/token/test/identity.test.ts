@@ -1,24 +1,15 @@
 import { nobleCrypto } from '@kokuin/crypto'
-import { ed25519, x25519 } from '@noble/curves/ed25519.js'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { fromUTF } from '@sozai/codec'
 import { canonicalStringify } from '@sozai/json'
 import { describe, expect, it, test, vi } from 'vitest'
 
 import { getAgreementKey } from '../src/did.js'
-import type {
-  FullIdentity,
-  Identity,
-  KeyAgreementIdentity,
-  SigningIdentity,
-} from '../src/identity.js'
+import type { Identity, SigningIdentity } from '../src/identity.js'
 import {
-  createFullIdentity,
   createIdentity,
-  createKeyAgreementIdentityForDID,
   createSigningIdentity,
-  isFullIdentity,
   isKEMIdentity,
-  isKeyAgreementIdentity,
   isSigningIdentity,
   randomIdentity,
 } from '../src/identity.js'
@@ -39,45 +30,6 @@ describe('identity type guards', () => {
   test('isSigningIdentity returns false for plain identity', () => {
     const identity: Identity = { id: 'did:key:z123' }
     expect(isSigningIdentity(identity)).toBe(false)
-  })
-
-  test('isKeyAgreementIdentity returns true for key-agreement identity', () => {
-    const identity: KeyAgreementIdentity = {
-      id: 'did:key:z123',
-      agreeKey: async () => new Uint8Array(),
-    }
-    expect(isKeyAgreementIdentity(identity)).toBe(true)
-  })
-
-  test('isKeyAgreementIdentity returns false for signing-only identity', () => {
-    const identity: SigningIdentity = {
-      id: 'did:key:z123',
-      alg: 'EdDSA',
-      publicKey: new Uint8Array(),
-      signToken: async () => ({}) as never,
-    }
-    expect(isKeyAgreementIdentity(identity)).toBe(false)
-  })
-
-  test('isFullIdentity returns true for full identity', () => {
-    const identity: FullIdentity = {
-      id: 'did:key:z123',
-      alg: 'EdDSA',
-      publicKey: new Uint8Array(),
-      signToken: async () => ({}) as never,
-      agreeKey: async () => new Uint8Array(),
-    }
-    expect(isFullIdentity(identity)).toBe(true)
-  })
-
-  test('isFullIdentity returns false for signing-only identity', () => {
-    const identity: SigningIdentity = {
-      id: 'did:key:z123',
-      alg: 'EdDSA',
-      publicKey: new Uint8Array(),
-      signToken: async () => ({}) as never,
-    }
-    expect(isFullIdentity(identity)).toBe(false)
   })
 })
 
@@ -102,28 +54,13 @@ describe('createSigningIdentity', () => {
   })
 })
 
-describe('createFullIdentity', () => {
-  test('creates a full identity from Ed25519 private key', () => {
-    const privateKey = ed25519.utils.randomSecretKey()
-    const identity = createFullIdentity({ privateKey })
-    expect(identity.id).toMatch(/^did:key:z/)
-    expect(isFullIdentity(identity)).toBe(true)
-  })
-
-  test('same private key produces same id', () => {
-    const privateKey = ed25519.utils.randomSecretKey()
-    const id1 = createFullIdentity({ privateKey })
-    const id2 = createFullIdentity({ privateKey })
-    expect(id2.id).toBe(id1.id)
-  })
-})
-
 describe('randomIdentity', () => {
   test('generates a random identity with private key', () => {
     const identity = randomIdentity()
     expect(identity.id).toMatch(/^did:key:z/)
     expect(identity.privateKey).toBeInstanceOf(Uint8Array)
-    expect(isFullIdentity(identity)).toBe(true)
+    expect(isSigningIdentity(identity)).toBe(true)
+    expect(isKEMIdentity(identity)).toBe(false)
   })
 
   test('generates unique identities', () => {
@@ -200,7 +137,7 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
     const identity = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
     const t = await identity.signToken({ payload: { sub: identity.id } })
@@ -267,24 +204,6 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
   })
 })
 
-describe('createKeyAgreementIdentityForDID', () => {
-  test('binds the supplied DID and agrees on the raw X25519 scalar', async () => {
-    const recipientPriv = x25519.utils.randomSecretKey()
-    const did = 'did:kokuin:zExampleControllerDigest'
-    const identity = createKeyAgreementIdentityForDID({ id: did, x25519PrivateKey: recipientPriv })
-
-    expect(identity.id).toBe(did)
-
-    const senderPriv = x25519.utils.randomSecretKey()
-    const recipientPub = x25519.getPublicKey(recipientPriv)
-    const senderPub = x25519.getPublicKey(senderPriv)
-
-    const senderSecret = x25519.getSharedSecret(senderPriv, recipientPub)
-    const recipientSecret = await identity.agreeKey({ ephemeralPublicKey: senderPub })
-    expect(recipientSecret).toEqual(senderSecret)
-  })
-})
-
 it('names its algorithm on every signing identity', async () => {
   const signing = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
   const multi = await createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }] })
@@ -336,10 +255,7 @@ test('peer:4 X-Wing document stays under DEFAULT_MAX_DOC_SIZE', async () => {
 test('isKEMIdentity is false for an identity without an X-Wing key', async () => {
   const identity = await createIdentity({
     didMethod: 'peer:4',
-    keys: [
-      { purpose: 'sig', alg: 'EdDSA' },
-      { purpose: 'kem', alg: 'X25519' },
-    ],
+    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
   })
   expect(isKEMIdentity(identity)).toBe(false)
 })

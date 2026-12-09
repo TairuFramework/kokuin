@@ -9,7 +9,6 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 import { CODECS, getDID } from '../src/did.js'
 import {
-  createFullIdentity,
   createIdentity,
   createSigningIdentity,
   createSigningIdentityForDID,
@@ -34,7 +33,6 @@ beforeEach(() => {
 
 const factories = {
   signing: () => createSigningIdentity({ privateKey }),
-  full: () => createFullIdentity({ privateKey }),
   random: () => randomIdentity(),
   suppliedDID: () => createSigningIdentityForDID({ id: 'did:kokuin:yield', privateKey }),
   multiKey: () => createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey }] }),

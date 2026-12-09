@@ -82,7 +82,6 @@ describe('BrowserKeyStore identities', () => {
     const store = createStore()
     const identity = await store.provideIdentity('user')
     expect(identity.id).toMatch(/^did:key:z/)
-    expect('agreeKey' in identity).toBe(false)
     expect((await store.provideIdentity('user')).id).toBe(identity.id)
   })
 

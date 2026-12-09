@@ -40,7 +40,6 @@ describe('HDKeyStore as IdentityProvider', () => {
 
   test('full identities are sign-only', async () => {
     const identity = await HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC }).provideIdentity('0')
-    expect('agreeKey' in identity).toBe(false)
     expect('decapsulate' in identity).toBe(false)
   })
 
