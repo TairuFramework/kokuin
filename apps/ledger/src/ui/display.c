@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "os.h"
 #include "glyphs.h"
@@ -10,17 +11,15 @@
 #include "globals.h"
 #include "menu.h"
 #include "sign_message.h"
-#include "ecdh_x25519.h"
+#include "export_ka_seed.h"
 
-// NBGL reads these strings asynchronously while the review is on screen, so the
-// buffers must outlive ui_display_sign / ui_display_ecdh and cannot live on the
-// stack. A single review runs at a time, so the account and pair buffers are
-// shared across the sign and key-agreement flows.
 static char g_account[64];
 static char g_digest[2 * sizeof(G_context.message_digest) + 1];
-static char g_peer_key[2 * sizeof(G_context.peer_key_digest) + 1];
+static char g_profile[11];
+static char g_generation[11];
+static char g_sequence[11];
 
-static nbgl_contentTagValue_t pairs[2];
+static nbgl_contentTagValue_t pairs[4];
 static nbgl_contentTagValueList_t pairList;
 
 static void format_hex(const uint8_t *in, size_t in_len, char *out) {
@@ -72,45 +71,44 @@ void ui_display_sign(void) {
                        review_choice);
 }
 
-// Invoked once the key-agreement review reaches a decision: run the ECDH on
-// approval, discard the ephemeral key on reject. Every branch answers the
-// pending APDU before returning to the idle screen, and the status screen
-// reports the outcome the host was given. The built-in review statuses only
-// speak of signed transactions, messages and operations, so a key agreement
-// states its own outcome.
 static void agreement_choice(bool confirm) {
     if (!confirm) {
-        ecdh_rejected();
-        nbgl_useCaseStatus("Key agreement rejected", false, ui_menu_main);
-    } else if (ecdh_approved()) {
-        nbgl_useCaseStatus("Key agreed", true, ui_menu_main);
+        export_ka_seed_rejected();
+        nbgl_useCaseStatus("Seed export rejected", false, ui_menu_main);
+    } else if (export_ka_seed_approved()) {
+        nbgl_useCaseStatus("Seed exported", true, ui_menu_main);
     } else {
-        nbgl_useCaseStatus("Key agreement failed", false, ui_menu_main);
+        nbgl_useCaseStatus("Seed export failed", false, ui_menu_main);
     }
 }
 
-void ui_display_ecdh(void) {
-    if (!bip32_path_format(G_context.bip32_path, G_context.bip32_path_len,
-                           g_account, sizeof(g_account))) {
-        g_account[0] = '\0';
-    }
-    format_hex(G_context.peer_key_digest, sizeof(G_context.peer_key_digest), g_peer_key);
+void ui_display_export_ka_seed(void) {
+    snprintf(g_profile, sizeof(g_profile), "%d",
+             (int) (G_context.bip32_path[3] & 0x7fffffffu));
+    snprintf(g_generation, sizeof(g_generation), "%d",
+             (int) (G_context.bip32_path[5] & 0x7fffffffu));
+    snprintf(g_sequence, sizeof(g_sequence), "%d",
+             (int) (G_context.bip32_path[6] & 0x7fffffffu));
 
-    pairs[0].item = "Account";
-    pairs[0].value = g_account;
-    pairs[1].item = "Peer key";
-    pairs[1].value = g_peer_key;
+    pairs[0].item = "Profile";
+    pairs[0].value = g_profile;
+    pairs[1].item = "Generation";
+    pairs[1].value = g_generation;
+    pairs[2].item = "Sequence";
+    pairs[2].value = g_sequence;
+    pairs[3].item = "Warning";
+    pairs[3].value = "Exports a decryption key to this computer. Anything encrypted to it can be read there.";
 
     pairList.nbMaxLinesForValue = 0;
-    pairList.nbPairs = 2;
+    pairList.nbPairs = 4;
     pairList.pairs = pairs;
-    pairList.wrapping = false;
+    pairList.wrapping = true;
 
     nbgl_useCaseReview(TYPE_OPERATION,
                        &pairList,
                        &ICON_APP_KOKUIN,
-                       "Review key agreement",
+                       "Review key export",
                        NULL,
-                       "Agree key",
+                       "Export seed",
                        agreement_choice);
 }

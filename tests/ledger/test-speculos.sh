@@ -74,7 +74,6 @@ echo " ready"
 
 # Step 4: Run integration tests
 echo "Running Ledger integration tests..."
-cd "$SCRIPT_DIR"
-SPECULOS_URL="${SPECULOS_URL}" pnpm exec vitest run speculos.test.ts
+SPECULOS_URL="${SPECULOS_URL}" "$REPO_ROOT/../../node_modules/.bin/vitest" run --root "$SCRIPT_DIR" speculos.test.ts
 
 echo "All tests passed."
