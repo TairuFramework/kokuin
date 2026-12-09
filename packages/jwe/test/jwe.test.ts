@@ -114,7 +114,7 @@ describe('JWE encrypt and decrypt', () => {
     const plaintext = new TextEncoder().encode('secret')
     const jwe = await encryptToken({ encrypter, plaintext })
 
-    await expect(decryptToken({ decrypter, jwe })).rejects.toThrow()
+    await expect(decryptToken({ decrypter, jwe })).rejects.toThrow(/^aes-gcm: invalid tag$/)
   })
 })
 
@@ -178,7 +178,7 @@ describe('HPKE JWE', () => {
     const jwe = await createTokenEncrypter({ recipient: identity.longForm }).encrypt(
       new Uint8Array(),
     )
-    await expect(decryptToken({ decrypter: other, jwe })).rejects.toThrow()
+    await expect(decryptToken({ decrypter: other, jwe })).rejects.toThrow(/^Unknown KEM key$/)
   })
 
   test('rejects a token with a tampered protected header', async () => {
@@ -188,21 +188,25 @@ describe('HPKE JWE', () => {
     ).split('.')
     const header = b64uToJSON<Record<string, unknown>>(parts[0] ?? '')
     parts[0] = b64uFromJSON({ ...header, extra: 'tampered' })
-    await expect(decryptToken({ decrypter: identity, jwe: parts.join('.') })).rejects.toThrow()
+    await expect(decryptToken({ decrypter: identity, jwe: parts.join('.') })).rejects.toThrow(
+      /^aes-gcm: invalid tag$/,
+    )
   })
 
-  test.each([{ alg: 'bad' }, { enc: 'A128GCM' }, { kid: '' }, { ek: 'AA' }])(
-    'rejects invalid HPKE headers %j',
-    async (change) => {
-      const identity = await createKEMRecipient()
-      const parts = (
-        await createTokenEncrypter({ recipient: identity.longForm }).encrypt(new Uint8Array())
-      ).split('.')
-      const header = b64uToJSON<Record<string, unknown>>(parts[0] ?? '')
-      parts[0] = b64uFromJSON({ ...header, ...change })
-      await expect(decryptToken({ decrypter: identity, jwe: parts.join('.') })).rejects.toThrow()
-    },
-  )
+  test.each([
+    { change: { alg: 'bad' }, error: /^Unsupported JWE algorithm: bad$/ },
+    { change: { enc: 'A128GCM' }, error: /^Unsupported JWE encryption: A128GCM$/ },
+    { change: { kid: '' }, error: /^Invalid HPKE JWE header: ek and kid required$/ },
+    { change: { ek: 'AA' }, error: /^Invalid X-Wing encapsulation length$/ },
+  ])('rejects invalid HPKE headers $change', async ({ change, error }) => {
+    const identity = await createKEMRecipient()
+    const parts = (
+      await createTokenEncrypter({ recipient: identity.longForm }).encrypt(new Uint8Array())
+    ).split('.')
+    const header = b64uToJSON<Record<string, unknown>>(parts[0] ?? '')
+    parts[0] = b64uFromJSON({ ...header, ...change })
+    await expect(decryptToken({ decrypter: identity, jwe: parts.join('.') })).rejects.toThrow(error)
+  })
 })
 
 describe('createTokenEncrypter', () => {
@@ -285,7 +289,9 @@ test.each([1, 2, 3, 4])('rejects corruption in JWE segment %i', async (segment) 
   const bytes = fromB64U(parts[segment] ?? '')
   bytes[0] = (bytes[0] ?? 0) ^ 1
   parts[segment] = toB64U(bytes)
-  await expect(decryptToken({ decrypter: identity, jwe: parts.join('.') })).rejects.toThrow()
+  await expect(decryptToken({ decrypter: identity, jwe: parts.join('.') })).rejects.toThrow(
+    /^aes-gcm: invalid tag$/,
+  )
 })
 
 test('HPKE decrypts through a KEMIdentity with no agreeKey method', async () => {

@@ -397,7 +397,7 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
     throw new Error(`Invalid JWE format: expected 5 parts, got ${parts.length}`)
   }
 
-  const [encodedHeader, _encryptedKey, encodedIV, encodedCiphertext, encodedTag] = parts
+  const [encodedHeader, encodedEncryptedKey, encodedIV, encodedCiphertext, encodedTag] = parts
   if (
     encodedHeader === undefined ||
     encodedIV === undefined ||
@@ -422,7 +422,7 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
       throw new Error('Decrypter does not support X-Wing decapsulation')
     const enc = fromB64U(header.ek)
     if (enc.length !== 1120) throw new Error('Invalid X-Wing encapsulation length')
-    const encryptedKey = fromB64U(_encryptedKey ?? '')
+    const encryptedKey = fromB64U(encodedEncryptedKey ?? '')
     const iv = fromB64U(encodedIV)
     const tag = fromB64U(encodedTag)
     if (encryptedKey.length !== 48 || iv.length !== 12 || tag.length !== 16)
