@@ -43,6 +43,23 @@ describe('encodeDerivationPath()', () => {
 })
 
 describe('encodeSignMessageChunks()', () => {
+  test('rejects messages exceeding the firmware 8192-byte limit', () => {
+    const pathBytes = encodeDerivationPath("m/44'/876'/0'")
+    expect(() => encodeSignMessageChunks({ pathBytes, message: new Uint8Array(8193) })).toThrow(
+      /8193.*8192/,
+    )
+  })
+
+  test('accepts the firmware 8192-byte limit without losing message bytes', () => {
+    const pathBytes = encodeDerivationPath("m/44'/876'/0'")
+    const message = Uint8Array.from({ length: 8192 }, (_, index) => index % 251)
+    const chunks = encodeSignMessageChunks({ pathBytes, message })
+    const encoded = Uint8Array.from(chunks.flatMap((chunk) => Array.from(chunk.data)))
+    expect(encoded.slice(pathBytes.length)).toEqual(message)
+    expect(at(chunks, chunks.length - 1).p2).toBe(0)
+    expect(chunks.every((chunk) => chunk.data.length <= 255)).toBe(true)
+  })
+
   test('returns single chunk for small message', () => {
     const path = encodeDerivationPath("m/44'/876'/0'")
     const message = new Uint8Array(32)

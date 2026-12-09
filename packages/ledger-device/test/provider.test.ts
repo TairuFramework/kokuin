@@ -56,6 +56,16 @@ describe('createLedgerIdentityProvider()', () => {
     expect(a.id).toBe(b.id)
   })
 
+  test('signToken() rejects an oversized message before sending signing APDUs', async () => {
+    const transport = createMockTransport()
+    const identity = await createLedgerIdentityProvider({ transport }).provideIdentity('0')
+    const send = vi.spyOn(transport, 'send')
+    await expect(identity.signToken({ payload: { data: 'x'.repeat(8193) } })).rejects.toThrow(
+      /8192/,
+    )
+    expect(send).not.toHaveBeenCalled()
+  })
+
   test('signToken() produces verifiable JWT', async () => {
     const provider = createLedgerIdentityProvider({ transport: createMockTransport() })
     const identity = await provider.provideIdentity('0')

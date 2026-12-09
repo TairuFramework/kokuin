@@ -27,7 +27,7 @@ test.each(['export', 'sign'])('pending %s review refuses every instruction witho
   }
 })
 
-test.each([1, 2, 3, 4, 5, 255])('accumulation refuses instruction %i and signs only the original authority path', (ins) => {
+test.each([2, 4, 5, 255])('accumulation refuses instruction %i and signs only the original authority path', (ins) => {
   expect(execFileSync(accumulation, [String(ins)], { encoding: 'utf8' }).trim()).toBe('27013 1 1 1 36864')
 })
 
@@ -41,4 +41,20 @@ test('sign approval refuses an agreement path before deriving or signing', () =>
 
 test('oversized continuation preserves the full signing context', () => {
   expect(execFileSync(accumulation, ['overflow'], { encoding: 'utf8' }).trim()).toBe('27264 1')
+})
+
+test('version query preserves accumulation and its signing path', () => {
+  expect(execFileSync(accumulation, ['1'], { encoding: 'utf8' }).trim()).toBe('36864 1 1 1 36864')
+})
+
+test('a fresh first chunk replaces abandoned accumulation and signs only the new request', () => {
+  expect(execFileSync(accumulation, ['recovery'], { encoding: 'utf8' }).trim()).toBe('1 1 1 1 1')
+})
+
+test.each(['restart-invalid', 'restart-p2', 'restart-truncated'])('rejected %s preserves accumulation and signs only the original request', (scenario) => {
+  expect(execFileSync(accumulation, [scenario], { encoding: 'utf8' }).trim()).toBe('27264 1 1 1 36864')
+})
+
+test.each(['cla', 'p1'])('accumulation refuses invalid %s without changing the request', (scenario) => {
+  expect(execFileSync(accumulation, [scenario], { encoding: 'utf8' }).trim()).toBe('27013 1 1 1 36864')
 })

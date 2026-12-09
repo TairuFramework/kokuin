@@ -14,6 +14,8 @@ static uint32_t derived_path[MAX_BIP32_PATH_LEN];
 static int derivations;
 static int signatures;
 static int status;
+static uint8_t signed_message[MAX_MESSAGE_SIZE];
+static size_t signed_length;
 int io_send_sw(uint16_t sw) { status = sw; return sw; }
 int io_send_response_pointer(const uint8_t *data, size_t size, uint16_t sw) {
     (void) data; (void) size; return io_send_sw(sw);
@@ -34,7 +36,8 @@ int bip32_derive_with_seed_get_pubkey_256(int mode, int curve, const uint32_t *p
 }
 int cx_eddsa_sign_no_throw(const cx_ecfp_private_key_t *key, int hash,
     const uint8_t *message, size_t length, uint8_t *signature, size_t size) {
-    (void) key; (void) hash; (void) message; (void) length;
+    (void) key; (void) hash;
+    memcpy(signed_message, message, length); signed_length = length;
     memset(signature, 0, size); signatures++; return CX_OK;
 }
 int cx_hmac_sha256_init_no_throw(cx_hmac_sha256_t *ctx, const uint8_t *key, size_t size) {
@@ -65,6 +68,28 @@ int main(int argc, char **argv) {
         printf("%d %d\n", derivations, signatures);
         return 0;
     }
+    if (strcmp(argv[1], "recovery") == 0) {
+        uint8_t replacement[sizeof(authority)];
+        memcpy(replacement, authority, sizeof(authority));
+        replacement[28] = 6;
+        replacement[29] = 9;
+        first.data = replacement;
+        int restarted = apdu_dispatcher(&first) == SW_OK;
+        int replaced = G_context.message_len == 1 && G_context.message[0] == 9 &&
+            G_context.bip32_path[6] == 0x80000006u;
+        uint8_t last = 8;
+        command_t continuation = {.cla = CLA, .ins = INS_SIGN_MESSAGE,
+            .p1 = P1_CONTINUATION, .p2 = P2_LAST, .data = &last, .lc = 1};
+        apdu_dispatcher(&continuation);
+        sign_approved();
+        uint32_t expected[MAX_BIP32_PATH_LEN];
+        uint8_t expected_length = 0;
+        parse_bip32_path(replacement, sizeof(replacement), expected, &expected_length);
+        printf("%d %d %d %d %d\n", restarted, replaced, signatures,
+            memcmp(derived_path, expected, expected_length * sizeof(uint32_t)) == 0,
+            signed_length == 2 && signed_message[0] == 9 && signed_message[1] == 8);
+        return 0;
+    }
     buffer_t invalid = {.ptr = agreement, .size = sizeof(agreement)};
     if (strcmp(argv[1], "public") == 0) {
         handler_get_public_key(&invalid);
@@ -85,6 +110,21 @@ int main(int argc, char **argv) {
     } else if (strcmp(argv[1], "export") == 0) {
         invalid.ptr = authority; invalid.size = sizeof(authority) - 1;
         handler_export_ka_seed(&invalid);
+    } else if (strcmp(argv[1], "restart-invalid") == 0 ||
+               strcmp(argv[1], "restart-p2") == 0 ||
+               strcmp(argv[1], "restart-truncated") == 0) {
+        first.data = agreement;
+        first.lc = sizeof(agreement);
+        if (strcmp(argv[1], "restart-p2") == 0) {
+            first.data = authority;
+            first.p2 = 1;
+        }
+        if (strcmp(argv[1], "restart-truncated") == 0) { first.lc = 2; }
+        apdu_dispatcher(&first);
+    } else if (strcmp(argv[1], "cla") == 0 || strcmp(argv[1], "p1") == 0) {
+        first.cla = strcmp(argv[1], "cla") == 0 ? 0 : CLA;
+        first.p1 = strcmp(argv[1], "p1") == 0 ? 1 : P1_CONTINUATION;
+        apdu_dispatcher(&first);
     } else {
         command_t other = {.cla = CLA, .ins = atoi(argv[1]), .data = agreement,
             .lc = sizeof(agreement)};
@@ -98,6 +138,8 @@ int main(int argc, char **argv) {
     apdu_dispatcher(&continuation);
     sign_approved();
     printf("%d %d %d %d %d\n", interloper_status, unchanged, signatures,
-        derived_path[4] == 0x80000000u, status);
+        memcmp(derived_path, original.bip32_path,
+            original.bip32_path_len * sizeof(uint32_t)) == 0 &&
+            signed_length == 2 && signed_message[0] == 1 && signed_message[1] == 2, status);
     return 0;
 }

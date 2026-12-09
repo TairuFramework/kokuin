@@ -27,7 +27,7 @@ All components must be hardened (SLIP-0010 Ed25519). Example: `m/44'/876'/0'` en
 Seven-component paths must be authority paths, `m/44'/876'/0'/<profile>'/0'/<gen>'/<seq>'`.
 Agreement nodes cannot be used for Ed25519 signatures or public keys.
 
-During message accumulation, only `SIGN_MESSAGE` continuation chunks are accepted; every other APDU returns `0x6985` and preserves the original path and message. Invalid chunks leave the accumulation unchanged.
+During message accumulation, `SIGN_MESSAGE` continuation chunks extend the current request, and a valid `P1_FIRST` replaces it with a fresh request. `GET_APP_VERSION` returns the version without changing the accumulation. Every other APDU returns `0x6985`. Rejected chunks, including invalid first chunks, preserve the full context. The host rejects messages over the firmware limit of 8192 bytes before sending signing APDUs.
 
 While either review is pending, the dispatcher refuses every APDU with `0x6985` without changing the pending context.
 The SDK may refuse the command earlier with `0x6901` (APDU command not allowed).

@@ -13,6 +13,7 @@ export const INS = {
 
 const HARDENED_BIT = 0x80000000
 const MAX_APDU_DATA = 255
+const MAX_MESSAGE_SIZE = 8192
 
 export type APDUChunk = {
   p1: number
@@ -50,6 +51,12 @@ export function encodeSignMessageChunks({
   message,
   pathBytes,
 }: EncodeSignMessageChunksParams): Array<APDUChunk> {
+  if (message.length > MAX_MESSAGE_SIZE) {
+    throw new Error(
+      `Message size ${message.length} bytes exceeds Ledger firmware limit of ${MAX_MESSAGE_SIZE} bytes`,
+    )
+  }
+
   const chunks: Array<APDUChunk> = []
 
   const firstDataCapacity = MAX_APDU_DATA - pathBytes.length
