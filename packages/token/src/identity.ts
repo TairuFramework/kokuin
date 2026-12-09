@@ -6,12 +6,12 @@ import {
 } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
+import { randomBytes } from '@noble/hashes/utils.js'
 import { maybeYield } from '@sozai/async'
 import { concatBytes } from '@sozai/bytes'
 import { fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
-import { createRuntime } from '@sozai/runtime'
 
 import { CODECS, getDID, normalizeDID } from './did.js'
 import { encodeMultibase } from './multibase.js'
@@ -84,7 +84,18 @@ export function isKEMIdentity(value: unknown): value is KEMIdentity {
     'id' in value &&
     typeof value.id === 'string' &&
     'decapsulate' in value &&
-    typeof value.decapsulate === 'function'
+    typeof value.decapsulate === 'function' &&
+    (!('keys' in value) ||
+      (Array.isArray(value.keys) &&
+        value.keys.some(
+          (key: unknown) =>
+            typeof key === 'object' &&
+            key !== null &&
+            'purpose' in key &&
+            key.purpose === 'kem' &&
+            'alg' in key &&
+            key.alg === 'X-Wing',
+        )))
   )
 }
 
@@ -312,9 +323,7 @@ async function generateKeyPair({
 }: GenerateKeyPairParams): Promise<GeneratedKeyPair> {
   switch (alg) {
     case 'X-Wing': {
-      const seed = new Uint8Array(
-        providedPrivate ?? createRuntime().getRandomValues(new Uint8Array(32)),
-      )
+      const seed = new Uint8Array(providedPrivate ?? randomBytes(32))
       const provider = crypto.xwingDeriveKeyPair == null ? nobleCrypto : crypto
       if (provider.xwingDeriveKeyPair == null) throw new Error('X-Wing key derivation unavailable')
       const { publicKey } = await provider.xwingDeriveKeyPair({ seed })

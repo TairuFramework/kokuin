@@ -333,6 +333,17 @@ test('peer:4 X-Wing document stays under DEFAULT_MAX_DOC_SIZE', async () => {
   expect(fromUTF(canonicalStringify(identity.doc)).length).toBeLessThan(DEFAULT_MAX_DOC_SIZE)
 })
 
+test('isKEMIdentity is false for an identity without an X-Wing key', async () => {
+  const identity = await createIdentity({
+    didMethod: 'peer:4',
+    keys: [
+      { purpose: 'sig', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X25519' },
+    ],
+  })
+  expect(isKEMIdentity(identity)).toBe(false)
+})
+
 test('isKEMIdentity rejects values without an identity and decapsulate function', () => {
   for (const value of [null, undefined, 1, {}, { id: 'did:example:a' }, { decapsulate() {} }]) {
     expect(isKEMIdentity(value)).toBe(false)

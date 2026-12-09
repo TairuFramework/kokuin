@@ -361,16 +361,20 @@ export function getAgreementKey(doc: DIDDoc): AgreementKey | null {
     const method = doc.verificationMethod.find((entry) => entry.id === fragment)
     if (method == null || method.publicKeyMultibase.length > agreementAlgorithms.maxEncodedKey)
       continue
+    let bytes: Uint8Array
     try {
-      const split = agreementAlgorithms.splitMulticodec(decodeMultibase(method.publicKeyMultibase))
-      if (split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey)
-        continue
-      return {
-        alg: split.descriptor.name,
-        publicKey: new Uint8Array(split.publicKey),
-        encoded: method.publicKeyMultibase,
-      }
-    } catch {}
+      bytes = decodeMultibase(method.publicKeyMultibase)
+    } catch {
+      continue
+    }
+    const split = agreementAlgorithms.splitMulticodec(bytes)
+    if (split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey)
+      continue
+    return {
+      alg: split.descriptor.name,
+      publicKey: new Uint8Array(split.publicKey),
+      encoded: method.publicKeyMultibase,
+    }
   }
   return null
 }
