@@ -360,6 +360,7 @@ describe('createControllerResolver().resolveAgreementKey()', () => {
     if (key === undefined) throw new Error('expected an agreement key')
     expect(key.alg).toBe('X25519')
     expect(key.publicKey).toEqual(decodeKey(at(icp.event.ka, 0)).publicKey)
+    expect(key.encoded).toBe(at(icp.event.ka, 0))
   })
 
   test('reflects a rotation rather than the inception', async () => {
@@ -378,6 +379,7 @@ describe('createControllerResolver().resolveAgreementKey()', () => {
     const key = keys?.[0]
     if (key === undefined) throw new Error('expected an agreement key')
     expect(key.publicKey).toEqual(decodeKey(at(rot.event.ka, 0)).publicKey)
+    expect(key.encoded).toBe(at(rot.event.ka, 0))
     expect(key.publicKey).not.toEqual(decodeKey(at(icp.event.ka, 0)).publicKey)
   })
 

@@ -10,6 +10,7 @@ import {
   unwrapEnvelope,
   wrapEnvelope,
 } from '../src/index.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 const timers = vi.hoisted(() =>
   vi.fn((callback: () => void) => {
@@ -31,8 +32,8 @@ beforeEach(resetTimers)
 for (const mode of ['jws', 'jws-in-jwe', 'jwe-in-jws'] as const) {
   test(`${mode} skips timers for signing and verification without changing results or errors`, async () => {
     const signer = randomIdentity()
-    const decrypter = randomIdentity()
-    const encrypter = createTokenEncrypter({ recipient: decrypter.id })
+    const decrypter = await createKEMRecipient()
+    const encrypter = createTokenEncrypter({ recipient: decrypter.longForm })
     const params = { mode, payload: { value: 42 }, signer, encrypter }
     const message = await wrapEnvelope({ ...params, yield: false })
     expect(timers).not.toHaveBeenCalled()

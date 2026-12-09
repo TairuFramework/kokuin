@@ -1,6 +1,7 @@
 import {
   createIdentity,
   type DIDDoc,
+  type DIDMethodResolver,
   encodeMultibase,
   encodePeer4,
   getAgreementKey,
@@ -9,7 +10,8 @@ import {
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
-import { createTokenEncrypter, decryptToken, encryptToken } from '../src/index.js'
+import { createTokenEncrypter, decryptToken, encapsulateTo, encryptToken } from '../src/index.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -19,7 +21,7 @@ describe('did:peer:4 keyAgreement', () => {
     return await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
   }
@@ -94,28 +96,8 @@ describe('did:peer:4 keyAgreement', () => {
     })
     expect(isPeer4(identity.id)).toBe(true)
     expect(() => createTokenEncrypter({ recipient: identity.longForm })).toThrow(
-      /no X25519 keyAgreement key/,
+      /no X-Wing keyAgreement key/,
     )
-  })
-})
-
-describe('did:key EdDSA identities are decryptable', () => {
-  test('createIdentity did:key can agree and decrypt via the birational map', async () => {
-    const identity = await createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }] })
-    expect(isPeer4(identity.id)).toBe(false)
-
-    const jwe = await encryptToken({
-      encrypter: createTokenEncrypter({ recipient: identity.id }),
-      plaintext: encoder.encode('hello'),
-    })
-    expect(
-      decoder.decode(
-        await decryptToken({
-          decrypter: identity,
-          jwe,
-        }),
-      ),
-    ).toBe('hello')
   })
 })
 
@@ -194,7 +176,31 @@ describe('getAgreementKey() bounds and skips bad entries', () => {
     })
 
     expect(() => createTokenEncrypter({ recipient: longForm })).toThrow(
-      /no X25519 keyAgreement key/,
+      /no X-Wing keyAgreement key/,
     )
   })
+})
+
+test('encapsulateTo did:kokuin uses resolveAgreementKey', async () => {
+  const identity = await createKEMRecipient()
+  const key = getAgreementKey(identity.doc)
+  if (key == null || key.alg !== 'X-Wing') throw new Error('missing X-Wing key')
+  const calls: Array<string> = []
+  const resolver: DIDMethodResolver = {
+    method: 'kokuin',
+    resolve: async () => {
+      throw new Error('unused')
+    },
+    resolveAgreementKey: async (did) => {
+      calls.push(did)
+      return [{ ...key, alg: 'X-Wing' }]
+    },
+  }
+  const result = await encapsulateTo({ recipient: 'did:kokuin:test', methods: resolver })
+  expect(calls).toEqual(['did:kokuin:test'])
+  expect(result.key).toBe(key.encoded)
+  expect(result.enc).toHaveLength(1120)
+  expect(await identity.decapsulate({ enc: result.enc, key: result.key })).toEqual(
+    result.sharedSecret,
+  )
 })

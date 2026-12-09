@@ -54,7 +54,7 @@ describe('package exports', () => {
 
   it('exports the agreement key resolution types from the barrel', () => {
     const alg: AgreementAlgorithm = 'X25519'
-    const key: ResolvedAgreementKey = { alg, publicKey: new Uint8Array() }
+    const key: ResolvedAgreementKey = { alg, publicKey: new Uint8Array(), encoded: 'test-key' }
     expect(key.alg).toBe('X25519')
   })
 })

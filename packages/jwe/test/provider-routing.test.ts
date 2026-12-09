@@ -3,16 +3,17 @@ import { randomIdentity } from '@kokuin/token'
 import { expect, test } from 'vitest'
 
 import { createTokenEncrypter, unwrapEnvelope, wrapEnvelope } from '../src/index.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 for (const mode of ['jws', 'jws-in-jwe', 'jwe-in-jws'] as const) {
   test(`${mode} verifies through the selected provider`, async () => {
     const sender = randomIdentity()
-    const recipient = randomIdentity()
+    const recipient = await createKEMRecipient()
     const message = await wrapEnvelope({
       mode,
       payload: { value: mode },
       signer: sender,
-      encrypter: createTokenEncrypter({ recipient: recipient.id }),
+      encrypter: createTokenEncrypter({ recipient: recipient.longForm }),
     })
     let calls = 0
     const crypto: CryptoProvider = {

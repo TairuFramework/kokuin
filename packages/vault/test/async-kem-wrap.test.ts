@@ -1,5 +1,5 @@
 import type { DIDMethodResolver } from '@kokuin/token'
-import { createIdentity } from '@kokuin/token'
+import { createIdentity, getAgreementKey } from '@kokuin/token'
 import { createRuntime } from '@sozai/runtime'
 import { describe, expect, test } from 'vitest'
 
@@ -21,6 +21,8 @@ describe('async recipient agreement', () => {
     })
     const kem = identity.keys.find((key) => key.purpose === 'kem' && key.alg === 'X25519')
     if (kem == null) throw new Error('missing agreement key')
+    const agreement = getAgreementKey(identity.doc)
+    if (agreement == null) throw new Error('missing encoded agreement key')
     const resolver: DIDMethodResolver = {
       method: 'kokuin',
       resolve() {
@@ -28,7 +30,13 @@ describe('async recipient agreement', () => {
       },
       async resolveAgreementKey(subject) {
         expect(subject).toBe(recipientDID)
-        return [{ alg: 'X25519', publicKey: kem.publicKey }]
+        return [
+          {
+            alg: 'X25519',
+            publicKey: kem.publicKey,
+            encoded: agreement.encoded,
+          },
+        ]
       },
     }
     const contentKey = suite.generateContentKey(runtime)

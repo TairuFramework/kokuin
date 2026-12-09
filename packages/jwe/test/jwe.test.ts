@@ -1,14 +1,19 @@
 import {
   createFullIdentity,
+  createIdentity,
   createKeyAgreementIdentity,
+  getAgreementKey,
+  type KEMIdentity,
   randomIdentity,
   randomPrivateKey,
 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { b64uFromJSON } from '@sozai/json'
+import { fromB64U, toB64U } from '@sozai/codec'
+import { b64uFromJSON, b64uToJSON } from '@sozai/json'
 import { describe, expect, test } from 'vitest'
 
 import { concatKDF, createTokenEncrypter, decryptToken, encryptToken } from '../src/index.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 describe('concatKDF', () => {
   test('derives 256-bit key from shared secret', () => {
@@ -113,17 +118,91 @@ describe('JWE encrypt and decrypt', () => {
   })
 })
 
-describe('createTokenEncrypter from DID', () => {
-  test('creates encrypter from Ed25519 DID string', async () => {
-    const identity = randomIdentity()
-    const encrypter = createTokenEncrypter({ recipient: identity.id })
-    expect(encrypter.recipientID).toBe(identity.id)
-
+describe('HPKE JWE', () => {
+  test('round-trips a token to a long-form did:peer:4', async () => {
+    const identity = await createKEMRecipient()
+    const encrypter = createTokenEncrypter({ recipient: identity.longForm })
     const plaintext = new TextEncoder().encode('from DID')
-    const jwe = await encryptToken({ encrypter, plaintext })
-    const decrypted = await decryptToken({ decrypter: identity, jwe })
-    expect(new TextDecoder().decode(decrypted)).toBe('from DID')
+    const first = await encryptToken({ encrypter, plaintext })
+    const second = await encryptToken({ encrypter, plaintext })
+    expect(first).not.toBe(second)
+    for (const jwe of [first, second])
+      expect(await decryptToken({ decrypter: identity, jwe })).toEqual(plaintext)
   })
+
+  test('header has alg HPKE-XWING-SHA512-A256GCM-KE, enc A256GCM, ek of 1120 bytes, kid equal to the recipient key', async () => {
+    const identity = await createKEMRecipient()
+    const jwe = await createTokenEncrypter({ recipient: identity.longForm }).encrypt(
+      new Uint8Array(),
+    )
+    const parts = jwe.split('.')
+    const header = b64uToJSON<Record<string, string>>(parts[0] ?? '')
+    expect(Object.keys(header).sort()).toEqual(['alg', 'ek', 'enc', 'kid'])
+    expect(header.alg).toBe('HPKE-XWING-SHA512-A256GCM-KE')
+    expect(header.enc).toBe('A256GCM')
+    expect(fromB64U(header.ek ?? '')).toHaveLength(1120)
+    expect(header.kid).toBe(getAgreementKey(identity.doc)?.encoded)
+    expect(fromB64U(parts[1] ?? '')).toHaveLength(48)
+    expect(fromB64U(parts[2] ?? '')).toHaveLength(12)
+    expect(fromB64U(parts[4] ?? '')).toHaveLength(16)
+  })
+
+  test('rejects a did:key recipient', () => {
+    const recipient = randomIdentity().id
+    expect(() => createTokenEncrypter({ recipient })).toThrow(recipient)
+  })
+
+  test('rejects a short-form did:peer recipient', async () => {
+    const identity = await createKEMRecipient()
+    expect(() => createTokenEncrypter({ recipient: identity.id })).toThrow(identity.id)
+  })
+
+  test('rejects a non-X-Wing recipient', async () => {
+    const identity = await createIdentity({
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X25519' },
+      ],
+    })
+    expect(() => createTokenEncrypter({ recipient: identity.longForm })).toThrow(identity.longForm)
+  })
+
+  test('rejects a token whose kid the decrypter does not hold', async () => {
+    const identity = await createKEMRecipient()
+    const other = await createIdentity({
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+      ],
+    })
+    const jwe = await createTokenEncrypter({ recipient: identity.longForm }).encrypt(
+      new Uint8Array(),
+    )
+    await expect(decryptToken({ decrypter: other, jwe })).rejects.toThrow()
+  })
+
+  test('rejects a token with a tampered protected header', async () => {
+    const identity = await createKEMRecipient()
+    const parts = (
+      await createTokenEncrypter({ recipient: identity.longForm }).encrypt(new Uint8Array())
+    ).split('.')
+    const header = b64uToJSON<Record<string, unknown>>(parts[0] ?? '')
+    parts[0] = b64uFromJSON({ ...header, extra: 'tampered' })
+    await expect(decryptToken({ decrypter: identity, jwe: parts.join('.') })).rejects.toThrow()
+  })
+
+  test.each([{ alg: 'bad' }, { enc: 'A128GCM' }, { kid: '' }, { ek: 'AA' }])(
+    'rejects invalid HPKE headers %j',
+    async (change) => {
+      const identity = await createKEMRecipient()
+      const parts = (
+        await createTokenEncrypter({ recipient: identity.longForm }).encrypt(new Uint8Array())
+      ).split('.')
+      const header = b64uToJSON<Record<string, unknown>>(parts[0] ?? '')
+      parts[0] = b64uFromJSON({ ...header, ...change })
+      await expect(decryptToken({ decrypter: identity, jwe: parts.join('.') })).rejects.toThrow()
+    },
+  )
 })
 
 describe('createTokenEncrypter', () => {
@@ -185,11 +264,45 @@ describe('createTokenEncrypter() error paths', () => {
 
 describe('decryptToken() with a FullIdentity', () => {
   test('decrypts JWE encrypted to identity DID', async () => {
-    const identity = createFullIdentity({ privateKey: randomPrivateKey() })
-    const encrypter = createTokenEncrypter({ recipient: identity.id })
+    const privateKey = randomPrivateKey()
+    const identity = createFullIdentity({ privateKey })
+    const encrypter = createTokenEncrypter({
+      recipient: edToX25519Public(privateKey),
+      algorithm: 'X25519',
+    })
     const plaintext = new TextEncoder().encode('hello world')
     const jwe = await encrypter.encrypt(plaintext)
     const decrypted = await decryptToken({ decrypter: identity, jwe })
     expect(decrypted).toEqual(plaintext)
   })
+})
+
+test.each([1, 2, 3, 4])('rejects corruption in JWE segment %i', async (segment) => {
+  const identity = await createKEMRecipient()
+  const parts = (
+    await createTokenEncrypter({ recipient: identity.longForm }).encrypt(new Uint8Array([42]))
+  ).split('.')
+  const bytes = fromB64U(parts[segment] ?? '')
+  bytes[0] = (bytes[0] ?? 0) ^ 1
+  parts[segment] = toB64U(bytes)
+  await expect(decryptToken({ decrypter: identity, jwe: parts.join('.') })).rejects.toThrow()
+})
+
+test('HPKE decrypts through a KEMIdentity with no agreeKey method', async () => {
+  const identity = await createKEMRecipient()
+  const jwe = await createTokenEncrypter({ recipient: identity.longForm }).encrypt(
+    new Uint8Array([42]),
+  )
+  const calls: Array<{ enc: Uint8Array; key: string }> = []
+  const decrypter: KEMIdentity = {
+    id: identity.id,
+    async decapsulate(params) {
+      calls.push(params)
+      return identity.decapsulate(params)
+    },
+  }
+  expect(await decryptToken({ decrypter, jwe })).toEqual(new Uint8Array([42]))
+  expect(calls).toHaveLength(1)
+  expect(calls[0]?.key).toBe(getAgreementKey(identity.doc)?.encoded)
+  expect(calls[0]?.enc).toHaveLength(1120)
 })

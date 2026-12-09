@@ -59,10 +59,12 @@ describe('DIDMethodResolver.resolveAgreementKey', () => {
     const resolverWithAgreement: DIDMethodResolver = {
       method: 'kokuin',
       resolve: async () => ({ alg: 'EdDSA', publicKey }),
-      resolveAgreementKey: async () => [{ alg: 'X25519', publicKey: agreementKey }],
+      resolveAgreementKey: async () => [
+        { alg: 'X25519', publicKey: agreementKey, encoded: 'test-key' },
+      ],
     }
     const keys = await resolverWithAgreement.resolveAgreementKey?.('did:kokuin:zABC')
-    expect(keys).toEqual([{ alg: 'X25519', publicKey: agreementKey }])
+    expect(keys).toEqual([{ alg: 'X25519', publicKey: agreementKey, encoded: 'test-key' }])
   })
 })
 

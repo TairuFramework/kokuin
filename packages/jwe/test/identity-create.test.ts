@@ -102,7 +102,12 @@ describe('createIdentity', () => {
       keys: [{ purpose: 'sig', alg: 'EdDSA' }],
     })
     const plaintext = new TextEncoder().encode('hello world')
-    const encrypter = createTokenEncrypter({ recipient: identity.id })
+    const key = identity.keys[0]
+    if (key == null) throw new Error('missing signing key')
+    const encrypter = createTokenEncrypter({
+      recipient: ed25519.utils.toMontgomery(key.publicKey),
+      algorithm: 'X25519',
+    })
     const jwe = await encryptToken({ encrypter, plaintext })
     const decrypted = await decryptToken({
       decrypter: identity,

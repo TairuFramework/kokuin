@@ -2,6 +2,7 @@ import { randomIdentity } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { createTokenEncrypter, unwrapEnvelope, wrapEnvelope } from '../src/index.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 describe('wrapEnvelope / unwrapEnvelope', () => {
   test('plain mode round-trip', async () => {
@@ -32,8 +33,8 @@ describe('wrapEnvelope / unwrapEnvelope', () => {
 
   test('jws-in-jwe mode round-trip', async () => {
     const sender = randomIdentity()
-    const recipient = randomIdentity()
-    const encrypter = createTokenEncrypter({ recipient: recipient.id })
+    const recipient = await createKEMRecipient()
+    const encrypter = createTokenEncrypter({ recipient: recipient.longForm })
     const payload = { typ: 'request', prc: 'secret', rid: '456', prm: { key: 'value' } }
 
     const wrapped = await wrapEnvelope({
@@ -49,8 +50,8 @@ describe('wrapEnvelope / unwrapEnvelope', () => {
 
   test('jwe-in-jws mode round-trip', async () => {
     const sender = randomIdentity()
-    const recipient = randomIdentity()
-    const encrypter = createTokenEncrypter({ recipient: recipient.id })
+    const recipient = await createKEMRecipient()
+    const encrypter = createTokenEncrypter({ recipient: recipient.longForm })
     const payload = { typ: 'request', prc: 'secret', rid: '789', prm: {} }
 
     const wrapped = await wrapEnvelope({
@@ -78,8 +79,8 @@ describe('wrapEnvelope / unwrapEnvelope', () => {
   })
 
   test('wrapEnvelope throws if jwe-in-jws mode but no signer', async () => {
-    const recipient = randomIdentity()
-    const encrypter = createTokenEncrypter({ recipient: recipient.id })
+    const recipient = await createKEMRecipient()
+    const encrypter = createTokenEncrypter({ recipient: recipient.longForm })
     const payload = { typ: 'request', prc: 'test', rid: '1' }
     await expect(wrapEnvelope({ mode: 'jwe-in-jws', payload, encrypter })).rejects.toThrow(
       'Signer required',
@@ -95,8 +96,8 @@ describe('wrapEnvelope / unwrapEnvelope', () => {
   })
 
   test('wrapEnvelope throws if jws-in-jwe mode but no signer', async () => {
-    const recipient = randomIdentity()
-    const encrypter = createTokenEncrypter({ recipient: recipient.id })
+    const recipient = await createKEMRecipient()
+    const encrypter = createTokenEncrypter({ recipient: recipient.longForm })
     const payload = { typ: 'request', prc: 'test', rid: '1' }
     await expect(wrapEnvelope({ mode: 'jws-in-jwe', payload, encrypter })).rejects.toThrow(
       'Signer required',

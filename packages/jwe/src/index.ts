@@ -1,6 +1,7 @@
-import type { CryptoProvider } from '@kokuin/crypto'
+import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import {
   type AgreementAlgorithm,
+  type AgreementKey,
   createUnsignedToken,
   type DIDMethodResolver,
   decodePeer4,
@@ -8,8 +9,10 @@ import {
   getAgreementKey,
   getPeer4ShortForm,
   getSignatureInfo,
+  isKEMIdentity,
   isPeer4,
   isUnsignedToken,
+  type KEMIdentity,
   type KeyAgreementIdentity,
   type MethodRegistry,
   type ResolvedAgreementKey,
@@ -26,6 +29,12 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { concatBytes } from '@sozai/bytes'
 import { fromB64U, toB64U } from '@sozai/codec'
 import { b64uFromJSON, b64uToJSON } from '@sozai/json'
+
+import { hpkeOpen, hpkeSeal } from './hpke.js'
+
+const HPKE_ALG = 'HPKE-XWING-SHA512-A256GCM-KE'
+
+export type HPKEJWEHeader = { alg: string; enc: string; ek: string; kid: string }
 
 export type ConcatKDFParams = {
   sharedSecret: Uint8Array
@@ -164,6 +173,101 @@ export function deriveSharedSecret(recipient: string): SharedSecretResult {
   return agreeWithKey(resolveX25519Key(recipient).key)
 }
 
+export type EncapsulationResult = { sharedSecret: Uint8Array; enc: Uint8Array; key: string }
+export type EncapsulateToParams = {
+  recipient: string
+  methods?: DIDMethodResolver
+  crypto?: CryptoProvider
+}
+
+function resolveXWingPeer(recipient: string): AgreementKey {
+  if (!isPeer4(recipient)) {
+    throw new Error(
+      `Cannot encrypt to ${recipient}: requires a long-form did:peer:4 X-Wing recipient`,
+    )
+  }
+  if (recipient === getPeer4ShortForm(recipient)) {
+    throw new Error(
+      `Cannot encrypt to a did:peer:4 short form: ${recipient}. Pass the long form, which carries the document.`,
+    )
+  }
+  const { doc } = decodePeer4({ longForm: recipient })
+  const key = getAgreementKey(doc)
+  if (key == null || key.alg !== 'X-Wing') {
+    throw new Error(`Recipient publishes no X-Wing keyAgreement key: ${recipient}`)
+  }
+  return key
+}
+
+async function resolveXWingRecipient({
+  recipient,
+  methods,
+}: EncapsulateToParams): Promise<AgreementKey> {
+  if (!recipient.startsWith('did:kokuin:')) return resolveXWingPeer(recipient)
+  if (methods?.method !== 'kokuin' || methods.resolveAgreementKey == null) {
+    throw new Error(`Cannot encrypt to ${recipient}: no resolver supporting key agreement`)
+  }
+  const keys = await methods.resolveAgreementKey(recipient)
+  const key = keys.find((entry) => entry.alg === 'X-Wing')
+  if (key == null || key.publicKey.length !== 1216 || !key.encoded) {
+    throw new Error(`Cannot encrypt to ${recipient}: no supported X-Wing key agreement key`)
+  }
+  return key
+}
+
+async function encapsulateKey(
+  key: AgreementKey,
+  crypto: CryptoProvider,
+): Promise<EncapsulationResult> {
+  if (crypto.xwingEncapsulate == null)
+    throw new Error('Crypto provider does not support X-Wing encapsulation')
+  const result = await crypto.xwingEncapsulate({
+    publicKey: key.publicKey,
+    randomness: randomBytes(64),
+  })
+  return { ...result, key: key.encoded }
+}
+
+export async function encapsulateTo({
+  recipient,
+  methods,
+  crypto = nobleCrypto,
+}: EncapsulateToParams): Promise<EncapsulationResult> {
+  return encapsulateKey(await resolveXWingRecipient({ recipient, methods }), crypto)
+}
+
+function createHPKEEncrypter(params: {
+  key: AgreementKey
+  recipientID: string
+  crypto?: CryptoProvider
+}): TokenEncrypter {
+  const { key, recipientID, crypto = nobleCrypto } = params
+  return {
+    recipientID,
+    async encrypt(plaintext) {
+      const { sharedSecret, enc } = await encapsulateKey(key, crypto)
+      const cek = randomBytes(32)
+      const encryptedKey = hpkeSeal({ sharedSecret, plaintext: cek })
+      const header: HPKEJWEHeader = {
+        alg: HPKE_ALG,
+        enc: 'A256GCM',
+        ek: toB64U(enc),
+        kid: key.encoded,
+      }
+      const encodedHeader = b64uFromJSON(header)
+      const iv = randomBytes(12)
+      const ciphertext = gcm(cek, iv, new TextEncoder().encode(encodedHeader)).encrypt(plaintext)
+      return [
+        encodedHeader,
+        toB64U(encryptedKey),
+        toB64U(iv),
+        toB64U(ciphertext.subarray(0, -16)),
+        toB64U(ciphertext.subarray(-16)),
+      ].join('.')
+    },
+  }
+}
+
 export type CreateTokenEncrypterParams =
   | ({ recipient: Uint8Array } & EncryptOptions)
   | { recipient: string; algorithm?: 'X25519' }
@@ -176,8 +280,13 @@ export function createTokenEncrypter({
     throw new Error(`Unsupported algorithm: ${options.algorithm}`)
   }
 
-  const { key, id } =
-    typeof recipient === 'string' ? resolveX25519Key(recipient) : resolveX25519Key(recipient)
+  if (typeof recipient === 'string') {
+    return createHPKEEncrypter({
+      key: resolveXWingPeer(recipient),
+      recipientID: getPeer4ShortForm(recipient),
+    })
+  }
+  const { key, id } = resolveX25519Key(recipient)
 
   return {
     recipientID: id,
@@ -249,20 +358,29 @@ export async function deriveSharedSecretAsync({
   return agreeWithKey(key)
 }
 
-export type CreateTokenEncrypterAsyncParams = { recipient: string } & ResolveRecipientOptions
+export type CreateTokenEncrypterAsyncParams = {
+  recipient: string
+  methods?: MethodRegistry | DIDMethodResolver
+  crypto?: CryptoProvider
+}
 
 export async function createTokenEncrypterAsync({
   recipient,
-  ...options
+  methods,
+  crypto,
 }: CreateTokenEncrypterAsyncParams): Promise<TokenEncrypter> {
-  const { key, id } = await resolveRecipientKey(recipient, options)
-
-  return {
-    recipientID: id,
-    async encrypt(plaintext: Uint8Array): Promise<string> {
-      return encryptWithX25519(key, plaintext)
-    },
-  }
+  const resolver =
+    methods == null
+      ? undefined
+      : 'method' in methods
+        ? methods
+        : findMethodResolver({ registry: methods, did: recipient })
+  const key = await resolveXWingRecipient({ recipient, methods: resolver })
+  return createHPKEEncrypter({
+    key,
+    recipientID: isPeer4(recipient) ? getPeer4ShortForm(recipient) : recipient,
+    crypto,
+  })
 }
 
 export type EncryptTokenParams = { encrypter: TokenEncrypter; plaintext: Uint8Array }
@@ -271,7 +389,7 @@ export async function encryptToken({ plaintext, encrypter }: EncryptTokenParams)
   return encrypter.encrypt(plaintext)
 }
 
-export type DecryptTokenParams = { decrypter: KeyAgreementIdentity; jwe: string }
+export type DecryptTokenParams = { decrypter: KeyAgreementIdentity | KEMIdentity; jwe: string }
 
 export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Promise<Uint8Array> {
   const parts = jwe.split('.')
@@ -289,7 +407,32 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
     throw new Error('Invalid JWE format: expected 5 parts separated by dots')
   }
 
-  const header = b64uToJSON<JWEHeader>(encodedHeader)
+  const header = b64uToJSON<JWEHeader | HPKEJWEHeader>(encodedHeader)
+  if (header.alg === HPKE_ALG) {
+    if (header.enc !== 'A256GCM') throw new Error(`Unsupported JWE encryption: ${header.enc}`)
+    if (
+      !('kid' in header) ||
+      typeof header.kid !== 'string' ||
+      !header.kid ||
+      typeof header.ek !== 'string'
+    ) {
+      throw new Error('Invalid HPKE JWE header: ek and kid required')
+    }
+    if (!isKEMIdentity(decrypter))
+      throw new Error('Decrypter does not support X-Wing decapsulation')
+    const enc = fromB64U(header.ek)
+    if (enc.length !== 1120) throw new Error('Invalid X-Wing encapsulation length')
+    const encryptedKey = fromB64U(_encryptedKey ?? '')
+    const iv = fromB64U(encodedIV)
+    const tag = fromB64U(encodedTag)
+    if (encryptedKey.length !== 48 || iv.length !== 12 || tag.length !== 16)
+      throw new Error('Invalid HPKE JWE key, IV or tag length')
+    const sharedSecret = await decrypter.decapsulate({ enc, key: header.kid })
+    const cek = hpkeOpen({ sharedSecret, ciphertext: encryptedKey })
+    return gcm(cek, iv, new TextEncoder().encode(encodedHeader)).decrypt(
+      concatBytes([fromB64U(encodedCiphertext), tag]),
+    )
+  }
 
   if (header.alg !== 'ECDH-ES') {
     throw new Error(`Unsupported JWE algorithm: ${header.alg}`)
@@ -298,6 +441,8 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
     throw new Error(`Unsupported JWE encryption: ${header.enc}`)
   }
 
+  if (!('epk' in header) || !('agreeKey' in decrypter))
+    throw new Error('Invalid ECDH-ES header or decrypter')
   const ephemeralPublicKey = fromB64U(header.epk.x)
 
   const sharedSecret = await decrypter.agreeKey({ ephemeralPublicKey })
@@ -337,7 +482,7 @@ export type WrapOptions = YieldOptions & {
 
 export type UnwrapOptions = YieldOptions & {
   crypto?: CryptoProvider
-  decrypter?: KeyAgreementIdentity
+  decrypter?: KeyAgreementIdentity | KEMIdentity
   verifiers?: Verifiers
 }
 

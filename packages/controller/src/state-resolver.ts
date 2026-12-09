@@ -129,7 +129,7 @@ export function agreementKeysFrom(did: string, head: KeyState): Array<ResolvedAg
     if (!CONTROLLER_AGREEMENT_ALGORITHMS.includes(key.alg)) {
       throw new Error(`Controller ${did} publishes an unsupported agreement key: ${key.alg}`)
     }
-    return { alg: key.alg, publicKey: key.publicKey }
+    return { alg: key.alg, publicKey: key.publicKey, encoded: value }
   })
 }
 
