@@ -6,6 +6,7 @@ export {
   type DIDResolver,
 } from './cache.js'
 export type {
+  AgreementKey,
   GetDIDForKeyParams,
   GetDIDParams,
   IssuerKeyNotFoundErrorParams,
@@ -41,6 +42,8 @@ export type {
   CreateKeyAgreementIdentityForDIDParams,
   CreateSigningIdentityForDIDParams,
   CreateSigningIdentityParams,
+  DecapsulateParams,
+  KEMIdentity,
   KeyAgreementIdentityAgreeKeyParams,
   MultiKeyIdentityAgreeKeyParams,
   MultiKeyIdentitySignTokenParams,
@@ -60,6 +63,7 @@ export {
   type IdentityKeySpec,
   type IdentityProvider,
   isFullIdentity,
+  isKEMIdentity,
   isKeyAgreementIdentity,
   isOwnIdentity,
   isSigningIdentity,

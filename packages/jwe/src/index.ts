@@ -144,10 +144,10 @@ function resolveX25519Key(recipient: Uint8Array | string): { key: Uint8Array; id
     }
     const { doc } = decodePeer4({ longForm: recipient })
     const key = getAgreementKey(doc)
-    if (key == null) {
+    if (key == null || key.alg !== 'X25519') {
       throw new Error(`Recipient publishes no X25519 keyAgreement key: ${shortForm}`)
     }
-    return { key, id: shortForm }
+    return { key: key.publicKey, id: shortForm }
   }
 
   const [algorithm, publicKey] = getSignatureInfo(recipient)

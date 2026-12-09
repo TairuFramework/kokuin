@@ -50,6 +50,9 @@ pub fn decode_in(
     let Some((algorithm, public_key)) = algorithm_and_public_key_in(table, &bytes) else {
         return Err(TokenError::invalid("Unsupported DID signature codec"));
     };
+    if js_length(encoded) > algorithm.descriptor().max_encoded_key {
+        return Err(TokenError::invalid("Invalid DID format: key too large"));
+    }
     if public_key.len() != expected_key_size(algorithm) {
         return Err(TokenError::invalid("Invalid public key size"));
     }

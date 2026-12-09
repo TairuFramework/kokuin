@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import type { AgreementAlgorithm, ResolvedAgreementKey } from '../src/index.js'
+import type {
+  AgreementAlgorithm,
+  AgreementKey,
+  DecapsulateParams,
+  KEMIdentity,
+  ResolvedAgreementKey,
+} from '../src/index.js'
 import * as token from '../src/index.js'
 
 describe('package exports', () => {
@@ -23,6 +29,7 @@ describe('package exports', () => {
     'createIdentity',
     'createKeyAgreementIdentity',
     'isKeyAgreementIdentity',
+    'isKEMIdentity',
     'createSigningIdentityForDID',
     'decodeSignedToken',
   ])('exports %s', (name) => {
@@ -50,4 +57,20 @@ describe('package exports', () => {
     const key: ResolvedAgreementKey = { alg, publicKey: new Uint8Array() }
     expect(key.alg).toBe('X25519')
   })
+})
+
+it('exports KEM identity and agreement key types', () => {
+  const publicKey = new Uint8Array(1216)
+  const key: AgreementKey = {
+    alg: 'X-Wing',
+    publicKey,
+    encoded: token.encodeMultibase(new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...publicKey])),
+  }
+  const params: DecapsulateParams = { enc: new Uint8Array(1120), key: key.encoded }
+  const identity: KEMIdentity = {
+    id: 'did:example:kem',
+    decapsulate: async () => new Uint8Array(32),
+  }
+  expect(token.isKEMIdentity(identity)).toBe(true)
+  expect(params.key).toBe(key.encoded)
 })

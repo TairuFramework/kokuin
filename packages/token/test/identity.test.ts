@@ -1,6 +1,10 @@
+import { nobleCrypto } from '@kokuin/crypto'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
-import { describe, expect, it, test } from 'vitest'
+import { fromUTF } from '@sozai/codec'
+import { canonicalStringify } from '@sozai/json'
+import { describe, expect, it, test, vi } from 'vitest'
 
+import { getAgreementKey } from '../src/did.js'
 import type {
   FullIdentity,
   Identity,
@@ -13,10 +17,12 @@ import {
   createKeyAgreementIdentityForDID,
   createSigningIdentity,
   isFullIdentity,
+  isKEMIdentity,
   isKeyAgreementIdentity,
   isSigningIdentity,
   randomIdentity,
 } from '../src/identity.js'
+import { DEFAULT_MAX_DOC_SIZE } from '../src/peer4-limits.js'
 import { verifyToken } from '../src/token.js'
 
 describe('identity type guards', () => {
@@ -286,4 +292,93 @@ it('names its algorithm on every signing identity', async () => {
     expect(identity.alg).toBe('EdDSA')
     expect((await identity.signToken({ payload: {} })).header.alg).toBe(identity.alg)
   }
+})
+
+function xwingIdentity(seed = 2) {
+  return createIdentity({
+    didMethod: 'peer:4',
+    keys: [
+      { purpose: 'sig', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(1) },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(seed) },
+    ],
+  })
+}
+
+test('peer:4 identity with an X-Wing kem key decapsulates what was encapsulated to its document key', async () => {
+  const identity = await xwingIdentity()
+  expect(isKEMIdentity(identity)).toBe(true)
+  const key = getAgreementKey(identity.doc)
+  if (key == null) throw new Error('Missing agreement key')
+  expect(key.alg).toBe('X-Wing')
+  if (nobleCrypto.xwingEncapsulate == null) throw new Error('Missing X-Wing encapsulation')
+  const { enc, sharedSecret } = await nobleCrypto.xwingEncapsulate({
+    publicKey: key.publicKey,
+    randomness: new Uint8Array(64).fill(3),
+  })
+  expect(await identity.decapsulate({ enc, key: key.encoded })).toEqual(sharedSecret)
+})
+
+test('refuses decapsulate for a key it does not hold', async () => {
+  const identity = await xwingIdentity()
+  const other = await xwingIdentity(4)
+  const key = getAgreementKey(other.doc)
+  if (key == null) throw new Error('Missing agreement key')
+  await expect(
+    identity.decapsulate({ enc: new Uint8Array(1120), key: key.encoded }),
+  ).rejects.toThrow('key')
+})
+
+test('peer:4 X-Wing document stays under DEFAULT_MAX_DOC_SIZE', async () => {
+  const identity = await xwingIdentity()
+  expect(fromUTF(canonicalStringify(identity.doc)).length).toBeLessThan(DEFAULT_MAX_DOC_SIZE)
+})
+
+test('isKEMIdentity rejects values without an identity and decapsulate function', () => {
+  for (const value of [null, undefined, 1, {}, { id: 'did:example:a' }, { decapsulate() {} }]) {
+    expect(isKEMIdentity(value)).toBe(false)
+  }
+})
+
+test('routes X-Wing derivation and decapsulation through the identity provider', async () => {
+  if (
+    nobleCrypto.xwingDeriveKeyPair == null ||
+    nobleCrypto.xwingDecapsulate == null ||
+    nobleCrypto.xwingEncapsulate == null
+  )
+    throw new Error('Missing X-Wing operations')
+  const derive = vi.fn(nobleCrypto.xwingDeriveKeyPair)
+  const decapsulate = vi.fn(nobleCrypto.xwingDecapsulate)
+  const identity = await createIdentity({
+    crypto: { ...nobleCrypto, xwingDeriveKeyPair: derive, xwingDecapsulate: decapsulate },
+    keys: [
+      { purpose: 'sig', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(1) },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(2) },
+    ],
+  })
+  const key = getAgreementKey(identity.doc)
+  if (key == null) throw new Error('Missing agreement key')
+  expect(derive).toHaveBeenCalledWith({ seed: new Uint8Array(32).fill(2) })
+  const { enc, sharedSecret } = await nobleCrypto.xwingEncapsulate({
+    publicKey: key.publicKey,
+    randomness: new Uint8Array(64).fill(3),
+  })
+  expect(await identity.decapsulate({ enc, key: key.encoded })).toEqual(sharedSecret)
+  expect(decapsulate).toHaveBeenCalledOnce()
+})
+
+test('uses noble X-Wing operations when the identity provider lacks them', async () => {
+  const identity = await createIdentity({
+    crypto: { ...nobleCrypto, xwingDeriveKeyPair: undefined, xwingDecapsulate: undefined },
+    keys: [
+      { purpose: 'sig', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing' },
+    ],
+  })
+  const key = getAgreementKey(identity.doc)
+  if (key == null || nobleCrypto.xwingEncapsulate == null) throw new Error('Missing X-Wing key')
+  const { enc, sharedSecret } = await nobleCrypto.xwingEncapsulate({
+    publicKey: key.publicKey,
+    randomness: new Uint8Array(64).fill(3),
+  })
+  expect(await identity.decapsulate({ enc, key: key.encoded })).toEqual(sharedSecret)
 })

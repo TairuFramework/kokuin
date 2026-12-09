@@ -46,6 +46,7 @@
     "@sozai/codec": "catalog:",
     "@sozai/json": "catalog:",
     "@sozai/otel": "catalog:",
+    "@sozai/runtime": "catalog:",
     "@sozai/schema": "catalog:"
   },
   "devDependencies": {
