@@ -1,17 +1,14 @@
+import { type AgreementPathParams, agreementPath } from '@kokuin/controller'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
-import type {
-  KeyAgreementIdentityAgreeKeyParams,
-  SigningIdentitySignTokenParams,
-} from '@kokuin/token'
+import type { SigningIdentitySignTokenParams } from '@kokuin/token'
 import {
   CODECS,
-  type FullIdentity,
   getDID,
   type IdentityProvider,
   type SignedHeader,
   type SignedToken,
+  type SigningIdentity,
 } from '@kokuin/token'
-import { concatBytes } from '@sozai/bytes'
 import { fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON } from '@sozai/json'
 import { getLogger } from '@sozai/log'
@@ -22,8 +19,8 @@ import {
   encodeDerivationPath,
   encodeSignMessageChunks,
   INS,
+  parseAgreementSeedResponse,
   parsePublicKeyResponse,
-  parseSharedSecretResponse,
   parseSignatureResponse,
 } from './apdu.js'
 import { LedgerDisconnectedError } from './errors.js'
@@ -69,14 +66,18 @@ export type CreateLedgerIdentityProviderParams = {
   transport: LedgerTransport
 } & LedgerIdentityProviderOptions
 
+export type LedgerIdentityProvider = IdentityProvider<SigningIdentity> & {
+  exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array>
+}
+
 export function createLedgerIdentityProvider({
   transport,
   ...options
-}: CreateLedgerIdentityProviderParams): IdentityProvider<FullIdentity> {
+}: CreateLedgerIdentityProviderParams): LedgerIdentityProvider {
   const basePath = options.basePath ?? DEFAULT_BASE_PATH
-  const cache = new Map<string, FullIdentity>()
+  const cache = new Map<string, SigningIdentity>()
 
-  async function provideIdentity(keyID: string): Promise<FullIdentity> {
+  async function provideIdentity(keyID: string): Promise<SigningIdentity> {
     const path = resolveKeyID(keyID, basePath)
     const cached = cache.get(path)
     if (cached != null) return cached
@@ -155,26 +156,28 @@ export function createLedgerIdentityProvider({
           )
         }
 
-        async function agreeKey({
-          ephemeralPublicKey,
-        }: KeyAgreementIdentityAgreeKeyParams): Promise<Uint8Array> {
-          const data = concatBytes([pathBytes, ephemeralPublicKey])
-          const response = await sendAPDU({
-            transport,
-            ins: INS.ECDH_X25519,
-            p1: 0x00,
-            p2: 0x00,
-            data,
-          })
-          return parseSharedSecretResponse(response)
-        }
-
-        const identity: FullIdentity = { id, alg: 'EdDSA', publicKey, signToken, agreeKey }
+        const identity: SigningIdentity = { id, alg: 'EdDSA', publicKey, signToken }
         cache.set(path, identity)
         return identity
       },
     )
   }
 
-  return { provideIdentity }
+  async function exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array> {
+    for (const value of [params.profile, params.gen, params.seq]) {
+      if (!Number.isInteger(value) || value < 0 || value >= 0x80000000) {
+        throw new Error('Invalid agreementPath index')
+      }
+    }
+    const response = await sendAPDU({
+      transport,
+      ins: INS.EXPORT_KA_SEED,
+      p1: 0x00,
+      p2: 0x00,
+      data: encodeDerivationPath(agreementPath(params)),
+    })
+    return parseAgreementSeedResponse(response)
+  }
+
+  return { provideIdentity, exportAgreementSeed }
 }

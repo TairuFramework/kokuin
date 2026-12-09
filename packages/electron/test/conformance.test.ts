@@ -1,4 +1,7 @@
-import { mutableKeyStoreConformanceCases } from '@kokuin/keystore-conformance'
+import {
+  mutableKeyStoreConformanceCases,
+  signingIdentityConformanceCases,
+} from '@kokuin/keystore-conformance'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 type MockStoreParams = { name: string }
@@ -99,11 +102,22 @@ describe('ElectronKeyStore adversarial input', () => {
 })
 
 describe('ElectronKeyStore.provideIdentity', () => {
-  test('returns a stable FullIdentity', async () => {
+  test('returns a stable SigningIdentity', async () => {
     const store = new ElectronKeyStore({ name: 'identity' })
     const first = await store.provideIdentity('user')
     expect(first.id).toMatch(/^did:key:z/)
+    expect('agreeKey' in first).toBe(false)
     expect((await store.provideIdentity('user')).id).toBe(first.id)
+    expect('agreeKey' in store.provideIdentitySync('user')).toBe(false)
     expect(store.provideIdentitySync('user').id).toBe(first.id)
   })
+})
+
+describe('signing identity conformance', () => {
+  for (const conformanceCase of signingIdentityConformanceCases({
+    provideIdentity: (keyID) =>
+      new ElectronKeyStore({ name: 'sign-only-conformance' }).provideIdentity(keyID),
+  })) {
+    test(conformanceCase.name, () => conformanceCase.run())
+  }
 })

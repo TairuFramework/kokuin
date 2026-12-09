@@ -1,4 +1,4 @@
-import type { KeyStore, MutableKeyEntry } from '@kokuin/token'
+import type { IdentityProvider, KeyStore, MutableKeyEntry } from '@kokuin/token'
 
 export type ConformanceCase = {
   name: string
@@ -203,4 +203,22 @@ export function mutableKeyStoreConformanceCases<PrivateKeyType>(
 export type KeyStoreConformanceHarnessIsSameKeyParams<PrivateKeyType> = {
   a: PrivateKeyType
   b: PrivateKeyType
+}
+
+export function signingIdentityConformanceCases(
+  provider: IdentityProvider,
+): Array<ConformanceCase> {
+  return [
+    {
+      name: 'full identities are sign-only',
+      async run() {
+        const identity = await provider.provideIdentity('0')
+        assert(typeof identity.signToken === 'function', 'identity cannot sign')
+        assert(
+          !('agreeKey' in identity) && !('decapsulate' in identity),
+          'identity must be sign-only',
+        )
+      },
+    },
+  ]
 }

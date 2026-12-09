@@ -35,6 +35,7 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@kokuin/controller": "workspace:^",
     "@kokuin/otel": "workspace:^",
     "@kokuin/token": "workspace:^",
     "@sozai/bytes": "catalog:",

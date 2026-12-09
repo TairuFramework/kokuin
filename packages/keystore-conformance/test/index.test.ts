@@ -1,10 +1,11 @@
-import type { KeyStore, MutableKeyEntry } from '@kokuin/token'
+import type { KeyStore, MutableKeyEntry, SigningIdentity } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import {
   type ConformanceCase,
   keyStoreConformanceCases,
   mutableKeyStoreConformanceCases,
+  signingIdentityConformanceCases,
 } from '../src/index.js'
 
 type MemoryKeyEntryParams = { keyID: string; keys: Map<string, Uint8Array> }
@@ -213,4 +214,23 @@ describe('conformance suite', () => {
     })
     await expect(runAll(cases)).rejects.toThrow(/concurrent/i)
   })
+})
+
+test('full identities are sign-only', async () => {
+  const identity: SigningIdentity = {
+    id: 'did:key:test',
+    alg: 'EdDSA',
+    publicKey: new Uint8Array(32),
+    signToken: async () => {
+      throw new Error('unused')
+    },
+  }
+  await runAll(signingIdentityConformanceCases({ provideIdentity: async () => identity }))
+  await expect(
+    runAll(
+      signingIdentityConformanceCases({
+        provideIdentity: async () => ({ ...identity, agreeKey: async () => new Uint8Array(32) }),
+      }),
+    ),
+  ).rejects.toThrow(/sign-only/)
 })

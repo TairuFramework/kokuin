@@ -1,4 +1,7 @@
-import { keyStoreConformanceCases } from '@kokuin/keystore-conformance'
+import {
+  keyStoreConformanceCases,
+  signingIdentityConformanceCases,
+} from '@kokuin/keystore-conformance'
 import { describe, expect, test } from 'vitest'
 
 import { HDKeyStore } from '../src/store.js'
@@ -40,4 +43,12 @@ describe('HDKeyEntry', () => {
     expect('setAsync' in entry).toBe(false)
     expect('removeAsync' in entry).toBe(false)
   })
+})
+
+describe('signing identity conformance', () => {
+  for (const conformanceCase of signingIdentityConformanceCases({
+    provideIdentity: (keyID) => HDKeyStore.fromSeed({ seed: SEED }).provideIdentity(keyID),
+  })) {
+    test(conformanceCase.name, () => conformanceCase.run())
+  }
 })

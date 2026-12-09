@@ -1,5 +1,5 @@
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
-import type { FullIdentity, IdentityProvider, KeyStore, SigningIdentity } from '@kokuin/token'
+import type { IdentityProvider, KeyStore, SigningIdentity } from '@kokuin/token'
 import { defer } from '@sozai/async'
 import { getLogger } from '@sozai/log'
 import { withSpan } from '@sozai/otel'
@@ -26,7 +26,7 @@ function createGetStore(db: IDBDatabase): GetStore {
 }
 
 export class BrowserKeyStore
-  implements KeyStore<StoredKeyRecord, BrowserKeyEntry>, IdentityProvider<FullIdentity>
+  implements KeyStore<StoredKeyRecord, BrowserKeyEntry>, IdentityProvider<SigningIdentity>
 {
   static #byName: Record<string, Promise<BrowserKeyStore>> = Object.create(null)
 
@@ -72,7 +72,7 @@ export class BrowserKeyStore
     return this.#entries[keyID]
   }
 
-  async provideIdentity(keyID: string): Promise<FullIdentity> {
+  async provideIdentity(keyID: string): Promise<SigningIdentity> {
     return withSpan(
       tracer,
       KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
@@ -81,7 +81,7 @@ export class BrowserKeyStore
         const record = await this.entry(keyID).provideAsync()
         if (isLegacyES256Record(record)) {
           throw new Error(
-            `Key "${keyID}" holds a legacy ES256 record, which cannot decrypt. It is not ` +
+            `Key "${keyID}" holds a legacy ES256 record; provideIdentity requires Ed25519. It is not ` +
               "re-keyed automatically: that would change this identity's DID. Use " +
               'provideSigningIdentity() to sign with it, or removeAsync() it first to mint a ' +
               'new Ed25519 identity under a new DID.',

@@ -1,5 +1,5 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
-import { isFullIdentity, verifyToken } from '@kokuin/token'
+import { isSigningIdentity, verifyToken } from '@kokuin/token'
 import { describe, expect, test, vi } from 'vitest'
 
 import { HDKeyStore } from '../src/store.js'
@@ -8,11 +8,11 @@ const MNEMONIC =
   'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 
 describe('HDKeyStore as IdentityProvider', () => {
-  test('provideIdentity() returns FullIdentity', async () => {
+  test('provideIdentity() returns SigningIdentity', async () => {
     const store = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
     const identity = await store.provideIdentity('0')
     expect(identity.id).toMatch(/^did:key:z/)
-    expect(isFullIdentity(identity)).toBe(true)
+    expect(isSigningIdentity(identity)).toBe(true)
   })
 
   test('same keyID produces same DID', async () => {
@@ -38,15 +38,10 @@ describe('HDKeyStore as IdentityProvider', () => {
     expect(verified.payload.data).toBe('test')
   })
 
-  test('identity can perform ECDH key agreement', async () => {
-    const store = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
-    const identity = await store.provideIdentity('0')
-    const { x25519 } = await import('@noble/curves/ed25519.js')
-    const ephPriv = x25519.utils.randomSecretKey()
-    const ephPub = x25519.getPublicKey(ephPriv)
-    const shared = await identity.agreeKey({ ephemeralPublicKey: ephPub })
-    expect(shared).toBeInstanceOf(Uint8Array)
-    expect(shared.length).toBe(32)
+  test('full identities are sign-only', async () => {
+    const identity = await HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC }).provideIdentity('0')
+    expect('agreeKey' in identity).toBe(false)
+    expect('decapsulate' in identity).toBe(false)
   })
 
   test('same mnemonic produces same identity', async () => {

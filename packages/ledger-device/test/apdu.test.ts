@@ -6,8 +6,8 @@ import {
   encodeDerivationPath,
   encodeSignMessageChunks,
   INS,
+  parseAgreementSeedResponse,
   parsePublicKeyResponse,
-  parseSharedSecretResponse,
   parseSignatureResponse,
 } from '../src/apdu.js'
 
@@ -22,11 +22,12 @@ describe('constants', () => {
     expect(CLA).toBe(0xe0)
   })
 
-  test('INS values', () => {
+  test('EXPORT_KA_SEED is 0x05 and ECDH_X25519 is gone', () => {
     expect(INS.GET_APP_VERSION).toBe(0x01)
     expect(INS.GET_PUBLIC_KEY).toBe(0x02)
     expect(INS.SIGN_MESSAGE).toBe(0x03)
-    expect(INS.ECDH_X25519).toBe(0x04)
+    expect(INS.EXPORT_KA_SEED).toBe(0x05)
+    expect('ECDH_X25519' in INS).toBe(false)
   })
 })
 
@@ -83,9 +84,9 @@ describe('response parsers', () => {
     expect(sig.length).toBe(64)
   })
 
-  test('parseSharedSecretResponse() extracts 32-byte secret', () => {
+  test('parseAgreementSeedResponse() extracts 32-byte secret', () => {
     const response = new Uint8Array(32)
-    const secret = parseSharedSecretResponse(response)
+    const secret = parseAgreementSeedResponse(response)
     expect(secret.length).toBe(32)
   })
 })

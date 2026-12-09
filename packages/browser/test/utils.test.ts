@@ -1,33 +1,17 @@
-import { ed25519, x25519 } from '@noble/curves/ed25519.js'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test, vi } from 'vitest'
 
 import { assertEd25519Available, generateKeyRecord, isLegacyES256Record } from '../src/utils.js'
 
 describe('generateKeyRecord', () => {
-  test('produces a non-extractable signing key and a raw agreement secret', async () => {
+  test('produces a non-extractable signing key without an agreement secret', async () => {
     const record = await generateKeyRecord()
     expect(record.suite).toBe('Ed25519')
     expect(record.signing.extractable).toBe(false)
-    expect(record.agreementSecret).toBeInstanceOf(Uint8Array)
-    expect(record.agreementSecret).toHaveLength(32)
+    expect('agreementSecret' in record).toBe(false)
     expect(record.publicKey).toHaveLength(32)
 
     await expect(crypto.subtle.exportKey('jwk', record.signing)).rejects.toThrow()
-  })
-
-  test('the agreement secret is the one a sender derives from the DID — not an independent key', async () => {
-    const record = await generateKeyRecord()
-
-    const senderPrivate = x25519.utils.randomSecretKey()
-    const senderPublic = x25519.getPublicKey(senderPrivate)
-    const senderShared = x25519.getSharedSecret(
-      senderPrivate,
-      ed25519.utils.toMontgomery(record.publicKey),
-    )
-
-    const ourShared = x25519.getSharedSecret(record.agreementSecret, senderPublic)
-
-    expect(ourShared).toEqual(senderShared)
   })
 
   test('the signing key produces signatures noble verifies', async () => {

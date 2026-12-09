@@ -11,7 +11,7 @@ npm install @kokuin/deterministic
 `HDKeyStoreParams` gains `crypto?: CryptoProvider`.
 `HDKeyStore.fromSeed({ seed, basePath?, crypto? })` and `HDKeyStore.fromMnemonic({ mnemonic, basePath?, crypto? })` accept `crypto?` alongside `basePath?`.
 Constructors and factories remain synchronous. Returned identities capture the provider for asynchronous software signing.
-Omission selects strict `nobleCrypto`. Seed derivation, mnemonic handling and key agreement retain their existing implementations.
+Omission selects strict `nobleCrypto`. Seed derivation and mnemonic handling retain their existing implementations. Identities support signing only.
 
 See [provider adoption](../../docs/reference/crypto-provider.md) for selection, migration and verification policy.
 
