@@ -1,11 +1,12 @@
-import { deriveSharedSecretAsync } from '@kokuin/jwe'
-import type { CryptoOptions, KeyAgreementIdentity, MethodRegistry } from '@kokuin/token'
+import { encapsulateTo } from '@kokuin/jwe'
+import type { CryptoOptions, KEMIdentity, MethodRegistry } from '@kokuin/token'
+import { findMethodResolver } from '@kokuin/token'
 import { gcm } from '@noble/ciphers/aes.js'
 import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { concatBytes } from '@noble/hashes/utils.js'
-import { fromB64, fromUTF, toB64 } from '@sozai/codec'
+import { fromB64, fromB64U, fromUTF, toB64, toB64U } from '@sozai/codec'
 import { canonicalStringify } from '@sozai/json'
 import type { Runtime } from '@sozai/runtime'
 
@@ -106,7 +107,7 @@ export type WrapResult = {
 export type UnwrapParams = CryptoOptions & {
   expectedDescriptorDigest?: string
   descriptorDigest?: string
-  identity: KeyAgreementIdentity | null
+  identity: KEMIdentity | null
   descriptors: Array<FactorDescriptor>
   inputs?: FactorInputs
   iv: Uint8Array
@@ -154,21 +155,30 @@ function entryAAD({ suiteID, keyID, keyVersion, entryID }: EntryAADParams): Uint
   return fromUTF(`kokuin/vault/entry/v1:${suiteID}:${keyID}:${keyVersion}:${entryID}`)
 }
 
-async function didFactorSecretForSender(
-  recipientDID: string,
-  methods?: MethodRegistry,
-): Promise<{
+type DIDFactorSecretForSenderParams = CryptoOptions & {
+  recipientDID: string
+  methods?: MethodRegistry
+}
+
+type DIDFactorSecret = {
   secret: Uint8Array
   params: Record<string, unknown>
-}> {
-  const { sharedSecret, ephemeralPublicKey } = await deriveSharedSecretAsync({
+}
+
+async function didFactorSecretForSender({
+  recipientDID,
+  methods,
+  crypto,
+}: DIDFactorSecretForSenderParams): Promise<DIDFactorSecret> {
+  const { sharedSecret, enc, key } = await encapsulateTo({
     recipient: recipientDID,
-    methods: methods ?? [],
+    methods: findMethodResolver({ did: recipientDID, registry: methods ?? [] }),
+    crypto,
   })
 
   return {
     secret: sharedSecret,
-    params: { recipient: recipientDID, epk: toB64(ephemeralPublicKey) },
+    params: { recipient: recipientDID, key, enc: toB64U(enc) },
   }
 }
 
@@ -269,20 +279,20 @@ export function validateFactorList(kinds: Array<string>): void {
 }
 
 async function didFactorSecretForRecipient(
-  identity: KeyAgreementIdentity | null,
+  identity: KEMIdentity | null,
   params: Record<string, unknown>,
 ): Promise<Uint8Array> {
   if (identity == null) {
     throw new NoAvailableFactor({ kind: 'did' })
   }
 
-  const epk = params.epk
+  const { key, enc } = params
 
-  if (typeof epk !== 'string') {
-    throw new VaultTampered({ message: 'did factor descriptor carries no epk' })
+  if (typeof key !== 'string' || typeof enc !== 'string') {
+    throw new VaultTampered({ message: 'did factor descriptor carries no key or enc' })
   }
 
-  return await identity.agreeKey({ ephemeralPublicKey: fromB64(epk) })
+  return await identity.decapsulate({ enc: fromB64U(enc), key })
 }
 
 const suite1: VaultSuite = {
@@ -315,10 +325,11 @@ const suite1: VaultSuite = {
     for (const factor of params.factors) {
       switch (factor.kind) {
         case 'did': {
-          const { secret, params: factorParams } = await didFactorSecretForSender(
-            factor.recipientDID,
-            params.methods,
-          )
+          const { secret, params: factorParams } = await didFactorSecretForSender({
+            recipientDID: factor.recipientDID,
+            methods: params.methods,
+            crypto: params.crypto,
+          })
 
           secrets.push(secret)
           descriptors.push({ kind: 'did', params: factorParams })

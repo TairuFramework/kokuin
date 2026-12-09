@@ -1,5 +1,7 @@
 import type { DIDMethodResolverResolveParams } from '@kokuin/token'
 
+import { createKEMRecipient, kemMethods } from './kem-fixture.js'
+
 type MemberIncarnation = { add: string; g: number }
 
 import type { VaultTestDB } from './cases.js'
@@ -40,7 +42,7 @@ import {
   signRecordOp,
   verifySignedRecord,
 } from '@kokuin/records'
-import type { MethodRegistry, SigningIdentity } from '@kokuin/token'
+import type { MethodRegistry, MultiKeyIdentity, SigningIdentity } from '@kokuin/token'
 import {
   createIdentity,
   createSigningIdentityForDID,
@@ -122,7 +124,7 @@ async function signed(
 }
 
 async function verified(record: SignedRecord): Promise<VerifiedRecordOp> {
-  const op = await verifySignedRecord({ record, opKind: OP_KIND })
+  const op = await verifySignedRecord({ methods: kemMethods, record, opKind: OP_KIND })
   if (op === null) throw new Error('fixture signature did not verify')
   return op
 }
@@ -191,6 +193,11 @@ async function dependent({
   type,
   options = {},
 }: DependentParams): Promise<SignedRecord> {
+  const factorRecipient = () => {
+    if (options.factorRecipient !== undefined) return options.factorRecipient
+    if ('longForm' in signer && typeof signer.longForm === 'string') return signer.longForm
+    throw new Error('Wrapping fixture requires a KEM recipient')
+  }
   const hlc = stamp(options.counter ?? 100)
   const wrapped =
     type === 'vault.wrapping' && !options.deleted
@@ -200,7 +207,7 @@ async function dependent({
           keyID: source.address.keyID,
           keyVersion: source.version,
           wrappingID: options.id ?? 'shared-wrapping',
-          factors: [{ kind: 'did', recipientDID: options.factorRecipient ?? signer.id }],
+          factors: [{ kind: 'did', recipientDID: factorRecipient() }],
         })
       : null
   const payload = options.deleted
@@ -251,13 +258,14 @@ export function replicationCases(harness: StoreHarness): void {
     let peers: Array<Peer>
     let left: Peer
     let right: Peer
-    let owner: SigningIdentity
+    let owner: MultiKeyIdentity
     let authority: CredentialAuthority
     const metadata = vi.fn(async () => true)
 
     async function peer(policy = authority): Promise<Peer> {
       const opened = await openVaultTestDB(harness, true)
       const records = createVaultRecords({
+        methods: kemMethods,
         store: opened.store,
         opKind: OP_KIND,
         authority: policy,
@@ -274,7 +282,7 @@ export function replicationCases(harness: StoreHarness): void {
       peers = []
       metadata.mockClear()
       authority = { authorize: vi.fn(async () => true) }
-      owner = randomIdentity()
+      owner = await createKEMRecipient()
       left = await peer()
       right = await peer()
     })
@@ -503,6 +511,7 @@ export function replicationCases(harness: StoreHarness): void {
       const entry = await dependent({ signer: owner, source, type: 'vault.entry' })
       await left.records.apply({ records: [entry] })
       const reopened = createVaultRecords({
+        methods: kemMethods,
         store: left.store,
         opKind: OP_KIND,
         authority,
@@ -527,6 +536,7 @@ export function replicationCases(harness: StoreHarness): void {
       await expect(
         left.store.transaction(async (store) => {
           const records = createVaultRecords({
+            methods: kemMethods,
             store,
             opKind: OP_KIND,
             authority,
@@ -731,7 +741,7 @@ export function replicationCases(harness: StoreHarness): void {
           keyID: source.address.keyID,
           keyVersion: 1,
           wrappingID: live.id,
-          factors: [{ kind: 'did', recipientDID: owner.id }],
+          factors: [{ kind: 'did', recipientDID: owner.longForm }],
         })
         const localWrapping = {
           ...source.address,
@@ -748,6 +758,7 @@ export function replicationCases(harness: StoreHarness): void {
         legacy.db.register(vaultRecordsStoreDefinition)
         await getVaultRecordsStore({ provider: legacy.db, opKind: OP_KIND })
         const records = createVaultRecords({
+          methods: kemMethods,
           store: legacy.store,
           opKind: OP_KIND,
           authority,
@@ -841,6 +852,7 @@ export function replicationCases(harness: StoreHarness): void {
       await seed(source)
       expect(() => {
         return createVaultRecords({
+          methods: kemMethods,
           store: left.store,
           opKind: 'other/op',
           authority,
@@ -851,6 +863,7 @@ export function replicationCases(harness: StoreHarness): void {
       }).toThrow(TypeError)
       await left.store.transaction(async (store) => {
         const other = createVaultRecords({
+          methods: kemMethods,
           store,
           opKind: 'other/op',
           authority,
@@ -945,6 +958,7 @@ export function replicationCases(harness: StoreHarness): void {
       const next = await chain(owner, { version: 2 })
       const create = (store: VaultRecordsParams['store']) => {
         return createVaultRecords({
+          methods: kemMethods,
           store,
           opKind: OP_KIND,
           authority,
@@ -1003,6 +1017,7 @@ export function replicationCases(harness: StoreHarness): void {
         const release = Promise.withResolvers<void>()
         let secondEntered = false
         const records = createVaultRecords({
+          methods: kemMethods,
           store,
           opKind: OP_KIND,
           validateConsumerMetadata: metadata,
@@ -1042,7 +1057,7 @@ export function replicationCases(harness: StoreHarness): void {
       const identity = await createIdentity({
         keys: [
           { purpose: 'sig', alg: 'EdDSA' },
-          { purpose: 'kem', alg: 'X25519' },
+          { purpose: 'kem', alg: 'X-Wing' },
         ],
       })
       const wrapping = await dependent({
@@ -1110,6 +1125,7 @@ export function replicationCases(harness: StoreHarness): void {
       await seed(source)
       await left.store.transaction(async (store) => {
         const other = createVaultRecords({
+          methods: kemMethods,
           store,
           opKind: 'other/op',
           authority,
@@ -1145,6 +1161,7 @@ export function replicationCases(harness: StoreHarness): void {
       )
       const errors: Array<{ type: string; id: string; error: unknown }> = []
       const records = createVaultRecords({
+        methods: kemMethods,
         store: left.store,
         opKind: OP_KIND,
         authority,
@@ -1231,6 +1248,7 @@ export function replicationCases(harness: StoreHarness): void {
       const three = await chain(owner, { version: 3 })
       await left.store.transaction(async (store) => {
         const records = createVaultRecords({
+          methods: kemMethods,
           store,
           opKind: OP_KIND,
           authority,
@@ -1344,8 +1362,8 @@ export function replicationCases(harness: StoreHarness): void {
         state: 'active',
       })
       expect(await left.store.listKeyOwners(source.address.keyID)).toEqual([
-        owner.id,
         'did:peer:4short:long',
+        owner.id,
       ])
       expect(await right.store.listKeyOwners(source.address.keyID)).toEqual([owner.id])
     })
@@ -1485,8 +1503,16 @@ export function replicationCases(harness: StoreHarness): void {
       for (let counter = 20; counter < 148; counter += 2) {
         const first = await chain(owner, { version: 2, counter })
         const second = await chain(owner, { version: 2, counter: counter + 1 })
-        const firstDigest = await recordDecisionDigest({ record: first.key, opKind: OP_KIND })
-        const secondDigest = await recordDecisionDigest({ record: second.key, opKind: OP_KIND })
+        const firstDigest = await recordDecisionDigest({
+          methods: kemMethods,
+          record: first.key,
+          opKind: OP_KIND,
+        })
+        const secondDigest = await recordDecisionDigest({
+          methods: kemMethods,
+          record: second.key,
+          opKind: OP_KIND,
+        })
         if (firstDigest === secondDigest) continue
         const [winner, loser] = firstDigest > secondDigest ? [first, second] : [second, first]
         if (winner.key.opHash < loser.key.opHash) {
@@ -1590,8 +1616,12 @@ export function replicationCases(harness: StoreHarness): void {
         const [unverifiable, verifiable] = candidates
         if (unverifiable === undefined || verifiable === undefined)
           throw new Error('Missing candidate fixture')
-        expect(await verifySignedRecord({ record: unverifiable, opKind: OP_KIND })).toBeNull()
-        expect(await verifySignedRecord({ record: verifiable, opKind: OP_KIND })).not.toBeNull()
+        expect(
+          await verifySignedRecord({ methods: kemMethods, record: unverifiable, opKind: OP_KIND }),
+        ).toBeNull()
+        expect(
+          await verifySignedRecord({ methods: kemMethods, record: verifiable, opKind: OP_KIND }),
+        ).not.toBeNull()
         await expect(left.records.adapter.get(bad)).rejects.toThrow(VaultRecordRowError)
         expect((await left.records.adapter.get(good))?.copies).toEqual([good])
       },
@@ -1692,14 +1722,14 @@ export function replicationCases(harness: StoreHarness): void {
       async (field) => {
         const source = await chain(owner)
         await seed(source)
-        const recipient = randomIdentity()
+        const recipient = await createKEMRecipient()
         const wrapping = await dependent({
           signer: owner,
           source,
           type: 'vault.wrapping',
           options: {
             recipient: field === 'recipient' ? recipient.id : null,
-            factorRecipient: field === 'recipient' ? owner.id : recipient.id,
+            factorRecipient: field === 'recipient' ? owner.longForm : recipient.longForm,
           },
         })
         await right.records.apply({ records: [wrapping] })
@@ -1711,7 +1741,7 @@ export function replicationCases(harness: StoreHarness): void {
           options: {
             id: 'newer-wrapping',
             recipient: field === 'recipient' ? recipient.id : null,
-            factorRecipient: field === 'recipient' ? owner.id : recipient.id,
+            factorRecipient: field === 'recipient' ? owner.longForm : recipient.longForm,
           },
         })
         await right.records.apply({ records: [next.key, next.branch, nextWrapping] })
@@ -1735,7 +1765,7 @@ export function replicationCases(harness: StoreHarness): void {
           options: {
             counter: 300,
             recipient: field === 'recipient' ? recipient.id : null,
-            factorRecipient: field === 'recipient' ? owner.id : recipient.id,
+            factorRecipient: field === 'recipient' ? owner.longForm : recipient.longForm,
           },
         })
         expect(
@@ -1919,8 +1949,10 @@ export function replicationCases(harness: StoreHarness): void {
       expect(copy.payload).toEqual(source.key.payload)
       expect(copy.hlc).toBe(source.key.hlc)
       expect(copy.opHash).not.toBe(source.key.opHash)
-      expect(await recordDecisionDigest({ record: copy, opKind: OP_KIND })).toBe(
-        await recordDecisionDigest({ record: source.key, opKind: OP_KIND }),
+      expect(
+        await recordDecisionDigest({ methods: kemMethods, record: copy, opKind: OP_KIND }),
+      ).toBe(
+        await recordDecisionDigest({ methods: kemMethods, record: source.key, opKind: OP_KIND }),
       )
       expect(
         (

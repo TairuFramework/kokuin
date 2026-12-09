@@ -16,10 +16,10 @@ describe('async recipient agreement', () => {
       didMethod: 'peer:4',
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
-    const kem = identity.keys.find((key) => key.purpose === 'kem' && key.alg === 'X25519')
+    const kem = identity.keys.find((key) => key.purpose === 'kem' && key.alg === 'X-Wing')
     if (kem == null) throw new Error('missing agreement key')
     const agreement = getAgreementKey(identity.doc)
     if (agreement == null) throw new Error('missing encoded agreement key')
@@ -32,7 +32,7 @@ describe('async recipient agreement', () => {
         expect(subject).toBe(recipientDID)
         return [
           {
-            alg: 'X25519',
+            alg: 'X-Wing',
             publicKey: kem.publicKey,
             encoded: agreement.encoded,
           },
@@ -65,6 +65,6 @@ describe('async recipient agreement', () => {
         factors: [{ kind: 'did', recipientDID }],
         methods: [],
       }),
-    ).rejects.toThrow(/no resolver registered/i)
+    ).rejects.toThrow(/no resolver supporting key agreement/i)
   })
 })

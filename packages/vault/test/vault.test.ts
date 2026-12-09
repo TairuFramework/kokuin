@@ -1,8 +1,8 @@
-import { deriveSharedSecretAsync } from '@kokuin/jwe'
-import { createIdentity, randomIdentity } from '@kokuin/token'
+import { encapsulateTo } from '@kokuin/jwe'
+import { createIdentity } from '@kokuin/token'
 import type * as Aes from '@noble/ciphers/aes.js'
 import { gcm } from '@noble/ciphers/aes.js'
-import { fromB64 } from '@sozai/codec'
+import { fromB64U } from '@sozai/codec'
 import { createRuntime } from '@sozai/runtime'
 import { describe, expect, test, vi } from 'vitest'
 
@@ -24,6 +24,8 @@ vi.mock('@noble/ciphers/aes.js', async (importOriginal) => {
   return { ...actual, gcm: vi.fn(actual.gcm) }
 })
 
+import { createKEMRecipient } from './kem-fixture.js'
+
 const runtime = createRuntime()
 const suite = getSuite(SUITE_VAULT_1)
 const address = { keyID: 'content-key', keyVersion: 1, wrappingID: 'device-wrapping' }
@@ -37,14 +39,14 @@ function openParams(wrapped: WrappedKey) {
 }
 
 async function multifactor() {
-  const identity = randomIdentity()
+  const identity = await createKEMRecipient()
   const contentKey = suite.generateContentKey(runtime)
   const wrapped = await suite.wrap({
     ...address,
     runtime,
     contentKey,
     factors: [
-      { kind: 'did', recipientDID: identity.id },
+      { kind: 'did', recipientDID: identity.longForm },
       { kind: 'passphrase', input: passphrase, cost },
       { kind: 'pin', input: pin, cost },
     ],
@@ -54,7 +56,7 @@ async function multifactor() {
 
 describe('vault crypto', () => {
   test('rotation replaces the content key and carries plaintext to the next version', async () => {
-    const identity = randomIdentity()
+    const identity = await createKEMRecipient()
     const firstKey = suite.generateContentKey(runtime)
     const nextKey = suite.generateContentKey(runtime)
     expect(firstKey).toHaveLength(32)
@@ -80,7 +82,7 @@ describe('vault crypto', () => {
       ...nextAddress,
       runtime,
       contentKey: nextKey,
-      factors: [{ kind: 'did', recipientDID: identity.id }],
+      factors: [{ kind: 'did', recipientDID: identity.longForm }],
     })
     const opened = await suite.unwrap({
       ...openParams(wrapped),
@@ -131,7 +133,7 @@ describe('vault crypto', () => {
   test('refuses reordered descriptors before agreement or GCM', async () => {
     const { identity, wrapped } = await multifactor()
     const descriptors = [...wrapped.descriptors].reverse()
-    const agreeKey = vi.fn(identity.agreeKey)
+    const decapsulate = vi.fn(identity.decapsulate)
     vi.mocked(gcm).mockClear()
     await expect(
       checkDescriptorDigest({
@@ -143,11 +145,11 @@ describe('vault crypto', () => {
       suite.unwrap({
         ...openParams(wrapped),
         descriptors,
-        identity: { id: identity.id, agreeKey },
+        identity: { id: identity.id, decapsulate },
         inputs: { passphrase, pin },
       }),
     ).rejects.toThrow(VaultTampered)
-    expect(agreeKey).not.toHaveBeenCalled()
+    expect(decapsulate).not.toHaveBeenCalled()
     expect(gcm).not.toHaveBeenCalled()
   })
 
@@ -183,32 +185,29 @@ describe('vault crypto', () => {
       )
       if (target === undefined) throw new Error('missing factor')
       target.params[field] = field === 'm' ? 16 : 'altered'
-      const agreeKey = vi.fn(identity.agreeKey)
+      const decapsulate = vi.fn(identity.decapsulate)
       vi.mocked(gcm).mockClear()
       await expect(
         suite.unwrap({
           ...openParams(wrapped),
           descriptors,
           descriptorDigest: await descriptorDigest({ descriptors }),
-          identity: { id: identity.id, agreeKey },
+          identity: { id: identity.id, decapsulate },
           inputs: { passphrase, pin },
         }),
       ).rejects.toThrow(VaultTampered)
-      expect(agreeKey).not.toHaveBeenCalled()
+      expect(decapsulate).not.toHaveBeenCalled()
       expect(gcm).not.toHaveBeenCalled()
     },
   )
 
-  test.each(['key', 'peer:4'] as const)('wraps to a did:%s recipient', async (didMethod) => {
+  test.each(['peer:4'] as const)('wraps to a did:%s recipient', async (didMethod) => {
     const identity = await createIdentity({
       didMethod,
-      keys:
-        didMethod === 'key'
-          ? [{ purpose: 'sig', alg: 'EdDSA' }]
-          : [
-              { purpose: 'sig', alg: 'EdDSA' },
-              { purpose: 'kem', alg: 'X25519' },
-            ],
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+      ],
     })
     const recipientDID = wrappableDID(identity)
     const contentKey = suite.generateContentKey(runtime)
@@ -224,11 +223,12 @@ describe('vault crypto', () => {
         identity,
       }),
     ).toEqual(contentKey)
-    const epk = wrapped.descriptors[0]?.params.epk
-    if (typeof epk !== 'string') throw new Error('missing ephemeral public key')
-    expect(await identity.agreeKey({ ephemeralPublicKey: fromB64(epk) })).toHaveLength(32)
-    const shared = await deriveSharedSecretAsync({ recipient: recipientDID, methods: [] })
-    expect(await identity.agreeKey({ ephemeralPublicKey: shared.ephemeralPublicKey })).toEqual(
+    const { enc, key } = wrapped.descriptors[0]?.params ?? {}
+    if (typeof enc !== 'string' || typeof key !== 'string')
+      throw new Error('missing KEM parameters')
+    expect(await identity.decapsulate({ enc: fromB64U(enc), key })).toHaveLength(32)
+    const shared = await encapsulateTo({ recipient: recipientDID })
+    expect(await identity.decapsulate({ enc: shared.enc, key: shared.key })).toEqual(
       shared.sharedSecret,
     )
     if (didMethod === 'peer:4') {
@@ -289,18 +289,18 @@ describe('vault crypto', () => {
   })
 
   test('a host blob uses only the device agreement key and never prompts', async () => {
-    const device = randomIdentity()
+    const device = await createKEMRecipient()
     const prompt = vi.fn(() => {
       throw new Error('message-path identity attempted to prompt')
     })
-    const agreeKey = vi.fn(device.agreeKey)
-    const identity = { id: device.id, agreeKey, prompt }
+    const decapsulate = vi.fn(device.decapsulate)
+    const identity = { id: device.id, decapsulate, prompt }
     const contentKey = suite.generateContentKey(runtime)
     const wrapped = await suite.wrap({
       ...address,
       runtime,
       contentKey,
-      factors: [{ kind: 'did', recipientDID: device.id }],
+      factors: [{ kind: 'did', recipientDID: device.longForm }],
     })
     const opened = await suite.unwrap({ ...openParams(wrapped), identity })
     for (const body of [plaintext, new Uint8Array(8192).fill(73)]) {
@@ -320,7 +320,7 @@ describe('vault crypto', () => {
         }),
       ).toEqual(body)
     }
-    expect(agreeKey).toHaveBeenCalledTimes(1)
+    expect(decapsulate).toHaveBeenCalledTimes(1)
     expect(prompt).not.toHaveBeenCalled()
   })
 })

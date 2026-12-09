@@ -1,7 +1,6 @@
 import { HozonDB, type StoreProvider } from '@hozon/db'
 import { nobleCrypto } from '@kokuin/crypto'
 import { signRecordOp, verifySignedRecord } from '@kokuin/records'
-import { randomIdentity } from '@kokuin/token'
 import { VAULT_OP_KIND } from '@kokuin/vault'
 import type * as SozaiAsync from '@sozai/async'
 import { createRuntime } from '@sozai/runtime'
@@ -15,6 +14,7 @@ import {
   vaultRecordsStoreDefinition,
   vaultStoreDefinition,
 } from '../src/index.js'
+import { createKEMRecipient, kemMethods } from './kem-fixture.js'
 
 const writer = vi.hoisted(() => ({ connections: new Set<object>(), timers: 0 }))
 const timers = vi.hoisted(() =>
@@ -73,7 +73,7 @@ export function vaultYieldCases(harness: StoreHarness): void {
           db.register(vaultStoreDefinition)
           db.register(vaultRecordsStoreDefinition)
           await getVaultRecordsStore({ provider: db, opKind: VAULT_OP_KIND })
-          const identity = randomIdentity()
+          const identity = await createKEMRecipient()
           let counter = 0
           const run = async (provider: StoreProvider) => {
             const store = await getVaultStore(provider)
@@ -91,6 +91,7 @@ export function vaultYieldCases(harness: StoreHarness): void {
                 nextHLC: async () =>
                   `2026-10-01T00:00:00.000Z:${String(++counter).padStart(8, '0')}:yield`,
                 records: {
+                  methods: kemMethods,
                   opKind: VAULT_OP_KIND,
                   yield: policy.recordsYield,
                   nowMS: () => Date.parse('2026-10-01T01:00:00Z'),
@@ -150,7 +151,12 @@ export function vaultYieldCases(harness: StoreHarness): void {
             )
             const record = stored?.copies[0]
             if (record === undefined) throw new Error('Missing record')
-            const op = await verifySignedRecord({ record, opKind: VAULT_OP_KIND, yield: false })
+            const op = await verifySignedRecord({
+              methods: kemMethods,
+              record,
+              opKind: VAULT_OP_KIND,
+              yield: false,
+            })
             if (op === null) throw new Error('Invalid record')
             const hlc = `2026-10-01T00:00:00.000Z:${String(++counter).padStart(8, '0')}:yield`
             const candidate = {

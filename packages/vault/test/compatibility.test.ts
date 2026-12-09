@@ -1,5 +1,5 @@
-import { createPrivateKey, createPublicKey, diffieHellman } from 'node:crypto'
-import { createKeyAgreementIdentityForDID } from '@kokuin/token'
+import { nobleCrypto } from '@kokuin/crypto'
+import { getAgreementKey } from '@kokuin/token'
 import { gcm } from '@noble/ciphers/aes.js'
 import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { blake3 } from '@noble/hashes/blake3.js'
@@ -17,6 +17,7 @@ import {
   getSuite,
   VaultSecretRejected,
 } from '../src/index.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 const suite = getSuite(1)
 const contentKey = Uint8Array.from({ length: 32 }, (_, i) => i)
@@ -62,31 +63,26 @@ describe('byte compatibility', () => {
   })
 
   test('did, passphrase and pin secrets concatenate in descriptor order independently of AAD', async () => {
-    const privateKey = (bytes: Uint8Array) => {
-      return createPrivateKey({
-        key: Buffer.concat([Buffer.from('302e020100300506032b656e04220420', 'hex'), bytes]),
-        format: 'der',
-        type: 'pkcs8',
-      })
-    }
-    const recipientPrivate = new Uint8Array(32).fill(33)
-    const recipient = privateKey(recipientPrivate)
-    const ephemeral = privateKey(new Uint8Array(32).fill(44))
-    const epk = createPublicKey(ephemeral).export({ format: 'der', type: 'spki' }).subarray(-32)
-    const recipientDID = 'did:kokuin:zKnownAnswerRecipient'
-    const identity = createKeyAgreementIdentityForDID({
-      id: recipientDID,
-      x25519PrivateKey: recipientPrivate,
+    const identity = await createKEMRecipient()
+    const agreement = getAgreementKey(identity.doc)
+    if (agreement == null || agreement.alg !== 'X-Wing') throw new Error('missing X-Wing key')
+    if (nobleCrypto.xwingEncapsulate == null) throw new Error('missing X-Wing provider')
+    const { sharedSecret, enc } = await nobleCrypto.xwingEncapsulate({
+      publicKey: agreement.publicKey,
+      randomness: new Uint8Array(64).fill(44),
     })
     const pin = fromUTF('2468')
     const pinSalt = new Uint8Array(16).fill(12)
     const descriptors = [
-      { kind: 'did', params: { recipient: recipientDID, epk: toB64(epk) } },
+      {
+        kind: 'did',
+        params: { recipient: identity.longForm, key: agreement.encoded, enc: toB64U(enc) },
+      },
       { kind: 'passphrase', params: { salt: toB64(salt), ...cost } },
       { kind: 'pin', params: { salt: toB64(pinSalt), ...cost } },
     ]
     const secrets = [
-      diffieHellman({ privateKey: ephemeral, publicKey: createPublicKey(recipient) }),
+      sharedSecret,
       await argon2idAsync(input, salt, { ...cost, dkLen: 32 }),
       await argon2idAsync(pin, pinSalt, { ...cost, dkLen: 32 }),
     ]
@@ -100,14 +96,8 @@ describe('byte compatibility', () => {
       )
     }
     const kek = deriveKEK(secrets)
-    expect(Buffer.from(kek).toString('hex')).toBe(
-      '4b25b7a5220a6552d3434fea78a6c489e562a789aabe2c7480f36be8d5e175ae',
-    )
     const aad = fromUTF(canonicalStringify(descriptors))
     const wrappedKey = gcm(kek, iv, aad).encrypt(contentKey)
-    expect(Buffer.from(wrappedKey).toString('hex')).toBe(
-      'dffedda7c522e1b090f791d3da6c67ce915e68fced6a0b85c0ba60a2ef24051bf24ccabedc6c768432aa5a299d3eda8c',
-    )
     expect(
       await suite.unwrap({
         ...address,

@@ -5,7 +5,6 @@ import type { RecordTypeDefinition, VisibilityContext } from '@kokuin/records'
 import { filterVisibleRecords, visibilityRules } from '@kokuin/records'
 import type * as Token from '@kokuin/token'
 import type { SignedToken, SigningIdentity, SigningIdentitySignTokenParams } from '@kokuin/token'
-import { randomIdentity } from '@kokuin/token'
 import type { VaultPinRejected } from '@kokuin/vault'
 import {
   DEFAULT_FREE_ATTEMPTS,
@@ -28,6 +27,7 @@ import {
   vaultRecordsStoreDefinition,
   vaultStoreDefinition,
 } from '../src/index.js'
+import { createKEMRecipient, kemMethods } from './kem-fixture.js'
 
 const CALL_COUNT_TIMEOUT = 30_000
 
@@ -60,6 +60,7 @@ type Measured = {
 type CorruptRow = { type: string; id: string; error: unknown }
 
 type Fixture = {
+  identity: Token.MultiKeyIdentity
   manager: VaultCoordinator
   ownerDID: string
   raw: Kysely<Record<string, never>>
@@ -205,7 +206,7 @@ async function fixture(
     await getVaultRecordsStore({ provider: db, opKind: VAULT_OP_KIND })
   }
 
-  const identity = randomIdentity()
+  const identity = await createKEMRecipient()
   let counter = 1000
   let clockGate: Promise<unknown> | undefined
   const common = {
@@ -234,6 +235,7 @@ async function fixture(
           mode: 'replicated',
           signer: signerFor(identity),
           records: {
+            methods: kemMethods,
             opKind: VAULT_OP_KIND,
             nowMS: () => Date.parse('2026-10-01T01:00:00.000Z'),
             maxDriftMS: 60_000,
@@ -246,6 +248,7 @@ async function fixture(
   return {
     manager,
     ownerDID: identity.id,
+    identity,
     raw: await db.getStore<Kysely<Record<string, never>>>('rawVault'),
     corruptRows,
     async measure(operation) {
@@ -649,7 +652,7 @@ describe('PIN attempts', () => {
       ownerDID: f.ownerDID,
       wrappings: [
         [
-          { kind: 'did', recipientDID: f.ownerDID },
+          { kind: 'did', recipientDID: f.identity.longForm },
           { kind: 'pin', input: pin, cost },
         ],
       ],

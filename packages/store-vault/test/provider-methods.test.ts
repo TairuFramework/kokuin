@@ -20,6 +20,7 @@ import {
   vaultRecordsStoreDefinition,
   vaultStoreDefinition,
 } from '../src/index.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
 
@@ -28,7 +29,7 @@ async function fixture() {
   db.register(vaultStoreDefinition)
   db.register(vaultRecordsStoreDefinition)
   await getVaultRecordsStore({ provider: db, opKind: VAULT_OP_KIND })
-  const identity = randomIdentity()
+  const identity = await createKEMRecipient()
   const signer = createSigningIdentityForDID({
     id: 'did:test:provider-issuer',
     privateKey: ed25519.utils.randomSecretKey(),

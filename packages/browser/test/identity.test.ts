@@ -1,6 +1,7 @@
 import { createTokenEncrypter, decryptToken, encryptToken } from '@kokuin/jwe'
 import type { CryptoOptions } from '@kokuin/token'
-import { CODECS, getDID, verifyToken } from '@kokuin/token'
+import { CODECS, createIdentity, getDID, verifyToken } from '@kokuin/token'
+import { x25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test, vi } from 'vitest'
 
 import { createBrowserIdentity, createLegacyES256Identity } from '../src/identity.js'
@@ -22,11 +23,29 @@ describe('createBrowserIdentity', () => {
     expect(verified.payload.iss).toBe(identity.id)
   })
 
-  test('decrypts a JWE addressed to its DID — the whole point of the import mechanism', async () => {
-    const identity = await createBrowserIdentity(await generateKeyRecord())
+  test('imports the agreement key into WebCrypto', async () => {
+    const record = await generateKeyRecord()
+    const identity = await createBrowserIdentity(record)
+    const ephemeralSecret = new Uint8Array(32).fill(17)
+    expect(
+      await identity.agreeKey({ ephemeralPublicKey: x25519.getPublicKey(ephemeralSecret) }),
+    ).toEqual(x25519.getSharedSecret(ephemeralSecret, x25519.getPublicKey(record.agreementSecret)))
+    expect(() => createTokenEncrypter({ recipient: identity.id })).toThrow(
+      /requires a long-form did:peer:4 X-Wing recipient/,
+    )
+  })
+
+  test('decrypts a JWE addressed to a peer KEM identity', async () => {
+    const identity = await createIdentity({
+      didMethod: 'peer:4',
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(23) },
+      ],
+    })
 
     const jwe = await encryptToken({
-      encrypter: createTokenEncrypter({ recipient: identity.id }),
+      encrypter: createTokenEncrypter({ recipient: identity.longForm }),
       plaintext: new TextEncoder().encode('secret'),
     })
     expect(new TextDecoder().decode(await decryptToken({ decrypter: identity, jwe }))).toBe(
