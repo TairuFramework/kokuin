@@ -26,8 +26,8 @@ let counter = 1000
 const REPAIR_EXCHANGE_TIMEOUT = 30_000
 
 const databases: Array<VaultTestDB> = []
-async function fixture(identity?: MultiKeyIdentity): Promise<Fixture> {
-  identity ??= await createKEMRecipient()
+async function fixture(givenIdentity?: MultiKeyIdentity): Promise<Fixture> {
+  const identity = givenIdentity ?? (await createKEMRecipient())
   const db = await openVaultTestDB(
     {
       name: 'SQLite',

@@ -162,7 +162,11 @@ async function expectExportReview(): Promise<void> {
   const response = await fetch(`${SPECULOS_API_URL}/events`)
   const review = (await response.json()) as { events: Array<{ text: string }> }
   const texts = review.events.map((event) => event.text)
-  for (const [label, value] of [['Profile', '2'], ['Generation', '3'], ['Sequence', '4']] as const) {
+  for (const [label, value] of [
+    ['Profile', '2'],
+    ['Generation', '3'],
+    ['Sequence', '4'],
+  ] as const) {
     const index = texts.indexOf(label)
     expect(index).toBeGreaterThanOrEqual(0)
     expect(texts[index + 1]).toBe(value)
@@ -171,9 +175,14 @@ async function expectExportReview(): Promise<void> {
   const end = texts.indexOf('Export seed', start)
   expect(start).toBeGreaterThanOrEqual(0)
   expect(end).toBeGreaterThan(start)
-  expect(texts.slice(start + 1, end).filter((text) => text !== 'Warning (2/2)').join(' ').replace(/\s+/g, ' ').trim()).toBe(
-    'Exports a decryption key to this computer. Anything encrypted to it can be read there.',
-  )
+  expect(
+    texts
+      .slice(start + 1, end)
+      .filter((text) => text !== 'Warning (2/2)')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ).toBe('Exports a decryption key to this computer. Anything encrypted to it can be read there.')
 }
 
 async function openRawAPDU() {
@@ -295,27 +304,46 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
     expect(response.data.length).toBe(0)
     await expectExportReview()
     await pressButton('both')
-    const version = await exchangeAPDU(encodeAPDU({ cla: CLA, ins: INS.GET_APP_VERSION, p1: 0, p2: 0 }))
+    const version = await exchangeAPDU(
+      encodeAPDU({ cla: CLA, ins: INS.GET_APP_VERSION, p1: 0, p2: 0 }),
+    )
     expect(version.sw).toBe(SW_OK)
     expect(version.data).toEqual(new Uint8Array([0, 1, 0]))
   })
 
   test.each([
-    { name: 'valid public key', ins: INS.GET_PUBLIC_KEY, data: encodeDerivationPath(authorityPath({ profile: 9, gen: 8, seq: 7 })) },
-    { name: 'partially invalid public key', ins: INS.GET_PUBLIC_KEY, data: (() => {
-      const data = encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 }))
-      data[25] = 0
-      return data
-    })() },
-    { name: 'second export', ins: INS.EXPORT_KA_SEED, data: encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 })) },
+    {
+      name: 'valid public key',
+      ins: INS.GET_PUBLIC_KEY,
+      data: encodeDerivationPath(authorityPath({ profile: 9, gen: 8, seq: 7 })),
+    },
+    {
+      name: 'partially invalid public key',
+      ins: INS.GET_PUBLIC_KEY,
+      data: (() => {
+        const data = encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 }))
+        data[25] = 0
+        return data
+      })(),
+    },
+    {
+      name: 'second export',
+      ins: INS.EXPORT_KA_SEED,
+      data: encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 })),
+    },
     { name: 'sign', ins: INS.SIGN_MESSAGE, data: encodeDerivationPath(TEST_PATH) },
     { name: 'version', ins: INS.GET_APP_VERSION },
   ])('export review refuses $name without changing the approved seed', async ({ ins, data }) => {
     await setAutomation({ version: 1, rules: [] })
     const raw = await openRawAPDU()
     try {
-      raw.send({ cla: CLA, ins: INS.EXPORT_KA_SEED, p1: 0, p2: 0,
-        data: encodeDerivationPath(agreementPath({ profile: 2, gen: 3, seq: 4 })) })
+      raw.send({
+        cla: CLA,
+        ins: INS.EXPORT_KA_SEED,
+        p1: 0,
+        p2: 0,
+        data: encodeDerivationPath(agreementPath({ profile: 2, gen: 3, seq: 4 })),
+      })
       await expect.poll(screenText).toContain('Review key export')
       raw.send({ cla: CLA, ins, p1: 0, p2: 0, data })
       const interloper = await raw.receive()
@@ -326,8 +354,13 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
       expect([0x6901, SW_USER_REJECTED]).toContain(interloper.sw)
       expect(interloper.data.length).toBe(0)
       expect(result.sw).toBe(SW_OK)
-      expect(result.data).toEqual(deriveKeyMaterial({ seed: mnemonicToSeedSync(MNEMONIC),
-        path: agreementPath({ profile: 2, gen: 3, seq: 4 }), alg: 'X-Wing' }))
+      expect(result.data).toEqual(
+        deriveKeyMaterial({
+          seed: mnemonicToSeedSync(MNEMONIC),
+          path: agreementPath({ profile: 2, gen: 3, seq: 4 }),
+          alg: 'X-Wing',
+        }),
+      )
     } finally {
       raw.close()
     }
@@ -337,12 +370,21 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
     const transport = createSpeculosTransport()
     const path = encodeDerivationPath(authorityPath({ profile: 2, gen: 3, seq: 4 }))
     const publicKey = await transport.send(CLA, INS.GET_PUBLIC_KEY, 0, 0, path)
-    expect(await transport.send(CLA, INS.SIGN_MESSAGE, 0, 0x80,
-      new Uint8Array([...path, 1]))).toHaveLength(0)
-    const interloper = await exchangeAPDU(encodeAPDU({ cla: CLA, ins: INS.GET_PUBLIC_KEY,
-      p1: 0, p2: 0, data: encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 })) }))
-    const result = await exchangeAPDU(encodeAPDU({ cla: CLA, ins: INS.SIGN_MESSAGE,
-      p1: 0x80, p2: 0, data: new Uint8Array([2]) }))
+    expect(
+      await transport.send(CLA, INS.SIGN_MESSAGE, 0, 0x80, new Uint8Array([...path, 1])),
+    ).toHaveLength(0)
+    const interloper = await exchangeAPDU(
+      encodeAPDU({
+        cla: CLA,
+        ins: INS.GET_PUBLIC_KEY,
+        p1: 0,
+        p2: 0,
+        data: encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 })),
+      }),
+    )
+    const result = await exchangeAPDU(
+      encodeAPDU({ cla: CLA, ins: INS.SIGN_MESSAGE, p1: 0x80, p2: 0, data: new Uint8Array([2]) }),
+    )
     expect(result.sw).toBe(SW_OK)
     expect(ed25519.verify(result.data, new Uint8Array([1, 2]), publicKey)).toBe(true)
     expect([0x6901, SW_USER_REJECTED]).toContain(interloper.sw)
@@ -353,12 +395,13 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
     const transport = createSpeculosTransport()
     const path = encodeDerivationPath(TEST_PATH)
     const publicKey = await transport.send(CLA, INS.GET_PUBLIC_KEY, 0, 0, path)
-    expect(await transport.send(CLA, INS.SIGN_MESSAGE, 0, 0x80,
-      new Uint8Array([...path, 1]))).toHaveLength(0)
-    expect(await transport.send(CLA, INS.SIGN_MESSAGE, 0x80, 0x80,
-      new Uint8Array([2]))).toHaveLength(0)
-    const signature = await transport.send(CLA, INS.SIGN_MESSAGE, 0x80, 0,
-      new Uint8Array([3]))
+    expect(
+      await transport.send(CLA, INS.SIGN_MESSAGE, 0, 0x80, new Uint8Array([...path, 1])),
+    ).toHaveLength(0)
+    expect(
+      await transport.send(CLA, INS.SIGN_MESSAGE, 0x80, 0x80, new Uint8Array([2])),
+    ).toHaveLength(0)
+    const signature = await transport.send(CLA, INS.SIGN_MESSAGE, 0x80, 0, new Uint8Array([3]))
     expect(ed25519.verify(signature, new Uint8Array([1, 2, 3]), publicKey)).toBe(true)
   })
 
@@ -369,13 +412,22 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
     await setAutomation({ version: 1, rules: [] })
     const raw = await openRawAPDU()
     try {
-      raw.send({ cla: CLA, ins: INS.SIGN_MESSAGE, p1: 0, p2: 0,
-        data: new Uint8Array([...path, ...message]) })
+      raw.send({
+        cla: CLA,
+        ins: INS.SIGN_MESSAGE,
+        p1: 0,
+        p2: 0,
+        data: new Uint8Array([...path, ...message]),
+      })
       await expect.poll(screenText).toContain('Review message')
       for (const command of [
         { ins: INS.GET_PUBLIC_KEY, p1: 0, data: encodeDerivationPath("m/44'/876'/9'") },
         { ins: INS.SIGN_MESSAGE, p1: 0x80, data: new Uint8Array([0x41]) },
-        { ins: INS.EXPORT_KA_SEED, p1: 0, data: encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 })) },
+        {
+          ins: INS.EXPORT_KA_SEED,
+          p1: 0,
+          data: encodeDerivationPath(agreementPath({ profile: 9, gen: 8, seq: 7 })),
+        },
       ]) {
         raw.send({ cla: CLA, p2: 0, ...command })
         const response = await raw.receive()
@@ -393,19 +445,39 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
     }
   })
 
-  test.each([INS.GET_PUBLIC_KEY, INS.SIGN_MESSAGE])('instruction %i accepts authority keys', async (ins) => {
-    const response = await exchangeAPDU(encodeAPDU({ cla: CLA, ins, p1: 0, p2: 0,
-      data: encodeDerivationPath(authorityPath({ profile: 2, gen: 3, seq: 4 })) }))
-    expect(response.sw).toBe(SW_OK)
-    expect(response.data.length).toBe(ins === INS.GET_PUBLIC_KEY ? 32 : 64)
-  })
+  test.each([INS.GET_PUBLIC_KEY, INS.SIGN_MESSAGE])(
+    'instruction %i accepts authority keys',
+    async (ins) => {
+      const response = await exchangeAPDU(
+        encodeAPDU({
+          cla: CLA,
+          ins,
+          p1: 0,
+          p2: 0,
+          data: encodeDerivationPath(authorityPath({ profile: 2, gen: 3, seq: 4 })),
+        }),
+      )
+      expect(response.sw).toBe(SW_OK)
+      expect(response.data.length).toBe(ins === INS.GET_PUBLIC_KEY ? 32 : 64)
+    },
+  )
 
-  test.each([INS.GET_PUBLIC_KEY, INS.SIGN_MESSAGE])('instruction %i refuses agreement signing keys', async (ins) => {
-    const response = await exchangeAPDU(encodeAPDU({ cla: CLA, ins, p1: 0, p2: 0,
-      data: encodeDerivationPath(agreementPath({ profile: 2, gen: 3, seq: 4 })) }))
-    expect(response.sw).toBe(SW_INVALID_DATA)
-    expect(response.data.length).toBe(0)
-  })
+  test.each([INS.GET_PUBLIC_KEY, INS.SIGN_MESSAGE])(
+    'instruction %i refuses agreement signing keys',
+    async (ins) => {
+      const response = await exchangeAPDU(
+        encodeAPDU({
+          cla: CLA,
+          ins,
+          p1: 0,
+          p2: 0,
+          data: encodeDerivationPath(agreementPath({ profile: 2, gen: 3, seq: 4 })),
+        }),
+      )
+      expect(response.sw).toBe(SW_INVALID_DATA)
+      expect(response.data.length).toBe(0)
+    },
+  )
 
   test.each([
     authorityPath({ profile: 0, gen: 0, seq: 0 }),
@@ -442,9 +514,7 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app: review rejection and guards', 
   })
 
   test('removed ECDH instruction is unavailable', async () => {
-    const response = await exchangeAPDU(
-      encodeAPDU({ cla: CLA, ins: 0x04, p1: 0x00, p2: 0x00 }),
-    )
+    const response = await exchangeAPDU(encodeAPDU({ cla: CLA, ins: 0x04, p1: 0x00, p2: 0x00 }))
     expect(response.sw).toBe(0x6d00)
     expect(response.data.length).toBe(0)
   })
@@ -536,6 +606,5 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app + hd-keystore cross-compatibili
     expect(exported.length).toBe(32)
     expect(exported).toEqual(expected)
     await expectExportReview()
-
   })
 })

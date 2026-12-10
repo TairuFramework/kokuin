@@ -733,9 +733,9 @@ export function coordinatorCases(harness: StoreHarness): void {
 
     async function fixture(
       mode: 'local' | 'replicated',
-      identity?: MultiKeyIdentity,
+      givenIdentity?: MultiKeyIdentity,
     ): Promise<CoordinatorFixture> {
-      identity ??= await createKEMRecipient()
+      const identity = givenIdentity ?? (await createKEMRecipient())
       const opened = await openVaultTestDB(harness, mode === 'replicated')
       databases.push(opened)
       const documents = new Map<string, string>([[identity.id, identity.longForm]])

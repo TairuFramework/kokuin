@@ -300,8 +300,10 @@ async function didFactorSecretForRecipient(
     return await identity.decapsulate({ enc: decoded, key })
   } catch (cause) {
     if (cause instanceof KEMKeyNotHeldError) {
+      // biome-ignore lint/style/useErrorCause: the params object forwards options.cause.
       throw new VaultSecretRejected({ kinds: ['did'], options: { cause } })
     }
+    // biome-ignore lint/style/useErrorCause: the params object forwards options.cause.
     throw new VaultTampered({
       message: 'did factor descriptor has an invalid X-Wing encapsulation',
       options: { cause },

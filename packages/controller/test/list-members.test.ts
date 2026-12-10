@@ -47,9 +47,8 @@ test('lists effective members sorted by did', async () => {
 })
 
 test('omits removed, denied and lease-expired members', async () => {
-  const first = adds[0]!
-  const second = adds[1]!
-  const third = adds[2]!
+  const [first, second, third] = adds
+  if (first == null || second == null || third == null) throw new Error('expected three adds')
   const parents = adds.map(({ event }) => digestOf(event))
   const signer = { root: { seed, profile } }
   const removed = await createRemove({ ...base, parents, signer, add: digestOf(first.event) })

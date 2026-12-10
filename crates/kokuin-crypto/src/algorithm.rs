@@ -140,8 +140,7 @@ impl fmt::Debug for AgreementAlgorithm {
 }
 
 pub const SIGNATURE_ALGORITHMS: &[Algorithm] = &[Algorithm::Es256, Algorithm::Ed25519];
-pub const AGREEMENT_ALGORITHMS: &[AgreementAlgorithm] =
-    &[AgreementAlgorithm::X_WING];
+pub const AGREEMENT_ALGORITHMS: &[AgreementAlgorithm] = &[AgreementAlgorithm::X_WING];
 
 const fn starts_with(bytes: &[u8], prefix: &[u8]) -> bool {
     if bytes.len() < prefix.len() {

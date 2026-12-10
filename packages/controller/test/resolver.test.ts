@@ -10,7 +10,7 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { decodeKey } from '../src/keys.js'
-import { createControllerResolver, type ControllerResolver } from '../src/resolver.js'
+import { type ControllerResolver, createControllerResolver } from '../src/resolver.js'
 import { fixedViewResolver } from './fixed-view.js'
 import { buildTwoKeyLog, strangerKey } from './two-key-log.js'
 

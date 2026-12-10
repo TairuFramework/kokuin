@@ -368,8 +368,7 @@ export function getAgreementKey(doc: DIDDoc): AgreementKey | null {
       continue
     }
     const split = agreementAlgorithms.splitMulticodec(bytes)
-    if (split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey)
-      continue
+    if (split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey) continue
     return {
       alg: split.descriptor.name,
       publicKey: new Uint8Array(split.publicKey),
