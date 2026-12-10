@@ -14,6 +14,10 @@
   dir: packages/browser
   intents:
     - algorithm-descriptor-tables
+"@kokuin/browser@0.9.0":
+  dir: packages/browser
+  intents:
+    - xwing-key-agreement
 "@kokuin/capability@0.2.2":
   dir: packages/capability
   intents:
@@ -72,10 +76,18 @@
   dir: packages/capability
   intents:
     - capability-self-contained-peer4
+"@kokuin/capability@0.9.0":
+  dir: packages/capability
+  intents:
+    - xwing-key-agreement
 "@kokuin/controller-conformance@0.1.1":
   dir: packages/controller-conformance
   intents:
     - conformance-package-metadata
+"@kokuin/controller-conformance@0.9.0":
+  dir: packages/controller-conformance
+  intents:
+    - xwing-key-agreement
 "@kokuin/controller@0.1.0":
   dir: packages/controller
   intents:
@@ -116,6 +128,10 @@
   dir: packages/controller
   intents:
     - algorithm-descriptor-tables
+"@kokuin/controller@0.9.0":
+  dir: packages/controller
+  intents:
+    - xwing-key-agreement
 "@kokuin/crypto-conformance@0.1.1":
   dir: packages/crypto-conformance
   intents:
@@ -124,6 +140,10 @@
   dir: packages/crypto-conformance
   intents:
     - native-xwing-conformance
+"@kokuin/crypto-conformance@0.9.0":
+  dir: packages/crypto-conformance
+  intents:
+    - xwing-key-agreement
 "@kokuin/crypto-napi@0.7.0":
   dir: packages/crypto-napi
   intents:
@@ -149,6 +169,10 @@
   intents:
     - algorithm-descriptor-tables
     - native-dependency-updates
+"@kokuin/crypto-napi@0.9.0":
+  dir: packages/crypto-napi
+  intents:
+    - xwing-key-agreement
 "@kokuin/crypto-native@0.7.0":
   dir: packages/crypto-native
   intents:
@@ -162,6 +186,10 @@
   intents:
     - algorithm-descriptor-tables
     - native-dependency-updates
+"@kokuin/crypto-native@0.9.0":
+  dir: packages/crypto-native
+  intents:
+    - xwing-key-agreement
 "@kokuin/crypto-node@0.7.0":
   dir: packages/crypto-node
   intents:
@@ -174,6 +202,10 @@
   dir: packages/crypto-node
   intents:
     - algorithm-descriptor-tables
+"@kokuin/crypto-node@0.9.0":
+  dir: packages/crypto-node
+  intents:
+    - xwing-key-agreement
 "@kokuin/crypto@0.7.0":
   dir: packages/crypto
   intents:
@@ -191,6 +223,10 @@
   dir: packages/crypto
   intents:
     - native-xwing-kem
+"@kokuin/crypto@0.9.0":
+  dir: packages/crypto
+  intents:
+    - xwing-key-agreement
 "@kokuin/deterministic@0.2.4":
   dir: packages/deterministic
   intents:
@@ -199,6 +235,10 @@
   dir: packages/deterministic
   intents:
     - deterministic-crypto-provider
+"@kokuin/deterministic@0.9.0":
+  dir: packages/deterministic
+  intents:
+    - xwing-key-agreement
 "@kokuin/electron@0.4.4":
   dir: packages/electron
   intents:
@@ -211,6 +251,10 @@
   dir: packages/electron
   intents:
     - sozai-package-split
+"@kokuin/electron@0.9.0":
+  dir: packages/electron
+  intents:
+    - xwing-key-agreement
 "@kokuin/expo@0.4.2":
   dir: packages/expo
   intents:
@@ -223,6 +267,10 @@
   dir: packages/expo
   intents:
     - sozai-package-split
+"@kokuin/expo@0.9.0":
+  dir: packages/expo
+  intents:
+    - xwing-key-agreement
 "@kokuin/jwe@0.7.0":
   dir: packages/jwe
   intents:
@@ -235,10 +283,18 @@
   dir: packages/jwe
   intents:
     - sozai-package-split
+"@kokuin/jwe@0.9.0":
+  dir: packages/jwe
+  intents:
+    - xwing-key-agreement
 "@kokuin/keystore-conformance@0.1.1":
   dir: packages/keystore-conformance
   intents:
     - conformance-package-metadata
+"@kokuin/keystore-conformance@0.9.0":
+  dir: packages/keystore-conformance
+  intents:
+    - xwing-key-agreement
 "@kokuin/ledger-device@0.2.5":
   dir: packages/ledger-device
   intents:
@@ -255,6 +311,10 @@
   dir: packages/ledger-device
   intents:
     - algorithm-descriptor-tables
+"@kokuin/ledger-device@0.9.0":
+  dir: packages/ledger-device
+  intents:
+    - xwing-key-agreement
 "@kokuin/node@0.4.0":
   dir: packages/node
   intents:
@@ -271,6 +331,10 @@
   dir: packages/node
   intents:
     - sozai-package-split
+"@kokuin/node@0.9.0":
+  dir: packages/node
+  intents:
+    - xwing-key-agreement
 "@kokuin/oauth@0.7.0":
   dir: packages/oauth
   intents:
@@ -308,10 +372,18 @@
   dir: packages/oauth
   intents:
     - sozai-package-split
+"@kokuin/oauth@0.9.0":
+  dir: packages/oauth
+  intents:
+    - xwing-key-agreement
 "@kokuin/otel@0.3.1":
   dir: packages/otel
   intents:
     - fresh-crabs-flow
+"@kokuin/otel@0.9.0":
+  dir: packages/otel
+  intents:
+    - xwing-key-agreement
 "@kokuin/records@0.2.0":
   dir: packages/records
   intents:
@@ -341,6 +413,10 @@
   dir: packages/records
   intents:
     - algorithm-descriptor-tables
+"@kokuin/records@0.9.0":
+  dir: packages/records
+  intents:
+    - xwing-key-agreement
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -361,6 +437,10 @@
   dir: packages/store-controller
   intents:
     - runtime-clock
+"@kokuin/store-controller@0.9.0":
+  dir: packages/store-controller
+  intents:
+    - xwing-key-agreement
 "@kokuin/store-delegation@0.1.1":
   dir: packages/store-delegation
   intents:
@@ -391,6 +471,10 @@
   dir: packages/store-delegation
   intents:
     - delegation-store-hlc
+"@kokuin/store-delegation@0.9.0":
+  dir: packages/store-delegation
+  intents:
+    - xwing-key-agreement
 "@kokuin/store-vault@0.1.1":
   dir: packages/store-vault
   intents:
@@ -440,6 +524,10 @@
   dir: packages/store-vault
   intents:
     - sozai-package-split
+"@kokuin/store-vault@0.9.0":
+  dir: packages/store-vault
+  intents:
+    - xwing-key-agreement
 "@kokuin/token@0.4.0":
   dir: packages/token
   intents:
@@ -491,6 +579,10 @@
   dir: packages/token
   intents:
     - algorithm-descriptor-tables
+"@kokuin/token@0.9.0":
+  dir: packages/token
+  intents:
+    - xwing-key-agreement
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:
@@ -505,3 +597,7 @@
   dir: packages/vault
   intents:
     - sozai-package-split
+"@kokuin/vault@0.9.0":
+  dir: packages/vault
+  intents:
+    - xwing-key-agreement

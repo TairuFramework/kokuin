@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/controller",
-  "version": "0.7.4",
+  "version": "0.9.0",
   "description": "did:kokuin controller key event log",
   "keywords": [
     "did",

@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/ledger-device",
-  "version": "0.7.2",
+  "version": "0.9.0",
   "description": "Ledger hardware wallet identity provider",
   "keywords": [
     "cryptography",

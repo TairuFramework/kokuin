@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/crypto-conformance",
-  "version": "0.1.2",
+  "version": "0.9.0",
   "description": "Framework-agnostic crypto provider conformance",
   "repository": {
     "type": "git",

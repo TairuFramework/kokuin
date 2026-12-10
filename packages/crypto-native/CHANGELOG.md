@@ -1,5 +1,37 @@
 # @kokuin/crypto-native
 
+## 0.9.0
+
+### Minor Changes
+
+- Remove classical key agreement descriptors, identities, derivation and JWE encryption. Use X-Wing KEM identities and HPKE JWE encryption; signing identities no longer provide agreement.
+
+  Keep FullIdentity and createFullIdentity as signing-only APIs, including their parameter type and type guard.
+
+  Use X-Wing agreement seeds and KEM identities across Ledger, keystores, vault factors, stored vault coordinators and controller conformance checks.
+
+  Reject unavailable DID KEM keys with typed vault errors and reject malformed encapsulations as tampering.
+
+  Expose Noble X-Wing key derivation, encapsulation and decapsulation on both native and Node backends.
+
+  Export controller-derived X-Wing agreement seeds from the deterministic HD keystore with Ledger-compatible validation and a shared AgreementSeedSource capability. Remove the controller test dependency on deterministic to keep the package graph acyclic.
+
+  Refuse deterministic keystore access to controller derivation ancestors and authority, agreement and recovery subtrees through key entries and signing identities, including numeric keyIDs 0 and 1 and custom base paths. Share agreement index validation with the Ledger provider.
+
+  Resolve long-form peer4 recipients from their embedded document before registered methods, preserving registry precedence for did:key and short-form peer4 recipients.
+
+  Validate canonical peer4 long forms and resolve short forms through stored documents with explicit missing-document errors.
+
+  Support peer4 documents up to the 4 KB document limit with bounded base58btc encoding and decoding in TypeScript and Rust.
+
+  Accelerate base58btc conversion with large radix chunks in TypeScript and Rust, preserving existing encodings and limits.
+
+  Export the maximum peer4 long-form DID length derived from the default document size and share its encoded document calculation with the decoder.
+
+  Sign peer4 record operations with short-form issuers and preserve missing-document errors while memoising successful verification.
+
+  Add an optional transactional copy persistence participant for stored and removed vault record copies, including replacement and pruning.
+
 ## 0.7.2
 
 ### Patch Changes

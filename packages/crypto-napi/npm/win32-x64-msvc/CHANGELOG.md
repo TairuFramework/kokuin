@@ -1,5 +1,7 @@
 # @kokuin/crypto-napi-win32-x64-msvc
 
+## 0.9.0
+
 ## 0.7.5
 
 ## 0.7.4

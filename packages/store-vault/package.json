@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/store-vault",
-  "version": "0.7.4",
+  "version": "0.9.0",
   "description": "Hozon-backed local vault storage",
   "keywords": [
     "vault",

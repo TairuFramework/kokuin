@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/otel",
-  "version": "0.7.0",
+  "version": "0.9.0",
   "description": "Kokuin OpenTelemetry span and attribute names",
   "keywords": [
     "opentelemetry",
