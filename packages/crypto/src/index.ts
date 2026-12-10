@@ -10,6 +10,7 @@ export {
   type SignatureAlgorithmDescriptor,
   type SignatureAlgorithmName,
   type SignatureAlgorithms,
+  type SplitAgreementKey,
   type SplitKey,
   signatureAlgorithms,
 } from './algorithms.js'

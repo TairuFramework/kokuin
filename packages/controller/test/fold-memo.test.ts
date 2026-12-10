@@ -30,6 +30,7 @@ import type * as logSnapshotModule from '../src/log-snapshot.js'
 import * as logSnapshot from '../src/log-snapshot.js'
 import { createControllerResolver, createControllerResolverWithin } from '../src/resolver.js'
 import { EPOCH_SATURATED } from '../src/state-resolver.js'
+import { memberDID } from './member-fixture.js'
 
 vi.mock('../src/history.js', async (importOriginal) => {
   const actual = await importOriginal<typeof historyModule>()
@@ -57,7 +58,7 @@ const did = didFromInception(icp.event)
 const memberPrivateKey = new Uint8Array(32).fill(23)
 const memberKey = encodeKey({ publicKey: ed25519.getPublicKey(memberPrivateKey), alg: 'EdDSA' })
 const member: MemberEntry = {
-  did: `did:key:${memberKey}`,
+  did: memberDID(memberKey),
   key: memberKey,
   add: digestOf('the add that admitted the member'),
   lease: 1_900_000_000,

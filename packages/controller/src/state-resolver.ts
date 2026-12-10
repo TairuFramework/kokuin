@@ -129,7 +129,7 @@ export function agreementKeysFrom(did: string, head: KeyState): Array<ResolvedAg
     if (!CONTROLLER_AGREEMENT_ALGORITHMS.includes(key.alg)) {
       throw new Error(`Controller ${did} publishes an unsupported agreement key: ${key.alg}`)
     }
-    return { alg: key.alg, publicKey: key.publicKey }
+    return { alg: key.alg, publicKey: key.publicKey, encoded: value }
   })
 }
 
@@ -214,7 +214,21 @@ export function historicMemberFrom(
   }
 }
 
-export function resolverOver(load: (did: string) => Promise<FoldedView>): DIDMethodResolver {
+export type EffectiveMember = {
+  did: string
+  longForm: string
+  key: string
+  add: string
+  lease: number
+}
+
+export type ListMembersParams = { did: string; at: number }
+
+export type ControllerMethodResolver = DIDMethodResolver & {
+  listMembers(params: ListMembersParams): Promise<Array<EffectiveMember>>
+}
+
+export function resolverOver(load: (did: string) => Promise<FoldedView>): ControllerMethodResolver {
   async function live(did: string): Promise<FoldedView> {
     const view = await load(did)
     if (view.head.saturated) {
@@ -224,6 +238,19 @@ export function resolverOver(load: (did: string) => Promise<FoldedView>): DIDMet
   }
   return {
     method: DID_METHOD,
+    async listMembers({ did, at }: ListMembersParams): Promise<Array<EffectiveMember>> {
+      const { head } = await live(did)
+      return [...head.members.values()]
+        .filter((member) => member.effective && !member.removed && member.lease > at)
+        .map((member) => ({
+          did: normalizeDID(member.did),
+          longForm: member.did,
+          key: member.key,
+          add: member.add,
+          lease: member.lease,
+        }))
+        .sort((a, b) => (a.did < b.did ? -1 : a.did > b.did ? 1 : 0))
+    },
     async resolve({
       did,
       header = {},

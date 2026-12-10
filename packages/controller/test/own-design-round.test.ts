@@ -17,6 +17,7 @@ import { createControllerIdentityWithKey } from '../src/identity.js'
 import { encodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { resolveBranches } from '../src/supersede.js'
+import { memberDID } from './member-fixture.js'
 
 type SettleParams = {
   did: string
@@ -184,7 +185,7 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
       alg: 'EdDSA',
     })
     const member: MemberEntry = {
-      did: `did:key:${memberKey}`,
+      did: memberDID(memberKey),
       key: memberKey,
       add: digestOf('the add that admitted it'),
       lease: 1_900_000_000,

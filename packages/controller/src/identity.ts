@@ -1,12 +1,13 @@
 import type { CryptoOptions, SigningIdentitySignTokenParams } from '@kokuin/token'
 import {
-  createKeyAgreementIdentityForDID,
   createSigningIdentityForDID,
   type DIDString,
-  type FullIdentity,
+  type KEMIdentity,
+  KEMKeyNotHeldError,
   type SigningIdentity,
 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 
 import { agreementPath, authorityPath, deriveKeyPair } from './derivation.js'
 import { didFromInception, type InceptionEvent, type SignedEvent } from './events.js'
@@ -14,6 +15,8 @@ import type { KeyState } from './fold.js'
 import { encodeKey } from './keys.js'
 import { type ControllerLog, isControllerLog, MALFORMED_LOG } from './log.js'
 import { currentState } from './state.js'
+
+export type ControllerIdentity = SigningIdentity & KEMIdentity
 
 const CONTEXT = 'Controller identity'
 
@@ -91,7 +94,7 @@ function identityForState({
   profile: number
   did: DIDString
   state: KeyState
-} & CryptoOptions): FullIdentity {
+} & CryptoOptions): ControllerIdentity {
   const authority = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen: state.keyGen, seq: state.keySeq }),
@@ -108,9 +111,9 @@ function identityForState({
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen: state.keyGen, seq: state.keySeq }),
-    alg: 'X25519',
+    alg: 'X-Wing',
   })
-  const encoded = encodeKey({ publicKey: agreement.publicKey, alg: 'X25519' })
+  const encoded = encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })
   if (!state.agreement.includes(encoded)) {
     throw new Error(
       `${CONTEXT}: derived agreement key is not one of the current agreement keys of ${did}`,
@@ -118,7 +121,29 @@ function identityForState({
   }
   return {
     ...signing,
-    ...createKeyAgreementIdentityForDID({ id: did, x25519PrivateKey: agreement.privateKey }),
+    async decapsulate({ enc, key }) {
+      const record = state.agreementHistory.find((record) => record.key === key)
+      if (record === undefined) {
+        throw new KEMKeyNotHeldError({
+          message: `${CONTEXT}: agreement key was not published by ${did}: ${key}`,
+        })
+      }
+      const pair = deriveKeyPair({
+        seed,
+        path: agreementPath({ profile, gen: record.keyGen, seq: record.keySeq }),
+        alg: 'X-Wing',
+      })
+      const derived =
+        crypto?.xwingDeriveKeyPair === undefined
+          ? xwing.keygen(pair.privateKey)
+          : await crypto.xwingDeriveKeyPair({ seed: pair.privateKey })
+      if (encodeKey({ alg: 'X-Wing', publicKey: derived.publicKey }) !== key) {
+        throw new Error(`${CONTEXT}: derived agreement key does not match published key of ${did}`)
+      }
+      return crypto?.xwingDecapsulate === undefined
+        ? xwing.decapsulate(enc, derived.secretKey)
+        : await crypto.xwingDecapsulate({ enc, secretKey: derived.secretKey })
+    },
   }
 }
 
@@ -133,7 +158,7 @@ export async function createControllerIdentity({
   profile,
   log,
   crypto,
-}: CreateControllerIdentityParams): Promise<FullIdentity> {
+}: CreateControllerIdentityParams): Promise<ControllerIdentity> {
   seed = seed.slice()
   const did = didFromLog(log)
   return identityForState({

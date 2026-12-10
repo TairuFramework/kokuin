@@ -1,18 +1,24 @@
-import type { OwnIdentity } from '@kokuin/token'
+import type { MultiKeyIdentity } from '@kokuin/token'
 
 import type { VaultCoordinator } from '../src/index.js'
+import { createKEMRecipient, kemDocuments } from './kem-fixture.js'
 
 type CoordinatorFixture = VaultTestDB & {
   manager: VaultCoordinator
   params: VaultCoordinatorParams
   calls: Array<CredentialAuthorityRequest>
   deny: () => void
-  identity: OwnIdentity
+  identity: MultiKeyIdentity
   documents: Map<string, string>
 }
 
 import { recordClaimDigest, verifySignedRecord } from '@kokuin/records'
-import { createIdentity, createPeer4DocumentMethod, randomIdentity } from '@kokuin/token'
+import {
+  createIdentity,
+  createPeer4DocumentMethod,
+  normalizeDID,
+  randomIdentity,
+} from '@kokuin/token'
 import {
   getSuite,
   InvalidVaultFactors,
@@ -56,6 +62,33 @@ export function coordinatorCases(harness: StoreHarness): void {
       )
     }
 
+    test('opens a second wrapping when the first DID KEM key is not held', async () => {
+      const f = await fixture('local')
+      const other = await createKEMRecipient()
+      const key = await f.manager.createKey({
+        ownerDID: f.identity.id,
+        wrappings: [
+          [{ kind: 'did', recipientDID: other.longForm }],
+          [{ kind: 'passphrase', input: bytes('recovery'), cost }],
+        ],
+      })
+      const wrappings = await f.store.listWrappings(key)
+      const first = wrappings.find((row) => row.recipientDID === other.id)
+      const second = wrappings.find((row) => row.recipientDID === null)
+      if (first === undefined || second === undefined) throw new Error('Missing wrappings')
+      const reader = createVaultCoordinator({
+        ...f.params,
+        identity: { id: other.id, decapsulate: f.identity.decapsulate },
+        store: { ...f.store, listWrappings: async () => [first, second] },
+      })
+      const expected = await f.manager.openKey({
+        ...key,
+        inputs: { passphrase: bytes('recovery') },
+      })
+      const opened = await reader.openKey({ ...key, inputs: { passphrase: bytes('recovery') } })
+      expect(opened.contentKey).toEqual(expected.contentKey)
+    })
+
     const currentEvidence = { delegation: 'current administrator' }
     const previousEvidence = { delegation: 'previous administrator' }
 
@@ -68,10 +101,10 @@ export function coordinatorCases(harness: StoreHarness): void {
     test('grantSignsSuppliedConsumerEvidence', async () => {
       const f = await fixture('replicated')
       const key = await f.manager.createKey({ ownerDID: f.identity.id, consumer: previousEvidence })
-      const recipientDID = randomIdentity().id
+      const recipientDID = (await createKEMRecipient()).longForm
       await administrator(f).grant({ ...key, recipientDID, consumer: currentEvidence })
       const supplied = (await signedOps(f, ['vault.wrapping'])).filter(
-        ({ op }) => op.claim.meta.recipient === recipientDID,
+        ({ op }) => op.claim.meta.recipient === normalizeDID(recipientDID),
       )
       expect(supplied).toHaveLength(1)
       expect(supplied[0]?.op.claim.meta.consumer).toEqual(currentEvidence)
@@ -169,11 +202,11 @@ export function coordinatorCases(harness: StoreHarness): void {
       ).filter(({ op }) => op.claim.meta.version === 2 || op.claim.meta.keyVersion === 2)
       expect(current).toHaveLength(3)
       for (const { op } of current) expect(op.claim.meta.consumer).toEqual(previousEvidence)
-      const recipientDID = randomIdentity().id
+      const recipientDID = (await createKEMRecipient()).longForm
       await f.manager.grant({ ...key, recipientDID })
       expect(
         (await signedOps(f, ['vault.wrapping'])).find(
-          ({ op }) => op.claim.meta.recipient === recipientDID,
+          ({ op }) => op.claim.meta.recipient === normalizeDID(recipientDID),
         )?.op.claim.meta.consumer,
       ).toBeNull()
     })
@@ -219,7 +252,7 @@ export function coordinatorCases(harness: StoreHarness): void {
         await expect(
           manager.grant({
             ...key,
-            recipientDID: randomIdentity().id,
+            recipientDID: (await createKEMRecipient()).longForm,
             consumer: currentEvidence,
           }),
         ).rejects.toThrow()
@@ -373,13 +406,13 @@ export function coordinatorCases(harness: StoreHarness): void {
       for (const sourceVersion of [undefined, 1]) {
         test(`foreign secret rotation refuses by default without writes (${mode}, source=${sourceVersion})`, async () => {
           const f = await fixture(mode)
-          const recipient = randomIdentity()
+          const recipient = await createKEMRecipient()
           const key = await f.manager.createKey({
             ownerDID: f.identity.id,
             wrappings: [
-              [{ kind: 'did', recipientDID: f.identity.id }],
+              [{ kind: 'did', recipientDID: f.identity.longForm }],
               [
-                { kind: 'did', recipientDID: recipient.id },
+                { kind: 'did', recipientDID: recipient.longForm },
                 { kind: 'passphrase', input: bytes('recovery'), cost },
               ],
             ],
@@ -398,7 +431,7 @@ export function coordinatorCases(harness: StoreHarness): void {
           ).rejects.toMatchObject({
             name: 'VaultSecretUnverifiable',
             wrappingID: foreign?.wrappingID,
-            recipientDID: recipient.id,
+            recipientDID: recipient.longForm,
             factorKinds: ['did', 'passphrase'],
           })
           expect(
@@ -414,13 +447,13 @@ export function coordinatorCases(harness: StoreHarness): void {
           `rotation retains %s access (${mode}, source=${sourceVersion})`,
           async (scenario) => {
             const f = await fixture(mode)
-            const recipient = scenario === 'owner-secret' ? f.identity : randomIdentity()
+            const recipient = scenario === 'owner-secret' ? f.identity : await createKEMRecipient()
             const key = await f.manager.createKey({
               ownerDID: f.identity.id,
               wrappings: [
-                [{ kind: 'did', recipientDID: f.identity.id }],
+                [{ kind: 'did', recipientDID: f.identity.longForm }],
                 [
-                  { kind: 'did', recipientDID: recipient.id },
+                  { kind: 'did', recipientDID: recipient.longForm },
                   ...(scenario === 'foreign-did'
                     ? []
                     : [{ kind: 'passphrase' as const, input: bytes('recovery'), cost }]),
@@ -460,13 +493,13 @@ export function coordinatorCases(harness: StoreHarness): void {
         `trusting foreign secrets still refuses %s input (${mode})`,
         async (scenario) => {
           const f = await fixture(mode)
-          const recipient = randomIdentity()
+          const recipient = await createKEMRecipient()
           const key = await f.manager.createKey({
             ownerDID: f.identity.id,
             wrappings: [
-              [{ kind: 'did', recipientDID: f.identity.id }],
+              [{ kind: 'did', recipientDID: f.identity.longForm }],
               [
-                { kind: 'did', recipientDID: recipient.id },
+                { kind: 'did', recipientDID: recipient.longForm },
                 { kind: 'passphrase', input: bytes('recovery'), cost },
               ],
               ...(scenario === 'missing-foreign'
@@ -474,7 +507,7 @@ export function coordinatorCases(harness: StoreHarness): void {
                 : [
                     [
                       ...(scenario === 'own-did'
-                        ? [{ kind: 'did' as const, recipientDID: f.identity.id }]
+                        ? [{ kind: 'did' as const, recipientDID: f.identity.longForm }]
                         : []),
                       { kind: 'passphrase' as const, input: bytes('recovery'), cost },
                     ],
@@ -507,13 +540,13 @@ export function coordinatorCases(harness: StoreHarness): void {
 
       test(`excluded foreign secret needs no input and is not retained (${mode})`, async () => {
         const f = await fixture(mode)
-        const recipient = randomIdentity()
+        const recipient = await createKEMRecipient()
         const key = await f.manager.createKey({
           ownerDID: f.identity.id,
           wrappings: [
-            [{ kind: 'did', recipientDID: f.identity.id }],
+            [{ kind: 'did', recipientDID: f.identity.longForm }],
             [
-              { kind: 'did', recipientDID: recipient.id },
+              { kind: 'did', recipientDID: recipient.longForm },
               { kind: 'passphrase', input: bytes('recovery'), cost },
             ],
           ],
@@ -537,7 +570,7 @@ export function coordinatorCases(harness: StoreHarness): void {
         const retained = await f.store.listWrappings({ ...key, keyVersion: version })
         expect(retained).toHaveLength(1)
         expect(retained[0]?.descriptors).toMatchObject([
-          { kind: 'did', params: { recipient: f.identity.id } },
+          { kind: 'did', params: { recipient: f.identity.longForm } },
         ])
       })
     }
@@ -545,13 +578,13 @@ export function coordinatorCases(harness: StoreHarness): void {
     test('foreign secret fork repair stays pending until explicitly trusted', async () => {
       const a = await fixture('replicated')
       const b = await fixture('replicated', a.identity)
-      const recipient = randomIdentity()
+      const recipient = await createKEMRecipient()
       const key = await a.manager.createKey({
         ownerDID: a.identity.id,
         wrappings: [
-          [{ kind: 'did', recipientDID: a.identity.id }],
+          [{ kind: 'did', recipientDID: a.identity.longForm }],
           [
-            { kind: 'did', recipientDID: recipient.id },
+            { kind: 'did', recipientDID: recipient.longForm },
             { kind: 'passphrase', input: bytes('recovery'), cost },
           ],
         ],
@@ -596,7 +629,7 @@ export function coordinatorCases(harness: StoreHarness): void {
       ).toMatchObject({
         status: 'pending',
         reason: 'secret-unverifiable',
-        wrapping: { recipientDID: recipient.id, factorKinds: ['did', 'passphrase'] },
+        wrapping: { recipientDID: recipient.longForm, factorKinds: ['did', 'passphrase'] },
       })
       expect(await a.manager.records.adapter.list(types)).toEqual(before)
       expect((await a.store.getKey(key))?.version).toBe(2)
@@ -621,7 +654,7 @@ export function coordinatorCases(harness: StoreHarness): void {
           ownerDID: f.identity.id,
           wrappings: [
             [
-              { kind: 'did', recipientDID: f.identity.id },
+              { kind: 'did', recipientDID: f.identity.longForm },
               { kind: 'pin', input: pin, cost },
             ],
           ],
@@ -700,12 +733,17 @@ export function coordinatorCases(harness: StoreHarness): void {
 
     async function fixture(
       mode: 'local' | 'replicated',
-      identity = randomIdentity(),
+      givenIdentity?: MultiKeyIdentity,
     ): Promise<CoordinatorFixture> {
+      const identity = givenIdentity ?? (await createKEMRecipient())
       const opened = await openVaultTestDB(harness, mode === 'replicated')
       databases.push(opened)
-      const documents = new Map<string, string>()
-      const methods = [createPeer4DocumentMethod({ load: async (did) => documents.get(did) })]
+      const documents = new Map<string, string>([[identity.id, identity.longForm]])
+      const methods = [
+        createPeer4DocumentMethod({
+          load: async (did) => documents.get(did) ?? kemDocuments.get(did),
+        }),
+      ]
       const calls: Array<CredentialAuthorityRequest> = []
       let refuse = false
       const authority = {
@@ -755,7 +793,7 @@ export function coordinatorCases(harness: StoreHarness): void {
           const f = await fixture(mode)
           const key = await f.manager.createKey({
             ownerDID: f.identity.id,
-            wrappings: [[{ kind: 'did', recipientDID: f.identity.id }]],
+            wrappings: [[{ kind: 'did', recipientDID: f.identity.longForm }]],
           })
           const entry = await f.manager.putEntry({
             ...key,
@@ -871,7 +909,7 @@ export function coordinatorCases(harness: StoreHarness): void {
             ownerDID: f.identity.id,
             wrappings: [
               [
-                { kind: 'did', recipientDID: f.identity.id },
+                { kind: 'did', recipientDID: f.identity.longForm },
                 { kind: 'pin', input: pin, cost },
               ],
             ],
@@ -915,12 +953,12 @@ export function coordinatorCases(harness: StoreHarness): void {
 
         test('rotation excludes exactly named recipients and re-encrypts generic entries', async () => {
           const f = await fixture(mode)
-          const dropped = randomIdentity()
-          const kept = randomIdentity()
+          const dropped = await createKEMRecipient()
+          const kept = await createKEMRecipient()
           const key = await f.manager.createKey({
             ownerDID: f.identity.id,
             wrappings: [f.identity, dropped, kept].map((id) => {
-              return [{ kind: 'did', recipientDID: id.id }]
+              return [{ kind: 'did', recipientDID: id.longForm }]
             }),
           })
           const entry = await f.manager.putEntry({
@@ -1211,7 +1249,7 @@ export function coordinatorCases(harness: StoreHarness): void {
       const survivor = await createIdentity({
         keys: [
           { purpose: 'sig', alg: 'EdDSA' },
-          { purpose: 'kem', alg: 'X25519' },
+          { purpose: 'kem', alg: 'X-Wing' },
         ],
       })
       f.documents.set(survivor.id, survivor.longForm)
@@ -1345,7 +1383,7 @@ export function coordinatorCases(harness: StoreHarness): void {
             ownerDID: f.identity.id,
             wrappings: [
               [
-                { kind: 'did', recipientDID: f.identity.id },
+                { kind: 'did', recipientDID: f.identity.longForm },
                 { kind: 'pin', input: bytes('pin'), cost },
               ],
             ],
@@ -1391,7 +1429,7 @@ export function coordinatorCases(harness: StoreHarness): void {
             ownerDID: f.identity.id,
             wrappings: [
               [
-                { kind: 'did', recipientDID: f.identity.id },
+                { kind: 'did', recipientDID: f.identity.longForm },
                 { kind: 'pin', input: bytes('pin'), cost },
               ],
             ],
@@ -1448,7 +1486,7 @@ export function coordinatorCases(harness: StoreHarness): void {
           didMethod: 'peer:4',
           keys: [
             { purpose: 'sig', alg: 'EdDSA' },
-            { purpose: 'kem', alg: 'X25519' },
+            { purpose: 'kem', alg: 'X-Wing' },
           ],
         })
         const f = await fixture(mode, identity)
@@ -1489,7 +1527,7 @@ export function coordinatorCases(harness: StoreHarness): void {
               ownerDID: f.identity.id,
               wrappings: [
                 [
-                  { kind: 'did', recipientDID: f.identity.id },
+                  { kind: 'did', recipientDID: f.identity.longForm },
                   { kind: 'pin', input: pin, cost },
                 ],
               ],
@@ -1530,7 +1568,7 @@ export function coordinatorCases(harness: StoreHarness): void {
             ownerDID: f.identity.id,
             wrappings: [
               [
-                { kind: 'did', recipientDID: f.identity.id },
+                { kind: 'did', recipientDID: f.identity.longForm },
                 { kind: 'pin', input: pin, cost },
               ],
             ],

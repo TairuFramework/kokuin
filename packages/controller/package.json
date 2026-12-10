@@ -39,6 +39,7 @@
     "@kokuin/token": "workspace:^",
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
+    "@noble/post-quantum": "catalog:",
     "@scure/base": "catalog:",
     "@sozai/bytes": "catalog:",
     "@sozai/json": "catalog:",
@@ -46,9 +47,9 @@
   },
   "devDependencies": {
     "@kokuin/controller-conformance": "workspace:^",
-    "@kokuin/deterministic": "workspace:^",
     "@kokuin/jwe": "workspace:^",
-    "@kokuin/test-utils": "workspace:^"
+    "@kokuin/test-utils": "workspace:^",
+    "@scure/bip39": "catalog:"
   },
   "publishConfig": {
     "access": "public"

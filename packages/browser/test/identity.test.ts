@@ -1,13 +1,13 @@
 import { createTokenEncrypter, decryptToken, encryptToken } from '@kokuin/jwe'
 import type { CryptoOptions } from '@kokuin/token'
-import { CODECS, getDID, verifyToken } from '@kokuin/token'
+import { CODECS, createIdentity, getDID, verifyToken } from '@kokuin/token'
 import { describe, expect, test, vi } from 'vitest'
 
 import { createBrowserIdentity, createLegacyES256Identity } from '../src/identity.js'
 import { generateKeyRecord } from '../src/utils.js'
 
 describe('createBrowserIdentity', () => {
-  test('yields a did:key EdDSA FullIdentity', async () => {
+  test('yields a did:key EdDSA SigningIdentity', async () => {
     const record = await generateKeyRecord()
     const identity = await createBrowserIdentity(record)
     expect(identity.id).toBe(getDID({ codec: CODECS.EdDSA, publicKey: record.publicKey }))
@@ -22,11 +22,29 @@ describe('createBrowserIdentity', () => {
     expect(verified.payload.iss).toBe(identity.id)
   })
 
-  test('decrypts a JWE addressed to its DID — the whole point of the import mechanism', async () => {
-    const identity = await createBrowserIdentity(await generateKeyRecord())
+  test('browser identity has no agreement', async () => {
+    const record = await generateKeyRecord()
+    const importKey = vi.spyOn(crypto.subtle, 'importKey')
+    try {
+      const identity = await createBrowserIdentity(record)
+      expect('decapsulate' in identity).toBe(false)
+      expect(importKey).not.toHaveBeenCalled()
+    } finally {
+      importKey.mockRestore()
+    }
+  })
+
+  test('decrypts a JWE addressed to a peer KEM identity', async () => {
+    const identity = await createIdentity({
+      didMethod: 'peer:4',
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(23) },
+      ],
+    })
 
     const jwe = await encryptToken({
-      encrypter: createTokenEncrypter({ recipient: identity.id }),
+      encrypter: createTokenEncrypter({ recipient: identity.longForm }),
       plaintext: new TextEncoder().encode('secret'),
     })
     expect(new TextDecoder().decode(await decryptToken({ decrypter: identity, jwe }))).toBe(
@@ -53,7 +71,6 @@ describe('createLegacyES256Identity', () => {
     const identity = await createLegacyES256Identity(await legacyRecord())
     expect(identity.id).toMatch(/^did:key:z/)
     expect('decrypt' in identity).toBe(false)
-    expect('agreeKey' in identity).toBe(false)
   })
 
   test('still signs verifiable tokens, with low-S normalization', async () => {

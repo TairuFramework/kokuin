@@ -2,6 +2,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { blake3 } from '@noble/hashes/blake3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 
 import { type SignatureAlgorithmName, signatureAlgorithms } from './algorithms.js'
 import { assertUnsharedBytes } from './bytes.js'
@@ -85,6 +86,21 @@ function hash(input: Uint8Array, dkLen: number): Uint8Array {
 }
 
 export const nobleCrypto: CryptoProvider = {
+  async xwingDeriveKeyPair({ seed }) {
+    assertUnsharedBytes(seed)
+    return xwing.keygen(seed)
+  },
+  async xwingEncapsulate({ publicKey, randomness }) {
+    assertUnsharedBytes(publicKey)
+    assertUnsharedBytes(randomness)
+    const { sharedSecret, cipherText } = xwing.encapsulate(publicKey, randomness)
+    return { sharedSecret, enc: cipherText }
+  },
+  async xwingDecapsulate({ secretKey, enc }) {
+    assertUnsharedBytes(secretKey)
+    assertUnsharedBytes(enc)
+    return xwing.decapsulate(enc, secretKey)
+  },
   async sign({ alg, privateKey: seed, message }) {
     return sign(alg, seed, message)
   },

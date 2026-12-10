@@ -29,6 +29,6 @@ acquired synchronously), so it throws when the store was opened with a `lockPath
 Software identities capture that provider for asynchronous signing. Omission selects strict `nobleCrypto`.
 Reopening a cached name with a different resolved provider throws, including omission after custom selection.
 Same-reference reopen succeeds. Explicit noble and omission agree for a default store.
-`provideIdentitySync` remains synchronous. Derivation and agreement retain their existing implementations.
+`provideIdentitySync` remains synchronous. Identities support signing only.
 
 See [provider adoption](../../docs/reference/crypto-provider.md) for selection, migration and verification policy.

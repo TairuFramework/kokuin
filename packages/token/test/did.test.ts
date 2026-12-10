@@ -1,12 +1,16 @@
+import { agreementAlgorithms, createSignatureAlgorithms, signatureAlgorithms } from '@kokuin/crypto'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import {
   CODECS,
+  getAgreementKey,
   getAlgorithmAndPublicKey,
   getDID,
   getSignatureInfo,
+  readDIDKey,
   resolveIssuerWithDoc,
+  signingKeysOf,
 } from '../src/did.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
@@ -156,4 +160,80 @@ describe('resolveIssuerWithDoc() resolver doc bound', () => {
       resolveIssuerWithDoc({ iss: shortForm, header: {}, resolver }),
     ).resolves.toBeDefined()
   })
+})
+
+test('getAgreementKey skips an oversized entry for its codec but accepts a 1216-byte X-Wing key', () => {
+  const publicKey = new Uint8Array(1216).fill(7)
+  const encoded = encodeMultibase(new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...publicKey]))
+  const doc = {
+    verificationMethod: [
+      {
+        id: '#bad',
+        type: 'Multikey',
+        publicKeyMultibase: encodeMultibase(
+          new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...new Uint8Array(1217)]),
+        ),
+      },
+      { id: '#xwing', type: 'Multikey', publicKeyMultibase: encoded },
+    ],
+    keyAgreement: ['#bad', '#xwing'],
+  }
+  expect(getAgreementKey(doc)).toEqual({ alg: 'X-Wing', publicKey, encoded })
+})
+
+test('getAgreementKey skips a malformed entry', () => {
+  const publicKey = new Uint8Array(1216).fill(7)
+  const encoded = encodeMultibase(new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...publicKey]))
+  for (const malformed of ['', 'uabc', 'z0']) {
+    expect(
+      getAgreementKey({
+        verificationMethod: [
+          { id: '#bad', type: 'Multikey', publicKeyMultibase: malformed },
+          { id: '#valid', type: 'Multikey', publicKeyMultibase: encoded },
+        ],
+        keyAgreement: ['#bad', '#valid'],
+      }),
+    ).toEqual({ alg: 'X-Wing', publicKey, encoded })
+  }
+})
+
+test('getAgreementKey rethrows unexpected agreement registry errors', () => {
+  const failure = new Error('Unexpected registry failure')
+  const split = vi.spyOn(agreementAlgorithms, 'splitMulticodec').mockImplementation(() => {
+    throw failure
+  })
+  try {
+    expect(() =>
+      getAgreementKey({
+        verificationMethod: [{ id: '#key', type: 'Multikey', publicKeyMultibase: 'z1' }],
+        keyAgreement: ['#key'],
+      }),
+    ).toThrow(failure)
+  } finally {
+    split.mockRestore()
+  }
+})
+
+test('enforces the matching signature codec cap with a larger algorithm in the registry', async () => {
+  const algorithms = createSignatureAlgorithms(
+    signatureAlgorithms.descriptors.map((descriptor) => ({
+      ...descriptor,
+      maxEncodedKey: descriptor.name === 'EdDSA' ? 40 : 100,
+    })),
+  )
+  const publicKey = new Uint8Array(32).fill(1)
+  const did = getDID({ codec: CODECS.EdDSA, publicKey })
+  expect(() => readDIDKey({ did, algorithms })).toThrow('key too large')
+  const { longForm } = encodePeer4({
+    verificationMethod: [
+      {
+        id: '#sig',
+        type: 'Multikey',
+        publicKeyMultibase: encodeMultibase(new Uint8Array([...CODECS.EdDSA, ...publicKey])),
+      },
+    ],
+    authentication: ['#sig'],
+  })
+  await expect(resolveIssuerWithDoc({ iss: longForm, algorithms })).rejects.toThrow('key too large')
+  expect(signingKeysOf({ did: longForm, algorithms })).toEqual([])
 })

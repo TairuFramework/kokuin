@@ -92,7 +92,7 @@ describe('verifyReset()', () => {
     ).toBe(false)
   })
 
-  test('rejects a reset whose ka holds a key that is not X25519-tagged', async () => {
+  test('rejects a reset whose ka holds a key that is not X-Wing-tagged', async () => {
     const { inception } = await setup()
     const signed = await createReset({ seed, profile: 0, gen: 1 })
     const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })

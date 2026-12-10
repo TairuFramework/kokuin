@@ -1,4 +1,5 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -23,6 +24,7 @@ import {
   didFromInception,
   type EventCommon,
   type MemberEntry,
+  type RotateEvent,
   type SignedEvent,
   signEvent,
 } from '../src/events.js'
@@ -35,9 +37,11 @@ import {
   LOG_FORKED,
   LOG_NOT_AUTHORITATIVE,
 } from '../src/history.js'
-import { encodeKey } from '../src/keys.js'
+import { createControllerIdentity } from '../src/identity.js'
+import { decodeKey, encodeKey } from '../src/keys.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import { type ControllerLog, mergeLogs, pruneLog } from '../src/log.js'
+import { memberDID } from './member-fixture.js'
 
 type RevokeParams = { target: string; parents?: Array<string>; signer?: EpochSigner; on?: KeyState }
 
@@ -56,13 +60,16 @@ const did = didFromInception(icp.event)
 const memberPrivateKey = new Uint8Array(32).fill(21)
 const memberKey = encodeKey({ publicKey: ed25519.getPublicKey(memberPrivateKey), alg: 'EdDSA' })
 const member: MemberEntry = {
-  did: `did:key:${memberKey}`,
+  did: memberDID(memberKey),
   key: memberKey,
   add: digestOf('the add that admitted the member'),
   lease: 1_900_000_000,
 }
 
-async function settle(prior: EventCommon, deny: Array<string> = []): Promise<SignedEvent> {
+async function settle(
+  prior: EventCommon,
+  deny: Array<string> = [],
+): Promise<SignedEvent<RotateEvent>> {
   return await createRotate({
     seed,
     profile,
@@ -429,6 +436,64 @@ describe('authoritativeLog()', () => {
 })
 
 describe('mergeLogs()', () => {
+  test.each(['mergeLogs', 'LogStore.merge'] as const)(
+    '%s: merge keeps rotations superseded by a reset so their ka still decapsulates',
+    { timeout: 30_000 },
+    async (path) => {
+      const r2 = await settle(rot.event)
+      const reset = await createReset({ seed, profile, gen: 1 })
+      const next = await settle(reset.event)
+      const key = rot.event.ka?.[0]
+      if (key === undefined) throw new Error('Missing rotation ka')
+      const sealed = xwing.encapsulate(decodeKey(key).publicKey)
+
+      for (const fullChain of [
+        [icp, rot, r2],
+        [icp, rot, r2, reset],
+      ]) {
+        const full: ControllerLog = { chain: fullChain, events: [] }
+        for (const recoveryChain of [
+          [icp, reset],
+          [icp, reset, next],
+        ]) {
+          const recovery: ControllerLog = { chain: recoveryChain, events: [] }
+          const expected = [icp, rot, r2, ...recoveryChain.slice(1)]
+          const current = (await folded(recovery)).head
+          for (const [left, right] of [
+            [full, recovery],
+            [recovery, full],
+          ] as const) {
+            if (path === 'LogStore.merge' && right !== recovery) continue
+            let merged: ControllerLog
+            if (path === 'mergeLogs') {
+              merged = await mergeLogs({ did, left, right })
+            } else {
+              const store = createMemoryLogStore()
+              await store.merge({ did, update: async () => left })
+              merged = await store.merge({
+                did,
+                update: async (seen) => {
+                  return (await authoritativeLog({ did, loaded: right, seen, context })).log
+                },
+              })
+              expect(await store.get(did)).toEqual(merged)
+            }
+            const result = await folded(merged)
+            expect(result.head.digest).toBe(current.digest)
+            expect(result.head.agreement).toEqual(current.agreement)
+            const identity = await createControllerIdentity({ seed, profile, log: merged })
+            expect(await identity.decapsulate({ enc: sealed.cipherText, key })).toEqual(
+              sealed.sharedSecret,
+            )
+            expect(result.head.agreementHistory.map(({ key }) => key)).toEqual(
+              expected.flatMap(({ event }) => event.ka ?? []),
+            )
+          }
+        }
+      }
+    },
+  )
+
   test('a chain that extends the other wins, whichever side it is on', async () => {
     const longer = { chain: [icp, rot, await settle(rot.event)], events: [] }
     const shorter = { chain: [icp, rot], events: [] }
@@ -475,8 +540,9 @@ describe('mergeLogs()', () => {
     const reset = await createReset({ seed, profile, gen: 1 })
     const lower = { chain: [icp, rot, await settle(rot.event)], events: [revA] }
     const higher = { chain: [icp, reset], events: [] }
-    expect((await mergeLogs({ did, left: lower, right: higher })).chain).toEqual(higher.chain)
-    expect((await mergeLogs({ did, left: higher, right: lower })).chain).toEqual(higher.chain)
+    const expected = [...lower.chain, reset]
+    expect((await mergeLogs({ did, left: lower, right: higher })).chain).toEqual(expected)
+    expect((await mergeLogs({ did, left: higher, right: lower })).chain).toEqual(expected)
   })
 })
 
@@ -533,15 +599,17 @@ describe('a reset re-parented onto a different prefix', async () => {
     events: [],
   }
 
+  const retained = [icp, rot, ...carried.chain.slice(1)]
+
   test('mergeLogs keeps the history carried further, in either order', async () => {
-    expect((await mergeLogs({ did, left: appended, right: carried })).chain).toEqual(carried.chain)
-    expect((await mergeLogs({ did, left: carried, right: appended })).chain).toEqual(carried.chain)
+    expect((await mergeLogs({ did, left: appended, right: carried })).chain).toEqual(retained)
+    expect((await mergeLogs({ did, left: carried, right: appended })).chain).toEqual(retained)
   })
 
   test('authoritativeLog accepts it carried further and refuses it served behind', async () => {
     expect(
       (await authoritativeLog({ did, loaded: carried, seen: appended, context })).log.chain,
-    ).toEqual(carried.chain)
+    ).toEqual(retained)
     await expect(
       async () => await authoritativeLog({ did, loaded: appended, seen: carried, context }),
     ).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
@@ -597,7 +665,7 @@ describe('pruneLog()', () => {
     }
 
     const pruned = await pruneLog({ did, input: full })
-    expect(pruned.chain).toEqual([icp, reset, genOneRot])
+    expect(pruned.chain).toEqual(fullChain)
     expect(stored(pruned)).toEqual([live, liveMember].map(digest).sort())
 
     const a = await folded(full)

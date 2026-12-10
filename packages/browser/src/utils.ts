@@ -4,7 +4,6 @@ import { toB64U } from '@sozai/codec'
 export type BrowserKeyRecord = {
   suite: 'Ed25519'
   signing: CryptoKey
-  agreementSecret: Uint8Array
   publicKey: Uint8Array
 }
 
@@ -34,7 +33,6 @@ export async function generateKeyRecord(): Promise<BrowserKeyRecord> {
 
   const seed = ed25519.utils.randomSecretKey()
   const publicKey = ed25519.getPublicKey(seed)
-  const agreementSecret = ed25519.utils.toMontgomerySecret(seed)
 
   try {
     const signing = await globalThis.crypto.subtle.importKey(
@@ -44,7 +42,7 @@ export async function generateKeyRecord(): Promise<BrowserKeyRecord> {
       false,
       ['sign'],
     )
-    return { suite: 'Ed25519', signing, agreementSecret, publicKey }
+    return { suite: 'Ed25519', signing, publicKey }
   } finally {
     seed.fill(0)
   }

@@ -1,4 +1,7 @@
-import { mutableKeyStoreConformanceCases } from '@kokuin/keystore-conformance'
+import {
+  mutableKeyStoreConformanceCases,
+  signingIdentityConformanceCases,
+} from '@kokuin/keystore-conformance'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 let mockKeyring: Record<string, string>
@@ -66,14 +69,13 @@ describe('NodeKeyStore conformance', () => {
 })
 
 describe('NodeKeyStore.provideIdentity', () => {
-  test('returns a FullIdentity and is stable across calls', async () => {
+  test('returns a SigningIdentity and is stable across calls', async () => {
     const store = new NodeKeyStore({ service: 'identity-test' })
     const first = await store.provideIdentity('user')
     const second = await store.provideIdentity('user')
     expect(first.id).toMatch(/^did:key:z/)
     expect(second.id).toBe(first.id)
     expect(typeof first.signToken).toBe('function')
-    expect(typeof first.agreeKey).toBe('function')
   })
 
   test('the sync twin agrees with the async one', async () => {
@@ -81,4 +83,13 @@ describe('NodeKeyStore.provideIdentity', () => {
     const asyncIdentity = await store.provideIdentity('user')
     expect(store.provideIdentitySync('user').id).toBe(asyncIdentity.id)
   })
+})
+
+describe('signing identity conformance', () => {
+  for (const conformanceCase of signingIdentityConformanceCases({
+    provideIdentity: (keyID) =>
+      new NodeKeyStore({ service: 'sign-only-conformance' }).provideIdentity(keyID),
+  })) {
+    test(conformanceCase.name, () => conformanceCase.run())
+  }
 })

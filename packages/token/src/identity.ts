@@ -1,6 +1,12 @@
-import { type CryptoProvider, nobleCrypto, type SignatureAlgorithmName } from '@kokuin/crypto'
+import {
+  agreementAlgorithms,
+  type CryptoProvider,
+  nobleCrypto,
+  type SignatureAlgorithmName,
+} from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
-import { ed25519, x25519 } from '@noble/curves/ed25519.js'
+import { ed25519 } from '@noble/curves/ed25519.js'
+import { randomBytes } from '@noble/hashes/utils.js'
 import { maybeYield } from '@sozai/async'
 import { concatBytes } from '@sozai/bytes'
 import { fromUTF, toB64U } from '@sozai/codec'
@@ -30,6 +36,15 @@ type BuildIdentityParams = {
 
 const tracer = createTracer('token')
 
+export type KEMKeyNotHeldErrorParams = { message?: string }
+
+export class KEMKeyNotHeldError extends Error {
+  constructor({ message = 'Unknown KEM key' }: KEMKeyNotHeldErrorParams = {}) {
+    super(message)
+    this.name = 'KEMKeyNotHeldError'
+  }
+}
+
 export type CryptoOptions = { crypto?: CryptoProvider }
 
 export type Identity = { readonly id: DIDString }
@@ -50,9 +65,6 @@ export type SigningIdentitySignTokenParams<
 export type MultiKeyIdentitySignTokenParams<
   Payload extends Record<string, unknown> = Record<string, unknown>,
 > = SigningIdentitySignTokenParams<Payload>
-export type KeyAgreementIdentityAgreeKeyParams = { ephemeralPublicKey: Uint8Array }
-export type MultiKeyIdentityAgreeKeyParams = KeyAgreementIdentityAgreeKeyParams & { kid?: string }
-
 export type SigningIdentity = Identity & {
   alg: SignatureAlgorithmName
   publicKey: Uint8Array
@@ -61,11 +73,35 @@ export type SigningIdentity = Identity & {
   ) => Promise<SignedToken<Payload>>
 }
 
-export type KeyAgreementIdentity = Identity & {
-  agreeKey({ ephemeralPublicKey }: KeyAgreementIdentityAgreeKeyParams): Promise<Uint8Array>
+export type DecapsulateParams = { enc: Uint8Array; key: string }
+
+export type KEMIdentity = Identity & {
+  decapsulate(params: DecapsulateParams): Promise<Uint8Array>
 }
 
-export type FullIdentity = SigningIdentity & KeyAgreementIdentity
+export function isKEMIdentity(value: unknown): value is KEMIdentity {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'decapsulate' in value &&
+    typeof value.decapsulate === 'function' &&
+    (!('keys' in value) ||
+      (Array.isArray(value.keys) &&
+        value.keys.some(
+          (key: unknown) =>
+            typeof key === 'object' &&
+            key !== null &&
+            'purpose' in key &&
+            key.purpose === 'kem' &&
+            'alg' in key &&
+            key.alg === 'X-Wing',
+        )))
+  )
+}
+
+export type FullIdentity = SigningIdentity
 
 export type OwnIdentity = FullIdentity & { privateKey: Uint8Array }
 
@@ -81,12 +117,8 @@ export function isSigningIdentity(identity: Identity): identity is SigningIdenti
   )
 }
 
-export function isKeyAgreementIdentity(identity: Identity): identity is KeyAgreementIdentity {
-  return 'agreeKey' in identity && typeof (identity as KeyAgreementIdentity).agreeKey === 'function'
-}
-
 export function isFullIdentity(identity: Identity): identity is FullIdentity {
-  return isSigningIdentity(identity) && isKeyAgreementIdentity(identity)
+  return isSigningIdentity(identity)
 }
 
 export function isOwnIdentity(identity: Identity): identity is OwnIdentity {
@@ -178,43 +210,10 @@ export function createSigningIdentity({
   })
 }
 
-export function createKeyAgreementIdentity(privateKey: Uint8Array): KeyAgreementIdentity {
-  const publicKey = ed25519.getPublicKey(privateKey)
-  const id = getDID({ codec: CODECS.EdDSA, publicKey })
-  const x25519Private = ed25519.utils.toMontgomerySecret(privateKey)
-
-  async function agreeKey({
-    ephemeralPublicKey,
-  }: KeyAgreementIdentityAgreeKeyParams): Promise<Uint8Array> {
-    return x25519.getSharedSecret(x25519Private, ephemeralPublicKey)
-  }
-
-  return { id, agreeKey }
-}
-
-export type CreateKeyAgreementIdentityForDIDParams = { id: DIDString; x25519PrivateKey: Uint8Array }
-
-export function createKeyAgreementIdentityForDID({
-  x25519PrivateKey,
-  id,
-}: CreateKeyAgreementIdentityForDIDParams): KeyAgreementIdentity {
-  async function agreeKey({
-    ephemeralPublicKey,
-  }: KeyAgreementIdentityAgreeKeyParams): Promise<Uint8Array> {
-    return x25519.getSharedSecret(x25519PrivateKey, ephemeralPublicKey)
-  }
-  return { id, agreeKey }
-}
-
 export type CreateFullIdentityParams = { privateKey: Uint8Array } & CryptoOptions
 
-export function createFullIdentity({
-  privateKey,
-  ...options
-}: CreateFullIdentityParams): FullIdentity {
-  const signing = createSigningIdentity({ ...options, privateKey })
-  const keyAgreement = createKeyAgreementIdentity(privateKey)
-  return { ...signing, ...keyAgreement }
+export function createFullIdentity(params: CreateFullIdentityParams): FullIdentity {
+  return createSigningIdentity(params)
 }
 
 export function randomIdentity(options: CryptoOptions = {}): OwnIdentity {
@@ -223,7 +222,7 @@ export function randomIdentity(options: CryptoOptions = {}): OwnIdentity {
 }
 
 export type KeyPurpose = 'sig' | 'kem'
-export type KeyAlg = 'EdDSA' | 'X25519'
+export type KeyAlg = 'EdDSA' | 'X-Wing'
 
 export type IdentityKeySpec = {
   purpose: KeyPurpose
@@ -244,7 +243,7 @@ export type ResolvedKey = {
   publicKey: Uint8Array
 }
 
-export type MultiKeyIdentity = {
+export type MultiKeyIdentity = KEMIdentity & {
   alg: SignatureAlgorithmName
   id: DIDString
   longForm: DIDString
@@ -255,18 +254,19 @@ export type MultiKeyIdentity = {
   signToken<Payload extends Record<string, unknown> = Record<string, unknown>>(
     params: MultiKeyIdentitySignTokenParams<Payload>,
   ): Promise<SignedToken<Payload>>
-  agreeKey({ ephemeralPublicKey, kid }: MultiKeyIdentityAgreeKeyParams): Promise<Uint8Array>
 }
 
 const CODEC_ED25519_PUB = new Uint8Array([0xed, 0x01])
-const CODEC_X25519_PUB = new Uint8Array([0xec, 0x01])
 
 function codecFor(alg: KeyAlg): Uint8Array {
   switch (alg) {
     case 'EdDSA':
       return CODEC_ED25519_PUB
-    case 'X25519':
-      return CODEC_X25519_PUB
+    case 'X-Wing': {
+      const descriptor = agreementAlgorithms.get(alg)
+      if (descriptor == null) throw new Error('Unsupported key agreement algorithm')
+      return descriptor.multicodec
+    }
   }
 }
 
@@ -274,24 +274,31 @@ function publicKeyMultibase(alg: KeyAlg, publicKey: Uint8Array): string {
   return encodeMultibase(concatBytes([codecFor(alg), publicKey]))
 }
 
-function generateKeyPair(
-  alg: KeyAlg,
-  providedPrivate?: Uint8Array,
-): { privateKey: Uint8Array; publicKey: Uint8Array } {
+type GenerateKeyPairParams = { alg: KeyAlg; providedPrivate?: Uint8Array; crypto: CryptoProvider }
+type GeneratedKeyPair = { privateKey: Uint8Array; publicKey: Uint8Array }
+
+async function generateKeyPair({
+  alg,
+  providedPrivate,
+  crypto,
+}: GenerateKeyPairParams): Promise<GeneratedKeyPair> {
   switch (alg) {
+    case 'X-Wing': {
+      const seed = new Uint8Array(providedPrivate ?? randomBytes(32))
+      const provider = crypto.xwingDeriveKeyPair == null ? nobleCrypto : crypto
+      if (provider.xwingDeriveKeyPair == null) throw new Error('X-Wing key derivation unavailable')
+      const { publicKey } = await provider.xwingDeriveKeyPair({ seed })
+      return { privateKey: seed, publicKey }
+    }
     case 'EdDSA': {
       const priv = providedPrivate ?? ed25519.utils.randomSecretKey()
       return { privateKey: priv, publicKey: ed25519.getPublicKey(priv) }
-    }
-    case 'X25519': {
-      const priv = providedPrivate ?? x25519.utils.randomSecretKey()
-      return { privateKey: priv, publicKey: x25519.getPublicKey(priv) }
     }
   }
 }
 
 function isClassical(spec: IdentityKeySpec): boolean {
-  return spec.alg === 'EdDSA' || spec.alg === 'X25519'
+  return spec.alg === 'EdDSA'
 }
 
 function chooseMethod(input: CreateIdentityInput): 'key' | 'peer:4' {
@@ -322,17 +329,25 @@ function chooseMethod(input: CreateIdentityInput): 'key' | 'peer:4' {
   return 'peer:4'
 }
 
-function resolveKeys(input: CreateIdentityInput): Array<ResolvedKey> {
-  return input.keys.map((spec, i) => {
-    const { privateKey, publicKey } = generateKeyPair(spec.alg, spec.privateKey)
-    return {
-      fragment: `#key-${i}`,
-      alg: spec.alg,
-      purpose: spec.purpose,
-      privateKey,
-      publicKey,
-    }
-  })
+async function resolveKeys(
+  input: CreateIdentityInput & CryptoOptions,
+): Promise<Array<ResolvedKey>> {
+  return Promise.all(
+    input.keys.map(async (spec, i) => {
+      const { privateKey, publicKey } = await generateKeyPair({
+        alg: spec.alg,
+        providedPrivate: spec.privateKey,
+        crypto: input.crypto ?? nobleCrypto,
+      })
+      return {
+        fragment: `#key-${i}`,
+        alg: spec.alg,
+        purpose: spec.purpose,
+        privateKey,
+        publicKey,
+      }
+    }),
+  )
 }
 
 function buildDoc(keys: Array<ResolvedKey>): DIDDoc {
@@ -364,28 +379,6 @@ function pickSigningKey(keys: Array<ResolvedKey>, kid?: string): ResolvedKey {
   const first = keys.find((k) => k.purpose === 'sig')
   if (first == null) throw new Error('No signing key in identity')
   return first
-}
-
-function pickAgreementSecret(keys: Array<ResolvedKey>, isPeer: boolean, kid?: string): Uint8Array {
-  if (kid != null) {
-    const found = keys.find((key) => key.fragment === kid)
-    if (found == null) throw new Error(`KidNotFound: ${kid}`)
-    if (found.purpose !== 'kem' || found.alg !== 'X25519') {
-      throw new Error(`Kid is not a KEM X25519 key: ${kid}`)
-    }
-    return found.privateKey
-  }
-  const kem = keys.find((key) => key.purpose === 'kem' && key.alg === 'X25519')
-  if (kem != null) {
-    return kem.privateKey
-  }
-  if (!isPeer) {
-    const sig = keys.find((key) => key.purpose === 'sig' && key.alg === 'EdDSA')
-    if (sig != null) {
-      return ed25519.utils.toMontgomerySecret(sig.privateKey)
-    }
-  }
-  throw new Error('No KEM key in identity')
 }
 
 function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams): MultiKeyIdentity {
@@ -425,7 +418,7 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     } as SignedHeader
     const fullPayload = { ...payload, iss }
     const data = `${b64uFromJSON(header)}.${b64uFromJSON(fullPayload)}`
-    if (key.alg !== 'EdDSA') throw new Error('X25519 cannot sign')
+    if (key.alg !== 'EdDSA') throw new Error('KEM keys cannot sign')
     const signingKey = new Uint8Array(key.privateKey)
     if (options.yield !== false) await maybeYield()
     return {
@@ -438,11 +431,22 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     } as SignedToken<Payload>
   }
 
-  async function agreeKey({
-    ephemeralPublicKey,
-    kid,
-  }: MultiKeyIdentityAgreeKeyParams): Promise<Uint8Array> {
-    return x25519.getSharedSecret(pickAgreementSecret(keys, isPeer, kid), ephemeralPublicKey)
+  async function decapsulate({ enc, key }: DecapsulateParams): Promise<Uint8Array> {
+    const held = keys.find(
+      (entry) =>
+        entry.purpose === 'kem' &&
+        entry.alg === 'X-Wing' &&
+        publicKeyMultibase(entry.alg, entry.publicKey) === key,
+    )
+    if (held == null) throw new KEMKeyNotHeldError()
+    const deriveProvider = crypto.xwingDeriveKeyPair == null ? nobleCrypto : crypto
+    const provider = crypto.xwingDecapsulate == null ? nobleCrypto : crypto
+    if (deriveProvider.xwingDeriveKeyPair == null || provider.xwingDecapsulate == null)
+      throw new Error('X-Wing key operations unavailable')
+    const { secretKey } = await deriveProvider.xwingDeriveKeyPair({
+      seed: new Uint8Array(held.privateKey),
+    })
+    return provider.xwingDecapsulate({ secretKey, enc })
   }
 
   return {
@@ -454,7 +458,7 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     publicKey: primarySig.publicKey,
     privateKey: primarySig.privateKey,
     signToken,
-    agreeKey,
+    decapsulate,
   }
 }
 
@@ -465,7 +469,7 @@ export async function createIdentity(
     throw new Error('createIdentity requires at least one key')
   }
   const method = chooseMethod(input)
-  const keys = resolveKeys(input)
+  const keys = await resolveKeys(input)
 
   if (method === 'key') {
     const [k] = keys

@@ -8,13 +8,13 @@ npm install @kokuin/ledger-device
 
 ## Transport timeouts
 
-`signToken()` and `agreeKey()` require explicit approval on the device. The APDU response
+`signToken()` and `exportAgreementSeed()` require explicit approval on the device. The APDU response
 only arrives once the user presses Approve, so `LedgerTransport.send()` stays pending for as
 long as the person takes to read the review screens — potentially minutes.
 
 Transports built on `@ledgerhq/hw-transport-*` have no APDU timeout by default and work as
 is. If you supply your own `LedgerTransport`, do not impose a short timeout on
-`SIGN_MESSAGE` (`0x03`) or `ECDH_X25519` (`0x04`) — a transport that gives up after a few
+`SIGN_MESSAGE` (`0x03`) or `EXPORT_KA_SEED` (`0x05`) — a transport that gives up after a few
 seconds will abort every signature before it can be approved.
 
 Rejecting a review throws `LedgerUserRejectedError` (status word `0x6985`).
@@ -42,3 +42,11 @@ Additional APIs use the same flat params convention.
 | --- | --- | --- |
 | `encodeSignMessageChunks` | `EncodeSignMessageChunksParams` | `encodeSignMessageChunks(pathBytes: Uint8Array, message: Uint8Array)` |
 | `createLedgerIdentityProvider` | `CreateLedgerIdentityProviderParams` | `createLedgerIdentityProvider(params: CreateLedgerIdentityProviderParams)` |
+
+## Agreement seed export
+
+Identities returned by `provideIdentity()` support signing only. `exportAgreementSeed({ profile, gen, seq })`
+requests the 32-byte X-Wing ka seed with `EXPORT_KA_SEED` (`0x05`). The request uses the controller's
+agreement path and the existing hardened APDU path encoding. The device must derive
+HKDF-SHA256 over the SLIP-10 private key at that path, with no salt and info `did:kokuin/v1|X-Wing`.
+The seed leaves the device; signing private keys remain on it. This requires matching firmware.

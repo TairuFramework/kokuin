@@ -28,9 +28,12 @@ export type SignatureAlgorithms = {
   maxEncodedKey: number
 }
 
+export type SplitAgreementKey = { descriptor: AgreementAlgorithmDescriptor; publicKey: Uint8Array }
+
 export type AgreementAlgorithms = {
   descriptors: ReadonlyArray<AgreementAlgorithmDescriptor>
   get(name: string): AgreementAlgorithmDescriptor | undefined
+  splitMulticodec(bytes: Uint8Array): SplitAgreementKey | null
   maxEncodedKey: number
 }
 
@@ -87,6 +90,15 @@ export function createAgreementAlgorithms(
   return {
     descriptors: entries,
     get: (name) => byName.get(name),
+    splitMulticodec(bytes) {
+      for (const descriptor of entries) {
+        if (startsWith(bytes, descriptor.multicodec)) {
+          const publicKey = bytes.subarray(descriptor.multicodec.length)
+          return publicKey.length === descriptor.publicKeyLength ? { descriptor, publicKey } : null
+        }
+      }
+      return null
+    },
     maxEncodedKey: entries.reduce((max, descriptor) => Math.max(max, descriptor.maxEncodedKey), 0),
   }
 }
@@ -115,13 +127,15 @@ export const SIGNATURE_ALGORITHM_DESCRIPTORS: ReadonlyArray<SignatureAlgorithmDe
     }),
   ])
 
+const X_WING_PRIVATE_USE_MULTICODEC = new Uint8Array([0x81, 0x80, 0xc0, 0x01])
+
 export const AGREEMENT_ALGORITHM_DESCRIPTORS: ReadonlyArray<AgreementAlgorithmDescriptor> =
   Object.freeze([
     Object.freeze({
-      name: 'X25519',
-      multicodec: new Uint8Array([0xec, 0x01]),
-      publicKeyLength: 32,
-      maxEncodedKey: 64,
+      name: 'X-Wing',
+      multicodec: X_WING_PRIVATE_USE_MULTICODEC,
+      publicKeyLength: 1216,
+      maxEncodedKey: 1668,
     }),
   ])
 

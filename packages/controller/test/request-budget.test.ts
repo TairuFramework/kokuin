@@ -19,6 +19,7 @@ import { encodeKey } from '../src/keys.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
+import { memberDID } from './member-fixture.js'
 
 const checks = vi.hoisted(() => ({ count: 0 }))
 vi.mock('../src/epoch-events.js', async (importOriginal) => {
@@ -40,7 +41,7 @@ const did = didFromInception(inception.event)
 const memberSecret = new Uint8Array(32).fill(21)
 const memberKey = encodeKey({ publicKey: ed25519.getPublicKey(memberSecret), alg: 'EdDSA' })
 const member: MemberEntry = {
-  did: `did:key:${memberKey}`,
+  did: memberDID(memberKey),
   key: memberKey,
   add: digestOf('the add that admitted the member'),
   lease: 1_900_000_000,

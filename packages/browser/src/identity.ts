@@ -1,40 +1,21 @@
-import type {
-  KeyAgreementIdentityAgreeKeyParams,
-  SigningIdentitySignTokenParams,
-} from '@kokuin/token'
+import type { SigningIdentitySignTokenParams } from '@kokuin/token'
 import {
   CODECS,
-  type FullIdentity,
   getDID,
   type SignedHeader,
   type SignedToken,
   type SigningIdentity,
 } from '@kokuin/token'
-import { x25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON } from '@sozai/json'
 
 import { type BrowserKeyRecord, getES256PublicKey, type LegacyES256Record } from './utils.js'
 
-export async function createBrowserIdentity(record: BrowserKeyRecord): Promise<FullIdentity> {
+export async function createBrowserIdentity(record: BrowserKeyRecord): Promise<SigningIdentity> {
   const alg = 'EdDSA'
   const publicKey = record.publicKey
   const id = getDID({ codec: CODECS.EdDSA, publicKey })
-
-  const agreementPublic = x25519.getPublicKey(record.agreementSecret)
-  const agreement = await globalThis.crypto.subtle.importKey(
-    'jwk',
-    {
-      kty: 'OKP',
-      crv: 'X25519',
-      d: toB64U(record.agreementSecret),
-      x: toB64U(agreementPublic),
-    },
-    { name: 'X25519' },
-    false,
-    ['deriveBits'],
-  )
 
   async function signToken<Payload extends Record<string, unknown> = Record<string, unknown>>({
     payload,
@@ -66,25 +47,7 @@ export async function createBrowserIdentity(record: BrowserKeyRecord): Promise<F
     }
   }
 
-  async function agreeKey({
-    ephemeralPublicKey,
-  }: KeyAgreementIdentityAgreeKeyParams): Promise<Uint8Array> {
-    const ephemeral = await globalThis.crypto.subtle.importKey(
-      'raw',
-      ephemeralPublicKey as BufferSource,
-      { name: 'X25519' },
-      true,
-      [],
-    )
-    const shared = await globalThis.crypto.subtle.deriveBits(
-      { name: 'X25519', public: ephemeral },
-      agreement,
-      256,
-    )
-    return new Uint8Array(shared)
-  }
-
-  return { id, alg, publicKey, signToken, agreeKey }
+  return { id, alg, publicKey, signToken }
 }
 
 const P256_N = p256.Point.Fn.ORDER

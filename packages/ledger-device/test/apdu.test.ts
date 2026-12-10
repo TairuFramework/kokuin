@@ -6,8 +6,8 @@ import {
   encodeDerivationPath,
   encodeSignMessageChunks,
   INS,
+  parseAgreementSeedResponse,
   parsePublicKeyResponse,
-  parseSharedSecretResponse,
   parseSignatureResponse,
 } from '../src/apdu.js'
 
@@ -22,11 +22,11 @@ describe('constants', () => {
     expect(CLA).toBe(0xe0)
   })
 
-  test('INS values', () => {
+  test('EXPORT_KA_SEED is 0x05', () => {
     expect(INS.GET_APP_VERSION).toBe(0x01)
     expect(INS.GET_PUBLIC_KEY).toBe(0x02)
     expect(INS.SIGN_MESSAGE).toBe(0x03)
-    expect(INS.ECDH_X25519).toBe(0x04)
+    expect(INS.EXPORT_KA_SEED).toBe(0x05)
   })
 })
 
@@ -43,6 +43,23 @@ describe('encodeDerivationPath()', () => {
 })
 
 describe('encodeSignMessageChunks()', () => {
+  test('rejects messages exceeding the firmware 8192-byte limit', () => {
+    const pathBytes = encodeDerivationPath("m/44'/876'/0'")
+    expect(() => encodeSignMessageChunks({ pathBytes, message: new Uint8Array(8193) })).toThrow(
+      /8193.*8192/,
+    )
+  })
+
+  test('accepts the firmware 8192-byte limit without losing message bytes', () => {
+    const pathBytes = encodeDerivationPath("m/44'/876'/0'")
+    const message = Uint8Array.from({ length: 8192 }, (_, index) => index % 251)
+    const chunks = encodeSignMessageChunks({ pathBytes, message })
+    const encoded = Uint8Array.from(chunks.flatMap((chunk) => Array.from(chunk.data)))
+    expect(encoded.slice(pathBytes.length)).toEqual(message)
+    expect(at(chunks, chunks.length - 1).p2).toBe(0)
+    expect(chunks.every((chunk) => chunk.data.length <= 255)).toBe(true)
+  })
+
   test('returns single chunk for small message', () => {
     const path = encodeDerivationPath("m/44'/876'/0'")
     const message = new Uint8Array(32)
@@ -83,9 +100,9 @@ describe('response parsers', () => {
     expect(sig.length).toBe(64)
   })
 
-  test('parseSharedSecretResponse() extracts 32-byte secret', () => {
+  test('parseAgreementSeedResponse() extracts 32-byte secret', () => {
     const response = new Uint8Array(32)
-    const secret = parseSharedSecretResponse(response)
+    const secret = parseAgreementSeedResponse(response)
     expect(secret.length).toBe(32)
   })
 })

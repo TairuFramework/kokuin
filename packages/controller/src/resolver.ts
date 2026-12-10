@@ -11,7 +11,7 @@ import {
   isControllerLog,
   isDigestedControllerLog,
 } from './log.js'
-import { type FoldedView, resolverOver } from './state-resolver.js'
+import { type ControllerMethodResolver, type FoldedView, resolverOver } from './state-resolver.js'
 
 const CONTEXT = 'Controller resolver'
 
@@ -22,14 +22,20 @@ export type ControllerResolverOptions = CryptoOptions & {
 
 export type ControllerResolver = DIDMethodResolver & { frozen(): DIDMethodResolver }
 
-export function createControllerResolver(options: ControllerResolverOptions): ControllerResolver {
+export type ControllerResolverWithMembers = ControllerMethodResolver & {
+  frozen(): ControllerMethodResolver
+}
+
+export function createControllerResolver(
+  options: ControllerResolverOptions,
+): ControllerResolverWithMembers {
   return createControllerResolverWithin(options)
 }
 
 export function createControllerResolverWithin(
   options: ControllerResolverOptions,
   limits?: Partial<EpochLimits>,
-): ControllerResolver {
+): ControllerResolverWithMembers {
   const { loadLog, history, crypto = nobleCrypto } = options
   const inFlight = new Map<string, Promise<FoldedView>>()
 
@@ -87,7 +93,7 @@ export function createControllerResolverWithin(
 
   return {
     ...resolverOver(loadView),
-    frozen(): DIDMethodResolver {
+    frozen(): ControllerMethodResolver {
       const views = new Map<string, Promise<FoldedView>>()
       return resolverOver(async (did) => {
         const known = views.get(did)

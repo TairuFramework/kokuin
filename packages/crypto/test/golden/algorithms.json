@@ -21,10 +21,10 @@
   ],
   "agreement": [
     {
-      "name": "X25519",
-      "multicodec": "ec01",
-      "public_key_length": 32,
-      "max_encoded_key": 64
+      "name": "X-Wing",
+      "multicodec": "8180c001",
+      "public_key_length": 1216,
+      "max_encoded_key": 1668
     }
   ]
 }

@@ -30,6 +30,7 @@ import type {
 import { createVaultCoordinator, createVaultRecords, getVaultStore } from '../src/index.js'
 import type { VaultTestDB } from './cases.js'
 import { openVaultTestDB, stamp } from './cases.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 type References = { refs: { op_hash: string; issuer_did: string } }
 const references: StoreDefinition<References, Kysely<References>> = {
@@ -319,7 +320,7 @@ test('host rollback undoes successful copy and participant writes', async () => 
 })
 
 test('replicated coordinator writes use the same transactional participant', async () => {
-  const identity = randomIdentity()
+  const identity = await createKEMRecipient()
   let counter = 100
   const coordinator = createVaultCoordinator({
     mode: 'replicated',
@@ -370,7 +371,7 @@ test('apply propagates participant failure and rolls back the copy and reference
 })
 
 test('coordinator participant failure rolls back the whole signed write', async () => {
-  const identity = randomIdentity()
+  const identity = await createKEMRecipient()
   let counter = 100
   const coordinator = createVaultCoordinator({
     mode: 'replicated',

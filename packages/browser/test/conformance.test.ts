@@ -1,4 +1,7 @@
-import { mutableKeyStoreConformanceCases } from '@kokuin/keystore-conformance'
+import {
+  mutableKeyStoreConformanceCases,
+  signingIdentityConformanceCases,
+} from '@kokuin/keystore-conformance'
 import { describe, expect, test } from 'vitest'
 
 import type { GetStore } from '../src/entry.js'
@@ -75,11 +78,10 @@ describe('BrowserKeyStore conformance', () => {
 })
 
 describe('BrowserKeyStore identities', () => {
-  test('provideIdentity yields a did:key EdDSA FullIdentity', async () => {
+  test('provideIdentity yields a did:key EdDSA SigningIdentity', async () => {
     const store = createStore()
     const identity = await store.provideIdentity('user')
     expect(identity.id).toMatch(/^did:key:z/)
-    expect(typeof identity.agreeKey).toBe('function')
     expect((await store.provideIdentity('user')).id).toBe(identity.id)
   })
 
@@ -126,4 +128,12 @@ describe('legacy ES256 records', () => {
     const record = await store.entry('legacy').provideAsync()
     expect((record as { suite?: string }).suite).toBeUndefined()
   })
+})
+
+describe('signing identity conformance', () => {
+  for (const conformanceCase of signingIdentityConformanceCases({
+    provideIdentity: (keyID) => createStore().provideIdentity(keyID),
+  })) {
+    test(conformanceCase.name, () => conformanceCase.run())
+  }
 })

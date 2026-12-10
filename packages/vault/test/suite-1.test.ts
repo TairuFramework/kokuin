@@ -1,5 +1,5 @@
-import { deriveSharedSecret } from '@kokuin/jwe'
-import { createIdentity, randomIdentity } from '@kokuin/token'
+import { encapsulateTo } from '@kokuin/jwe'
+import { createIdentity, getAgreementKey } from '@kokuin/token'
 import { fromB64, toB64 } from '@sozai/codec'
 import { createRuntime } from '@sozai/runtime'
 import { describe, expect, test } from 'vitest'
@@ -19,6 +19,7 @@ import {
   isSupportedSuite,
   SUITE_VAULT_1,
 } from '../src/suite.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 const runtime = createRuntime()
 const suite = getSuite(SUITE_VAULT_1)
@@ -26,12 +27,12 @@ const suite = getSuite(SUITE_VAULT_1)
 const KEY_ID = 'k-key-1'
 const WRAPPING_ID = 'wrap-1'
 
-function epkOf(descriptor: FactorDescriptor): string {
-  const epk = descriptor.params.epk
-  if (typeof epk !== 'string') {
-    throw new Error(`${descriptor.kind} descriptor carries no epk`)
+function encOf(descriptor: FactorDescriptor): string {
+  const enc = descriptor.params.enc
+  if (typeof enc !== 'string') {
+    throw new Error(`${descriptor.kind} descriptor carries no enc`)
   }
-  return epk
+  return enc
 }
 const ENTRY_ID = 'k-entry-1'
 
@@ -47,11 +48,11 @@ async function wrapFor(recipientDID: string, contentKey: Uint8Array, keyVersion 
 }
 
 describe('suite 1 wrapping', () => {
-  test('a content key wraps and unwraps on the recipient identity', async () => {
-    const identity = randomIdentity()
+  test('did factor wraps to a did:peer:4 and unwraps with its KEM identity', async () => {
+    const identity = await createKEMRecipient()
     const contentKey = suite.generateContentKey(runtime)
 
-    const { descriptors, iv, wrappedKey } = await wrapFor(identity.id, contentKey)
+    const { descriptors, iv, wrappedKey } = await wrapFor(identity.longForm, contentKey)
     const recovered = await suite.unwrap({
       identity,
       descriptors,
@@ -65,18 +66,65 @@ describe('suite 1 wrapping', () => {
     expect(recovered).toEqual(contentKey)
   })
 
-  test('sender and recipient derive identical factor secret bytes', async () => {
-    const identity = randomIdentity()
-    const { sharedSecret, ephemeralPublicKey } = deriveSharedSecret(identity.id)
+  test('descriptor carries recipient, key and enc', async () => {
+    const identity = await createKEMRecipient()
+    const { descriptors } = await wrapFor(identity.longForm, suite.generateContentKey(runtime))
+    const descriptor = descriptors[0]
+    expect(descriptor).toEqual({
+      kind: 'did',
+      params: {
+        recipient: identity.longForm,
+        key: getAgreementKey(identity.doc)?.encoded,
+        enc: expect.any(String),
+      },
+    })
+    if (descriptor == null) throw new Error('missing descriptor')
+    const enc = fromB64(encOf(descriptor))
+    expect(encOf(descriptor)).toBe(toB64(enc))
+    expect(fromB64(encOf(descriptor))).toHaveLength(1120)
+  })
 
-    expect(await identity.agreeKey({ ephemeralPublicKey })).toEqual(sharedSecret)
+  test.each(['key', 'enc'])('changing params.%s fails unwrap through AAD', async (field) => {
+    const identity = await createKEMRecipient()
+    const wrapped = await wrapFor(identity.longForm, suite.generateContentKey(runtime))
+    const descriptor = wrapped.descriptors[0]
+    if (descriptor == null) throw new Error('missing descriptor')
+    const secret = await identity.decapsulate({
+      enc: fromB64(encOf(descriptor)),
+      key: String(descriptor.params.key),
+    })
+    await expect(
+      suite.unwrap({
+        ...wrapped,
+        identity: { id: identity.id, decapsulate: async () => secret },
+        descriptors: [
+          {
+            ...descriptor,
+            params: {
+              ...descriptor.params,
+              [field]: field === 'enc' ? toB64(new Uint8Array(1120)) : 'altered-key',
+            },
+          },
+        ],
+        wrappingID: WRAPPING_ID,
+        keyID: KEY_ID,
+        keyVersion: 1,
+      }),
+    ).rejects.toThrow(VaultSecretRejected)
+  })
+
+  test('sender and recipient derive identical factor secret bytes', async () => {
+    const identity = await createKEMRecipient()
+    const { sharedSecret, enc, key } = await encapsulateTo({ recipient: identity.longForm })
+
+    expect(await identity.decapsulate({ enc, key })).toEqual(sharedSecret)
     expect(sharedSecret).toHaveLength(32)
   })
 
-  test('a tampered epk does not open the wrapping', async () => {
-    const identity = randomIdentity()
+  test('a tampered enc does not open the wrapping', async () => {
+    const identity = await createKEMRecipient()
     const { descriptors, iv, wrappedKey } = await wrapFor(
-      identity.id,
+      identity.longForm,
       suite.generateContentKey(runtime),
     )
 
@@ -84,10 +132,10 @@ describe('suite 1 wrapping', () => {
     if (descriptor == null) {
       throw new Error('wrap produced no descriptor')
     }
-    const bytes = fromB64(epkOf(descriptor))
+    const bytes = fromB64(encOf(descriptor))
     bytes[0] = (bytes[0] ?? 0) ^ 0x01
     const tampered: Array<FactorDescriptor> = [
-      { ...descriptor, params: { ...descriptor.params, epk: toB64(bytes) } },
+      { ...descriptor, params: { ...descriptor.params, enc: toB64(bytes) } },
     ]
 
     await expect(
@@ -107,7 +155,7 @@ describe('suite 1 wrapping', () => {
     const identity = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
     const contentKey = suite.generateContentKey(runtime)
@@ -130,7 +178,7 @@ describe('suite 1 wrapping', () => {
     const identity = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
 
@@ -151,11 +199,11 @@ describe('suite 1 wrapping', () => {
   })
 
   test('a wrapping made for A does not open for B', async () => {
-    const alice = randomIdentity()
-    const bob = randomIdentity()
+    const alice = await createKEMRecipient()
+    const bob = await createKEMRecipient()
     const contentKey = suite.generateContentKey(runtime)
 
-    const { descriptors, iv, wrappedKey } = await wrapFor(alice.id, contentKey)
+    const { descriptors, iv, wrappedKey } = await wrapFor(alice.longForm, contentKey)
 
     await expect(
       suite.unwrap({
@@ -171,9 +219,9 @@ describe('suite 1 wrapping', () => {
   })
 
   test('a device with no decrypting identity reports the missing factor by name', async () => {
-    const identity = randomIdentity()
+    const identity = await createKEMRecipient()
     const { descriptors, iv, wrappedKey } = await wrapFor(
-      identity.id,
+      identity.longForm,
       suite.generateContentKey(runtime),
     )
 
@@ -192,9 +240,9 @@ describe('suite 1 wrapping', () => {
 
   describe('the AAD binds the factor descriptors', () => {
     test('unauthenticated descriptor editing yields VaultSecretRejected', async () => {
-      const identity = randomIdentity()
+      const identity = await createKEMRecipient()
       const { descriptors, iv, wrappedKey } = await wrapFor(
-        identity.id,
+        identity.longForm,
         suite.generateContentKey(runtime),
       )
 
@@ -219,9 +267,9 @@ describe('suite 1 wrapping', () => {
     })
 
     test('a wrapping does not open under a different wrapping id', async () => {
-      const identity = randomIdentity()
+      const identity = await createKEMRecipient()
       const { descriptors, iv, wrappedKey } = await wrapFor(
-        identity.id,
+        identity.longForm,
         suite.generateContentKey(runtime),
       )
 
@@ -241,13 +289,13 @@ describe('suite 1 wrapping', () => {
 
   describe('the KEK concatenates factor secrets in order', () => {
     test('reordering the descriptors fails', async () => {
-      const identity = randomIdentity()
+      const identity = await createKEMRecipient()
       const wrapped = await suite.wrap({
         runtime,
         contentKey: suite.generateContentKey(runtime),
         factors: [
-          { kind: 'did', recipientDID: identity.id },
-          { kind: 'did', recipientDID: identity.id },
+          { kind: 'did', recipientDID: identity.longForm },
+          { kind: 'did', recipientDID: identity.longForm },
         ],
         wrappingID: WRAPPING_ID,
         keyID: KEY_ID,
@@ -271,9 +319,9 @@ describe('suite 1 wrapping', () => {
 
   describe('info binds the key version', () => {
     test('a wrapping at version N does not open at version N+1', async () => {
-      const identity = randomIdentity()
+      const identity = await createKEMRecipient()
       const { descriptors, iv, wrappedKey } = await wrapFor(
-        identity.id,
+        identity.longForm,
         suite.generateContentKey(runtime),
         1,
       )
@@ -292,9 +340,9 @@ describe('suite 1 wrapping', () => {
     })
 
     test('a wrapping does not open under a different key id', async () => {
-      const identity = randomIdentity()
+      const identity = await createKEMRecipient()
       const { descriptors, iv, wrappedKey } = await wrapFor(
-        identity.id,
+        identity.longForm,
         suite.generateContentKey(runtime),
       )
 
@@ -395,13 +443,13 @@ describe('suite 1 passphrase and pin factors', () => {
   })
 
   test('a did and a pin factor are an AND: both are required', async () => {
-    const identity = randomIdentity()
+    const identity = await createKEMRecipient()
     const contentKey = suite.generateContentKey(runtime)
     const { descriptors, iv, wrappedKey } = await suite.wrap({
       runtime,
       contentKey,
       factors: [
-        { kind: 'did', recipientDID: identity.id },
+        { kind: 'did', recipientDID: identity.longForm },
         { kind: 'pin', input: pinInput, cost: testCost },
       ],
       wrappingID: WRAPPING_ID,
@@ -656,9 +704,9 @@ describe('suite 1 attributes an unwrap failure', () => {
   const pinInput = new TextEncoder().encode('1234')
 
   test('a did-only authentication failure is an unclassified secret rejection', async () => {
-    const identity = randomIdentity()
+    const identity = await createKEMRecipient()
     const { descriptors, iv, wrappedKey } = await wrapFor(
-      identity.id,
+      identity.longForm,
       suite.generateContentKey(runtime),
     )
 
@@ -675,11 +723,11 @@ describe('suite 1 attributes an unwrap failure', () => {
     ).rejects.toThrow(VaultSecretRejected)
   })
 
-  test('a wrapping addressed to another identity is not distinguishable here', async () => {
-    const alice = randomIdentity()
-    const bob = randomIdentity()
+  test('a wrapping addressed to another identity refuses its unknown KEM key', async () => {
+    const alice = await createKEMRecipient()
+    const bob = await createKEMRecipient()
     const { descriptors, iv, wrappedKey } = await wrapFor(
-      alice.id,
+      alice.longForm,
       suite.generateContentKey(runtime),
     )
 
@@ -726,12 +774,12 @@ describe('suite 1 attributes an unwrap failure', () => {
   })
 
   test('a correct pin against an edited did descriptor still reports the pin', async () => {
-    const identity = randomIdentity()
+    const identity = await createKEMRecipient()
     const { descriptors, iv, wrappedKey } = await suite.wrap({
       runtime,
       contentKey: suite.generateContentKey(runtime),
       factors: [
-        { kind: 'did', recipientDID: identity.id },
+        { kind: 'did', recipientDID: identity.longForm },
         { kind: 'pin', input: pinInput, cost: testCost },
       ],
       wrappingID: WRAPPING_ID,

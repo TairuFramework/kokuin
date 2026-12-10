@@ -20,6 +20,7 @@ import {
   SNAPSHOT_MEMBER_DID_MISMATCH,
   SNAPSHOT_MEMBER_KEY_IS_ROOT,
 } from '../src/members.js'
+import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
 const icp = await createInception({ seed, profile: 0 })
@@ -32,7 +33,7 @@ const key = encodeKey({
   }).publicKey,
   alg: 'EdDSA',
 })
-const entry: MemberEntry = { did: `did:key:${key}`, key, add: 'old-add', lease: 100 }
+const entry: MemberEntry = { did: memberDID(key), key, add: 'old-add', lease: 100 }
 async function folded(members: Array<MemberEntry>, removed: unknown) {
   const rot = await createRotate({
     seed,
@@ -151,7 +152,7 @@ describe('snapshot removed incarnations', () => {
       [[], [entry, entry]],
       [[], {}],
       [[], [{ ...entry, lease: -1 }]],
-      [[], [{ ...entry, key: encodeKey({ publicKey: new Uint8Array(32), alg: 'X25519' }) }]],
+      [[], [{ ...entry, key: encodeKey({ publicKey: new Uint8Array(32), alg: 'X-Wing' }) }]],
     ] as Array<[Array<MemberEntry>, unknown]>) {
       expect(await folded(members, removed)).toMatchObject({
         ok: false,

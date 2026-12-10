@@ -1,12 +1,12 @@
 import { encodeMultibase } from '@kokuin/token'
-import { x25519 } from '@noble/curves/ed25519.js'
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import { describe, expect, test } from 'vitest'
 
 import { decodeKey, encodeKey, tryDecodeKey } from '../src/keys.js'
 
 describe('tagged key encoding', () => {
   const ed = new Uint8Array(32).fill(7)
-  const x = x25519.getPublicKey(new Uint8Array(32).fill(9))
+  const x = xwing.keygen(new Uint8Array(32).fill(9)).publicKey
 
   test('round-trips an Ed25519 key with its algorithm', () => {
     expect(decodeKey(encodeKey({ publicKey: ed, alg: 'EdDSA' }))).toEqual({
@@ -15,16 +15,16 @@ describe('tagged key encoding', () => {
     })
   })
 
-  test('round-trips an X25519 key with its algorithm', () => {
-    expect(decodeKey(encodeKey({ publicKey: x, alg: 'X25519' }))).toEqual({
-      alg: 'X25519',
+  test('round-trips an X-Wing key with its algorithm', () => {
+    expect(decodeKey(encodeKey({ publicKey: x, alg: 'X-Wing' }))).toEqual({
+      alg: 'X-Wing',
       publicKey: x,
     })
   })
 
   test('the same bytes under two algorithms encode differently', () => {
     expect(encodeKey({ publicKey: ed, alg: 'EdDSA' })).not.toBe(
-      encodeKey({ publicKey: ed, alg: 'X25519' }),
+      encodeKey({ publicKey: ed, alg: 'X-Wing' }),
     )
   })
 

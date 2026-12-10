@@ -167,7 +167,7 @@ fn checks_did_key_lengths_per_algorithm() {
 #[test]
 fn agreement_algorithm_identity_uses_name() {
     static SAME_NAME: AgreementDescriptor = AgreementDescriptor {
-        name: "X25519",
+        name: "X-Wing",
         multicodec: &[0xff],
         public_key_length: 99,
         max_encoded_key: 120,
@@ -176,10 +176,49 @@ fn agreement_algorithm_identity_uses_name() {
         name: "X-TEST",
         ..SAME_NAME
     };
-    let first = AgreementAlgorithm::X25519;
+    let first = AgreementAlgorithm::X_WING;
     let second = AgreementAlgorithm::new(&SAME_NAME);
     assert_eq!(first, second);
     assert_ne!(first, AgreementAlgorithm::new(&OTHER_NAME));
     assert_eq!(HashSet::from([first, second]).len(), 1);
-    assert_eq!(format!("{first:?}"), "X25519");
+    assert_eq!(format!("{first:?}"), "X-Wing");
+}
+
+#[test]
+fn enforces_each_codec_cap_in_a_mixed_registry() {
+    static CAPPED_ED25519: std::sync::LazyLock<kokuin_crypto::SignatureDescriptor> =
+        std::sync::LazyLock::new(|| kokuin_crypto::SignatureDescriptor {
+            max_encoded_key: 40,
+            ..*Algorithm::Ed25519.descriptor()
+        });
+    let capped = Algorithm::new(&CAPPED_ED25519);
+    let algorithms = [capped, TEST];
+    let public_key = [1; 32];
+    let did = did_key::encode(capped, &public_key).unwrap();
+    assert_eq!(
+        did_key::decode_in(&algorithms, &did)
+            .unwrap_err()
+            .to_string(),
+        "Invalid DID format: key too large"
+    );
+    let encoded =
+        multibase::encode(&[capped.descriptor().multicodec, &public_key].concat()).unwrap();
+    let forms = peer4::encode(&json!({
+        "verificationMethod": [{"id": "#sig", "type": "Multikey", "publicKeyMultibase": encoded}],
+        "authentication": ["#sig"]
+    }))
+    .unwrap();
+    assert_eq!(
+        resolve_issuer(
+            &forms.long_form,
+            &ResolveIssuerHeader::default(),
+            &ResolveIssuerParams {
+                algorithms: Some(&algorithms),
+                ..Default::default()
+            }
+        )
+        .unwrap_err()
+        .to_string(),
+        "Invalid verification method: key too large"
+    );
 }

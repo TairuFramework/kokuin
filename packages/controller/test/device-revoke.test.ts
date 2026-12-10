@@ -15,6 +15,7 @@ import {
   type SignedEvent,
   type StateSnapshot,
 } from '../src/index.js'
+import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(1)
 const profile = 0
@@ -212,7 +213,7 @@ describe('createDeviceRevoke()', () => {
       .k[0]
     if (memberKey == null) throw new Error('Missing member key')
     const member: MemberEntry = {
-      did: `did:key:${memberKey}`,
+      did: memberDID(memberKey),
       key: memberKey,
       add: digestOf({ member: memberKey }),
       lease: 1_900_000_000,

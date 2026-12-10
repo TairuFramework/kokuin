@@ -11,7 +11,8 @@ typedef enum {
     REQ_NONE = 0,
     REQ_GET_PUBLIC_KEY,
     REQ_SIGN_MESSAGE,
-    REQ_ECDH_X25519,
+    REQ_EXPORT_KA_SEED,
+    REQ_SIGN_MESSAGE_REVIEW,
 } request_type_e;
 
 /**
@@ -31,9 +32,4 @@ typedef struct {
     // SHA-256 digest of the message, shown to the user during the sign review
     uint8_t message_digest[32];
 
-    // Ephemeral public key for ECDH
-    uint8_t ephemeral_pubkey[X25519_SECRET_LEN];
-
-    // SHA-256 digest of the peer's ephemeral key, shown during the ECDH review
-    uint8_t peer_key_digest[32];
 } global_ctx_t;

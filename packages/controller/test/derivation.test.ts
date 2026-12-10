@@ -1,3 +1,7 @@
+import { hkdf } from '@noble/hashes/hkdf.js'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
+import HDKey from 'micro-key-producer/slip10.js'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -107,14 +111,14 @@ describe('deriveKeyPair()', () => {
     ).toThrow(/Unsupported/)
   })
 
-  test('derives a 32-byte x25519 keypair', () => {
+  test('derives an X-Wing keypair', () => {
     const { privateKey, publicKey } = deriveKeyPair({
       seed,
       path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'X25519',
+      alg: 'X-Wing',
     })
     expect(privateKey.length).toBe(32)
-    expect(publicKey.length).toBe(32)
+    expect(publicKey.length).toBe(1216)
   })
 
   test('the agreement key at a position is unrelated to the authority key at the same position', () => {
@@ -126,8 +130,24 @@ describe('deriveKeyPair()', () => {
     const agreement = deriveKeyPair({
       seed,
       path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'X25519',
+      alg: 'X-Wing',
     })
     expect(agreement.privateKey).not.toEqual(authority.privateKey)
   })
+})
+
+test('X-Wing ka seed is HKDF-SHA256 of the agreement node with info did:kokuin/v1|X-Wing', () => {
+  const path = agreementPath({ profile: 3, gen: 1, seq: 7 })
+  const node = HDKey.fromMasterSeed(seed).derive(path)
+  const expected = hkdf(
+    sha256,
+    node.privateKey,
+    undefined,
+    new TextEncoder().encode('did:kokuin/v1|X-Wing'),
+    32,
+  )
+  const pair = deriveKeyPair({ seed, path, alg: 'X-Wing' })
+  expect(pair.privateKey).toEqual(expected)
+  expect(pair.publicKey).toEqual(xwing.keygen(expected).publicKey)
+  expect(pair.publicKey).toHaveLength(1216)
 })

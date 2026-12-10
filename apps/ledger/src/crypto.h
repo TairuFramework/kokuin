@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "os.h"
@@ -37,3 +38,5 @@ int derive_ed25519_keys(const uint32_t *path, uint8_t path_len,
  * @param[out] out  32-byte SHA-256 digest.
  */
 void digest_sha256(const uint8_t *in, size_t len, uint8_t out[32]);
+
+bool is_signing_path(const uint32_t *path, uint8_t path_len);

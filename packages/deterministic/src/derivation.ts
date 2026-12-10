@@ -25,16 +25,31 @@ export function resolveDerivationPath({
   basePath = DEFAULT_BASE_PATH,
   keyID,
 }: ResolveDerivationPathParams): string {
+  let path: string
   if (keyID.startsWith('m/') || keyID === 'm') {
-    assertHardened(keyID)
-    return keyID
+    path = keyID
+  } else if (INDEX_RE.test(keyID)) {
+    path = `m/${basePath}/${keyID}'`
+  } else {
+    throw new Error(`Invalid keyID: "${keyID}" — expected a numeric index or full derivation path`)
   }
-  if (INDEX_RE.test(keyID)) {
-    const path = `m/${basePath}/${keyID}'`
-    assertHardened(path)
-    return path
+  assertHardened(path)
+  const segments =
+    path === 'm'
+      ? []
+      : path
+          .slice(2)
+          .split('/')
+          .map((segment) => Number(segment.slice(0, -1)))
+  if (
+    segments.length === 0 ||
+    (segments[0] === 44 &&
+      (segments.length === 1 ||
+        (segments[1] === 876 && (segments.length === 2 || segments[2] === 0 || segments[2] === 1))))
+  ) {
+    throw new Error(`Derivation path "${path}" is reserved for controller derivation`)
   }
-  throw new Error(`Invalid keyID: "${keyID}" — expected a numeric index or full derivation path`)
+  return path
 }
 
 export type DerivePrivateKeyParams = { seed: Uint8Array; path: string }
@@ -44,5 +59,5 @@ export function derivePrivateKey({ path, seed }: DerivePrivateKeyParams): Uint8A
   if (path === 'm') {
     return root.privateKey
   }
-  return root.derive(path).privateKey
+  return root.derive(path.replaceAll('h', "'")).privateKey
 }

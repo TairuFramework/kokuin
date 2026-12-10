@@ -21,6 +21,7 @@ export type ResolvedHistoricMember = ResolvedMember & { removed: boolean }
 export type AgreementAlgorithm = AgreementAlgorithmName
 
 export type ResolvedAgreementKey = {
+  encoded: string
   alg: AgreementAlgorithm
   publicKey: Uint8Array
 }

@@ -1,21 +1,27 @@
-import { isFullIdentity } from '@kokuin/token'
-import { describe, expect, test } from 'vitest'
+import { nobleCrypto } from '@kokuin/crypto'
+import { isKEMIdentity, KEMKeyNotHeldError } from '@kokuin/token'
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
+import { describe, expect, test, vi } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
 import { agreementPath, authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
 import { createRevoke } from '../src/epoch-events.js'
 import {
   createInception,
+  createReset,
   createRotate,
   didFromInception,
   type InceptionEvent,
+  keyTarget,
+  type RotateEvent,
   type SignedEvent,
   signEvent,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createControllerIdentity } from '../src/identity.js'
 import { encodeKey } from '../src/keys.js'
-import type { ControllerLog } from '../src/log.js'
+import { type ControllerLog, pruneLog } from '../src/log.js'
+import { createControllerResolver } from '../src/resolver.js'
 import { buildTwoKeyLog } from './two-key-log.js'
 
 const seed = new Uint8Array(32).fill(7)
@@ -340,7 +346,7 @@ describe('createControllerIdentity() kid', () => {
   })
 })
 
-describe('controller identity is a FullIdentity', () => {
+describe('controller identity is a KEMIdentity', () => {
   test('the seed path yields signing and key agreement bound to the controller DID', async () => {
     const seed = new Uint8Array(32).fill(11)
     const profile = 0
@@ -354,7 +360,7 @@ describe('controller identity is a FullIdentity', () => {
     })
 
     expect(identity.id).toBe(did)
-    expect(isFullIdentity(identity)).toBe(true)
+    expect(isKEMIdentity(identity)).toBe(true)
     const token = await identity.signToken({ payload: { sub: 'x' } })
     expect(token.header.kid).toBe(`#${inception.event.k[0]}`)
   })
@@ -376,7 +382,7 @@ describe('controller identity is a FullIdentity', () => {
     const foreignAgreement = deriveKeyPair({
       seed: new Uint8Array(32).fill(13),
       path: agreementPath({ profile, gen: 0, seq: 0 }),
-      alg: 'X25519',
+      alg: 'X-Wing',
     })
     const event: InceptionEvent = {
       v: 1,
@@ -385,7 +391,7 @@ describe('controller identity is a FullIdentity', () => {
       s: 0,
       crit: true,
       k: [encodeKey({ publicKey: current.publicKey, alg: 'EdDSA' })],
-      ka: [encodeKey({ publicKey: foreignAgreement.publicKey, alg: 'X25519' })],
+      ka: [encodeKey({ publicKey: foreignAgreement.publicKey, alg: 'X-Wing' })],
       n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'EdDSA' }))],
       kt: 1,
       nt: 1,
@@ -404,4 +410,167 @@ describe('controller identity is a FullIdentity', () => {
       })
     }).rejects.toThrow(/agreement key is not one of the current agreement keys/)
   })
+})
+
+test('decapsulates a ka from an earlier rotation and an earlier reset generation', async () => {
+  const inception = await createInception({ seed, profile: 0 })
+  const did = didFromInception(inception.event)
+  const key = inception.event.ka[0]
+  if (key === undefined) throw new Error('Missing ka')
+  const chain: Array<SignedEvent<InceptionEvent | RotateEvent>> = [inception]
+  const prior = inception.event
+  const first = deriveKeyPair({
+    seed,
+    path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
+    alg: 'X-Wing',
+  })
+  const sealed = xwing.encapsulate(first.publicKey)
+  const rotate = await createRotate({
+    seed,
+    profile: 0,
+    did,
+    prior,
+    snapshot: { members: [], deny: [] },
+  })
+  chain.push(rotate)
+  const second = await createRotate({
+    seed,
+    profile: 0,
+    did,
+    prior: rotate.event,
+    snapshot: { members: [], deny: [] },
+  })
+  chain.push(second, await createReset({ seed, profile: 0, gen: 1 }))
+  const identity = await createControllerIdentity({ seed, profile: 0, log: { chain, events: [] } })
+  expect(isKEMIdentity(identity)).toBe(true)
+  if (!isKEMIdentity(identity)) throw new Error('Expected KEM identity')
+  expect(await identity.decapsulate({ enc: sealed.cipherText, key })).toEqual(sealed.sharedSecret)
+  const folded = await foldLog({ did, input: { chain, events: [] } })
+  if (!folded.ok) throw new Error('Invalid log')
+  expect(folded.head.agreementHistory).toEqual(
+    chain.map(({ event }, index) => ({
+      keyGen: index === 3 ? 1 : 0,
+      keySeq: index === 3 ? 0 : index,
+      key: event.ka[0],
+    })),
+  )
+})
+
+test('refuses a key the log never published', async () => {
+  const inception = await createInception({ seed, profile: 0 })
+  const identity = await createControllerIdentity({
+    seed,
+    profile: 0,
+    log: { chain: [inception], events: [] },
+  })
+  if (!isKEMIdentity(identity)) throw new Error('Expected KEM identity')
+  const pair = deriveKeyPair({
+    seed,
+    path: agreementPath({ profile: 0, gen: 0, seq: 1 }),
+    alg: 'X-Wing',
+  })
+  const sealed = xwing.encapsulate(pair.publicKey)
+  await expect(
+    identity.decapsulate({
+      enc: sealed.cipherText,
+      key: encodeKey({ alg: 'X-Wing', publicKey: pair.publicKey }),
+    }),
+  ).rejects.toBeInstanceOf(KEMKeyNotHeldError)
+})
+
+test('decapsulates with a denied ka', async () => {
+  const inception = await createInception({ seed, profile: 0 })
+  const did = didFromInception(inception.event)
+  const key = inception.event.ka[0]
+  if (key === undefined) throw new Error('Missing ka')
+  const rotate = await createRotate({
+    seed,
+    profile: 0,
+    did,
+    prior: inception.event,
+    snapshot: { members: [], deny: [keyTarget(key)] },
+  })
+  const log: ControllerLog = { chain: [inception, rotate], events: [] }
+  const folded = await foldLog({ did, input: log })
+  if (!folded.ok) throw new Error('Invalid log')
+  expect(folded.head.deny.has(keyTarget(key))).toBe(true)
+  const pair = deriveKeyPair({
+    seed,
+    path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
+    alg: 'X-Wing',
+  })
+  const sealed = xwing.encapsulate(pair.publicKey)
+  const resolver = createControllerResolver({ loadLog: async () => log })
+  const keys = await resolver.resolveAgreementKey?.(did)
+  expect(keys?.map(({ encoded }) => encoded)).toEqual(rotate.event.ka)
+  const identity = await createControllerIdentity({ seed, profile: 0, log })
+  expect(await identity.decapsulate({ enc: sealed.cipherText, key })).toEqual(sealed.sharedSecret)
+})
+
+test('uses provider X-Wing operations for historical decapsulation after pruning', async () => {
+  const inception = await createInception({ seed, profile: 0 })
+  const did = didFromInception(inception.event)
+  const rotate = await createRotate({
+    seed,
+    profile: 0,
+    did,
+    prior: inception.event,
+    snapshot: { members: [], deny: [] },
+  })
+  const reset = await createReset({ seed, profile: 0, gen: 1 })
+  const key = rotate.event.ka[0]
+  if (key === undefined) throw new Error('Missing ka')
+  const pair = deriveKeyPair({
+    seed,
+    path: agreementPath({ profile: 0, gen: 0, seq: 1 }),
+    alg: 'X-Wing',
+  })
+  const sealed = xwing.encapsulate(pair.publicKey)
+  const xwingDeriveKeyPair = vi.fn(async ({ seed }: { seed: Uint8Array }) => xwing.keygen(seed))
+  const xwingDecapsulate = vi.fn(
+    async ({ enc, secretKey }: { enc: Uint8Array; secretKey: Uint8Array }) =>
+      xwing.decapsulate(enc, secretKey),
+  )
+  const crypto = { ...nobleCrypto, xwingDeriveKeyPair, xwingDecapsulate }
+  const log = await pruneLog({ did, input: { chain: [inception, rotate, reset], events: [] } })
+  const identity = await createControllerIdentity({ seed, profile: 0, log, crypto })
+  expect(await identity.decapsulate({ enc: sealed.cipherText, key })).toEqual(sealed.sharedSecret)
+  expect(xwingDeriveKeyPair).toHaveBeenCalledExactlyOnceWith({ seed: pair.privateKey })
+  expect(xwingDecapsulate).toHaveBeenCalledExactlyOnceWith({
+    enc: sealed.cipherText,
+    secretKey: pair.privateKey,
+  })
+})
+
+test('refuses historical published keys that do not match the seed-derived public key', async () => {
+  const original = await createInception({ seed, profile: 0 })
+  const foreign = xwing.keygen(new Uint8Array(32).fill(99))
+  const key = encodeKey({ alg: 'X-Wing', publicKey: foreign.publicKey })
+  const event = { ...original.event, ka: [key] }
+  const authority = deriveKeyPair({
+    seed,
+    path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
+    alg: 'EdDSA',
+  })
+  const inception = {
+    event,
+    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority.privateKey }]),
+  }
+  const did = didFromInception(event)
+  const rotate = await createRotate({
+    seed,
+    profile: 0,
+    did,
+    prior: event,
+    snapshot: { members: [], deny: [] },
+  })
+  const identity = await createControllerIdentity({
+    seed,
+    profile: 0,
+    log: { chain: [inception, rotate], events: [] },
+  })
+  const sealed = xwing.encapsulate(foreign.publicKey)
+  await expect(identity.decapsulate({ enc: sealed.cipherText, key })).rejects.toThrow(
+    /does not match published key/,
+  )
 })

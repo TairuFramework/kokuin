@@ -1,4 +1,7 @@
-import { mutableKeyStoreConformanceCases } from '@kokuin/keystore-conformance'
+import {
+  mutableKeyStoreConformanceCases,
+  signingIdentityConformanceCases,
+} from '@kokuin/keystore-conformance'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 let secureStore: Record<string, string>
@@ -72,7 +75,7 @@ describe('ExpoKeyStore', () => {
     },
   )
 
-  test('provideIdentity returns a stable FullIdentity', async () => {
+  test('provideIdentity returns a stable SigningIdentity', async () => {
     const store = new ExpoKeyStore()
     const identity = await store.provideIdentity('user')
     expect(identity.id).toMatch(/^did:key:z/)
@@ -90,4 +93,12 @@ describe('corrupt credentials', () => {
     secureStore.user = 'AAAAAAAAAAA='
     await expect(new ExpoKeyStore().provideIdentity('user')).rejects.toThrow()
   })
+})
+
+describe('signing identity conformance', () => {
+  for (const conformanceCase of signingIdentityConformanceCases({
+    provideIdentity: (keyID) => new ExpoKeyStore().provideIdentity(keyID),
+  })) {
+    test(conformanceCase.name, () => conformanceCase.run())
+  }
 })

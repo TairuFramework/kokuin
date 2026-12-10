@@ -132,7 +132,7 @@ describe('verifyInception()', () => {
     expect(await verifyInception({ signed: tampered, did })).toBe(false)
   })
 
-  test('rejects an inception whose ka holds a key that is not X25519-tagged', async () => {
+  test('rejects an inception whose ka holds a key that is not X-Wing-tagged', async () => {
     const { event } = await createInception({ seed: seedA, profile: 0 })
     const signingKey = event.k[0]
     if (signingKey === undefined) throw new Error('expected a signing key')
@@ -162,16 +162,16 @@ describe('verifyInception()', () => {
     expect(await verifyInception({ signed: tampered, did })).toBe(false)
   })
 
-  test('rejects an inception whose k holds an X25519-tagged key rather than EdDSA', async () => {
+  test('rejects an inception whose k holds an X-Wing-tagged key rather than EdDSA', async () => {
     const { event } = await createInception({ seed: seedA, profile: 0 })
     const current = deriveKeyPair({
       seed: seedA,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'X-Wing',
     })
     const { did, ...tampered } = await resign({
       ...event,
-      k: [encodeKey({ publicKey: current.publicKey, alg: 'X25519' })],
+      k: [encodeKey({ publicKey: current.publicKey, alg: 'X-Wing' })],
     })
     expect(await verifyInception({ signed: tampered, did })).toBe(false)
   })

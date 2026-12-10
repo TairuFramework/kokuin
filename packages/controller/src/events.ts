@@ -108,7 +108,7 @@ export function isKeyList(value: unknown): value is Array<string> {
 }
 
 function verifyAgreementKeys(ka: Array<string>): boolean {
-  if (!isKeyList(ka) || ka.length === 0) {
+  if (!isKeyList(ka) || ka.length !== 1) {
     return false
   }
   for (const entry of ka) {
@@ -206,7 +206,7 @@ function inceptionEvent(seed: Uint8Array, profile: number): InceptionEvent {
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen: 0, seq: 0 }),
-    alg: 'X25519',
+    alg: 'X-Wing',
   })
 
   return {
@@ -216,7 +216,7 @@ function inceptionEvent(seed: Uint8Array, profile: number): InceptionEvent {
     s: 0,
     crit: true,
     k: [encodeKey({ publicKey: current.publicKey, alg: 'EdDSA' })],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X25519' })],
+    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
     n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'EdDSA' }))],
     kt: 1,
     nt: 1,
@@ -352,7 +352,7 @@ export async function createRotate({
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen, seq }),
-    alg: 'X25519',
+    alg: 'X-Wing',
   })
 
   if (root && committed != null) {
@@ -374,7 +374,7 @@ export async function createRotate({
     p: digestOf(prior),
     crit: true,
     k: [encodeKey({ publicKey: current.publicKey, alg: 'EdDSA' })],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X25519' })],
+    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
     n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'EdDSA' }))],
     kt: 1,
     nt: 1,
@@ -459,7 +459,7 @@ export async function createReset({
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen, seq: 0 }),
-    alg: 'X25519',
+    alg: 'X-Wing',
   })
 
   const event: RotateEvent = {
@@ -471,7 +471,7 @@ export async function createReset({
     p: digestOf(inception),
     crit: true,
     k: [encodeKey({ publicKey: current.publicKey, alg: 'EdDSA' })],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X25519' })],
+    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
     n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'EdDSA' }))],
     kt: 1,
     nt: 1,

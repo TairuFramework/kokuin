@@ -87,3 +87,12 @@ int derive_ed25519_keys(const uint32_t *path, uint8_t path_len,
 
     return 0;
 }
+
+bool is_signing_path(const uint32_t *path, uint8_t path_len) {
+    return path_len < 7 ||
+           (path_len == 7 &&
+            path[0] == (0x80000000u | 44u) &&
+            path[1] == (0x80000000u | 876u) &&
+            path[2] == 0x80000000u &&
+            path[4] == 0x80000000u);
+}

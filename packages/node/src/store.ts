@@ -1,10 +1,10 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import {
-  createFullIdentity,
-  type FullIdentity,
+  createSigningIdentity,
   type IdentityProvider,
   type KeyStore,
+  type SigningIdentity,
 } from '@kokuin/token'
 import { type Credential, findCredentials, findCredentialsAsync } from '@napi-rs/keyring'
 import { getLogger } from '@sozai/log'
@@ -22,7 +22,7 @@ export type NodeKeyStoreParams = {
 }
 
 export class NodeKeyStore
-  implements KeyStore<Uint8Array, NodeKeyEntry>, IdentityProvider<FullIdentity>
+  implements KeyStore<Uint8Array, NodeKeyEntry>, IdentityProvider<SigningIdentity>
 {
   static #byService: Record<string, NodeKeyStore> = Object.create(null)
 
@@ -89,7 +89,7 @@ export class NodeKeyStore
     return this.#entries[keyID]
   }
 
-  async provideIdentity(keyID: string): Promise<FullIdentity> {
+  async provideIdentity(keyID: string): Promise<SigningIdentity> {
     return withSpan(
       tracer,
       KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
@@ -98,7 +98,7 @@ export class NodeKeyStore
         const entry = this.entry(keyID)
         const existing = await entry.getAsync()
         const privateKey = existing ?? (await entry.provideAsync())
-        const identity = createFullIdentity({ privateKey, crypto: this.#crypto })
+        const identity = createSigningIdentity({ privateKey, crypto: this.#crypto })
         span.setAttribute(KokuinAttributeKeys.AUTH_DID, identity.id)
         span.setAttribute(KokuinAttributeKeys.KEYSTORE_KEY_CREATED, existing == null)
         if (existing == null) {
@@ -109,7 +109,7 @@ export class NodeKeyStore
     )
   }
 
-  provideIdentitySync(keyID: string): FullIdentity {
+  provideIdentitySync(keyID: string): SigningIdentity {
     return withSyncSpan(
       tracer,
       KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
@@ -118,7 +118,7 @@ export class NodeKeyStore
         const entry = this.entry(keyID)
         const existing = entry.get()
         const privateKey = existing ?? entry.provide()
-        const identity = createFullIdentity({ privateKey, crypto: this.#crypto })
+        const identity = createSigningIdentity({ privateKey, crypto: this.#crypto })
         span.setAttribute(KokuinAttributeKeys.AUTH_DID, identity.id)
         span.setAttribute(KokuinAttributeKeys.KEYSTORE_KEY_CREATED, existing == null)
         if (existing == null) {

@@ -36,6 +36,7 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@kokuin/controller": "workspace:^",
     "@kokuin/crypto": "workspace:^",
     "@kokuin/otel": "workspace:^",
     "@kokuin/token": "workspace:^",
@@ -45,7 +46,8 @@
     "micro-key-producer": "catalog:"
   },
   "devDependencies": {
-    "@kokuin/keystore-conformance": "workspace:^"
+    "@kokuin/keystore-conformance": "workspace:^",
+    "@noble/post-quantum": "catalog:"
   },
   "publishConfig": {
     "access": "public"

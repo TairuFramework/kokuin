@@ -6,6 +6,7 @@ export {
   type DIDResolver,
 } from './cache.js'
 export type {
+  AgreementKey,
   GetDIDForKeyParams,
   GetDIDParams,
   IssuerKeyNotFoundErrorParams,
@@ -38,11 +39,11 @@ export {
 } from './did.js'
 export type {
   CreateFullIdentityParams,
-  CreateKeyAgreementIdentityForDIDParams,
   CreateSigningIdentityForDIDParams,
   CreateSigningIdentityParams,
-  KeyAgreementIdentityAgreeKeyParams,
-  MultiKeyIdentityAgreeKeyParams,
+  DecapsulateParams,
+  KEMIdentity,
+  KEMKeyNotHeldErrorParams,
   MultiKeyIdentitySignTokenParams,
   SigningIdentitySignTokenParams,
 } from './identity.js'
@@ -51,8 +52,6 @@ export {
   type CryptoOptions,
   createFullIdentity,
   createIdentity,
-  createKeyAgreementIdentity,
-  createKeyAgreementIdentityForDID,
   createSigningIdentity,
   createSigningIdentityForDID,
   type FullIdentity,
@@ -60,10 +59,10 @@ export {
   type IdentityKeySpec,
   type IdentityProvider,
   isFullIdentity,
-  isKeyAgreementIdentity,
+  isKEMIdentity,
   isOwnIdentity,
   isSigningIdentity,
-  type KeyAgreementIdentity,
+  KEMKeyNotHeldError,
   type KeyAlg,
   type KeyPurpose,
   type MultiKeyIdentity,
@@ -113,6 +112,7 @@ export {
   validatePeer4LongForm,
 } from './peer4.js'
 export { createPeer4DocumentMethod, type Peer4DocumentLoader } from './peer4-documents.js'
+export { MAX_PEER4_LONG_FORM_LENGTH } from './peer4-limits.js'
 export { MEMBER_PIN_ALGORITHMS } from './policy.js'
 export {
   type CreateSignedHeaderValidatorParams,

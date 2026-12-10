@@ -19,6 +19,7 @@ import { foldLog } from '../src/fold.js'
 import { createControllerIdentity } from '../src/identity.js'
 import { encodeKey } from '../src/keys.js'
 import { snapshotEntries } from '../src/log-snapshot.js'
+import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
 const profile = 0
@@ -33,7 +34,7 @@ function memberEntry(label: string): MemberEntry {
     publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(11)),
     alg: 'EdDSA',
   })
-  return { did: `did:key:${key}`, key, add: digestOf(label), lease: 1_900_000_000 }
+  return { did: memberDID(key), key, add: digestOf(label), lease: 1_900_000_000 }
 }
 
 async function fixture() {

@@ -3,16 +3,16 @@ import { p256 } from '@noble/curves/nist.js'
 import { equals } from 'uint8arrays'
 import { describe, expect, test } from 'vitest'
 
-import { createFullIdentity, randomIdentity } from '../src/identity.js'
+import { createSigningIdentity, randomIdentity } from '../src/identity.js'
 import { randomPrivateKey } from '../src/signer.js'
 import { verifyToken } from '../src/token.js'
 import { getVerifier } from '../src/verifier.js'
 
-describe('createFullIdentity()', () => {
+describe('createSigningIdentity()', () => {
   test('returns the same id for the same private key', () => {
     const privateKey = randomPrivateKey()
-    const identity1 = createFullIdentity({ privateKey })
-    const identity2 = createFullIdentity({ privateKey })
+    const identity1 = createSigningIdentity({ privateKey })
+    const identity2 = createSigningIdentity({ privateKey })
     expect(identity2.id).toBe(identity1.id)
   })
 })

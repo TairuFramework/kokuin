@@ -1,4 +1,4 @@
-import { createIdentity, randomIdentity } from '@kokuin/token'
+import { createIdentity } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -10,6 +10,7 @@ import {
   wrappableDID,
   wrappingNamesExcludedRecipient,
 } from '../src/index.js'
+import { createKEMRecipient } from './kem-fixture.js'
 
 const input = new Uint8Array([1, 2, 3])
 
@@ -50,7 +51,7 @@ describe('factor helpers', () => {
       didMethod: 'peer:4',
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
     const descriptors = [
@@ -58,8 +59,8 @@ describe('factor helpers', () => {
       { kind: 'pin', params: {} },
     ]
     expect(wrappableDID(identity)).toBe(identity.longForm)
-    const simple = randomIdentity()
-    expect(wrappableDID(simple)).toBe(simple.id)
+    const simple = await createKEMRecipient()
+    expect(wrappableDID(simple)).toBe(simple.longForm)
     expect(
       satisfiableFactors({
         descriptors,
@@ -102,7 +103,7 @@ test('public single-DID recipient uses its canonical form without changing facto
     didMethod: 'peer:4',
     keys: [
       { purpose: 'sig', alg: 'EdDSA' },
-      { purpose: 'kem', alg: 'X25519' },
+      { purpose: 'kem', alg: 'X-Wing' },
     ],
   })
   const factors = [{ kind: 'did' as const, recipientDID: identity.longForm }]

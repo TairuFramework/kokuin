@@ -358,7 +358,7 @@ describe('revocation', () => {
     const signer = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
     const record = await createRevocationRecord({ signer, jti: 'cap-peer4' })
@@ -397,7 +397,7 @@ describe('revocation', () => {
     const signer = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
     const record = (await signer.signToken({
@@ -561,7 +561,7 @@ describe('revocation', () => {
     const other = await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X25519' },
+        { purpose: 'kem', alg: 'X-Wing' },
       ],
     })
     const lying = createRevocationChecker({

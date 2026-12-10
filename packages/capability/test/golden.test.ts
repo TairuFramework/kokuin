@@ -318,10 +318,21 @@ async function headOf(did: string, log: ControllerLog): Promise<KeyState> {
   return result.head
 }
 
+const memberTemplate = await createIdentity({
+  keys: [
+    { purpose: 'sig', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(91) },
+    { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(92) },
+  ],
+  didMethod: 'peer:4',
+})
+
 function peerDID(publicKeyMultibase: string): DIDString {
   const doc: DIDDoc = {
     '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+    verificationMethod: memberTemplate.doc.verificationMethod?.map((method, index) =>
+      index === 0 ? { ...method, publicKeyMultibase } : method,
+    ),
+    keyAgreement: memberTemplate.doc.keyAgreement,
     authentication: ['#key-0'],
   }
   return encodePeer4(doc).longForm
@@ -946,7 +957,7 @@ async function memberCases(): Promise<Array<Case>> {
   const lease = T + 30 * 86_400
   const head = await headOf(did, { chain: [icp], events: [] })
   const devices = HDKeyStore.fromSeed({ seed: new Uint8Array(32).fill(73) })
-  const device = async (index: string, form: 'key' | 'peer' = 'key'): Promise<Member> => {
+  const device = async (index: string, form: 'key' | 'peer' = 'peer'): Promise<Member> => {
     const privateKey = await devices.entry(index).provideAsync()
     const plain = createSigningIdentity({ privateKey })
     const encoded = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
@@ -970,12 +981,14 @@ async function memberCases(): Promise<Array<Case>> {
       member: { did: member.did, key: member.key, lease: lease },
     })
   }
-  const member = await device('0')
+  const member = await device('5')
   const added = await addOf(member)
   const add = digestOf(added.event)
-  const peer = await device('1', 'peer')
+  const peer = await device('6', 'peer')
   const peerAdded = await addOf(peer)
   const peerAdd = digestOf(peerAdded.event)
+  const classical = await device('4', 'key')
+  const classicalAdded = await addOf(classical)
   const stranger = await device('2')
   const attacker = await device('3')
   const edge = key(91)
@@ -1021,6 +1034,20 @@ async function memberCases(): Promise<Array<Case>> {
   )
 
   return [
+    capCase(
+      'member: a did:key member is refused',
+      payloadOf(
+        await grant(
+          {
+            mbr: { add: digestOf(classicalAdded.event), g: 0 },
+          },
+          classical.signer,
+        ),
+      ),
+      {
+        controllerLogs: logsOf(did, [icp], [classicalAdded]),
+      },
+    ),
     ...both('a valid member-issued root', await grant()),
     ...both(
       'a valid did:peer:4 member-issued root',
@@ -2399,7 +2426,7 @@ async function unitMemberCases(): Promise<Array<Case>> {
   const root: EpochSigner = { root: { seed, profile } }
   const lease = T + 30 * 86_400
   const head = await headOf(did, { chain: [icp], events: [] })
-  const memberOf = (fill: number, form: 'key' | 'peer' = 'key'): Member => {
+  const memberOf = (fill: number, form: 'key' | 'peer' = 'peer'): Member => {
     const privateKey = new Uint8Array(32).fill(fill)
     const plain = createSigningIdentity({ privateKey })
     const encoded = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
@@ -3139,7 +3166,7 @@ async function unitRevocationCases(): Promise<Array<Case>> {
     return await createIdentity({
       keys: [
         { purpose: 'sig', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(fill) },
-        { purpose: 'kem', alg: 'X25519', privateKey: new Uint8Array(32).fill(fill + 1) },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(fill + 1) },
       ],
     })
   }

@@ -1,6 +1,6 @@
 import { derivePrivateKey, HDKeyStore } from '@kokuin/deterministic'
 import { verifyToken } from '@kokuin/token'
-import { ed25519, x25519 } from '@noble/curves/ed25519.js'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { mnemonicToSeedSync } from '@scure/bip39'
 import { describe, expect, test } from 'vitest'
 
@@ -56,13 +56,6 @@ function createHDMockTransport(seed: Uint8Array): LedgerTransport {
           }
           return ed25519.sign(messageBuffer, signKey)
         }
-        case INS.ECDH_X25519: {
-          const privateKey = getPrivateKeyFromAPDU(data)
-          const pathLen = 1 + at(data, 0) * 4
-          const ephPub = data.slice(pathLen)
-          const x25519Priv = ed25519.utils.toMontgomerySecret(privateKey)
-          return x25519.getSharedSecret(x25519Priv, ephPub)
-        }
         default:
           throw new Error(`Unknown INS: ${ins}`)
       }
@@ -75,8 +68,8 @@ describe('HD keystore + Ledger identity cross-compatibility', () => {
     const hdStore = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
     const ledgerProvider = createLedgerIdentityProvider({ transport: createHDMockTransport(SEED) })
 
-    const hdIdentity = await hdStore.provideIdentity('0')
-    const ledgerIdentity = await ledgerProvider.provideIdentity('0')
+    const hdIdentity = await hdStore.provideIdentity('2')
+    const ledgerIdentity = await ledgerProvider.provideIdentity('2')
 
     expect(hdIdentity.id).toBe(ledgerIdentity.id)
   })
@@ -85,8 +78,8 @@ describe('HD keystore + Ledger identity cross-compatibility', () => {
     const hdStore = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
     const ledgerProvider = createLedgerIdentityProvider({ transport: createHDMockTransport(SEED) })
 
-    const hdIdentity = await hdStore.provideIdentity('0')
-    const ledgerIdentity = await ledgerProvider.provideIdentity('0')
+    const hdIdentity = await hdStore.provideIdentity('2')
+    const ledgerIdentity = await ledgerProvider.provideIdentity('2')
 
     const hdToken = await hdIdentity.signToken({ payload: { source: 'hd' } })
     const ledgerToken = await ledgerIdentity.signToken({ payload: { source: 'ledger' } })
@@ -101,19 +94,14 @@ describe('HD keystore + Ledger identity cross-compatibility', () => {
     expect(hdVerified.payload.iss).toBe(ledgerVerified.payload.iss)
   })
 
-  test('ECDH key agreement produces same shared secret', async () => {
-    const hdStore = HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC })
-    const ledgerProvider = createLedgerIdentityProvider({ transport: createHDMockTransport(SEED) })
-
-    const hdIdentity = await hdStore.provideIdentity('0')
-    const ledgerIdentity = await ledgerProvider.provideIdentity('0')
-
-    const ephPriv = x25519.utils.randomSecretKey()
-    const ephPub = x25519.getPublicKey(ephPriv)
-
-    const hdShared = await hdIdentity.agreeKey({ ephemeralPublicKey: ephPub })
-    const ledgerShared = await ledgerIdentity.agreeKey({ ephemeralPublicKey: ephPub })
-
-    expect(hdShared).toEqual(ledgerShared)
+  test('both identities are sign-only', async () => {
+    const hdIdentity = await HDKeyStore.fromMnemonic({ mnemonic: MNEMONIC }).provideIdentity('2')
+    const ledgerIdentity = await createLedgerIdentityProvider({
+      transport: createHDMockTransport(SEED),
+    }).provideIdentity('2')
+    for (const identity of [hdIdentity, ledgerIdentity]) {
+      expect('decapsulate' in identity).toBe(false)
+      expect(typeof identity.signToken).toBe('function')
+    }
   })
 })

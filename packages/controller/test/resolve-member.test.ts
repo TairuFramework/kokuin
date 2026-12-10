@@ -37,6 +37,7 @@ import {
 } from '../src/resolver.js'
 import { EPOCH_SATURATED, KEY_REVOKED, MEMBER_NOT_EFFECTIVE } from '../src/state-resolver.js'
 import { fixedViewResolver } from './fixed-view.js'
+import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
 const profile = 0
@@ -61,7 +62,7 @@ type Member = { privateKey: Uint8Array; key: string; did: string }
 function memberOf(fill: number): Member {
   const privateKey = new Uint8Array(32).fill(fill)
   const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
-  return { privateKey, key, did: `did:key:${key}` }
+  return { privateKey, key, did: memberDID(key) }
 }
 
 function peerDID(key: string): string {

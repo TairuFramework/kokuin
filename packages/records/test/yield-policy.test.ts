@@ -350,7 +350,7 @@ test('apply disables yields in its own transaction but preserves ambient policy'
       })
       expect(result.applied).toBe(1)
       expect(verifyCapability.mock.calls).toHaveLength(1)
-      expect(verifyCapability.mock.calls[0]?.[0].yield).toBe(isTransaction ? true : false)
+      expect(verifyCapability.mock.calls[0]?.[0].yield).toBe(isTransaction)
     }
   }
 })

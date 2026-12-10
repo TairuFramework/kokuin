@@ -1,10 +1,8 @@
 import { createTokenEncrypterAsync, decryptToken, encryptToken } from '@kokuin/jwe'
-import type { KeyAgreementIdentityAgreeKeyParams } from '@kokuin/token'
-import { x25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
-import { agreementPath, deriveKeyPair } from '../src/derivation.js'
 import { createInception, createRotate, didFromInception } from '../src/events.js'
+import { createControllerIdentity } from '../src/identity.js'
 import { createControllerResolver } from '../src/resolver.js'
 
 const encoder = new TextEncoder()
@@ -15,29 +13,12 @@ describe('encrypting to a did:kokuin: profile', () => {
     const seed = new Uint8Array(32).fill(3)
     const inception = await createInception({ seed, profile: 0 })
     const did = didFromInception(inception.event)
-    const resolver = createControllerResolver({
-      loadLog: async () => ({ chain: [inception], events: [] }),
-    })
-
-    const encrypter = await createTokenEncrypterAsync({
-      recipient: did,
-      methods: [resolver],
-    })
+    const log = { chain: [inception], events: [] }
+    const resolver = createControllerResolver({ loadLog: async () => log })
+    const encrypter = await createTokenEncrypterAsync({ recipient: did, methods: [resolver] })
     const jwe = await encryptToken({ encrypter, plaintext: encoder.encode('hello') })
-
-    const agreement = deriveKeyPair({
-      seed,
-      path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'X25519',
-    })
-    const recipient = {
-      id: did,
-      agreeKey: async ({ ephemeralPublicKey }: KeyAgreementIdentityAgreeKeyParams) => {
-        return x25519.getSharedSecret(agreement.privateKey, ephemeralPublicKey)
-      },
-    }
-
-    expect(decoder.decode(await decryptToken({ decrypter: recipient, jwe }))).toBe('hello')
+    const identity = await createControllerIdentity({ seed, profile: 0, log })
+    expect(decoder.decode(await decryptToken({ decrypter: identity, jwe }))).toBe('hello')
   })
 
   test('a rotation moves the encryption target', async () => {
@@ -51,47 +32,41 @@ describe('encrypting to a did:kokuin: profile', () => {
       prior: inception.event,
       snapshot: { members: [], deny: [] },
     })
-    const resolver = createControllerResolver({
-      loadLog: async () => ({ chain: [inception, rotate], events: [] }),
-    })
-
-    const encrypter = await createTokenEncrypterAsync({
-      recipient: did,
-      methods: [resolver],
-    })
-    const jwe = await encryptToken({
-      encrypter,
-      plaintext: encoder.encode('hello, rotated'),
-    })
-
-    const rotatedAgreement = deriveKeyPair({
+    const log = { chain: [inception, rotate], events: [] }
+    const resolver = createControllerResolver({ loadLog: async () => log })
+    const encrypter = await createTokenEncrypterAsync({ recipient: did, methods: [resolver] })
+    const jwe = await encryptToken({ encrypter, plaintext: encoder.encode('hello, rotated') })
+    const identity = await createControllerIdentity({ seed, profile: 0, log })
+    expect(decoder.decode(await decryptToken({ decrypter: identity, jwe }))).toBe('hello, rotated')
+    const old = await createControllerIdentity({
       seed,
-      path: agreementPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'X25519',
+      profile: 0,
+      log: { chain: [inception], events: [] },
     })
-    const rotatedRecipient = {
-      id: did,
-      agreeKey: async ({ ephemeralPublicKey }: KeyAgreementIdentityAgreeKeyParams) => {
-        return x25519.getSharedSecret(rotatedAgreement.privateKey, ephemeralPublicKey)
-      },
-    }
-    expect(decoder.decode(await decryptToken({ decrypter: rotatedRecipient, jwe }))).toBe(
-      'hello, rotated',
-    )
+    await expect(decryptToken({ decrypter: old, jwe })).rejects.toThrow(/not published/)
+  })
 
-    const inceptionAgreement = deriveKeyPair({
+  test('JWE to did:kokuin round-trips through the controller identity', async () => {
+    const seed = new Uint8Array(32).fill(4)
+    const inception = await createInception({ seed, profile: 0 })
+    const did = didFromInception(inception.event)
+    const log = { chain: [inception], events: [] }
+    const resolver = createControllerResolver({ loadLog: async () => log })
+    const encrypter = await createTokenEncrypterAsync({ recipient: did, methods: [resolver] })
+    const plaintext = encoder.encode('historical ciphertext')
+    const jwe = await encryptToken({ encrypter, plaintext })
+    const rotate = await createRotate({
       seed,
-      path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'X25519',
+      profile: 0,
+      did,
+      prior: inception.event,
+      snapshot: { members: [], deny: [] },
     })
-    const inceptionRecipient = {
-      id: did,
-      agreeKey: async ({ ephemeralPublicKey }: KeyAgreementIdentityAgreeKeyParams) => {
-        return x25519.getSharedSecret(inceptionAgreement.privateKey, ephemeralPublicKey)
-      },
-    }
-    await expect(decryptToken({ decrypter: inceptionRecipient, jwe })).rejects.toThrow(
-      /invalid (ghash )?tag/,
-    )
+    const identity = await createControllerIdentity({
+      seed,
+      profile: 0,
+      log: { chain: [inception, rotate], events: [] },
+    })
+    expect(await decryptToken({ decrypter: identity, jwe })).toEqual(plaintext)
   })
 })

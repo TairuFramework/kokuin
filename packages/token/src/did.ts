@@ -6,7 +6,7 @@ import {
   signatureAlgorithms,
 } from '@kokuin/crypto'
 import { base58 } from '@scure/base'
-import { concatBytes, equalBytes } from '@sozai/bytes'
+import { concatBytes } from '@sozai/bytes'
 
 import type { DIDResolver } from './cache.js'
 import { findMethodResolver, type MethodRegistry, type ResolvedSigningKey } from './method.js'
@@ -79,6 +79,8 @@ export function readDIDKey({
     throw new Error('Invalid DID format: key too large')
   const split = algorithms.splitMulticodec(base58.decode(encoded))
   if (split == null) throw new Error('Unsupported DID signature codec')
+  if (encoded.length > split.descriptor.maxEncodedKey)
+    throw new Error('Invalid DID format: key too large')
   if (split.publicKey.length !== split.descriptor.didKeyLength)
     throw new Error('Invalid public key size')
   return { alg: split.descriptor.name, publicKey: new Uint8Array(split.publicKey) }
@@ -342,6 +344,9 @@ function resolveKidFromDoc(
   if (split == null) {
     throw new Error('Unsupported verification method codec')
   }
+  if (method.publicKeyMultibase.length > split.descriptor.maxEncodedKey) {
+    throw new Error('Invalid verification method: key too large')
+  }
   return [split.descriptor.name, new Uint8Array(split.publicKey)]
 }
 
@@ -349,37 +354,26 @@ export function normalizeDID(did: string): string {
   return isPeer4(did) ? getPeer4ShortForm(did) : did
 }
 
-export function getAgreementKey(doc: DIDDoc): Uint8Array | null {
-  const descriptor = agreementAlgorithms.get('X25519')
-  if (descriptor == null) throw new Error('Unsupported key agreement algorithm')
-  const fragments = doc.keyAgreement
-  if (fragments == null) {
-    return null
-  }
-  for (const fragment of fragments) {
-    const method = doc.verificationMethod.find(
-      (verificationMethod: VerificationMethod) => verificationMethod.id === fragment,
-    )
-    if (method == null) {
+export type AgreementKey = { alg: string; publicKey: Uint8Array; encoded: string }
+
+export function getAgreementKey(doc: DIDDoc): AgreementKey | null {
+  for (const fragment of doc.keyAgreement ?? []) {
+    const method = doc.verificationMethod.find((entry) => entry.id === fragment)
+    if (method == null || method.publicKeyMultibase.length > agreementAlgorithms.maxEncodedKey)
       continue
-    }
-    if (method.publicKeyMultibase.length > descriptor.maxEncodedKey) {
-      continue
-    }
     let bytes: Uint8Array
     try {
       bytes = decodeMultibase(method.publicKeyMultibase)
     } catch {
       continue
     }
-    if (!equalBytes(descriptor.multicodec, bytes.subarray(0, descriptor.multicodec.length))) {
-      continue
+    const split = agreementAlgorithms.splitMulticodec(bytes)
+    if (split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey) continue
+    return {
+      alg: split.descriptor.name,
+      publicKey: new Uint8Array(split.publicKey),
+      encoded: method.publicKeyMultibase,
     }
-    const publicKey = bytes.slice(descriptor.multicodec.length)
-    if (publicKey.length !== descriptor.publicKeyLength) {
-      continue
-    }
-    return publicKey
   }
   return null
 }
@@ -407,7 +401,10 @@ export function signingKeysOf(
     let info: [ResolvedSigningKey['alg'], Uint8Array] | null = null
     try {
       const split = algorithms.splitMulticodec(decodeMultibase(method.publicKeyMultibase))
-      info = split == null ? null : [split.descriptor.name, new Uint8Array(split.publicKey)]
+      info =
+        split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey
+          ? null
+          : [split.descriptor.name, new Uint8Array(split.publicKey)]
     } catch {
       continue
     }

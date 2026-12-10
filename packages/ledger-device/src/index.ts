@@ -7,6 +7,6 @@ export {
   LedgerError,
   LedgerUserRejectedError,
 } from './errors.js'
-export type { CreateLedgerIdentityProviderParams } from './provider.js'
+export type { CreateLedgerIdentityProviderParams, LedgerIdentityProvider } from './provider.js'
 export { createLedgerIdentityProvider, type LedgerIdentityProviderOptions } from './provider.js'
 export type { LedgerTransport } from './types.js'

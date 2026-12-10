@@ -1,7 +1,14 @@
+import {
+  type AgreementPathParams,
+  type AgreementSeedSource,
+  agreementPath,
+  assertAgreementIndexes,
+  deriveKeyMaterial,
+} from '@kokuin/controller'
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import type { KeyStore } from '@kokuin/token'
-import { createFullIdentity, type FullIdentity, type IdentityProvider } from '@kokuin/token'
+import { createSigningIdentity, type IdentityProvider, type SigningIdentity } from '@kokuin/token'
 import { mnemonicToSeedSync } from '@scure/bip39'
 import { getLogger } from '@sozai/log'
 import { withSpan } from '@sozai/otel'
@@ -25,7 +32,10 @@ export type HDKeyStoreFromMnemonicParams = { mnemonic: string } & HDKeyStoreOpti
 export type HDKeyStoreFromSeedParams = HDKeyStoreParams
 
 export class HDKeyStore
-  implements KeyStore<Uint8Array, HDKeyEntry>, IdentityProvider<FullIdentity>
+  implements
+    KeyStore<Uint8Array, HDKeyEntry>,
+    IdentityProvider<SigningIdentity>,
+    AgreementSeedSource
 {
   #seed: Uint8Array
   #basePath: string
@@ -56,7 +66,12 @@ export class HDKeyStore
     return this.#entries[keyID]
   }
 
-  async provideIdentity(keyID: string): Promise<FullIdentity> {
+  async exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array> {
+    assertAgreementIndexes(params)
+    return deriveKeyMaterial({ seed: this.#seed, path: agreementPath(params), alg: 'X-Wing' })
+  }
+
+  async provideIdentity(keyID: string): Promise<SigningIdentity> {
     return withSpan(
       tracer,
       KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
@@ -64,7 +79,7 @@ export class HDKeyStore
       async (span) => {
         const entry = this.entry(keyID)
         const privateKey = await entry.provideAsync()
-        const identity = createFullIdentity({ privateKey, crypto: this.#crypto })
+        const identity = createSigningIdentity({ privateKey, crypto: this.#crypto })
         span.setAttribute(KokuinAttributeKeys.AUTH_DID, identity.id)
         logger.info('HD identity derived: {did}', { did: identity.id })
         return identity

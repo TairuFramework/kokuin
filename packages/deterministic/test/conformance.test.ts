@@ -1,4 +1,7 @@
-import { keyStoreConformanceCases } from '@kokuin/keystore-conformance'
+import {
+  keyStoreConformanceCases,
+  signingIdentityConformanceCases,
+} from '@kokuin/keystore-conformance'
 import { describe, expect, test } from 'vitest'
 
 import { HDKeyStore } from '../src/store.js'
@@ -14,7 +17,7 @@ describe('HDKeyStore conformance', () => {
     createStore: () => HDKeyStore.fromSeed({ seed: SEED }),
     isSameKey: ({ a, b }) => sameBytes({ a, b }),
     neverAbsent: true,
-    keyIDs: ['0', '1'],
+    keyIDs: ['2', '3'],
   })
 
   for (const conformanceCase of cases) {
@@ -24,9 +27,9 @@ describe('HDKeyStore conformance', () => {
 
 describe('HDKeyEntry', () => {
   test('keyID is the caller’s keyID, not the derivation path', () => {
-    const entry = HDKeyStore.fromSeed({ seed: SEED }).entry('0')
-    expect(entry.keyID).toBe('0')
-    expect(entry.path).toBe("m/44'/876'/0'")
+    const entry = HDKeyStore.fromSeed({ seed: SEED }).entry('2')
+    expect(entry.keyID).toBe('2')
+    expect(entry.path).toBe("m/44'/876'/2'")
   })
 
   test('a full path keyID round-trips as both keyID and path', () => {
@@ -36,8 +39,16 @@ describe('HDKeyEntry', () => {
   })
 
   test('has no setAsync or removeAsync — the substrate cannot do either', () => {
-    const entry = HDKeyStore.fromSeed({ seed: SEED }).entry('0')
+    const entry = HDKeyStore.fromSeed({ seed: SEED }).entry('2')
     expect('setAsync' in entry).toBe(false)
     expect('removeAsync' in entry).toBe(false)
   })
+})
+
+describe('signing identity conformance', () => {
+  for (const conformanceCase of signingIdentityConformanceCases({
+    provideIdentity: (keyID) => HDKeyStore.fromSeed({ seed: SEED }).provideIdentity(keyID),
+  })) {
+    test(conformanceCase.name, () => conformanceCase.run())
+  }
 })

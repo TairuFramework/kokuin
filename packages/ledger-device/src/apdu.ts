@@ -8,11 +8,12 @@ export const INS = {
   GET_APP_VERSION: 0x01,
   GET_PUBLIC_KEY: 0x02,
   SIGN_MESSAGE: 0x03,
-  ECDH_X25519: 0x04,
+  EXPORT_KA_SEED: 0x05,
 } as const
 
 const HARDENED_BIT = 0x80000000
 const MAX_APDU_DATA = 255
+const MAX_MESSAGE_SIZE = 8192
 
 export type APDUChunk = {
   p1: number
@@ -50,6 +51,12 @@ export function encodeSignMessageChunks({
   message,
   pathBytes,
 }: EncodeSignMessageChunksParams): Array<APDUChunk> {
+  if (message.length > MAX_MESSAGE_SIZE) {
+    throw new Error(
+      `Message size ${message.length} bytes exceeds Ledger firmware limit of ${MAX_MESSAGE_SIZE} bytes`,
+    )
+  }
+
   const chunks: Array<APDUChunk> = []
 
   const firstDataCapacity = MAX_APDU_DATA - pathBytes.length
@@ -90,10 +97,10 @@ export function parseSignatureResponse(data: Uint8Array): Uint8Array {
   return data.slice(0, 64)
 }
 
-export function parseSharedSecretResponse(data: Uint8Array): Uint8Array {
-  if (data.length < 32) {
+export function parseAgreementSeedResponse(data: Uint8Array): Uint8Array {
+  if (data.length !== 32) {
     throw new LedgerError({
-      message: `Invalid shared secret response: expected 32 bytes, got ${data.length}`,
+      message: `Invalid agreement seed response: expected 32 bytes, got ${data.length}`,
       statusCode: 0,
     })
   }

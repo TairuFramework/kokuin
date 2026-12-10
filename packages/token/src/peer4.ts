@@ -5,7 +5,13 @@ import { createValidator, type FromSchema, isType, type Schema } from '@sozai/sc
 
 import { UnresolvableIssuerError } from './did.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256, verifyMultihash } from './multibase.js'
-import { DEFAULT_MAX_DOC_SIZE, JSON_MULTICODEC } from './peer4-limits.js'
+import {
+  DEFAULT_MAX_DOC_SIZE,
+  getPeer4MaxEncodedDocLength,
+  JSON_MULTICODEC,
+  PEER4_MAX_HASH_ENCODED,
+  PEER4_PREFIX,
+} from './peer4-limits.js'
 import type { DIDString } from './types.js'
 
 /** @internal */
@@ -50,10 +56,7 @@ export function validateDIDDoc(value: unknown): value is DIDDoc {
   return isType(didDocValidator, value)
 }
 
-const PEER4_PREFIX = 'did:peer:4'
 const MIN_VERIFICATION_METHOD_BYTES = 40
-const BASE58_EXPANSION = 1.3658
-const MAX_HASH_ENCODED = 64
 
 export const PEER4_DECODE_MEMO_SIZE = 512
 
@@ -125,12 +128,12 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
   const hashEncoded = longForm.slice(PEER4_PREFIX.length, sep)
   const encodedDoc = longForm.slice(sep + 1)
 
-  if (hashEncoded.length > MAX_HASH_ENCODED) {
+  if (hashEncoded.length > PEER4_MAX_HASH_ENCODED) {
     throw new Error('did:peer:4 hash too large')
   }
 
   const maxSize = options.maxDocSize ?? DEFAULT_MAX_DOC_SIZE
-  const maxEncoded = Math.ceil((maxSize + JSON_MULTICODEC.length) * BASE58_EXPANSION) + 8
+  const maxEncoded = getPeer4MaxEncodedDocLength(maxSize)
   if (encodedDoc.length > maxEncoded) {
     throw new Error(`did:peer:4 encoded doc too large: ${encodedDoc.length} > ${maxEncoded}`)
   }

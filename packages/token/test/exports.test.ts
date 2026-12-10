@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import type { AgreementAlgorithm, ResolvedAgreementKey } from '../src/index.js'
+import type {
+  AgreementAlgorithm,
+  AgreementKey,
+  DecapsulateParams,
+  KEMIdentity,
+  ResolvedAgreementKey,
+} from '../src/index.js'
 import * as token from '../src/index.js'
 
 describe('package exports', () => {
@@ -21,8 +27,9 @@ describe('package exports', () => {
     'IssuerKeyNotFoundError',
     'isIssuerKeyNotFoundError',
     'createIdentity',
-    'createKeyAgreementIdentity',
-    'isKeyAgreementIdentity',
+    'createFullIdentity',
+    'isFullIdentity',
+    'isKEMIdentity',
     'createSigningIdentityForDID',
     'decodeSignedToken',
   ])('exports %s', (name) => {
@@ -30,10 +37,14 @@ describe('package exports', () => {
   })
 
   it.each([
+    'KeyAgreementIdentity',
+    'createKeyAgreementIdentity',
+    'createKeyAgreementIdentityForDID',
+    'toMontgomerySecret',
+    'isKeyAgreementIdentity',
     'concatKDF',
     'createTokenEncrypter',
     'decryptToken',
-    'deriveSharedSecret',
     'encryptToken',
     'unwrapEnvelope',
     'wrapEnvelope',
@@ -46,8 +57,39 @@ describe('package exports', () => {
   })
 
   it('exports the agreement key resolution types from the barrel', () => {
-    const alg: AgreementAlgorithm = 'X25519'
-    const key: ResolvedAgreementKey = { alg, publicKey: new Uint8Array() }
-    expect(key.alg).toBe('X25519')
+    const alg: AgreementAlgorithm = 'X-Wing'
+    const key: ResolvedAgreementKey = { alg, publicKey: new Uint8Array(), encoded: 'test-key' }
+    expect(key.alg).toBe('X-Wing')
   })
+})
+
+it('exports KEM identity and agreement key types', () => {
+  const publicKey = new Uint8Array(1216)
+  const key: AgreementKey = {
+    alg: 'X-Wing',
+    publicKey,
+    encoded: token.encodeMultibase(new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...publicKey])),
+  }
+  const params: DecapsulateParams = { enc: new Uint8Array(1120), key: key.encoded }
+  const identity: KEMIdentity = {
+    id: 'did:example:kem',
+    decapsulate: async () => new Uint8Array(32),
+  }
+  expect(token.isKEMIdentity(identity)).toBe(true)
+  expect(params.key).toBe(key.encoded)
+})
+
+it('creates a full identity with signing capability only', async () => {
+  const privateKey = new Uint8Array(32).fill(17)
+  const params: token.CreateFullIdentityParams = { privateKey }
+  const identity: token.FullIdentity = token.createFullIdentity(params)
+  expect(identity.alg).toBe('EdDSA')
+  expect(identity.publicKey).toEqual(token.createSigningIdentity({ privateKey }).publicKey)
+  expect(token.isFullIdentity(identity)).toBe(true)
+  expect(token.isFullIdentity({ id: identity.id })).toBe(false)
+  expect(token.isFullIdentity(token.randomIdentity())).toBe(true)
+  expect(identity).not.toHaveProperty('agreeKey')
+  expect(token.isKEMIdentity(identity)).toBe(false)
+  const signed = await identity.signToken({ payload: { test: true } })
+  expect((await token.verifyToken({ token: signed })).payload.test).toBe(true)
 })

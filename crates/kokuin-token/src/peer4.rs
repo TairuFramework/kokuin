@@ -1,3 +1,4 @@
+use kokuin_crypto::{AGREEMENT_ALGORITHMS, AgreementAlgorithm};
 use serde_json::Value;
 
 use crate::TokenError;
@@ -12,6 +13,13 @@ pub const DEFAULT_MAX_DOC_SIZE: usize = 4 * 1024;
 const MIN_VERIFICATION_METHOD_BYTES: usize = 40;
 const BASE58_EXPANSION: f64 = 1.3658;
 const MAX_HASH_ENCODED: usize = 64;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgreementKey {
+    pub alg: AgreementAlgorithm,
+    pub public_key: Vec<u8>,
+    pub encoded: String,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DIDDoc(Value);
@@ -53,6 +61,36 @@ impl DIDDoc {
 
     pub fn key_agreement(&self) -> impl Iterator<Item = &str> {
         self.strings("keyAgreement")
+    }
+
+    pub fn agreement_key(&self) -> Option<AgreementKey> {
+        let max_encoded = AGREEMENT_ALGORITHMS
+            .iter()
+            .map(|algorithm| algorithm.descriptor().max_encoded_key)
+            .max()
+            .unwrap_or(0);
+        self.key_agreement().find_map(|fragment| {
+            let encoded = self.verification_method(&Value::String(fragment.to_owned()))?;
+            if js_length(encoded) > max_encoded {
+                return None;
+            }
+            let bytes = multibase::decode(encoded).ok()?;
+            AGREEMENT_ALGORITHMS.iter().find_map(|algorithm| {
+                let descriptor = algorithm.descriptor();
+                if js_length(encoded) > descriptor.max_encoded_key {
+                    return None;
+                }
+                let public_key = bytes.strip_prefix(descriptor.multicodec)?;
+                if public_key.len() != descriptor.public_key_length {
+                    return None;
+                }
+                Some(AgreementKey {
+                    alg: *algorithm,
+                    public_key: public_key.to_vec(),
+                    encoded: encoded.to_owned(),
+                })
+            })
+        })
     }
 
     pub fn verification_method(&self, id: &Value) -> Option<&str> {
@@ -201,6 +239,67 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn resolves_peer4_with_x_wing_key_agreement() {
+        use crate::method::ResolveIssuerHeader;
+        use crate::resolve::{ResolveIssuerParams, resolve_issuer};
+        let signing = [
+            kokuin_crypto::Algorithm::Ed25519.descriptor().multicodec,
+            &[1; 32],
+        ]
+        .concat();
+        let public_key = vec![7; 1216];
+        let tagged = [
+            kokuin_crypto::AgreementAlgorithm::X_WING
+                .descriptor()
+                .multicodec,
+            public_key.as_slice(),
+        ]
+        .concat();
+        let encoded = multibase::encode(&tagged).unwrap();
+        let value = json!({
+            "verificationMethod": [
+                {"id": "#sig", "type": "Multikey", "publicKeyMultibase": multibase::encode(&signing).unwrap()},
+                {"id": "#kem", "type": "Multikey", "publicKeyMultibase": encoded}
+            ],
+            "authentication": ["#sig"],
+            "keyAgreement": ["#kem"]
+        });
+        assert!(canonical(&value).unwrap().len() < DEFAULT_MAX_DOC_SIZE);
+        let mut bad = value.clone();
+        let oversized = [
+            kokuin_crypto::AgreementAlgorithm::X_WING
+                .descriptor()
+                .multicodec,
+            &[1; 80],
+        ]
+        .concat();
+        bad["verificationMethod"].as_array_mut().unwrap().insert(0, json!({
+            "id": "#bad", "type": "Multikey", "publicKeyMultibase": multibase::encode(&oversized).unwrap()
+        }));
+        bad["keyAgreement"] = json!(["#missing", "#bad", "#kem"]);
+        assert_eq!(
+            DIDDoc::new(bad)
+                .unwrap()
+                .agreement_key()
+                .unwrap()
+                .public_key,
+            public_key
+        );
+        let forms = encode(&value).unwrap();
+        let resolved = resolve_issuer(
+            &forms.long_form,
+            &ResolveIssuerHeader::default(),
+            &ResolveIssuerParams::default(),
+        )
+        .unwrap();
+        let doc = resolved.peer4_doc.unwrap().1;
+        let key = doc.agreement_key().unwrap();
+        assert_eq!(key.alg, kokuin_crypto::AgreementAlgorithm::X_WING);
+        assert_eq!(key.public_key, public_key);
+        assert_eq!(key.encoded, encoded);
+    }
 
     #[test]
     fn validate_long_form_matches_shared_vectors() {

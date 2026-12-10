@@ -1,8 +1,9 @@
-import type { OwnIdentity } from '@kokuin/token'
+import type { MultiKeyIdentity } from '@kokuin/token'
 import type { VaultRecordHooks } from '@kokuin/vault'
 
 import type { VaultCoordinator } from '../src/index.js'
 import type { VaultTestDB } from './cases.js'
+import { createKEMRecipient, kemMethods } from './kem-fixture.js'
 
 type SelectedParams = { f: Fixture; type: string; owner: string; id: string }
 
@@ -25,7 +26,8 @@ let counter = 1000
 const REPAIR_EXCHANGE_TIMEOUT = 30_000
 
 const databases: Array<VaultTestDB> = []
-async function fixture(identity = randomIdentity()): Promise<Fixture> {
+async function fixture(givenIdentity?: MultiKeyIdentity): Promise<Fixture> {
+  const identity = givenIdentity ?? (await createKEMRecipient())
   const db = await openVaultTestDB(
     {
       name: 'SQLite',
@@ -45,6 +47,7 @@ async function fixture(identity = randomIdentity()): Promise<Fixture> {
     authority: { authorize: async () => true },
     nextHLC: async () => stamp(++counter),
     records: {
+      methods: kemMethods,
       opKind: VAULT_OP_KIND,
       nowMS: () => Date.parse('2026-10-01T01:00:00.000Z'),
       maxDriftMS: 60_000,
@@ -55,7 +58,7 @@ async function fixture(identity = randomIdentity()): Promise<Fixture> {
 }
 type Fixture = VaultTestDB & {
   params: Extract<VaultCoordinatorParams, { mode: 'replicated' }>
-  identity: OwnIdentity
+  identity: MultiKeyIdentity
   manager: VaultCoordinator
 }
 async function copies(f: Fixture): Promise<Array<SignedRecord>> {
@@ -137,15 +140,23 @@ describe('SQLite coordinator refresh', () => {
     const keyB = fromB.find((record) => record.type === 'vault.key')
     if (!keyA || !keyB) throw new Error('Missing fork keys')
     const [winning, losing] =
-      (await recordDecisionDigest({ record: keyA, opKind: VAULT_OP_KIND })) >
-      (await recordDecisionDigest({ record: keyB, opKind: VAULT_OP_KIND }))
+      (await recordDecisionDigest({ methods: kemMethods, record: keyA, opKind: VAULT_OP_KIND })) >
+      (await recordDecisionDigest({ methods: kemMethods, record: keyB, opKind: VAULT_OP_KIND }))
         ? [fromA, fromB]
         : [fromB, fromA]
     const winningEntry = winning.find((record) => record.id === entry.entryID)
     const losingEntry = losing.find((record) => record.id === entry.entryID)
     if (!winningEntry || !losingEntry) throw new Error('Missing fork entries')
-    const winningOp = await verifySignedRecord({ record: winningEntry, opKind: VAULT_OP_KIND })
-    const losingOp = await verifySignedRecord({ record: losingEntry, opKind: VAULT_OP_KIND })
+    const winningOp = await verifySignedRecord({
+      methods: kemMethods,
+      record: winningEntry,
+      opKind: VAULT_OP_KIND,
+    })
+    const losingOp = await verifySignedRecord({
+      methods: kemMethods,
+      record: losingEntry,
+      opKind: VAULT_OP_KIND,
+    })
     if (!winningOp || !losingOp) throw new Error('Invalid fork entries')
     expect(winningOp.claim.meta.contentHLC).toBe(losingOp.claim.meta.contentHLC)
     for (const f of [a, b]) expect(await f.manager.readEntry(entry)).toEqual(bytes('unchanged'))
@@ -173,8 +184,16 @@ describe('SQLite coordinator refresh', () => {
         })),
       }
       if (
-        (await recordDecisionDigest({ record: candidate, opKind: VAULT_OP_KIND })) >
-          (await recordDecisionDigest({ record: other, opKind: VAULT_OP_KIND })) &&
+        (await recordDecisionDigest({
+          methods: kemMethods,
+          record: candidate,
+          opKind: VAULT_OP_KIND,
+        })) >
+          (await recordDecisionDigest({
+            methods: kemMethods,
+            record: other,
+            opKind: VAULT_OP_KIND,
+          })) &&
         candidate.opHash < other.opHash
       ) {
         losingVariant = other
@@ -262,7 +281,8 @@ describe('SQLite coordinator refresh', () => {
         id: entry.entryID,
       })
       expect(
-        (await verifySignedRecord({ record, opKind: VAULT_OP_KIND }))?.claim.meta.consumer,
+        (await verifySignedRecord({ methods: kemMethods, record, opKind: VAULT_OP_KIND }))?.claim
+          .meta.consumer,
       ).toEqual({
         caller: 'current',
       })
@@ -292,7 +312,8 @@ describe('SQLite coordinator refresh', () => {
         id: entry.entryID,
       })
       expect(
-        (await verifySignedRecord({ record, opKind: VAULT_OP_KIND }))?.claim.meta.contentHLC,
+        (await verifySignedRecord({ methods: kemMethods, record, opKind: VAULT_OP_KIND }))?.claim
+          .meta.contentHLC,
       ).toBe(contentHLC)
       expect(await f.manager.readEntry(entry)).toEqual(bytes('unchanged'))
     },
@@ -330,8 +351,16 @@ describe('SQLite coordinator refresh', () => {
       owner: key.ownerDID,
       id: entry.entryID,
     })
-    const op = await verifySignedRecord({ record: refreshed, opKind: VAULT_OP_KIND })
-    const original = await verifySignedRecord({ record: before, opKind: VAULT_OP_KIND })
+    const op = await verifySignedRecord({
+      methods: kemMethods,
+      record: refreshed,
+      opKind: VAULT_OP_KIND,
+    })
+    const original = await verifySignedRecord({
+      methods: kemMethods,
+      record: before,
+      opKind: VAULT_OP_KIND,
+    })
     expect(op?.claim.meta.contentHLC).toBe(original?.claim.meta.contentHLC)
     expect(op?.claim.meta.consumer).toEqual({ current: true })
     expect(refreshed.hlc).not.toBe(before.hlc)
@@ -346,7 +375,7 @@ describe('SQLite coordinator refresh', () => {
       ownerDID: f.identity.id,
       wrappings: [
         [
-          { kind: 'did', recipientDID: f.identity.id },
+          { kind: 'did', recipientDID: f.identity.longForm },
           { kind: 'pin', input: bytes('1234'), cost: { m: 8, t: 1, p: 1 } },
         ],
       ],
@@ -370,7 +399,8 @@ describe('SQLite coordinator refresh', () => {
     expect(result.payload).toEqual(before.payload)
     expect(await f.store.listWrappings(key)).toEqual([row])
     expect(
-      (await verifySignedRecord({ record: result, opKind: VAULT_OP_KIND }))?.claim.meta.consumer,
+      (await verifySignedRecord({ methods: kemMethods, record: result, opKind: VAULT_OP_KIND }))
+        ?.claim.meta.consumer,
     ).toEqual({
       current: true,
     })
@@ -383,13 +413,13 @@ describe('SQLite coordinator refresh', () => {
     'rotation retains the highest openable historical source with %s current wrappings',
     async (receipt) => {
       const f = await fixture()
-      const other = randomIdentity()
-      const revoked = randomIdentity()
+      const other = await createKEMRecipient()
+      const revoked = await createKEMRecipient()
       const peer = await fixture(f.identity)
       const key = await f.manager.createKey({
         ownerDID: f.identity.id,
         wrappings: [f.identity, other, revoked].map((identity) => {
-          return [{ kind: 'did', recipientDID: identity.id }]
+          return [{ kind: 'did', recipientDID: identity.longForm }]
         }),
       })
       const entry = await f.manager.putEntry({
@@ -594,12 +624,12 @@ describe('SQLite coordinator refresh', () => {
     async (projection) => {
       const a = await fixture()
       const b = await fixture(a.identity)
-      const survivor = randomIdentity()
-      const removed = randomIdentity()
+      const survivor = await createKEMRecipient()
+      const removed = await createKEMRecipient()
       const key = await a.manager.createKey({
         ownerDID: a.identity.id,
         wrappings: [a.identity, survivor, removed].map((identity) => {
-          return [{ kind: 'did', recipientDID: identity.id }]
+          return [{ kind: 'did', recipientDID: identity.longForm }]
         }),
       })
       const entry = await a.manager.putEntry({
@@ -652,8 +682,13 @@ describe('SQLite coordinator refresh', () => {
         entryBranch: SignedRecord
         winningBranch: SignedRecord
       }) => {
-        const own = await verifySignedRecord({ record: request.entryBranch, opKind: VAULT_OP_KIND })
+        const own = await verifySignedRecord({
+          methods: kemMethods,
+          record: request.entryBranch,
+          opKind: VAULT_OP_KIND,
+        })
         const winner = await verifySignedRecord({
+          methods: kemMethods,
           record: request.winningBranch,
           opKind: VAULT_OP_KIND,
         })
@@ -775,7 +810,7 @@ describe('SQLite coordinator refresh', () => {
       consumer: { expired: true },
       wrappings: [
         [
-          { kind: 'did', recipientDID: f.identity.id },
+          { kind: 'did', recipientDID: f.identity.longForm },
           { kind: 'pin', input: bytes('pin'), cost: { m: 8, t: 1, p: 1 } },
         ],
       ],
@@ -947,12 +982,22 @@ describe('SQLite coordinator refresh', () => {
         ...a.params,
         authorizeEquivalentBranch: async ({ entryBranch, winningBranch }) => {
           const own = marker(
-            (await verifySignedRecord({ record: entryBranch, opKind: VAULT_OP_KIND }))?.claim.meta
-              .consumer,
+            (
+              await verifySignedRecord({
+                methods: kemMethods,
+                record: entryBranch,
+                opKind: VAULT_OP_KIND,
+              })
+            )?.claim.meta.consumer,
           )
           const winner = marker(
-            (await verifySignedRecord({ record: winningBranch, opKind: VAULT_OP_KIND }))?.claim.meta
-              .consumer,
+            (
+              await verifySignedRecord({
+                methods: kemMethods,
+                record: winningBranch,
+                opKind: VAULT_OP_KIND,
+              })
+            )?.claim.meta.consumer,
           )
           return own !== undefined && own === winner
         },
@@ -1015,9 +1060,9 @@ describe('SQLite coordinator refresh', () => {
       const key = await f.manager.createKey({
         ownerDID: f.identity.id,
         wrappings: [
-          [{ kind: 'did', recipientDID: f.identity.id }],
+          [{ kind: 'did', recipientDID: f.identity.longForm }],
           [
-            { kind: 'did', recipientDID: f.identity.id },
+            { kind: 'did', recipientDID: f.identity.longForm },
             { kind: 'pin', input: bytes('pin'), cost: { m: 8, t: 1, p: 1 } },
           ],
         ],
@@ -1061,14 +1106,14 @@ describe('SQLite coordinator refresh', () => {
 
   test('historical-source rotation refuses to drop a surviving recipient with an unavailable secret', async () => {
     const f = await fixture()
-    const other = randomIdentity()
+    const other = await createKEMRecipient()
     const peer = await fixture(other)
     const key = await f.manager.createKey({
       ownerDID: f.identity.id,
       wrappings: [
-        [{ kind: 'did', recipientDID: f.identity.id }],
+        [{ kind: 'did', recipientDID: f.identity.longForm }],
         [
-          { kind: 'did', recipientDID: other.id },
+          { kind: 'did', recipientDID: other.longForm },
           { kind: 'pin', input: bytes('pin'), cost: { m: 8, t: 1, p: 1 } },
         ],
       ],
@@ -1118,7 +1163,7 @@ describe('SQLite coordinator refresh', () => {
         ownerDID: f.identity.id,
         wrappings: [
           [
-            { kind: 'did', recipientDID: f.identity.id },
+            { kind: 'did', recipientDID: f.identity.longForm },
             { kind: 'pin', input: bytes('pin'), cost: { m: 8, t: 1, p: 1 } },
           ],
         ],

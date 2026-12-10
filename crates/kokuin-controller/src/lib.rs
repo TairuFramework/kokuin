@@ -34,7 +34,7 @@ pub use events::{
     verify_signatures,
 };
 pub use fold::{
-    FoldFailure, FoldOutcome, Folded, KeyState, MAX_SKIPPED_SLACK, MemberState,
+    AgreementRecord, FoldFailure, FoldOutcome, Folded, KeyState, MAX_SKIPPED_SLACK, MemberState,
     RESET_HAS_TOMBSTONES, TOO_MANY_UNKNOWN_EVENTS, fold_controller_log, fold_log, key_state_at,
 };
 pub use history::{AuthoritativeLog, LogStore, LogUpdate, MemoryLogStore, authoritative_log};
@@ -54,8 +54,8 @@ pub use policy::{
 };
 pub use resolver::{ControllerResolver, FrozenResolver, LoadLog};
 pub use state_resolver::{
-    DID_METHOD, EPOCH_SATURATED, FoldedView, KEY_REVOKED, MEMBER_NOT_EFFECTIVE,
-    MEMBER_NOT_HISTORIC, agreement_keys_from, deny_set_from, historic_member_from, member_from,
-    signing_key_from,
+    DID_METHOD, EPOCH_SATURATED, EffectiveMember, FoldedView, KEY_REVOKED, MEMBER_NOT_EFFECTIVE,
+    MEMBER_NOT_HISTORIC, agreement_keys_from, deny_set_from, historic_member_from, list_members,
+    member_from, signing_key_from,
 };
 pub use supersede::{Duplicity, ResolveFailure, ResolveResult, resolve_branches};

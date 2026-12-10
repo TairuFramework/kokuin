@@ -1,15 +1,16 @@
-import { HDKeyStore } from '@kokuin/deterministic'
-import { createTokenEncrypter, decryptToken, encryptToken } from '@kokuin/jwe'
+import { createTokenEncrypterAsync, decryptToken, encryptToken } from '@kokuin/jwe'
 import type { KeyEntry } from '@kokuin/token'
-import { isFullIdentity } from '@kokuin/token'
+import { isKEMIdentity } from '@kokuin/token'
+import { mnemonicToSeedSync } from '@scure/bip39'
 import { describe, expect, test } from 'vitest'
 
-import { agreementPath, deriveKeyPair } from '../src/derivation.js'
+import { deriveKeyMaterial } from '../src/derivation.js'
 import { createRevoke } from '../src/epoch-events.js'
 import { createInception, createRotate, didFromInception } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createMemoryLogStore } from '../src/history.js'
 import { provideControllerIdentity } from '../src/keystore-identity.js'
+import { createControllerResolver } from '../src/resolver.js'
 
 function memoryEntry(seed?: Uint8Array): KeyEntry<Uint8Array> {
   let stored = seed
@@ -37,7 +38,7 @@ describe('provideControllerIdentity', () => {
 
     const expectedDID = didFromInception((await createInception({ seed, profile: 0 })).event)
     expect(identity.id).toBe(expectedDID)
-    expect(isFullIdentity(identity)).toBe(true)
+    expect(isKEMIdentity(identity)).toBe(true)
     const stored = await logStore.get(expectedDID)
     expect(stored?.chain).toHaveLength(1)
   })
@@ -122,7 +123,7 @@ describe('provideControllerIdentity', () => {
   })
 })
 
-test('the resolved FullIdentity decrypts a JWE encrypted to its agreement key', async () => {
+test('the resolved KEMIdentity decrypts a JWE encrypted to its agreement key', async () => {
   const seed = new Uint8Array(32).fill(7)
   const logStore = createMemoryLogStore()
   const identity = await provideControllerIdentity({
@@ -131,15 +132,8 @@ test('the resolved FullIdentity decrypts a JWE encrypted to its agreement key', 
     logStore,
   })
 
-  const agreementPublicKey = deriveKeyPair({
-    seed,
-    path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
-    alg: 'X25519',
-  }).publicKey
-  const encrypter = createTokenEncrypter({
-    recipient: agreementPublicKey,
-    algorithm: 'X25519',
-  })
+  const resolver = createControllerResolver({ loadLog: async (did) => logStore.get(did) })
+  const encrypter = await createTokenEncrypterAsync({ recipient: identity.id, methods: [resolver] })
   const plaintext = new TextEncoder().encode('sealed to the controller')
   const jwe = await encryptToken({ encrypter, plaintext })
 
@@ -147,23 +141,25 @@ test('the resolved FullIdentity decrypts a JWE encrypted to its agreement key', 
   expect(decrypted).toEqual(plaintext)
 })
 
-test('drives end to end from a real @kokuin/deterministic KeyStore', async () => {
-  const keyStore = HDKeyStore.fromMnemonic({
-    mnemonic: 'test test test test test test test test test test test junk',
+test('drives end to end from mnemonic-derived key material', async () => {
+  const seed = deriveKeyMaterial({
+    seed: mnemonicToSeedSync('test test test test test test test test test test test junk'),
+    path: "m/44'/876'/0'",
+    alg: 'EdDSA',
   })
   const logStore = createMemoryLogStore()
 
   const identity = await provideControllerIdentity({
-    entry: keyStore.entry('0'),
+    entry: memoryEntry(seed),
     profile: 0,
     logStore,
   })
 
   expect(identity.id.startsWith('did:kokuin:')).toBe(true)
-  expect(isFullIdentity(identity)).toBe(true)
+  expect(isKEMIdentity(identity)).toBe(true)
 
   const again = await provideControllerIdentity({
-    entry: keyStore.entry('0'),
+    entry: memoryEntry(seed),
     profile: 0,
     logStore,
   })

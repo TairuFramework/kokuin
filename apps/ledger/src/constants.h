@@ -13,7 +13,7 @@
 #define INS_GET_APP_VERSION 0x01
 #define INS_GET_PUBLIC_KEY  0x02
 #define INS_SIGN_MESSAGE    0x03
-#define INS_ECDH_X25519     0x04
+#define INS_EXPORT_KA_SEED  0x05
 
 /**
  * APDU P1 bytes for SIGN_MESSAGE chunking.
@@ -30,7 +30,7 @@
 /**
  * Limits.
  */
-#define MAX_BIP32_PATH_LEN   5
+#define MAX_BIP32_PATH_LEN   7
 #define MAX_MESSAGE_SIZE     8192
 
 /**
@@ -38,7 +38,7 @@
  */
 #define ED25519_PK_LEN       32
 #define ED25519_SIG_LEN      64
-#define X25519_SECRET_LEN    32
+#define KA_SEED_LEN          32
 
 /**
  * App version.

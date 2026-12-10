@@ -30,6 +30,6 @@ Software identities capture that provider for asynchronous signing. Omission sel
 Reopening a cached service with a different resolved provider throws.
 Omitting the provider after custom selection conflicts. Explicit noble and omission agree for a default store.
 Reopening with the same provider reference succeeds. Replacing constructor option fields cannot change captured policy.
-`provideIdentitySync` remains synchronous. Key derivation and agreement retain their existing implementations.
+`provideIdentitySync` remains synchronous. Identities support signing only.
 
 See [provider adoption](../../docs/reference/crypto-provider.md) for selection, migration and verification policy.

@@ -11,6 +11,7 @@ import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { MEMBER_NOT_HISTORIC, resolverOver } from '../src/state-resolver.js'
+import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
 const icp = await createInception({ seed, profile: 0 })
@@ -19,7 +20,7 @@ const root: EpochSigner = { root: { seed, profile: 0 } }
 function member(fill: number, add: string) {
   const privateKey = new Uint8Array(32).fill(fill)
   const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
-  return { privateKey, entry: { did: `did:key:${key}`, key, add, lease: 100 } }
+  return { privateKey, entry: { did: memberDID(key), key, add, lease: 100 } }
 }
 const old = member(31, 'old-add')
 const live = member(32, 'live-add')

@@ -180,8 +180,14 @@ fn resolve_kid_from_doc(
             "Invalid verification method: key too large",
         ));
     }
-    did_key::algorithm_and_public_key_in(table, &multibase::decode(key)?)
-        .ok_or_else(|| TokenError::invalid("Unsupported verification method codec"))
+    let resolved = did_key::algorithm_and_public_key_in(table, &multibase::decode(key)?)
+        .ok_or_else(|| TokenError::invalid("Unsupported verification method codec"))?;
+    if js_length(key) > resolved.0.descriptor().max_encoded_key {
+        return Err(TokenError::invalid(
+            "Invalid verification method: key too large",
+        ));
+    }
+    Ok(resolved)
 }
 
 pub fn normalize_did(did: &str) -> String {

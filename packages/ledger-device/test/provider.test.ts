@@ -1,9 +1,9 @@
 import type { CryptoOptions } from '@kokuin/token'
-import { isFullIdentity, verifyToken } from '@kokuin/token'
-import { ed25519, x25519 } from '@noble/curves/ed25519.js'
+import { isSigningIdentity, verifyToken } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test, vi } from 'vitest'
 
-import { CLA, INS } from '../src/apdu.js'
+import { CLA, encodeDerivationPath, INS } from '../src/apdu.js'
 import { createLedgerIdentityProvider } from '../src/provider.js'
 import type { LedgerTransport } from '../src/types.js'
 
@@ -34,14 +34,6 @@ function createMockTransport(): LedgerTransport {
           return ed25519.sign(messageBuffer, TEST_PRIVATE_KEY)
         }
 
-        case INS.ECDH_X25519: {
-          const pathLen = 1 + (data?.[0] ?? 0) * 4
-          const ephPub = data?.slice(pathLen)
-          if (ephPub == null) throw new Error('Missing ephemeral public key')
-          const x25519Private = ed25519.utils.toMontgomerySecret(TEST_PRIVATE_KEY)
-          return x25519.getSharedSecret(x25519Private, ephPub)
-        }
-
         default:
           throw new Error(`Unknown INS: ${ins}`)
       }
@@ -50,11 +42,11 @@ function createMockTransport(): LedgerTransport {
 }
 
 describe('createLedgerIdentityProvider()', () => {
-  test('provideIdentity() returns FullIdentity', async () => {
+  test('provideIdentity() returns SigningIdentity', async () => {
     const provider = createLedgerIdentityProvider({ transport: createMockTransport() })
     const identity = await provider.provideIdentity('0')
     expect(identity.id).toMatch(/^did:key:z/)
-    expect(isFullIdentity(identity)).toBe(true)
+    expect(isSigningIdentity(identity)).toBe(true)
   })
 
   test('same keyID returns same DID', async () => {
@@ -62,6 +54,16 @@ describe('createLedgerIdentityProvider()', () => {
     const a = await provider.provideIdentity('0')
     const b = await provider.provideIdentity('0')
     expect(a.id).toBe(b.id)
+  })
+
+  test('signToken() rejects an oversized message before sending signing APDUs', async () => {
+    const transport = createMockTransport()
+    const identity = await createLedgerIdentityProvider({ transport }).provideIdentity('0')
+    const send = vi.spyOn(transport, 'send')
+    await expect(identity.signToken({ payload: { data: 'x'.repeat(8193) } })).rejects.toThrow(
+      /8192/,
+    )
+    expect(send).not.toHaveBeenCalled()
   })
 
   test('signToken() produces verifiable JWT', async () => {
@@ -73,14 +75,40 @@ describe('createLedgerIdentityProvider()', () => {
     expect(verified.payload.data).toBe('test')
   })
 
-  test('agreeKey() returns valid shared secret', async () => {
-    const provider = createLedgerIdentityProvider({ transport: createMockTransport() })
-    const identity = await provider.provideIdentity('0')
-    const ephPriv = x25519.utils.randomSecretKey()
-    const ephPub = x25519.getPublicKey(ephPriv)
-    const shared = await identity.agreeKey({ ephemeralPublicKey: ephPub })
-    expect(shared).toBeInstanceOf(Uint8Array)
-    expect(shared.length).toBe(32)
+  test('exportAgreementSeed sends the agreementPath and returns 32 bytes', async () => {
+    const seed = new Uint8Array(32).fill(17)
+    const send = vi.fn(async () => seed)
+    const provider = createLedgerIdentityProvider({ transport: { send }, basePath: "99'" })
+    expect(await provider.exportAgreementSeed({ profile: 3, gen: 1, seq: 7 })).toEqual(seed)
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      CLA,
+      0x05,
+      0,
+      0,
+      encodeDerivationPath("m/44'/876'/0'/3'/1'/1'/7'"),
+    )
+  })
+
+  test('rejects a path that is not an agreementPath', async () => {
+    const send = vi.fn(async () => new Uint8Array(32))
+    const provider = createLedgerIdentityProvider({ transport: { send } })
+    for (const value of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 0x80000000]) {
+      for (const field of ['profile', 'gen', 'seq']) {
+        await expect(
+          provider.exportAgreementSeed({ profile: 0, gen: 0, seq: 0, [field]: value }),
+        ).rejects.toThrow()
+      }
+    }
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  test.each([0, 31, 33, 64])('rejects a %i-byte agreement seed response', async (length) => {
+    const provider = createLedgerIdentityProvider({
+      transport: { send: async () => new Uint8Array(length) },
+    })
+    await expect(provider.exportAgreementSeed({ profile: 0, gen: 0, seq: 0 })).rejects.toThrow(
+      /32 bytes/,
+    )
   })
 
   test('signToken() throws LedgerUserRejectedError on user rejection', async () => {

@@ -21,6 +21,7 @@ import {
   MAX_EVENT_PARENTS,
   MAX_EVENT_SIGNATURES,
 } from '../src/limits.js'
+import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(1)
 const profile = 0
@@ -42,7 +43,7 @@ async function headOf(events: Array<SignedEvent>): Promise<KeyState> {
 function memberKeyPair(): { privateKey: Uint8Array; key: string; did: string } {
   const privateKey = ed25519.utils.randomSecretKey()
   const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
-  return { privateKey, key, did: `did:key:${key}` }
+  return { privateKey, key, did: memberDID(key) }
 }
 
 const head = await headOf([inception])

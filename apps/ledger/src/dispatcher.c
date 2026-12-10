@@ -10,6 +10,16 @@
 #include "sw.h"
 
 int apdu_dispatcher(const command_t *cmd) {
+    if (G_context.req_type == REQ_EXPORT_KA_SEED ||
+        G_context.req_type == REQ_SIGN_MESSAGE_REVIEW ||
+        (G_context.req_type == REQ_SIGN_MESSAGE &&
+         (cmd->cla != CLA ||
+          (cmd->ins != INS_GET_APP_VERSION &&
+           (cmd->ins != INS_SIGN_MESSAGE ||
+            (cmd->p1 != P1_FIRST && cmd->p1 != P1_CONTINUATION)))))) {
+        return io_send_sw(SW_USER_REJECTED);
+    }
+
     if (cmd->cla != CLA) {
         return io_send_sw(SW_UNKNOWN_CLA);
     }
@@ -41,14 +51,14 @@ int apdu_dispatcher(const command_t *cmd) {
             buf.offset = 0;
             return handler_sign_message(&buf, cmd->p1, cmd->p2);
 
-        case INS_ECDH_X25519:
+        case INS_EXPORT_KA_SEED:
             if (cmd->data == NULL || cmd->lc == 0) {
                 return io_send_sw(SW_WRONG_DATA_LENGTH);
             }
             buf.ptr = cmd->data;
             buf.size = cmd->lc;
             buf.offset = 0;
-            return handler_ecdh_x25519(&buf);
+            return handler_export_ka_seed(&buf);
 
         default:
             return io_send_sw(SW_UNKNOWN_INS);

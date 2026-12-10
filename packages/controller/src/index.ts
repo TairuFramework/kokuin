@@ -13,12 +13,14 @@ export {
 } from './canonical.js'
 export type {
   AgreementPathParams,
+  AgreementSeedSource,
   AuthorityPathParams,
   DeriveKeyMaterialParams,
   DeriveKeyPairParams,
 } from './derivation.js'
 export {
   agreementPath,
+  assertAgreementIndexes,
   authorityPath,
   deriveKeyMaterial,
   deriveKeyPair,
@@ -87,7 +89,7 @@ export {
   verifyRotate,
   verifySignatures,
 } from './events.js'
-export type { FoldLogParams, KeyStateAtParams, SnapshotOfParams } from './fold.js'
+export type { AgreementRecord, FoldLogParams, KeyStateAtParams, SnapshotOfParams } from './fold.js'
 export {
   type FoldResult,
   foldLog,
@@ -115,6 +117,7 @@ export {
   type LogStore,
 } from './history.js'
 export type {
+  ControllerIdentity,
   CreateControllerIdentityParams,
   CreateControllerIdentityWithKeyParams,
 } from './identity.js'
@@ -167,8 +170,14 @@ export { enumerateProfiles, handleForDID, type ProfileEntry } from './profiles.j
 export {
   type ControllerResolver,
   type ControllerResolverOptions,
+  type ControllerResolverWithMembers,
   createControllerResolver,
 } from './resolver.js'
+export type {
+  ControllerMethodResolver,
+  EffectiveMember,
+  ListMembersParams,
+} from './state-resolver.js'
 export { EPOCH_SATURATED, MEMBER_NOT_EFFECTIVE, MEMBER_NOT_HISTORIC } from './state-resolver.js'
 export type { ResolveBranchesParams } from './supersede.js'
 export {

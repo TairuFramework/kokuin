@@ -1,4 +1,4 @@
-import { nobleCrypto } from '@kokuin/crypto'
+import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { expect, test } from 'vitest'
 
@@ -13,14 +13,23 @@ function firstVector<TVector>(vectors: Array<TVector>): TVector {
 
 const vector = firstVector(fixture.vectors)
 
+const classicalProvider: CryptoProvider = {
+  ...nobleCrypto,
+  xwingDeriveKeyPair: undefined,
+  xwingEncapsulate: undefined,
+  xwingDecapsulate: undefined,
+}
+
 function cases(provider: object) {
-  return cryptoConformance({ ...nobleCrypto, ...provider }).filter((entry) =>
+  return cryptoConformance({ ...classicalProvider, ...provider }).filter((entry) =>
     entry.name.endsWith(vector.seed),
   )
 }
 
 test('providers without X-Wing methods have no X-Wing checks', () => {
-  expect(cryptoConformance(nobleCrypto).some((entry) => entry.name.startsWith('xwing'))).toBe(false)
+  expect(cryptoConformance(classicalProvider).some((entry) => entry.name.startsWith('xwing'))).toBe(
+    false,
+  )
 })
 
 test('each optional method independently enables its vector check', async () => {
@@ -74,4 +83,10 @@ test('wrong key, encapsulation and shared-secret outputs fail conformance', asyn
     expect(enabled).toHaveLength(1)
     await expect(enabled[0]?.run()).rejects.toThrow('unexpected bytes')
   }
+})
+
+test('noble enables and passes every X-Wing vector case', async () => {
+  const enabled = cryptoConformance(nobleCrypto).filter((entry) => entry.name.startsWith('xwing'))
+  expect(enabled).toHaveLength(fixture.vectors.length * 3)
+  for (const entry of enabled) await entry.run()
 })

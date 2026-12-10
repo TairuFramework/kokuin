@@ -1,4 +1,5 @@
 import type { MemberState } from '../src/fold.js'
+import { memberDID } from './member-fixture.js'
 
 type FoldSummary =
   | { ok: false; reason: string; index: number }
@@ -72,7 +73,7 @@ const did = didFromInception(inception.event)
 function memberKeyPair(fill: number): { privateKey: Uint8Array; key: string; did: string } {
   const privateKey = new Uint8Array(32).fill(fill)
   const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
-  return { privateKey, key, did: `did:key:${key}` }
+  return { privateKey, key, did: memberDID(key) }
 }
 
 function entryOf(pair: { key: string; did: string }, add: string): MemberEntry {

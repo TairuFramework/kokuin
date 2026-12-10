@@ -93,24 +93,24 @@ pub struct AgreementDescriptor {
     pub max_encoded_key: usize,
 }
 
-static X25519: AgreementDescriptor = AgreementDescriptor {
-    name: "X25519",
-    multicodec: &[0xec, 0x01],
-    public_key_length: 32,
-    max_encoded_key: 64,
+static X_WING: AgreementDescriptor = AgreementDescriptor {
+    name: "X-Wing",
+    multicodec: &[0x81, 0x80, 0xc0, 0x01],
+    public_key_length: 1216,
+    max_encoded_key: 1668,
 };
 
 #[derive(Clone, Copy)]
 pub struct AgreementAlgorithm(&'static AgreementDescriptor);
 
 impl AgreementAlgorithm {
-    pub const X25519: AgreementAlgorithm = AgreementAlgorithm::new(&X25519);
+    pub const X_WING: AgreementAlgorithm = AgreementAlgorithm::new(&X_WING);
 
     pub const fn new(descriptor: &'static AgreementDescriptor) -> Self {
         Self(descriptor)
     }
 
-    pub fn descriptor(self) -> &'static AgreementDescriptor {
+    pub const fn descriptor(self) -> &'static AgreementDescriptor {
         self.0
     }
 
@@ -140,7 +140,44 @@ impl fmt::Debug for AgreementAlgorithm {
 }
 
 pub const SIGNATURE_ALGORITHMS: &[Algorithm] = &[Algorithm::Es256, Algorithm::Ed25519];
-pub const AGREEMENT_ALGORITHMS: &[AgreementAlgorithm] = &[AgreementAlgorithm::X25519];
+pub const AGREEMENT_ALGORITHMS: &[AgreementAlgorithm] = &[AgreementAlgorithm::X_WING];
+
+const fn starts_with(bytes: &[u8], prefix: &[u8]) -> bool {
+    if bytes.len() < prefix.len() {
+        return false;
+    }
+    let mut index = 0;
+    while index < prefix.len() {
+        if bytes[index] != prefix[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+const _: () = {
+    let mut index = 0;
+    while index < AGREEMENT_ALGORITHMS.len() {
+        let descriptor = AGREEMENT_ALGORITHMS[index].descriptor();
+        let mut previous = 0;
+        while previous < index {
+            let other = AGREEMENT_ALGORITHMS[previous].descriptor();
+            assert!(
+                !starts_with(descriptor.name.as_bytes(), other.name.as_bytes())
+                    || descriptor.name.len() != other.name.len(),
+                "Duplicate algorithm name"
+            );
+            assert!(
+                !starts_with(descriptor.multicodec, other.multicodec)
+                    && !starts_with(other.multicodec, descriptor.multicodec),
+                "Overlapping multicodec prefix"
+            );
+            previous += 1;
+        }
+        index += 1;
+    }
+};
 
 pub fn parse_jose(table: &[Algorithm], name: &str) -> Option<Algorithm> {
     table

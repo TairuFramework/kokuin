@@ -71,6 +71,9 @@ fn state(state: &KeyState) -> Value {
         "keySeq": state.key_seq,
         "keys": state.keys,
         "agreement": state.agreement,
+        "agreementHistory": state.agreement_history.iter().map(|record| json!({
+            "keyGen": record.key_generation, "keySeq": record.key_seq, "key": record.key
+        })).collect::<Vec<_>>(),
         "next": state.next,
         "recovery": state.recovery,
         "deny": state.deny.iter().collect::<Vec<_>>(),
@@ -222,7 +225,7 @@ fn resolve_case(input: &Value) -> Result<Value, String> {
             .deny_set(did)
             .map(|deny| json!({ "deny": deny.into_iter().collect::<Vec<_>>() })),
         "resolveAgreementKey" => resolver.agreement_keys(did).map(|keys| {
-            json!({ "keys": keys.iter().map(|key| hex_key("X25519", &key.public_key)).collect::<Vec<_>>() })
+            json!({ "keys": keys.iter().map(|key| hex_key("X-Wing", &key.public_key)).collect::<Vec<_>>() })
         }),
         "resolveMember" => resolver.member(did, &member(call)?).map(|member| {
             json!({ "key": hex_key(member.key.alg.as_str(), &member.key.public_key), "lease": member.lease })
@@ -319,5 +322,17 @@ fn deny_set_from_is_public() {
         fold_log(case.input["did"].as_str().expect("did"), &case.input["log"]).expect("folds");
     let denied = deny_set_from(&folded.head);
     assert!(denied.contains("#zSomeRetiredKey"));
-    assert!(denied.contains("did:key:z6MkwAbZAyrnQT7H7zYbTuYgHd3ovMY9xJVsxzWWwoj4ysJR"));
+    let epoch = &case.input["log"]["events"];
+    let revoked = epoch
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| {
+            event["event"]["t"] == "rev"
+                && event["event"]["x"]
+                    .as_str()
+                    .is_some_and(|target| target.starts_with("did:peer:4"))
+        })
+        .unwrap();
+    assert!(denied.contains(revoked["event"]["x"].as_str().unwrap()));
 }

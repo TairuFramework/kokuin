@@ -10,17 +10,17 @@
 #include "sw.h"
 
 int handler_get_public_key(buffer_t *cdata) {
-    int consumed = parse_bip32_path(cdata->ptr, cdata->size,
-                                     G_context.bip32_path,
-                                     &G_context.bip32_path_len);
-    if (consumed < 0) {
+    uint32_t path[MAX_BIP32_PATH_LEN];
+    uint8_t path_len = 0;
+    int consumed = parse_bip32_path(cdata->ptr, cdata->size, path, &path_len);
+    if (consumed < 0 || !is_signing_path(path, path_len)) {
         return io_send_sw(SW_INVALID_DATA);
     }
 
     cx_ecfp_private_key_t tmp_private;
     uint8_t public_key[ED25519_PK_LEN];
 
-    if (derive_ed25519_keys(G_context.bip32_path, G_context.bip32_path_len,
+    if (derive_ed25519_keys(path, path_len,
                             &tmp_private, public_key) != 0) {
         return io_send_sw(SW_INTERNAL_ERROR);
     }

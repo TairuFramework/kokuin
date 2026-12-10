@@ -1,4 +1,4 @@
-import type { KeyAgreementIdentity } from '@kokuin/token'
+import type { KEMIdentity } from '@kokuin/token'
 import { normalizeDID } from '@kokuin/token'
 
 import { NoAvailableFactor, VaultTampered } from './errors.js'
@@ -34,7 +34,7 @@ export function wrappingNamesExcludedRecipient({
 
 export type SatisfiableFactorsParams = {
   descriptors: Array<FactorDescriptor>
-  identity: KeyAgreementIdentity | null
+  identity: KEMIdentity | null
 }
 
 export function satisfiableFactors({

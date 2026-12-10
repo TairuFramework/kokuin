@@ -1,14 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { HDKeyStore } from '@kokuin/deterministic'
 import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
-import {
-  createSigningIdentity,
-  type DIDDoc,
-  encodePeer4,
-  type MemberQuery,
-  verifyToken,
-} from '@kokuin/token'
+import { type DIDDoc, encodePeer4, type MemberQuery, verifyToken } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
@@ -31,6 +24,7 @@ import { authoritativeLogWithin, createMemoryLogStore } from '../src/history.js'
 import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolverWithin } from '../src/resolver.js'
+import { memberDID } from './member-fixture.js'
 
 const file = fileURLToPath(new URL('./golden/controller.json', import.meta.url))
 const CONTEXT = 'Controller resolver'
@@ -41,13 +35,16 @@ const LEASE = 1_800_000_000
 type Json = unknown
 type Device = { did: string; key: string; privateKey: Uint8Array }
 
-const devices = HDKeyStore.fromSeed({ seed: new Uint8Array(32).fill(9) })
+const deviceSeed = new Uint8Array(32).fill(9)
 
 async function device(name: string): Promise<Device> {
-  const privateKey = await devices.entry(name).provideAsync()
-  const publicKey = ed25519.getPublicKey(privateKey)
+  const { privateKey, publicKey } = deriveKeyPair({
+    seed: deviceSeed,
+    path: `m/44'/876'/${name}'`,
+    alg: 'EdDSA',
+  })
   return {
-    did: createSigningIdentity({ privateKey }).id,
+    did: memberDID(encodeKey({ publicKey, alg: 'EdDSA' })),
     key: encodeKey({ publicKey, alg: 'EdDSA' }),
     privateKey,
   }
@@ -83,6 +80,7 @@ function stateOf(state: KeyState): Json {
     keySeq: state.keySeq,
     keys: state.keys,
     agreement: state.agreement,
+    agreementHistory: state.agreementHistory,
     next: state.next,
     recovery: state.recovery,
     deny: [...state.deny],
@@ -398,7 +396,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
             ...rot1.event,
             m: [
               {
-                did: createSigningIdentity({ privateKey: rootKey(0, 0).privateKey }).id,
+                did: memberDID(rootEncoded(0, 0)),
                 key: rootEncoded(0, 0),
                 add: 'zAdd',
                 lease: LEASE,
@@ -559,7 +557,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   )
   const rootKeyAdd = await add(
     {
-      did: createSigningIdentity({ privateKey: rootKey(0, 0).privateKey }).id,
+      did: memberDID(rootEncoded(0, 0)),
       key: rootEncoded(0, 0),
       privateKey: rootKey(0, 0).privateKey,
     },
@@ -567,7 +565,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   )
   const committedKeyAdd = await add(
     {
-      did: createSigningIdentity({ privateKey: rootKey(0, 1).privateKey }).id,
+      did: memberDID(rootEncoded(0, 1)),
       key: rootEncoded(0, 1),
       privateKey: rootKey(0, 1).privateKey,
     },
@@ -1143,7 +1141,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   const peerShort = await peerAdd(peer4Short)
   const peerTwoKeys = await peerAdd(peerOf([d4.key, oddKey(40)]))
   const peerLongSecond = await peerAdd(peerOf([d4.key, oddKey(48)]))
-  const asKey = await peerAdd(d4.did)
+  const asKey = await peerAdd(`did:key:${d4.key}`)
   const aliasAfter = await peerAdd(peer4, [digestOf(asKey.event)])
   cases.push(
     await epochCase(
@@ -1189,7 +1187,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     ],
     [
       'resolveMember: peer member asked as its did:key',
-      { method: 'resolveMember', member: { did: d4.did, add: peerAddDigest, gen: 0 } },
+      { method: 'resolveMember', member: { did: `did:key:${d4.key}`, add: peerAddDigest, gen: 0 } },
     ],
     [
       'resolveMemberHistoric: peer member by its short form',

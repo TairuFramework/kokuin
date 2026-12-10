@@ -1,5 +1,5 @@
-import type { FullIdentity, IdentityProvider } from '@kokuin/token'
-import { ed25519, x25519 } from '@noble/curves/ed25519.js'
+import type { IdentityProvider, SigningIdentity } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import { CLA, INS } from '../src/apdu.js'
@@ -33,14 +33,6 @@ function createMockTransport(): LedgerTransport {
           return ed25519.sign(messageBuffer, TEST_PRIVATE_KEY)
         }
 
-        case INS.ECDH_X25519: {
-          const pathLen = 1 + (data?.[0] ?? 0) * 4
-          const ephPub = data?.slice(pathLen)
-          if (ephPub == null) throw new Error('Missing ephemeral public key')
-          const x25519Private = ed25519.utils.toMontgomerySecret(TEST_PRIVATE_KEY)
-          return x25519.getSharedSecret(x25519Private, ephPub)
-        }
-
         default:
           throw new Error(`Unknown INS: ${ins}`)
       }
@@ -50,7 +42,7 @@ function createMockTransport(): LedgerTransport {
 
 describe('ledger implements IdentityProvider and neither storage type', () => {
   test('conforms to IdentityProvider structurally', () => {
-    const provider: IdentityProvider<FullIdentity> = createLedgerIdentityProvider({
+    const provider: IdentityProvider<SigningIdentity> = createLedgerIdentityProvider({
       transport: createMockTransport(),
     })
     expect(typeof provider.provideIdentity).toBe('function')
@@ -69,11 +61,10 @@ describe('ledger implements IdentityProvider and neither storage type', () => {
     expect(provider.removeAsync).toBeUndefined()
   })
 
-  test('provideIdentity yields a did:key EdDSA FullIdentity', async () => {
+  test('provideIdentity yields a did:key EdDSA SigningIdentity', async () => {
     const provider = createLedgerIdentityProvider({ transport: createMockTransport() })
     const identity = await provider.provideIdentity('0')
     expect(identity.id).toMatch(/^did:key:z/)
     expect(typeof identity.signToken).toBe('function')
-    expect(typeof identity.agreeKey).toBe('function')
   })
 })
