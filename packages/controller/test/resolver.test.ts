@@ -10,7 +10,7 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { decodeKey } from '../src/keys.js'
-import { createControllerResolver } from '../src/resolver.js'
+import { createControllerResolver, type ControllerResolver } from '../src/resolver.js'
 import { fixedViewResolver } from './fixed-view.js'
 import { buildTwoKeyLog, strangerKey } from './two-key-log.js'
 
@@ -522,4 +522,11 @@ describe('canonical peer:4 deny sets', () => {
       expect([...folded.head.deny]).toEqual(targets)
     },
   )
+})
+
+test('a controller resolver wrapper can freeze a DID method view without member listing', () => {
+  const delegate = createControllerResolver({ loadLog: async () => undefined })
+  const view = { method: delegate.method, resolve: delegate.resolve }
+  const wrapper: ControllerResolver = { ...view, frozen: () => view }
+  expect(wrapper.frozen().method).toBe('kokuin')
 })

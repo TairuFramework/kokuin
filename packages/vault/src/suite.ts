@@ -1,6 +1,6 @@
 import { encapsulateTo } from '@kokuin/jwe'
 import type { CryptoOptions, KEMIdentity, MethodRegistry } from '@kokuin/token'
-import { findMethodResolver } from '@kokuin/token'
+import { findMethodResolver, KEMKeyNotHeldError } from '@kokuin/token'
 import { gcm } from '@noble/ciphers/aes.js'
 import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
@@ -292,7 +292,21 @@ async function didFactorSecretForRecipient(
     throw new VaultTampered({ message: 'did factor descriptor carries no key or enc' })
   }
 
-  return await identity.decapsulate({ enc: fromB64(enc), key })
+  try {
+    const decoded = fromB64(enc)
+    if (decoded.length !== 1120) {
+      throw new RangeError('X-Wing encapsulation must be exactly 1120 bytes')
+    }
+    return await identity.decapsulate({ enc: decoded, key })
+  } catch (cause) {
+    if (cause instanceof KEMKeyNotHeldError) {
+      throw new VaultSecretRejected({ kinds: ['did'], options: { cause } })
+    }
+    throw new VaultTampered({
+      message: 'did factor descriptor has an invalid X-Wing encapsulation',
+      options: { cause },
+    })
+  }
 }
 
 const suite1: VaultSuite = {

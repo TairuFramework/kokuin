@@ -11,6 +11,7 @@ import {
   createSigningIdentity,
   isKEMIdentity,
   isSigningIdentity,
+  KEMKeyNotHeldError,
   randomIdentity,
 } from '../src/identity.js'
 import { DEFAULT_MAX_DOC_SIZE } from '../src/peer4-limits.js'
@@ -244,7 +245,7 @@ test('refuses decapsulate for a key it does not hold', async () => {
   if (key == null) throw new Error('Missing agreement key')
   await expect(
     identity.decapsulate({ enc: new Uint8Array(1120), key: key.encoded }),
-  ).rejects.toThrow('key')
+  ).rejects.toBeInstanceOf(KEMKeyNotHeldError)
 })
 
 test('peer:4 X-Wing document stays under DEFAULT_MAX_DOC_SIZE', async () => {

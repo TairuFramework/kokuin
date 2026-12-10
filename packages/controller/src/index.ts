@@ -169,6 +169,7 @@ export type { EnumerateProfilesParams } from './profiles.js'
 export { enumerateProfiles, handleForDID, type ProfileEntry } from './profiles.js'
 export {
   type ControllerResolver,
+  type ControllerResolverWithMembers,
   type ControllerResolverOptions,
   createControllerResolver,
 } from './resolver.js'

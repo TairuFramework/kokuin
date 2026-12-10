@@ -62,6 +62,33 @@ export function coordinatorCases(harness: StoreHarness): void {
       )
     }
 
+    test('opens a second wrapping when the first DID KEM key is not held', async () => {
+      const f = await fixture('local')
+      const other = await createKEMRecipient()
+      const key = await f.manager.createKey({
+        ownerDID: f.identity.id,
+        wrappings: [
+          [{ kind: 'did', recipientDID: other.longForm }],
+          [{ kind: 'passphrase', input: bytes('recovery'), cost }],
+        ],
+      })
+      const wrappings = await f.store.listWrappings(key)
+      const first = wrappings.find((row) => row.recipientDID === other.id)
+      const second = wrappings.find((row) => row.recipientDID === null)
+      if (first === undefined || second === undefined) throw new Error('Missing wrappings')
+      const reader = createVaultCoordinator({
+        ...f.params,
+        identity: { id: other.id, decapsulate: f.identity.decapsulate },
+        store: { ...f.store, listWrappings: async () => [first, second] },
+      })
+      const expected = await f.manager.openKey({
+        ...key,
+        inputs: { passphrase: bytes('recovery') },
+      })
+      const opened = await reader.openKey({ ...key, inputs: { passphrase: bytes('recovery') } })
+      expect(opened.contentKey).toEqual(expected.contentKey)
+    })
+
     const currentEvidence = { delegation: 'current administrator' }
     const previousEvidence = { delegation: 'previous administrator' }
 

@@ -1,5 +1,5 @@
 import { nobleCrypto } from '@kokuin/crypto'
-import { isKEMIdentity } from '@kokuin/token'
+import { isKEMIdentity, KEMKeyNotHeldError } from '@kokuin/token'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import { describe, expect, test, vi } from 'vitest'
 
@@ -475,7 +475,7 @@ test('refuses a key the log never published', async () => {
       enc: sealed.cipherText,
       key: encodeKey({ alg: 'X-Wing', publicKey: pair.publicKey }),
     }),
-  ).rejects.toThrow(/not published/)
+  ).rejects.toBeInstanceOf(KEMKeyNotHeldError)
 })
 
 test('decapsulates with a denied ka', async () => {

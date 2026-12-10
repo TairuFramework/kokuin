@@ -1,5 +1,5 @@
 import { nobleCrypto } from '@kokuin/crypto'
-import type { CryptoOptions } from '@kokuin/token'
+import type { CryptoOptions, DIDMethodResolver } from '@kokuin/token'
 
 import type { EpochLimits } from './epoch.js'
 import { DID_PREFIX } from './events.js'
@@ -20,16 +20,22 @@ export type ControllerResolverOptions = CryptoOptions & {
   history?: LogStore
 }
 
-export type ControllerResolver = ControllerMethodResolver & { frozen(): ControllerMethodResolver }
+export type ControllerResolver = DIDMethodResolver & { frozen(): DIDMethodResolver }
 
-export function createControllerResolver(options: ControllerResolverOptions): ControllerResolver {
+export type ControllerResolverWithMembers = ControllerMethodResolver & {
+  frozen(): ControllerMethodResolver
+}
+
+export function createControllerResolver(
+  options: ControllerResolverOptions,
+): ControllerResolverWithMembers {
   return createControllerResolverWithin(options)
 }
 
 export function createControllerResolverWithin(
   options: ControllerResolverOptions,
   limits?: Partial<EpochLimits>,
-): ControllerResolver {
+): ControllerResolverWithMembers {
   const { loadLog, history, crypto = nobleCrypto } = options
   const inFlight = new Map<string, Promise<FoldedView>>()
 

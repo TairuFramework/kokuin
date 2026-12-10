@@ -3,6 +3,7 @@ import {
   createSigningIdentityForDID,
   type DIDString,
   type KEMIdentity,
+  KEMKeyNotHeldError,
   type SigningIdentity,
 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
@@ -123,7 +124,9 @@ function identityForState({
     async decapsulate({ enc, key }) {
       const record = state.agreementHistory.find((record) => record.key === key)
       if (record === undefined) {
-        throw new Error(`${CONTEXT}: agreement key was not published by ${did}: ${key}`)
+        throw new KEMKeyNotHeldError({
+          message: `${CONTEXT}: agreement key was not published by ${did}: ${key}`,
+        })
       }
       const pair = deriveKeyPair({
         seed,

@@ -36,6 +36,15 @@ type BuildIdentityParams = {
 
 const tracer = createTracer('token')
 
+export type KEMKeyNotHeldErrorParams = { message?: string }
+
+export class KEMKeyNotHeldError extends Error {
+  constructor({ message = 'Unknown KEM key' }: KEMKeyNotHeldErrorParams = {}) {
+    super(message)
+    this.name = 'KEMKeyNotHeldError'
+  }
+}
+
 export type CryptoOptions = { crypto?: CryptoProvider }
 
 export type Identity = { readonly id: DIDString }
@@ -429,7 +438,7 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
         entry.alg === 'X-Wing' &&
         publicKeyMultibase(entry.alg, entry.publicKey) === key,
     )
-    if (held == null) throw new Error('Unknown KEM key')
+    if (held == null) throw new KEMKeyNotHeldError()
     const deriveProvider = crypto.xwingDeriveKeyPair == null ? nobleCrypto : crypto
     const provider = crypto.xwingDecapsulate == null ? nobleCrypto : crypto
     if (deriveProvider.xwingDeriveKeyPair == null || provider.xwingDecapsulate == null)

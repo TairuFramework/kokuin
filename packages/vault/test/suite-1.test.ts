@@ -741,7 +741,7 @@ describe('suite 1 attributes an unwrap failure', () => {
         keyID: KEY_ID,
         keyVersion: 1,
       }),
-    ).rejects.toThrow('Unknown KEM key')
+    ).rejects.toThrow(VaultSecretRejected)
   })
 
   test('a wrong passphrase is retryable and names the kind', async () => {

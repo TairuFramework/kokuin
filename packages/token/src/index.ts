@@ -43,6 +43,7 @@ export type {
   CreateSigningIdentityParams,
   DecapsulateParams,
   KEMIdentity,
+  KEMKeyNotHeldErrorParams,
   MultiKeyIdentitySignTokenParams,
   SigningIdentitySignTokenParams,
 } from './identity.js'
@@ -59,6 +60,7 @@ export {
   type IdentityProvider,
   isFullIdentity,
   isKEMIdentity,
+  KEMKeyNotHeldError,
   isOwnIdentity,
   isSigningIdentity,
   type KeyAlg,
