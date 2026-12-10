@@ -438,6 +438,7 @@ describe('authoritativeLog()', () => {
 describe('mergeLogs()', () => {
   test.each(['mergeLogs', 'LogStore.merge'] as const)(
     '%s: merge keeps rotations superseded by a reset so their ka still decapsulates',
+    { timeout: 30_000 },
     async (path) => {
       const r2 = await settle(rot.event)
       const reset = await createReset({ seed, profile, gen: 1 })

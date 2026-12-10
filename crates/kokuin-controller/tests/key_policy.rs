@@ -7,7 +7,7 @@ use kokuin_controller::{
 use kokuin_crypto::{
     AgreementAlgorithm, Algorithm, SignatureDescriptor, hash_blake3, sign_ed25519,
 };
-use kokuin_token::{MemberQuery, ResolveIssuerHeader, did_key};
+use kokuin_token::{MemberQuery, ResolveIssuerHeader};
 use serde_json::{Value, json};
 use sozai_codec::base64url;
 use sozai_json::canonical;
@@ -363,7 +363,7 @@ fn resolver_omits_a_denied_current_agreement_key() {
     .head;
     let current = head.agreement[0].clone();
     assert_eq!(agreement_keys_from(&did, &head).unwrap().len(), 1);
-    head.deny.insert(&key_target(&current));
+    head.deny.insert(key_target(&current));
     assert!(head.deny.contains(&key_target(&current)));
     assert!(agreement_keys_from(&did, &head).unwrap().is_empty());
 }
