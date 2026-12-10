@@ -21,8 +21,8 @@ curve25519-dalek = "=5.1.0"
 ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["fast", "zeroize"] }
 p256 = { version = "=0.14.0", default-features = false, features = ["ecdsa", "sha256"] }
 zeroize = "=1.9.2"
-napi = { version = "=3.16.3", default-features = false, features = ["napi4"] }
-napi-derive = "=3.7.2"
+napi = { version = "=3.17.0", default-features = false, features = ["napi4"] }
+napi-derive = "=3.8.0"
 napi-build = "=2.7.0"
 hex = "=0.4.3"
 serde_json = { version = "=1.0.154", features = ["float_roundtrip"] }
@@ -31,7 +31,6 @@ serde_core = { version = "=1.0.230", default-features = false, features = ["std"
 kokuin-crypto = { path = "crates/kokuin-crypto" }
 kokuin-token = { path = "crates/kokuin-token" }
 kokuin-controller = { path = "crates/kokuin-controller" }
-kokuin-capability = { path = "crates/kokuin-capability" }
 sozai-codec = { git = "https://github.com/TairuFramework/sozai" }
 sozai-json = { git = "https://github.com/TairuFramework/sozai" }
 
