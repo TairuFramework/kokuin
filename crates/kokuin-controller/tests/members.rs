@@ -74,7 +74,7 @@ fn add_with_a_did_key_member_is_rejected() {
     let detail = kokuin_controller::fold_epoch_detailed(
         &did,
         &folded.states,
-        &[add.clone()],
+        std::slice::from_ref(&add),
         None,
         Default::default(),
     )
@@ -100,7 +100,7 @@ fn rot_with_four_long_form_members_fits_the_page_budget() {
         "rot size: {size}; page bytes: {}",
         PAGE_BASE_BYTES + size + 1
     );
-    assert!(PAGE_BASE_BYTES + size + 1 <= CONTROLLER_LOG_PAGE_BYTES);
+    assert!(PAGE_BASE_BYTES + size < CONTROLLER_LOG_PAGE_BYTES);
     assert!(fold_log(&did, &json!({"chain":chain,"events":[]})).is_ok());
 }
 #[test]
