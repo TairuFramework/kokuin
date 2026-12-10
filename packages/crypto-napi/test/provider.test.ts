@@ -1,6 +1,8 @@
 import { runInNewContext } from 'node:vm'
 import { nobleCrypto } from '@kokuin/crypto'
 import { cryptoConformance } from '@kokuin/crypto-conformance'
+import { encapsulateTo } from '@kokuin/jwe'
+import { createIdentity, isKEMIdentity } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { blake3 } from '@noble/hashes/blake3.js'
@@ -96,6 +98,50 @@ const noble = {
 
 const seed = new Uint8Array(32).fill(7)
 const message = new Uint8Array([1, 2, 3])
+
+for (const backend of ['node', 'napi'] as const) {
+  const provider = createNapiCrypto({
+    binding: backend === 'napi' ? recordingBinding().binding : null,
+  })
+
+  test(`${backend} exposes all X-Wing operations`, () => {
+    expect(provider.backend).toBe(backend)
+    expect(provider.xwingDeriveKeyPair).toBeTypeOf('function')
+    expect(provider.xwingEncapsulate).toBeTypeOf('function')
+    expect(provider.xwingDecapsulate).toBeTypeOf('function')
+  })
+
+  test(`${backend} encapsulates to an EdDSA and X-Wing peer4 identity`, async () => {
+    const identity = await createIdentity({
+      crypto: provider,
+      didMethod: 'peer:4',
+      keys: [
+        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+      ],
+    })
+
+    if (!isKEMIdentity(identity)) throw new Error('Expected a KEM identity')
+
+    const result = await encapsulateTo({ recipient: identity.longForm, crypto: provider })
+
+    expect(result.enc).toHaveLength(1120)
+    expect(result.sharedSecret).toHaveLength(32)
+    expect(await identity.decapsulate({ key: result.key, enc: result.enc })).toEqual(
+      result.sharedSecret,
+    )
+  })
+
+  test(`${backend} runs all X-Wing conformance operations`, async () => {
+    const cases = cryptoConformance(provider).filter((entry) => entry.name.startsWith('xwing '))
+
+    for (const operation of ['derive', 'encapsulate', 'decapsulate']) {
+      expect(cases.some((entry) => entry.name.startsWith(`xwing ${operation}:`))).toBe(true)
+    }
+
+    for (const entry of cases) await entry.run()
+  })
+}
 
 test('without a binding the provider is nodeCrypto and passes the contract', async () => {
   const provider = createNapiCrypto({ binding: null })

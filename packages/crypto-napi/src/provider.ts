@@ -1,5 +1,5 @@
 import type { CryptoProvider, SignatureAlgorithmName, VerifyItem } from '@kokuin/crypto'
-import { assertUnsharedBytes, signatureAlgorithms } from '@kokuin/crypto'
+import { assertUnsharedBytes, nobleCrypto, signatureAlgorithms } from '@kokuin/crypto'
 import { nodeCrypto } from '@kokuin/crypto-node'
 
 import { loadNapiBinding, type NapiBinding, type NapiLoadFailure } from './binding.js'
@@ -150,10 +150,15 @@ function napiProvider(binding: NapiBinding): CryptoProvider {
 }
 
 export function createNapiCrypto(options: NapiCryptoOptions = {}): NapiCrypto {
+  const xwing = {
+    xwingDeriveKeyPair: nobleCrypto.xwingDeriveKeyPair,
+    xwingEncapsulate: nobleCrypto.xwingEncapsulate,
+    xwingDecapsulate: nobleCrypto.xwingDecapsulate,
+  }
   const loaded = options.binding !== undefined ? { binding: options.binding } : loadNapiBinding()
   if (loaded.binding == null) {
     const failure = 'failure' in loaded ? loaded.failure : undefined
-    return { ...nodeCrypto, backend: 'node', ...(failure ? { failure } : {}) }
+    return { ...nodeCrypto, ...xwing, backend: 'node', ...(failure ? { failure } : {}) }
   }
-  return { ...napiProvider(loaded.binding), backend: 'napi' }
+  return { ...napiProvider(loaded.binding), ...xwing, backend: 'napi' }
 }
