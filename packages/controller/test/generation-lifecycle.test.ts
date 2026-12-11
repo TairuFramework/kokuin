@@ -16,6 +16,7 @@ import {
   createReset,
   createRotate,
   didFromInception,
+  keyTarget,
   type SignedEvent,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
@@ -74,7 +75,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
       historic: true,
     })
     expect(verified.payload.iss).toBe(did)
-    expect(token.header.kid).toBe(`#${inception.event.k[0]}`)
+    expect(token.header.kid).toBe(keyTarget(inception.event.k[0] as string))
     expect(rotate.event.k[0]).not.toBe(inception.event.k[0])
   })
 
@@ -230,12 +231,12 @@ describe('a kid naming a key this profile never published', () => {
     })
     const resolver = resolverFor([inception, rotate])
 
-    await expect(resolver.resolve({ did, header: { kid: `#${stranger}` } })).rejects.toThrow(
+    await expect(resolver.resolve({ did, header: { kid: keyTarget(stranger) } })).rejects.toThrow(
       /kid names a key that is not current/,
     )
-    await expect(historicOf(resolver)({ did, header: { kid: `#${stranger}` } })).rejects.toThrow(
-      /kid names a key outside the current generation/,
-    )
+    await expect(
+      historicOf(resolver)({ did, header: { kid: keyTarget(stranger) } }),
+    ).rejects.toThrow(/kid names a key outside the current generation/)
   })
 
   test('a bare key without the leading `#` is still not a second spelling', async () => {
@@ -320,14 +321,14 @@ describe('the accepted key set is exactly the current generation`s', () => {
 
   for (const key of currentGeneration) {
     test(`resolveHistoric resolves ${key.slice(0, 12)}… (current generation)`, async () => {
-      const resolved = await resolveHistoric({ did, header: { kid: `#${key}` } })
+      const resolved = await resolveHistoric({ did, header: { kid: keyTarget(key) } })
       expect(encodeKey({ publicKey: resolved.publicKey, alg: 'EdDSA' })).toBe(key)
     })
   }
 
   for (const key of supersededGeneration) {
     test(`resolveHistoric rejects ${key.slice(0, 12)}… (superseded generation)`, async () => {
-      const error = await resolveHistoric({ did, header: { kid: `#${key}` } }).then(
+      const error = await resolveHistoric({ did, header: { kid: keyTarget(key) } }).then(
         () => undefined,
         (cause: unknown) => cause,
       )
@@ -338,10 +339,12 @@ describe('the accepted key set is exactly the current generation`s', () => {
 
   for (const key of currentGeneration.slice(0, -1)) {
     test(`resolve rejects ${key.slice(0, 12)}… (rotated away, same generation)`, async () => {
-      const error = await interleavedResolver.resolve({ did, header: { kid: `#${key}` } }).then(
-        () => undefined,
-        (cause: unknown) => cause,
-      )
+      const error = await interleavedResolver
+        .resolve({ did, header: { kid: keyTarget(key) } })
+        .then(
+          () => undefined,
+          (cause: unknown) => cause,
+        )
       expect(isIssuerKeyNotFoundError(error)).toBe(true)
       expect((error as Error).message).toMatch(/not current/)
     })
@@ -350,17 +353,17 @@ describe('the accepted key set is exactly the current generation`s', () => {
   test('resolve accepts the head`s own key', async () => {
     const resolved = await interleavedResolver.resolve({
       did,
-      header: { kid: `#${keyAt(1, 2)}` },
+      header: { kid: keyTarget(keyAt(1, 2)) },
     })
     expect(encodeKey({ publicKey: resolved.publicKey, alg: 'EdDSA' })).toBe(keyAt(1, 2))
   })
 
   test('a key from the *next* derivation index (pre-committed, never published) is rejected', async () => {
-    await expect(resolveHistoric({ did, header: { kid: `#${keyAt(1, 3)}` } })).rejects.toThrow(
+    await expect(resolveHistoric({ did, header: { kid: keyTarget(keyAt(1, 3)) } })).rejects.toThrow(
       /outside the current generation/,
     )
     await expect(
-      interleavedResolver.resolve({ did, header: { kid: `#${keyAt(1, 3)}` } }),
+      interleavedResolver.resolve({ did, header: { kid: keyTarget(keyAt(1, 3)) } }),
     ).rejects.toThrow(/not current/)
   })
 

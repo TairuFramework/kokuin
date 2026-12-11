@@ -291,7 +291,7 @@ fn same(actual: &Value, expected: &Value) -> bool {
 #[test]
 fn golden_controller() {
     let cases = load();
-    assert_eq!(cases.len(), 97, "case count");
+    assert_eq!(cases.len(), 115, "case count");
     let failures: Vec<String> = cases
         .iter()
         .filter_map(|case| match run(case) {
@@ -321,7 +321,7 @@ fn deny_set_from_is_public() {
     let folded =
         fold_log(case.input["did"].as_str().expect("did"), &case.input["log"]).expect("folds");
     let denied = deny_set_from(&folded.head);
-    assert!(denied.contains("#zSomeRetiredKey"));
+    assert!(denied.contains(&kokuin_controller::key_target("zSomeRetiredKey")));
     let epoch = &case.input["log"]["events"];
     let revoked = epoch
         .as_array()

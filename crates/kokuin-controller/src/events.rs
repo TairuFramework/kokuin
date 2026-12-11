@@ -12,11 +12,21 @@ pub const DID_PREFIX: &str = "did:kokuin:";
 pub const KEY_TARGET_PREFIX: &str = "#";
 
 pub fn key_target(key: &str) -> String {
-    format!("{KEY_TARGET_PREFIX}{key}")
+    format!("{KEY_TARGET_PREFIX}{}", digest_of_str(key))
 }
 
-pub fn key_from_target(target: &str) -> Option<&str> {
-    target.strip_prefix(KEY_TARGET_PREFIX)
+pub fn is_key_target(value: &str) -> bool {
+    if value.len() != 48 || !value.starts_with("#z") {
+        return false;
+    }
+    let digest = &value[1..];
+    let Ok(bytes) = kokuin_token::multibase::decode(digest) else {
+        return false;
+    };
+    bytes.len() == 34
+        && bytes[0] == 0x12
+        && bytes[1] == 0x20
+        && kokuin_token::multibase::encode(&bytes).ok().as_deref() == Some(digest)
 }
 
 pub fn did_from_inception(event: &Value) -> String {

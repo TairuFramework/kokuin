@@ -4,7 +4,7 @@ use serde_json::Value;
 use sozai_json::compare_utf16;
 
 use crate::canonical::{canonical_text, digest_of};
-use crate::events::{MemberEntry, key_from_target, verify_signatures};
+use crate::events::{MemberEntry, is_key_target, verify_signatures};
 use crate::fold::{KeyState, MemberState};
 use crate::js::{is_safe_integer, prop, strict_eq_number};
 use crate::limits::{
@@ -75,7 +75,9 @@ fn has_type_fields(event: &Value) -> bool {
         }
         Some("ren") => is_string(field("add")) && is_seconds(field("lease")),
         Some("rmv") => is_string(field("add")),
-        Some("rev") => is_string(field("x")),
+        Some("rev") => field("x")
+            .and_then(Value::as_str)
+            .is_some_and(|target| !target.starts_with('#') || is_key_target(target)),
         _ => false,
     }
 }
@@ -299,9 +301,7 @@ fn evaluate(
             {
                 return Err(MEMBER_REVOKES_MEMBER);
             }
-            if key_from_target(target).is_some_and(|key| {
-                anchor.keys.iter().any(|k| k == key) || anchor.agreement.iter().any(|k| k == key)
-            }) {
+            if crate::members::names_current_root(target, anchor) {
                 return Err(REVOKE_NAMES_ROOT_KEY);
             }
             effect.deny.insert(target);

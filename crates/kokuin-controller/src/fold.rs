@@ -5,8 +5,7 @@ use serde_json::Value;
 use crate::canonical::{digest_of, is_canonicalizable};
 use crate::epoch::{EpochLimits, fold_epoch_detailed};
 use crate::events::{
-    MemberEntry, key_from_target, key_list, key_target, verify_inception, verify_reset,
-    verify_rotate,
+    MemberEntry, key_list, key_target, verify_inception, verify_reset, verify_rotate,
 };
 use crate::js::{is_safe_integer, js_string, prop, prop_is, strict_eq_number, to_number};
 use crate::limits::MAX_LOG_EVENTS;
@@ -236,10 +235,12 @@ fn rotate(
     let tombstones: HashSet<String> = if is_reset {
         HashSet::new()
     } else {
+        let generation_targets: HashSet<String> =
+            generation_keys.iter().map(|key| key_target(key)).collect();
         prior
             .deny
             .iter()
-            .filter(|entry| key_from_target(entry).is_some_and(|key| generation_keys.contains(key)))
+            .filter(|entry| generation_targets.contains(*entry))
             .cloned()
             .collect()
     };
@@ -251,11 +252,20 @@ fn rotate(
     let snapshot = validate_snapshot(&wire, &root, &tombstones).map_err(str::to_owned)?;
 
     let deny: OrderedSet = snapshot.deny.iter().cloned().collect();
-    if let Some(key) = keys
+    let mut established = prior.clone();
+    established.keys = keys.clone();
+    established.agreement = agreement.clone();
+    established.next = next.clone();
+    if let Some(target) = snapshot
+        .deny
         .iter()
-        .chain(&agreement)
-        .find(|key| deny.contains(&key_target(key)))
+        .find(|target| crate::members::names_current_root(target, &established))
     {
+        let key = keys
+            .iter()
+            .chain(&agreement)
+            .find(|key| key_target(key) == **target)
+            .unwrap_or(target);
         return Err(format!("rotate establishes a denied key: {key}"));
     }
 

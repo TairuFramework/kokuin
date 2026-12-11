@@ -176,6 +176,7 @@ export type RunControllerConformanceParams = {
 }
 
 export function runControllerConformance({ impl, suite }: RunControllerConformanceParams): void {
+  const keyTarget = (key: string): string => '#' + impl.digestOf(key)
   const { describe, test, expect } = suite
 
   const seedA = new Uint8Array(32).fill(1)
@@ -427,7 +428,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
         const rot = await rotate({ seed: seedA, did, prior: icp.event })
-        const retired = `#${at(icp.event.k as Array<string>, 0)}`
+        const retired = keyTarget(at(icp.event.k as Array<string>, 0))
         const denied = await denying(did, rot.event, [retired])
         const result = await impl.foldLog({
           did,
@@ -444,7 +445,9 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       test('a rotate cannot establish a key its own snapshot denies', async () => {
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
-        const own = `#${at((await rotate({ seed: seedA, did, prior: icp.event })).event.k as Array<string>, 0)}`
+        const own = keyTarget(
+          at((await rotate({ seed: seedA, did, prior: icp.event })).event.k as Array<string>, 0),
+        )
         expect(
           (
             await impl.foldLog({
@@ -456,7 +459,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
             })
           ).ok,
         ).toBe(false)
-        const retired = `#${at(icp.event.k as Array<string>, 0)}`
+        const retired = keyTarget(at(icp.event.k as Array<string>, 0))
         expect(
           (
             await impl.foldLog({
@@ -473,7 +476,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       test('a later rotate may not drop a checkpointed retired key', async () => {
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
-        const retired = `#${at(icp.event.k as Array<string>, 0)}`
+        const retired = keyTarget(at(icp.event.k as Array<string>, 0))
         const first = await denying(did, icp.event, [retired])
         expect(
           (
@@ -1243,9 +1246,9 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         const removal = await event(second, { t: 'rmv', add: three.add })
         const cases: Array<[ConformanceEpochSigned | null, string]> = [
           [null, two.did],
-          [null, `#${two.key}`],
+          [null, keyTarget(two.key)],
           [removal, three.did],
-          [removal, `#${three.key}`],
+          [removal, keyTarget(three.key)],
         ]
         for (const [before, target] of cases) {
           const prior = before === null ? [] : [before]
@@ -1358,7 +1361,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       test('a root add merged with a concurrent revoke of the same key yields no effective member', async () => {
         const fresh = impl.memberKeyPair()
         for (const signer of [root, first]) {
-          for (const target of [`#${fresh.key}`, fresh.did]) {
+          for (const target of [keyTarget(fresh.key), fresh.did]) {
             const added = await event(root, {
               t: 'add',
               member: { did: fresh.did, key: fresh.key, lease: 1_900_000_000 },

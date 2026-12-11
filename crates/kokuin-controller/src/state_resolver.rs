@@ -28,11 +28,11 @@ pub struct FoldedView {
     pub head: KeyState,
 }
 
-fn key_from_kid(did: &str, kid: Option<&Value>) -> Result<Option<String>, ControllerError> {
+fn target_from_kid(did: &str, kid: Option<&Value>) -> Result<Option<String>, ControllerError> {
     match kid {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(kid)) => match kid.strip_prefix('#') {
-            Some(key) => Ok(Some(key.to_owned())),
+            Some(_) => Ok(Some(kid.to_owned())),
             None => Err(ControllerError::key_not_found(format!(
                 "Controller {did} kid is not a key fragment: {kid}"
             ))),
@@ -54,15 +54,18 @@ fn head_signing_key(
     head: &KeyState,
     kid: Option<&Value>,
 ) -> Result<String, ControllerError> {
-    let Some(key) = key_from_kid(did, kid)? else {
+    let Some(key) = target_from_kid(did, kid)? else {
         return first_key(did, head);
     };
-    if !head.keys.contains(&key) {
-        return Err(ControllerError::key_not_found(format!(
-            "Controller {did} kid names a key that is not current: #{key}"
-        )));
-    }
-    Ok(key)
+    head.keys
+        .iter()
+        .find(|value| key_target(value) == key)
+        .cloned()
+        .ok_or_else(|| {
+            ControllerError::key_not_found(format!(
+                "Controller {did} kid names a key that is not current: {key}"
+            ))
+        })
 }
 
 fn historic_signing_key(
@@ -70,19 +73,19 @@ fn historic_signing_key(
     view: &FoldedView,
     kid: Option<&Value>,
 ) -> Result<String, ControllerError> {
-    let Some(key) = key_from_kid(did, kid)? else {
+    let Some(key) = target_from_kid(did, kid)? else {
         return first_key(did, &view.head);
     };
     for state in view.states.iter().rev() {
         if state.generation != view.head.generation {
             break;
         }
-        if state.keys.contains(&key) {
-            return Ok(key);
+        if let Some(selected) = state.keys.iter().find(|value| key_target(value) == key) {
+            return Ok(selected.clone());
         }
     }
     Err(ControllerError::key_not_found(format!(
-        "Controller {did} kid names a key outside the current generation: #{key}"
+        "Controller {did} kid names a key outside the current generation: {key}"
     )))
 }
 

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest'
 
 import { deriveKeyMaterial } from '../src/derivation.js'
 import { createRevoke } from '../src/epoch-events.js'
-import { createInception, createRotate, didFromInception } from '../src/events.js'
+import { createInception, createRotate, didFromInception, keyTarget } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createMemoryLogStore } from '../src/history.js'
 import { provideControllerIdentity } from '../src/keystore-identity.js'
@@ -91,7 +91,7 @@ describe('provideControllerIdentity', () => {
     })
     expect(identity.id).toBe(did)
     const token = await identity.signToken({ payload: { sub: 'x' } })
-    expect(token.header.kid).toBe(`#${rot.event.k[0]}`)
+    expect(token.header.kid).toBe(keyTarget(rot.event.k[0] as string))
   })
 
   test('restores from a stored log carrying epoch events, and keeps them', async () => {

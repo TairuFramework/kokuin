@@ -36,7 +36,7 @@ export const MEMBER_NOT_EFFECTIVE = 'not an effective management member'
 
 export const MEMBER_NOT_HISTORIC = 'not a historic management member'
 
-function keyFromKid(did: string, kid: string | undefined): string | null {
+function targetFromKid(did: string, kid: string | undefined): string | null {
   if (kid == null) {
     return null
   }
@@ -45,11 +45,11 @@ function keyFromKid(did: string, kid: string | undefined): string | null {
       message: `Controller ${did} kid is not a key fragment: ${kid}`,
     })
   }
-  return kid.slice(1)
+  return kid
 }
 
 function headSigningKey(did: string, head: KeyState, kid?: string): string {
-  const key = keyFromKid(did, kid)
+  const key = targetFromKid(did, kid)
   if (key == null) {
     const first = head.keys[0]
     if (first === undefined) {
@@ -57,16 +57,17 @@ function headSigningKey(did: string, head: KeyState, kid?: string): string {
     }
     return first
   }
-  if (!head.keys.includes(key)) {
+  const selected = head.keys.find((value) => keyTarget(value) === key)
+  if (selected === undefined) {
     throw new IssuerKeyNotFoundError({
       message: `Controller ${did} kid names a key that is not current: ${kid}`,
     })
   }
-  return key
+  return selected
 }
 
 function historicSigningKey(did: string, { states, head }: FoldedView, kid?: string): string {
-  const key = keyFromKid(did, kid)
+  const key = targetFromKid(did, kid)
   if (key == null) {
     const first = head.keys[0]
     if (first === undefined) {
@@ -79,8 +80,9 @@ function historicSigningKey(did: string, { states, head }: FoldedView, kid?: str
     if (state === undefined || state.gen !== head.gen) {
       break
     }
-    if (state.keys.includes(key)) {
-      return key
+    const selected = state.keys.find((value) => keyTarget(value) === key)
+    if (selected !== undefined) {
+      return selected
     }
   }
   throw new IssuerKeyNotFoundError({

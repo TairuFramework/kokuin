@@ -1,7 +1,13 @@
 import { createUnsignedToken, signToken, verifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
-import { createInception, createReset, createRotate, didFromInception } from '../src/events.js'
+import {
+  createInception,
+  createReset,
+  createRotate,
+  didFromInception,
+  keyTarget,
+} from '../src/events.js'
 import { createControllerIdentity } from '../src/identity.js'
 import { decodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
@@ -98,7 +104,7 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       signer: identity,
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
-    expect(token.header.kid).toBe(`#${controllerKey}`)
+    expect(token.header.kid).toBe(keyTarget(controllerKey))
 
     const verified = await verifyToken({ token, methods: [resolver] })
     expect(verified.payload.iss).toBe(did)
@@ -118,7 +124,7 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       prior: inception.event,
       snapshot: { members: [], deny: [] },
     })
-    const leaked = inception.event.k[0]
+    const leaked = inception.event.k[0] as string
 
     const thief = await createControllerIdentity({
       seed,
@@ -129,7 +135,7 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       signer: thief,
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
-    expect(token.header.kid).toBe(`#${leaked}`)
+    expect(token.header.kid).toBe(keyTarget(leaked))
 
     const rotated = createControllerResolver({
       loadLog: async () => ({ chain: [inception, rotate], events: [] }),
@@ -141,7 +147,7 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       profile: 0,
       did,
       prior: rotate.event,
-      snapshot: { members: [], deny: [`#${leaked}`] },
+      snapshot: { members: [], deny: [keyTarget(leaked)] },
     })
     const revoked = createControllerResolver({
       loadLog: async () => ({ chain: [inception, rotate, revoke], events: [] }),

@@ -229,7 +229,7 @@ describe('createControllerIdentity() kid', () => {
     })
 
     const signed = await identity.signToken({ payload: { hello: 'world' } })
-    expect(signed.header.kid).toBe(`#${inception.event.k[0]}`)
+    expect(signed.header.kid).toBe(keyTarget(inception.event.k[0] as string))
   })
 
   test('stamps the rotated key after a rotation, not the retired one', async () => {
@@ -250,8 +250,8 @@ describe('createControllerIdentity() kid', () => {
     })
     const signed = await identity.signToken({ payload: { hello: 'world' } })
 
-    expect(signed.header.kid).toBe(`#${rotate.event.k[0]}`)
-    expect(signed.header.kid).not.toBe(`#${inception.event.k[0]}`)
+    expect(signed.header.kid).toBe(keyTarget(rotate.event.k[0] as string))
+    expect(signed.header.kid).not.toBe(keyTarget(inception.event.k[0] as string))
   })
 
   test('signs with the seed-derived key when the set publishes another key first', async () => {
@@ -264,8 +264,8 @@ describe('createControllerIdentity() kid', () => {
 
     expect(encodeKey({ publicKey: identity.publicKey, alg: 'EdDSA' })).toBe(controllerKey)
     const signed = await identity.signToken({ payload: { hello: 'world' } })
-    expect(signed.header.kid).toBe(`#${controllerKey}`)
-    expect(signed.header.kid).not.toBe(`#${cosignerKey}`)
+    expect(signed.header.kid).toBe(keyTarget(controllerKey))
+    expect(signed.header.kid).not.toBe(keyTarget(cosignerKey))
   })
 
   test('keeps caller header fields alongside the kid', async () => {
@@ -281,7 +281,7 @@ describe('createControllerIdentity() kid', () => {
       header: { cty: 'application/x' },
     })
     expect(signed.header.cty).toBe('application/x')
-    expect(signed.header.kid).toBe(`#${inception.event.k[0]}`)
+    expect(signed.header.kid).toBe(keyTarget(inception.event.k[0] as string))
   })
 
   test('an explicit undefined kid in the caller header does not erase the stamp', async () => {
@@ -296,7 +296,7 @@ describe('createControllerIdentity() kid', () => {
       payload: { hello: 'world' },
       header: { kid: undefined },
     })
-    expect(signed.header.kid).toBe(`#${inception.event.k[0]}`)
+    expect(signed.header.kid).toBe(keyTarget(inception.event.k[0] as string))
   })
 
   test('accepts a caller kid that names the key it signs with', async () => {
@@ -306,7 +306,7 @@ describe('createControllerIdentity() kid', () => {
       profile: 0,
       log: { chain: [inception], events: [] },
     })
-    const kid = `#${inception.event.k[0]}`
+    const kid = keyTarget(inception.event.k[0] as string)
 
     const signed = await identity.signToken({ payload: { hello: 'world' }, header: { kid } })
     expect(signed.header.kid).toBe(kid)
@@ -323,10 +323,10 @@ describe('createControllerIdentity() kid', () => {
     await expect(
       identity.signToken({
         payload: { hello: 'world' },
-        header: { kid: `#${cosignerKey}` },
+        header: { kid: keyTarget(cosignerKey) },
       }),
     ).rejects.toThrow(
-      `Controller identity: cannot sign under kid #${cosignerKey}, this identity holds #${controllerKey}`,
+      `Controller identity: cannot sign under kid ${keyTarget(cosignerKey)}, this identity holds ${keyTarget(controllerKey)}`,
     )
   })
 
@@ -339,9 +339,9 @@ describe('createControllerIdentity() kid', () => {
     })
 
     await expect(
-      identity.signToken({ payload: { hello: 'world' }, kid: `#${cosignerKey}` }),
+      identity.signToken({ payload: { hello: 'world' }, kid: keyTarget(cosignerKey) }),
     ).rejects.toThrow(
-      `Controller identity: cannot sign under kid #${cosignerKey}, this identity holds #${controllerKey}`,
+      `Controller identity: cannot sign under kid ${keyTarget(cosignerKey)}, this identity holds ${keyTarget(controllerKey)}`,
     )
   })
 })
@@ -362,7 +362,7 @@ describe('controller identity is a KEMIdentity', () => {
     expect(identity.id).toBe(did)
     expect(isKEMIdentity(identity)).toBe(true)
     const token = await identity.signToken({ payload: { sub: 'x' } })
-    expect(token.header.kid).toBe(`#${inception.event.k[0]}`)
+    expect(token.header.kid).toBe(keyTarget(inception.event.k[0] as string))
   })
 
   test('rejects a state whose agreement set omits the derived key', async () => {

@@ -8,6 +8,7 @@ import {
   createReset,
   createRotate,
   didFromInception,
+  keyTarget,
   type SignedEvent,
 } from '../src/events.js'
 import { encodeKey } from '../src/keys.js'
@@ -45,7 +46,7 @@ async function mintWithKeyAt({ did, gen, seq, keySeed = seed }: MintWithKeyAtPar
   })
   const token = await identity.signToken({
     payload: { hello: 'world' },
-    header: { kid: `#${encodeKey({ publicKey: pair.publicKey, alg: 'EdDSA' })}` },
+    header: { kid: keyTarget(encodeKey({ publicKey: pair.publicKey, alg: 'EdDSA' })) },
   })
   return stringifyToken(token)
 }
@@ -200,7 +201,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
   test('ROW 6 (closed): a later rotate cannot un-retire a key an earlier rotate denied', async () => {
     const icp = await createInception({ seed, profile: 0 })
     const did = didFromInception(icp.event)
-    const retired = `#${icp.event.k[0]}`
+    const retired = keyTarget(icp.event.k[0] as string)
     const rot1 = await createRotate({
       seed,
       profile: 0,

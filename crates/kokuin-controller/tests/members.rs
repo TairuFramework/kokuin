@@ -168,3 +168,23 @@ fn omits_members_of_an_earlier_generation() {
     }));
     assert!(resolver.list_members(&did, 0.0).unwrap().is_empty());
 }
+
+#[test]
+fn key_names_are_sha256_digests() {
+    use kokuin_controller::{is_key_target, key_target};
+    let encoded = key();
+    let target = key_target(&encoded);
+    assert_eq!(
+        target,
+        format!("#{}", try_digest_of(&json!(encoded)).unwrap())
+    );
+    assert_eq!(target.len(), 48);
+    assert!(is_key_target(&target));
+    for invalid in [
+        "#".to_owned(),
+        "#zSomeRetiredKey".to_owned(),
+        format!("#{encoded}"),
+    ] {
+        assert!(!is_key_target(&invalid));
+    }
+}

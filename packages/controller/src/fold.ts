@@ -4,7 +4,6 @@ import { digestOf, isCanonicalizable } from './canonical.js'
 import { foldEpoch } from './epoch.js'
 import {
   type InceptionEvent,
-  keyFromTarget,
   keyTarget,
   type MemberEntry,
   type RotateEvent,
@@ -17,7 +16,12 @@ import {
 import { MAX_LOG_EVENTS } from './limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log.js'
 import { snapshotLog } from './log-snapshot.js'
-import { denialTargetsMember, ROTATE_NEEDS_SNAPSHOT, validateSnapshot } from './members.js'
+import {
+  denialTargetsMember,
+  namesCurrentRoot,
+  ROTATE_NEEDS_SNAPSHOT,
+  validateSnapshot,
+} from './members.js'
 
 type StepEventParams = {
   did: string
@@ -170,9 +174,9 @@ async function stepEvent({
     }
     const tombstones = new Set<string>()
     if (!isReset) {
+      const generationTargets = new Set([...generationKeys].map(keyTarget))
       for (const entry of prior.deny) {
-        const key = keyFromTarget(entry)
-        if (key != null && generationKeys.has(key)) tombstones.add(entry)
+        if (generationTargets.has(entry)) tombstones.add(entry)
       }
     }
     const invalid = validateSnapshot({
@@ -187,11 +191,20 @@ async function stepEvent({
     }
 
     const denyAfter = new Set(snapshot.deny)
-    const establishedButDenied = [...rot.event.k, ...rot.event.ka].find((key) => {
-      return denyAfter.has(keyTarget(key))
-    })
+    const established = {
+      ...prior,
+      keys: rot.event.k,
+      agreement: rot.event.ka,
+      next: rot.event.n,
+    }
+    const establishedButDenied = snapshot.deny.find((target) =>
+      namesCurrentRoot(target, established),
+    )
     if (establishedButDenied != null) {
-      return { status: 'fail', reason: `rotate establishes a denied key: ${establishedButDenied}` }
+      return {
+        status: 'fail',
+        reason: `rotate establishes a denied key: ${[...rot.event.k, ...rot.event.ka].find((key) => keyTarget(key) === establishedButDenied) ?? establishedButDenied}`,
+      }
     }
 
     const members = new Map<string, MemberState>()

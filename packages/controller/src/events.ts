@@ -5,7 +5,7 @@ import {
   type SignItem,
   type VerifyItem,
 } from '@kokuin/crypto'
-import type { CryptoOptions, DIDString } from '@kokuin/token'
+import { type CryptoOptions, type DIDString, decodeMultibase, encodeMultibase } from '@kokuin/token'
 import { base64urlnopad } from '@scure/base'
 
 import { canonicalBytes, digestOf, isCanonicalizable } from './canonical.js'
@@ -331,6 +331,7 @@ export async function createRotate({
   seal,
   crypto,
 }: CreateRotateParams): Promise<SignedEvent<RotateEvent>> {
+  validateDenials(snapshot.deny)
   const gen = prior.g
   const seq = prior.s + 1
   const commitment = (prior as { n?: unknown }).n
@@ -439,6 +440,7 @@ export async function createReset({
   snapshot,
   ...options
 }: CreateResetParams): Promise<SignedEvent<RotateEvent>> {
+  if (snapshot !== undefined) validateDenials(snapshot.deny)
   if (gen < 1) {
     throw new Error(`Reset: gen must be >= 1, got ${gen}`)
   }
@@ -534,9 +536,32 @@ export async function verifyReset({
 export const KEY_TARGET_PREFIX = '#'
 
 export function keyTarget(key: string): string {
-  return `${KEY_TARGET_PREFIX}${key}`
+  return `${KEY_TARGET_PREFIX}${digestOf(key)}`
 }
 
-export function keyFromTarget(target: string): string | null {
-  return target.startsWith(KEY_TARGET_PREFIX) ? target.slice(KEY_TARGET_PREFIX.length) : null
+export function isKeyTarget(value: string): boolean {
+  if (value.length !== 48 || !value.startsWith('#z')) return false
+  try {
+    const digest = value.slice(1)
+    const bytes = decodeMultibase(digest)
+    return (
+      bytes.length === 34 &&
+      bytes[0] === 0x12 &&
+      bytes[1] === 0x20 &&
+      encodeMultibase(bytes) === digest
+    )
+  } catch {
+    return false
+  }
+}
+
+function validateDenials(deny: Array<string>): void {
+  if (
+    Array.isArray(deny) &&
+    deny.some(
+      (target) => typeof target === 'string' && target.startsWith('#') && !isKeyTarget(target),
+    )
+  ) {
+    throw new Error('malformed key denial')
+  }
 }

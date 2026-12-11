@@ -3,7 +3,7 @@ import type { CryptoOptions } from '@kokuin/token'
 import { digestOf } from './canonical.js'
 import { cloneData } from './clone-data.js'
 import { type EpochEvent, isEpochEventShape, verifyEpochSignature } from './epoch-events.js'
-import { keyFromTarget, type MemberEntry, type SignedEvent } from './events.js'
+import type { MemberEntry, SignedEvent } from './events.js'
 import type { KeyState, MemberState } from './fold.js'
 import { MAX_EPOCH_EVENTS, MAX_FAILED_SIGNATURES } from './limits.js'
 import { snapshotEntries } from './log-snapshot.js'
@@ -12,6 +12,7 @@ import {
   type DenialMatcher,
   isRootKey,
   memberCarriesKey,
+  namesCurrentRoot,
   type RootKeySet,
 } from './members.js'
 
@@ -217,8 +218,7 @@ async function evaluate({
           }
         }
       }
-      const key = keyFromTarget(event.x)
-      if (key != null && (anchor.keys.includes(key) || anchor.agreement.includes(key))) {
+      if (namesCurrentRoot(event.x, anchor)) {
         return { reason: REVOKE_NAMES_ROOT_KEY }
       }
       effect.deny.add(event.x)

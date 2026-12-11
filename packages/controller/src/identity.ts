@@ -10,7 +10,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 
 import { agreementPath, authorityPath, deriveKeyPair } from './derivation.js'
-import { didFromInception, type InceptionEvent, type SignedEvent } from './events.js'
+import { didFromInception, type InceptionEvent, keyTarget, type SignedEvent } from './events.js'
 import type { KeyState } from './fold.js'
 import { encodeKey } from './keys.js'
 import { type ControllerLog, isControllerLog, MALFORMED_LOG } from './log.js'
@@ -82,7 +82,7 @@ function identityForKey({
 
   return withKid(
     createSigningIdentityForDID({ id: did, alg: 'EdDSA', publicKey, privateKey, crypto }),
-    `#${key}`,
+    keyTarget(key),
   )
 }
 

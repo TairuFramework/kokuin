@@ -857,7 +857,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   )
 
   const rotated = { chain: [icp, rot1, rot2], events: [] }
-  const kid = (key: string) => ({ kid: `#${key}` })
+  const kid = (key: string) => ({ kid: keyTarget(key) })
   const resolveCalls: Array<[string, ControllerLog, ResolveCall]> = [
     ['resolve: head key without kid', rotated, { method: 'resolve', header: {} }],
     ['resolve: head key by kid', rotated, { method: 'resolve', header: kid(rootEncoded(0, 2)) }],
@@ -1230,6 +1230,94 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
+  for (const [label, target] of [
+    ['k', keyTarget(icp.event.k[0] as string)],
+    ['ka', keyTarget(icp.event.ka[0] as string)],
+    ['n', '#' + icp.event.n[0]],
+    ['r', '#' + icp.event.r],
+  ]) {
+    for (const [signerName, signer, parents, before] of [
+      ['root', root, [epoch0], []],
+      ['member', asD1, [a1], [add1]],
+    ] as const) {
+      const attempt = await createRevoke({
+        ...base,
+        signer,
+        parents: [...parents],
+        target: target as string,
+      })
+      const entry = await epochCase(`epoch: ${signerName} cannot deny current root ${label}`, {
+        did,
+        chain: [icp],
+        events: [...before, attempt],
+      })
+      cases.push(entry)
+    }
+  }
+  for (const [label, target] of [
+    ['k', keyTarget(rot1.event.k[0] as string)],
+    ['ka', keyTarget(rot1.event.ka[0] as string)],
+    ['n', '#' + rot1.event.n[0]],
+    ['r', '#' + icp.event.r],
+    ['malformed', '#' + icp.event.k[0]],
+  ]) {
+    cases.push(
+      await foldCase(`chain: snapshot refuses denial of ${label}`, did, {
+        chain: [icp, await signed(json({ ...rot1.event, d: [target] }), [k01.privateKey])],
+        events: [],
+      }),
+    )
+  }
+  for (const target of ['#', '#zSomeRetiredKey', '#' + icp.event.k[0]]) {
+    const invalid = await signed(json({ ...revokeRootKey.event, x: target }), [
+      rootKey(0, 0).privateKey,
+    ])
+    cases.push(
+      await epochCase(`epoch: malformed key denial ${target}`, {
+        did,
+        chain: [icp],
+        events: [invalid],
+      }),
+    )
+  }
+  cases.push(
+    await resolveCase('resolve: refuses a kid carrying the full current key', {
+      did,
+      logs: { [did]: { chain: [icp], events: [] } },
+      call: { method: 'resolve', header: { kid: '#' + icp.event.k[0] } },
+    }),
+  )
+  const deniedNextAttempt = await createRevoke({
+    ...base,
+    signer: asD1,
+    parents: [a1],
+    target: '#' + icp.event.n[0],
+  })
+  const checkpoint = await createRotate({
+    seed,
+    profile,
+    did,
+    prior: icp.event,
+    snapshot: { members: [{ did: d1.did, key: d1.key, add: a1, lease: LEASE }], deny: [] },
+  })
+  const advanced = await foldLog({
+    did,
+    input: { chain: [icp, checkpoint], events: [add1, deniedNextAttempt] },
+  })
+  if (!advanced.ok) throw new Error(advanced.reason)
+  const removedAfterAttempt = await createRemove({
+    did,
+    head: advanced.head,
+    signer: root,
+    parents: [advanced.head.epoch],
+    add: a1,
+  })
+  cases.push(
+    await foldCase('fold: owner rotates and removes member after rejected next-key denial', did, {
+      chain: [icp, checkpoint],
+      events: [add1, deniedNextAttempt, removedAfterAttempt],
+    }),
+  )
   expect(cases.length).toBeGreaterThan(60)
   return cases
 }

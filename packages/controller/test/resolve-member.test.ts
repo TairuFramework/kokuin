@@ -250,7 +250,7 @@ describe('epoch-aware resolution', () => {
     await expect(
       serving({ chain: rotatedChain, events: [] }).resolveHistoric?.({
         did,
-        header: { kid: `#${retired}` },
+        header: { kid: keyTarget(retired) },
       }),
     ).resolves.toMatchObject({ alg: 'EdDSA' })
     const denial = await createRevoke({
@@ -264,7 +264,7 @@ describe('epoch-aware resolution', () => {
       serving({ chain: rotatedChain, events: [denial] }).resolveHistoric?.({
         did,
         header: {
-          kid: `#${retired}`,
+          kid: keyTarget(retired),
         },
       }),
     ).rejects.toThrow(KEY_REVOKED)

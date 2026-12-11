@@ -199,7 +199,7 @@ describe('foldLog() and a revoke naming a key', () => {
     expect((await foldLog({ did, input: { chain: [icp, other], events: [] } })).ok).toBe(true)
   })
 
-  test('a denial of the committed next key leaves the generation no rotate that folds', async () => {
+  test('a rotation refuses a snapshot denying its next commitment or recovery key', async () => {
     const { did, icp, rot } = await build()
     const committedKey = encodeKey({
       publicKey: deriveKeyPair({
@@ -210,28 +210,10 @@ describe('foldLog() and a revoke naming a key', () => {
       alg: 'EdDSA',
     })
     const committed = keyTarget(committedKey)
-    const denied = await settle(did, rot.event, [committed])
-    expect((await foldLog({ did, input: { chain: [icp, rot, denied], events: [] } })).ok).toBe(true)
-
-    const keeping = await settle(did, denied.event, [committed])
-    expect(keeping.event.k).toEqual([committedKey])
-    expect(
-      await foldLog({ did, input: { chain: [icp, rot, denied, keeping], events: [] } }),
-    ).toMatchObject({
-      ok: false,
-      index: 3,
-    })
-    expect(await foldReasonOf(did, [icp, rot, denied, keeping])).toMatch(
-      /rotate establishes a denied key/,
-    )
-    const dropping = await settle(did, denied.event, [])
-    expect(
-      await foldLog({ did, input: { chain: [icp, rot, denied, dropping], events: [] } }),
-    ).toEqual({
-      ok: false,
-      index: 3,
-      reason: 'snapshot drops a retired key denial',
-    })
+    for (const target of [committed, '#' + icp.event.r]) {
+      const denied = await settle(did, rot.event, [target])
+      expect(await foldReasonOf(did, [icp, rot, denied])).toMatch(/rotate establishes a denied key/)
+    }
 
     const other = await settle(did, rot.event, [stolen])
     expect(

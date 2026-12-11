@@ -4,7 +4,7 @@ use kokuin_token::{SignatureAlgorithm, did_key, multibase, normalize_did, peer4}
 use serde_json::Value;
 
 use crate::canonical::digest_of_str;
-use crate::events::{MemberEntry, key_list, key_target, member_entry};
+use crate::events::{MemberEntry, is_key_target, key_list, key_target, member_entry};
 use crate::keys::{KeyAlgorithm, try_decode_key_in};
 use crate::policy::MEMBER_PIN_ALGORITHMS;
 
@@ -67,6 +67,19 @@ pub(crate) fn denial_targets_member(entry: &str, member: &MemberEntry) -> bool {
     entry.starts_with("did:") && normalize_did(entry) == normalize_did(&member.did)
 }
 
+pub fn names_current_root(target: &str, state: &crate::fold::KeyState) -> bool {
+    state
+        .keys
+        .iter()
+        .chain(&state.agreement)
+        .any(|key| key_target(key) == target)
+        || state
+            .next
+            .iter()
+            .any(|digest| format!("#{digest}") == target)
+        || format!("#{}", state.recovery) == target
+}
+
 pub(crate) struct RootKeySet {
     pub keys: HashSet<String>,
     pub commitments: HashSet<String>,
@@ -109,6 +122,12 @@ pub(crate) fn validate_snapshot(
     ) else {
         return Err(SNAPSHOT_MALFORMED);
     };
+    if deny
+        .iter()
+        .any(|target| target.starts_with('#') && !is_key_target(target))
+    {
+        return Err(SNAPSHOT_MALFORMED);
+    }
     let allowed_pin = |entry: &MemberEntry| {
         matches!(
             try_decode_key_in(&entry.key, MEMBER_PIN_ALGORITHMS, &[]),

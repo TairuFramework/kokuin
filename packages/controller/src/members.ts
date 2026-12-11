@@ -5,11 +5,13 @@ import { equalBytes } from '@sozai/bytes'
 import { digestOf } from './canonical.js'
 import {
   isKeyList,
+  isKeyTarget,
   isMemberEntry,
   keyTarget,
   type MemberEntry,
   type StateSnapshot,
 } from './events.js'
+import type { KeyState } from './fold.js'
 import { tryDecodeKeyIn } from './keys.js'
 import { MEMBER_PIN_ALGORITHMS } from './policy.js'
 
@@ -79,6 +81,15 @@ export function createDenialMatcher(): DenialMatcher {
   return (entry, member) => targets(entry, member, canonicalOnce)
 }
 
+export function namesCurrentRoot(target: string, state: KeyState): boolean {
+  return (
+    state.keys.some((key) => keyTarget(key) === target) ||
+    state.agreement.some((key) => keyTarget(key) === target) ||
+    state.next.some((digest) => '#' + digest === target) ||
+    '#' + state.recovery === target
+  )
+}
+
 export type RootKeySet = {
   keys: ReadonlySet<string>
   commitments: ReadonlySet<string>
@@ -109,6 +120,8 @@ export function validateSnapshot(params: ValidateSnapshotParams): string | null 
   if (!Array.isArray(members) || !Array.isArray(removed) || !isKeyList(deny)) {
     return SNAPSHOT_MALFORMED
   }
+  if (deny.some((target) => target.startsWith('#') && !isKeyTarget(target)))
+    return SNAPSHOT_MALFORMED
   const adds = new Set<string>()
   const pins = new Set<string>()
   for (const entry of members) {

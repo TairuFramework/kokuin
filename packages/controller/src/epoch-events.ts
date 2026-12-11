@@ -2,7 +2,7 @@ import type { CryptoOptions } from '@kokuin/token'
 
 import { canonicalBytes, isCanonicalizable } from './canonical.js'
 import { authorityPath, deriveKeyPair } from './derivation.js'
-import { didFor, type SignedEvent, signEvent, verifySignatures } from './events.js'
+import { didFor, isKeyTarget, type SignedEvent, signEvent, verifySignatures } from './events.js'
 import type { KeyState } from './fold.js'
 import { encodeKey } from './keys.js'
 import { MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES } from './limits.js'
@@ -191,6 +191,7 @@ export async function createRevoke({
   target,
   ...base
 }: CreateRevokeParams): Promise<SignedEvent<RevokeEvent>> {
+  if (target.startsWith('#') && !isKeyTarget(target)) throw new Error('malformed key denial')
   return await buildEvent<RevokeEvent>({
     t: 'rev',
     signer,
@@ -222,7 +223,7 @@ function hasTypeFields(event: Record<string, unknown>): boolean {
     case 'rmv':
       return typeof event.add === 'string'
     case 'rev':
-      return typeof event.x === 'string'
+      return typeof event.x === 'string' && (!event.x.startsWith('#') || isKeyTarget(event.x))
     default:
       return false
   }

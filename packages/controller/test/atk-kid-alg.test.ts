@@ -8,6 +8,7 @@ import {
   createReset,
   createRotate,
   didFromInception,
+  keyTarget,
   type SignedEvent,
 } from '../src/events.js'
 import { encodeKey } from '../src/keys.js'
@@ -94,21 +95,21 @@ describe('ATTACK: kid selection through the real state resolver', () => {
     const rows: Array<[string, Record<string, unknown>]> = [
       [
         'CONTROL: the key that signed, in fragment form',
-        { typ: 'JWT', alg: 'EdDSA', kid: `#${key0}` },
+        { typ: 'JWT', alg: 'EdDSA', kid: keyTarget(key0) },
       ],
       ['no kid at all', { typ: 'JWT', alg: 'EdDSA' }],
       ['empty-string kid', { typ: 'JWT', alg: 'EdDSA', kid: '' }],
       ['a lone hash', { typ: 'JWT', alg: 'EdDSA', kid: '#' }],
       ['bare key, no fragment marker', { typ: 'JWT', alg: 'EdDSA', kid: key0 }],
-      ['leading space', { typ: 'JWT', alg: 'EdDSA', kid: ` #${key0}` }],
-      ['trailing NUL', { typ: 'JWT', alg: 'EdDSA', kid: `#${key0}\0` }],
-      ['case-flipped key', { typ: 'JWT', alg: 'EdDSA', kid: `#${key0.toUpperCase()}` }],
+      ['leading space', { typ: 'JWT', alg: 'EdDSA', kid: ` ${keyTarget(key0)}` }],
+      ['trailing NUL', { typ: 'JWT', alg: 'EdDSA', kid: `${keyTarget(key0)}\0` }],
+      ['case-flipped key', { typ: 'JWT', alg: 'EdDSA', kid: keyTarget(key0.toUpperCase()) }],
       [
         'the pre-committed next key, not yet published',
         {
           typ: 'JWT',
           alg: 'EdDSA',
-          kid: `#${encodeKey({ publicKey: k1.publicKey, alg: 'EdDSA' })}`,
+          kid: keyTarget(encodeKey({ publicKey: k1.publicKey, alg: 'EdDSA' })),
         },
       ],
       [
@@ -116,7 +117,7 @@ describe('ATTACK: kid selection through the real state resolver', () => {
         {
           typ: 'JWT',
           alg: 'EdDSA',
-          kid: `#${encodeKey({ publicKey: o0.publicKey, alg: 'EdDSA' })}`,
+          kid: keyTarget(encodeKey({ publicKey: o0.publicKey, alg: 'EdDSA' })),
         },
       ],
       [
@@ -124,7 +125,7 @@ describe('ATTACK: kid selection through the real state resolver', () => {
         {
           typ: 'JWT',
           alg: 'EdDSA',
-          kid: `#${inception.event.ka[0]}`,
+          kid: keyTarget(inception.event.ka[0] as string),
         },
       ],
       ['a did:peer:4-style fragment', { typ: 'JWT', alg: 'EdDSA', kid: '#key-0' }],
@@ -154,19 +155,19 @@ describe('ATTACK: kid selection through the real state resolver', () => {
     const results = {
       'rotated log, head key': await attempt(
         rotatedLog,
-        { typ: 'JWT', alg: 'EdDSA', kid: `#${key1}` },
+        { typ: 'JWT', alg: 'EdDSA', kid: keyTarget(key1) },
         k1.privateKey,
       ),
       'rotated log, superseded-but-same-generation key': await attempt(rotatedLog, {
         typ: 'JWT',
         alg: 'EdDSA',
-        kid: `#${key0}`,
+        kid: keyTarget(key0),
       }),
       'rotated log, old key with NO kid': await attempt(rotatedLog, { typ: 'JWT', alg: 'EdDSA' }),
       'reset log, key from the previous generation': await attempt(resetLog, {
         typ: 'JWT',
         alg: 'EdDSA',
-        kid: `#${key0}`,
+        kid: keyTarget(key0),
       }),
     }
     expect(results['rotated log, head key']).toBe('ACCEPTED')
@@ -181,35 +182,35 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
       'CONTROL: untouched': await attempt([inception], {
         typ: 'JWT',
         alg: 'EdDSA',
-        kid: `#${key0}`,
+        kid: keyTarget(key0),
       }),
       'alg none (signature present)': await attempt([inception], {
         typ: 'JWT',
         alg: 'none',
-        kid: `#${key0}`,
+        kid: keyTarget(key0),
       }),
       'alg ES256, EdDSA signature': await attempt([inception], {
         typ: 'JWT',
         alg: 'ES256',
-        kid: `#${key0}`,
+        kid: keyTarget(key0),
       }),
       'alg EdDSA lowercased': await attempt([inception], {
         typ: 'JWT',
         alg: 'eddsa',
-        kid: `#${key0}`,
+        kid: keyTarget(key0),
       }),
-      'typ JWS': await attempt([inception], { typ: 'JWS', alg: 'EdDSA', kid: `#${key0}` }),
-      'typ absent': await attempt([inception], { alg: 'EdDSA', kid: `#${key0}` }),
+      'typ JWS': await attempt([inception], { typ: 'JWS', alg: 'EdDSA', kid: keyTarget(key0) }),
+      'typ absent': await attempt([inception], { alg: 'EdDSA', kid: keyTarget(key0) }),
       'header iss claiming another DID': await attempt([inception], {
         typ: 'JWT',
         alg: 'EdDSA',
-        kid: `#${key0}`,
+        kid: keyTarget(key0),
         iss: otherDID,
       }),
       'smuggled header act/res': await attempt([inception], {
         typ: 'JWT',
         alg: 'EdDSA',
-        kid: `#${key0}`,
+        kid: keyTarget(key0),
         act: 'revoke',
         res: '*',
       }),
@@ -221,7 +222,7 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
 
   test('a signer with the WRONG key, and Ed25519 S-malleability', async () => {
     const key0 = encodeKey({ publicKey: k0.publicKey, alg: 'EdDSA' })
-    const header = { typ: 'JWT', alg: 'EdDSA', kid: `#${key0}` }
+    const header = { typ: 'JWT', alg: 'EdDSA', kid: keyTarget(key0) }
 
     const wrongKey = await attempt([inception], header, o0.privateKey)
 

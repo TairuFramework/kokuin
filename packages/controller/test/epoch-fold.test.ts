@@ -1,3 +1,4 @@
+import { keyTarget } from '../src/events.js'
 import type { MemberState } from '../src/fold.js'
 import { memberDID } from './member-fixture.js'
 
@@ -390,13 +391,13 @@ describe('who may sign', () => {
     const publishing = [...head.keys, ...head.agreement]
     for (const key of publishing) {
       expect(
-        summary(await fold([await revoke({ signer: root, target: `#${key}` })])),
+        summary(await fold([await revoke({ signer: root, target: keyTarget(key) })])),
       ).toMatchObject({
         rejected: 1,
         deny: [],
       })
     }
-    const retired = `#${inception.event.k[0]}`
+    const retired = keyTarget(inception.event.k[0] as string)
     expect(summary(await fold([await revoke({ signer: root, target: retired })]))).toMatchObject({
       rejected: 0,
       deny: [retired],
@@ -646,9 +647,9 @@ describe('totality under hostile presentation', async () => {
   const targets = [
     memberA.did,
     memberB.did,
-    `#${c.key}`,
+    keyTarget(c.key),
     e.did,
-    `#${head.keys[0]}`,
+    keyTarget(head.keys[0] as string),
     'did:key:zEdge',
   ]
   const pool: Array<SignedEvent<EpochEvent>> = [
@@ -675,7 +676,7 @@ describe('totality under hostile presentation', async () => {
     removesB,
     deniesA,
     await revoke({ signer: signerA, target: memberB.did }),
-    await revoke({ signer: root, target: `#${head.keys[0]}` }),
+    await revoke({ signer: root, target: keyTarget(head.keys[0] as string) }),
     await addMember(a, [epoch]),
     await createRenew({
       signer: signerA,
