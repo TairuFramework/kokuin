@@ -43,6 +43,7 @@
     "@sozai/json": "catalog:"
   },
   "devDependencies": {
+    "@kokuin/controller": "workspace:^",
     "@noble/curves": "catalog:",
     "@types/node": "catalog:"
   },

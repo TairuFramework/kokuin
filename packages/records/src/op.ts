@@ -119,7 +119,10 @@ function isCanonicalCompactToken(opJWT: string): boolean {
   }
 }
 
-export const RECORD_OP_ALGORITHMS: ReadonlyArray<SignatureAlgorithmName> = ['EdDSA']
+export const RECORD_OP_ALGORITHMS: ReadonlyArray<SignatureAlgorithmName> = [
+  'EdDSA',
+  'ML-DSA-65-Ed25519',
+]
 
 function hasRecordOpEnvelope(
   payload: Record<string, unknown>,
@@ -146,7 +149,7 @@ function hasRecordOpEnvelope(
   const kid = header.kid
   return !(
     typeof header.alg !== 'string' ||
-    !RECORD_OP_ALGORITHMS.includes(header.alg) ||
+    header.alg !== (iss.startsWith('did:kokuin:') ? 'ML-DSA-65-Ed25519' : 'EdDSA') ||
     header.typ !== 'JWT' ||
     (kid === undefined
       ? headerKeys.length !== 2 || headerKeys[0] !== 'alg' || headerKeys[1] !== 'typ'

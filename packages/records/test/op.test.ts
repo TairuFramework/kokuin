@@ -730,7 +730,7 @@ test('record ops verify only in their signing replay domain', async () => {
 })
 
 test('refuses a record op whose header names an algorithm outside the record op policy', async () => {
-  expect(RECORD_OP_ALGORITHMS).toEqual(['EdDSA'])
+  expect(RECORD_OP_ALGORITHMS).toEqual(['EdDSA', 'ML-DSA-65-Ed25519'])
   const privateKey = new Uint8Array(32).fill(3)
   const iss = getDIDForKey({ alg: 'ES256', publicKey: p256.getPublicKey(privateKey) })
   const claim = await liveClaim(randomIdentity(), new Uint8Array([1]))
