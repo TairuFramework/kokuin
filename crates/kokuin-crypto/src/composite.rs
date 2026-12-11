@@ -22,6 +22,7 @@ fn ed25519_key(private_key: &[u8; 64]) -> SigningKey {
     SigningKey::from_bytes(private_key[32..].try_into().expect("fixed seed length"))
 }
 
+// Only portable *_mut key generation and signing let the expanded secret live in a zeroizing buffer.
 pub fn public_key(private_key: &[u8; 64]) -> [u8; 1984] {
     let mut secret = Zeroizing::new([0; 4032]);
     let mut output = [0; 1984];
@@ -59,5 +60,5 @@ pub fn verify(signature: &[u8], message: &[u8], public_key: &[u8]) -> bool {
     let public =
         MLDSA65VerificationKey::new(public_key[..1952].try_into().expect("checked length"));
     let signature = MLDSA65Signature::new(signature[..3309].try_into().expect("checked length"));
-    ml_dsa_65::portable::verify(&public, &input, LABEL, &signature).is_ok()
+    ml_dsa_65::verify(&public, &input, LABEL, &signature).is_ok()
 }
