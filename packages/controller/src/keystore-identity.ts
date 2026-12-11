@@ -51,6 +51,8 @@ export async function provideControllerIdentity({
     keys:
       state.keyGen === 0 && state.keySeq === 0
         ? { authority: material.current, agreement: material.agreement }
-        : undefined,
+        : state.keyGen === 0 && state.keySeq === 1
+          ? { authority: material.next }
+          : undefined,
   })
 }

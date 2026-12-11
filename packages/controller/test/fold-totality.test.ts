@@ -476,13 +476,16 @@ describe('a malformed event its own author signed', async () => {
 
   test('an inception whose `n` is null is rejected before the next event reads it', async () => {
     const [forgedDID, forged] = await signedInception('n', null)
-    const following = await createRotate({
+    const event = { ...rot.event, i: forgedDID, p: digestOf(forged.event) }
+    const key = deriveKeyPair({
       seed,
-      profile: 0,
-      did: forgedDID,
-      prior: icp.event,
-      snapshot: { members: [], deny: [] },
+      path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
+      alg: 'ML-DSA-65-Ed25519',
     })
+    const following = {
+      event,
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: key.privateKey }]),
+    }
     expect(
       await foldLog({ did: forgedDID, input: { chain: [forged, following], events: [] } }),
     ).toEqual({

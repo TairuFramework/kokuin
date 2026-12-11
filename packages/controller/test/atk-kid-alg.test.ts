@@ -195,14 +195,14 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
         alg: 'none',
         kid: keyTarget(key0),
       }),
-      'alg ES256, EdDSA signature': await attempt([inception], {
+      'alg ES256, composite signature': await attempt([inception], {
         typ: 'JWT',
         alg: 'ES256',
         kid: keyTarget(key0),
       }),
-      'alg EdDSA lowercased': await attempt([inception], {
+      'composite algorithm lowercased': await attempt([inception], {
         typ: 'JWT',
-        alg: 'eddsa',
+        alg: 'ml-dsa-65-ed25519',
         kid: keyTarget(key0),
       }),
       'typ JWS': await attempt([inception], {
@@ -227,6 +227,8 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
     }
     expect(results['CONTROL: untouched']).toBe('ACCEPTED')
     expect(results['alg none (signature present)']).not.toBe('ACCEPTED')
+    expect(results['alg ES256, composite signature']).toMatch(/header algorithm does not match/)
+    expect(results['composite algorithm lowercased']).not.toBe('ACCEPTED')
     expect(results['typ JWS']).not.toBe('ACCEPTED')
   })
 

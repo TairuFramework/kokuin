@@ -6,9 +6,7 @@ import {
   type VerifyItem,
 } from '@kokuin/crypto'
 import { type CryptoOptions, type DIDString, decodeMultibase, encodeMultibase } from '@kokuin/token'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import { base64urlnopad } from '@scure/base'
-import { equalBytes } from '@sozai/bytes'
 
 import { canonicalBytes, digestOf, isCanonicalizable } from './canonical.js'
 import { cloneData } from './clone-data.js'
@@ -16,7 +14,6 @@ import {
   agreementPath,
   authorityPath,
   type DerivedKeyPair,
-  deriveKeyMaterial,
   deriveKeyPair,
   recoveryPath,
 } from './derivation.js'
@@ -202,6 +199,7 @@ export async function createInception({
 export type InceptionMaterial = {
   event: InceptionEvent
   current: DerivedKeyPair
+  next: DerivedKeyPair
   recovery: DerivedKeyPair
   agreement: DerivedKeyPair
 }
@@ -237,7 +235,7 @@ export function inceptionMaterial({ seed, profile }: DidForParams): InceptionMat
     nt: 1,
     r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
   }
-  return { event, current, recovery, agreement }
+  return { event, current, next, recovery, agreement }
 }
 
 export function didFromInception(event: InceptionEvent): DIDString {
@@ -348,26 +346,15 @@ export async function createRotate({
   crypto,
 }: CreateRotateParams): Promise<SignedEvent<RotateEvent>> {
   validateDenials(snapshot.deny)
+  const priorDID = prior.t === 'icp' ? didFromInception(prior as InceptionEvent) : prior.i
+  if (priorDID !== did) {
+    throw new Error('createRotate: prior event does not belong to the supplied DID')
+  }
   const gen = prior.g
   const seq = prior.s + 1
-  const commitment = (prior as { n?: unknown }).n
-  const committed = isKeyList(commitment) && commitment.length > 0 ? commitment : undefined
-  const priorKey = tryDecodeKeyIn({
-    value: (prior as { k?: Array<string> }).k?.[0] ?? '',
-    signing: CONTROLLER_SIGNING_ALGORITHMS,
-    agreement: [],
-  })
-  const priorMaterial = deriveKeyMaterial({
-    seed,
-    path: authorityPath({ profile, gen: prior.g, seq: prior.s }),
-    alg: 'ML-DSA-65-Ed25519',
-  })
-  // Check the classical half without generating another composite public key.
-  const root =
-    priorKey !== undefined &&
-    equalBytes(ed25519.getPublicKey(priorMaterial.subarray(32)), priorKey.publicKey.subarray(1952))
-  if (root && committed == null) {
-    throw new Error('createRotate: prior event pre-commits no key, so there is nothing to reveal')
+  const committed = (prior as { n?: unknown }).n
+  if (!isKeyList(committed) || committed.length !== 1) {
+    throw new Error('createRotate: prior event pre-commits no key or not exactly one key')
   }
   const current = deriveKeyPair({
     seed,
@@ -385,14 +372,12 @@ export async function createRotate({
     alg: 'X-Wing',
   })
 
-  if (root && committed != null) {
-    const revealed = encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })
-    if (committed.length !== 1 || digestOf(revealed) !== committed[0]) {
-      throw new Error(
-        `createRotate: the key at (gen ${gen}, seq ${seq}) is not the one the prior event ` +
-          'pre-committed — the prior is not an event of this log',
-      )
-    }
+  const revealed = encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })
+  if (digestOf(revealed) !== committed[0]) {
+    throw new Error(
+      `createRotate: the key at (gen ${gen}, seq ${seq}) is not the one the prior event ` +
+        'pre-committed — the seed or profile does not match the commitment',
+    )
   }
 
   const event: RotateEvent = {

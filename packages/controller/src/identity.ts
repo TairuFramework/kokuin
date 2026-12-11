@@ -97,7 +97,7 @@ export type IdentityForStateParams = CryptoOptions & {
   profile: number
   did: DIDString
   state: KeyState
-  keys?: { authority: DerivedKeyPair; agreement: DerivedKeyPair }
+  keys?: { authority: DerivedKeyPair; agreement?: DerivedKeyPair }
 }
 
 export function identityForState({

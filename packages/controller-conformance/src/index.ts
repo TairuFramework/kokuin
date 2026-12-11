@@ -278,7 +278,20 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       test('a rotate not signed by the pre-committed keys is rejected', async () => {
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
-        const forged = await rotate({ seed: seedC, did, prior: icp.event })
+        const other = await impl.createInception({ seed: seedC, profile: 0 })
+        const template = await rotate({
+          seed: seedC,
+          did: impl.didFromInception(other.event),
+          prior: other.event,
+        })
+        const event = { ...template.event, i: did, p: impl.digestOf(icp.event) }
+        const forged = {
+          event,
+          sigs: await impl.signEvent({
+            event,
+            privateKeys: [impl.authorityPrivateKey({ seed: seedC, profile: 0, gen: 0, seq: 1 })],
+          }),
+        }
         const result = await impl.foldLog({ did, input: { chain: [icp, forged], events: [] } })
         expect(result.ok).toBe(false)
       })

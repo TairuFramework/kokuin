@@ -20,7 +20,7 @@ import {
   verifyRotate,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
-import { createMemoryLogStore } from '../src/history.js'
+import { createMemoryLogStore, type LogStore } from '../src/history.js'
 import { encodeKey } from '../src/keys.js'
 import { provideControllerIdentity } from '../src/keystore-identity.js'
 import { createControllerResolver } from '../src/resolver.js'
@@ -64,6 +64,70 @@ test('derives each signing key once per operation', async () => {
     pairs.mockRestore()
   }
 })
+
+test.each(['new profile', 'sequence 1', 'later sequence', 'reset', 'concurrent winner'] as const)(
+  'identity generates each distinct key once: %s',
+  async (head) => {
+    const inception = await createInception({ seed, profile })
+    const did = didFromInception(inception.event)
+    const first = await createRotate({
+      seed,
+      profile,
+      did,
+      prior: inception.event,
+      snapshot: { members: [], deny: [] },
+    })
+    const later = await createRotate({
+      seed,
+      profile,
+      did,
+      prior: first.event,
+      snapshot: { members: [], deny: [] },
+    })
+    const reset = await createReset({ seed, profile, gen: 1 })
+    const chain =
+      head === 'reset'
+        ? [inception, reset]
+        : head === 'later sequence'
+          ? [inception, first, later]
+          : [inception, first]
+    const stored = { chain, events: [] }
+    const memory = createMemoryLogStore()
+    if (head !== 'new profile') await memory.merge({ did, update: async () => stored })
+    const logStore: LogStore =
+      head === 'concurrent winner'
+        ? {
+            get: async () => undefined,
+            merge: async ({ update }) => await update(stored),
+          }
+        : memory
+    const generator = vi.spyOn(crypto, 'compositePublicKey')
+    const pairs = vi.spyOn(derivation, 'deriveKeyPair')
+    try {
+      const identity = await provideControllerIdentity({
+        entry: { keyID: 'hybrid-seed', getAsync: async () => seed, provideAsync: async () => seed },
+        profile,
+        logStore,
+      })
+      expect(identity.id).toBe(did)
+      expect(encodeKey({ alg, publicKey: identity.publicKey })).toBe(
+        (head === 'new profile' ? inception : chain.at(-1))?.event.k[0],
+      )
+      const expected =
+        head === 'new profile' || head === 'sequence 1' || head === 'concurrent winner' ? 3 : 4
+      expect(generator).toHaveBeenCalledTimes(expected)
+      expect(
+        new Set(generator.mock.calls.map(([key]) => Buffer.from(key).toString('hex'))).size,
+      ).toBe(expected)
+      const positions = pairs.mock.calls.map(([{ path, alg }]) => JSON.stringify({ path, alg }))
+      expect(new Set(positions).size).toBe(positions.length)
+      expect(pairs).toHaveBeenCalledTimes(expected + (head === 'new profile' ? 1 : 2))
+    } finally {
+      generator.mockRestore()
+      pairs.mockRestore()
+    }
+  },
+)
 
 test('inception, rotation, reset and root epoch signatures verify with composite keys', async () => {
   const inception = await createInception({ seed, profile })

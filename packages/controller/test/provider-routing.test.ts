@@ -6,6 +6,9 @@ import {
   type VerifyItem,
 } from '@kokuin/crypto'
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { sha512 } from '@noble/hashes/sha2.js'
+import { concatBytes } from '@noble/hashes/utils.js'
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js'
 import { base64urlnopad } from '@scure/base'
 import { beforeEach, expect, test, vi } from 'vitest'
 
@@ -266,14 +269,17 @@ test('profile enumeration stays synchronous without provider operations', () => 
 
 test('refuses multiple root signatures before calling the provider', async () => {
   const icp = await createInception({ seed, profile: 0 })
-  const privateKeys = Array.from({ length: 17 }, (_, index) => new Uint8Array(32).fill(index + 1))
+  const privateKeys = Array.from({ length: 17 }, (_, index) => new Uint8Array(64).fill(index + 1))
   const keys = privateKeys.map((key) =>
-    encodeKey({ publicKey: ed25519.getPublicKey(key), alg: 'EdDSA' }),
+    encodeKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
   )
   const sigs = await signEvent(
     icp.event,
-    privateKeys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+    privateKeys.map((privateKey) => ({ alg: 'ML-DSA-65-Ed25519', privateKey })),
   )
+  expect(
+    await verifySignatures({ event: icp.event, sigs: sigs.slice(0, 1), keys: keys.slice(0, 1) }),
+  ).toBe(true)
   const p = provider()
   expect(await verifySignatures({ event: icp.event, sigs, keys, crypto: p.crypto })).toBe(false)
   expect(p.verified).toHaveLength(0)
@@ -367,17 +373,40 @@ test('all controller builders and identity signers retain the selected provider'
 
 test('default controller verification refuses message-independent small-order forgeries', async () => {
   const icp = await createInception({ seed, profile: 0 })
+  expect(await verifyInception({ signed: icp, did: didFromInception(icp.event) })).toBe(true)
+  const privateKey = deriveKeyPair({
+    seed,
+    path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
+    alg: 'ML-DSA-65-Ed25519',
+  }).privateKey
+  const publicKey = compositePublicKey(privateKey)
   const identityPoint = new Uint8Array(32)
   identityPoint[0] = 1
-  const signature = new Uint8Array(64)
-  signature[0] = 1
-  const forged = {
-    event: { ...icp.event, k: [encodeKey({ publicKey: identityPoint, alg: 'EdDSA' })] },
-    sigs: [base64urlnopad.encode(signature)],
-  }
-  const did = didFromInception(forged.event)
-  expect(ed25519.verify(signature, canonicalBytes(forged.event), identityPoint)).toBe(true)
-  expect(await verifyInception({ signed: forged, did })).toBe(false)
+  publicKey.set(identityPoint, 1952)
+  const event = { ...icp.event, k: [encodeKey({ publicKey, alg: 'ML-DSA-65-Ed25519' })] }
+  const [signed] = await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey }])
+  if (signed === undefined) throw new Error('missing signature')
+  const signature = base64urlnopad.decode(signed)
+  signature.fill(0, 3309)
+  signature[3309] = 1
+  const label = new TextEncoder().encode('COMPSIG-MLDSA65-Ed25519-SHA512')
+  const representative = concatBytes(
+    new TextEncoder().encode('CompositeAlgorithmSignatures2025'),
+    label,
+    new Uint8Array([0]),
+    sha512(canonicalBytes(event)),
+  )
+  expect(
+    ml_dsa65.verify(signature.subarray(0, 3309), representative, publicKey.subarray(0, 1952), {
+      context: label,
+    }),
+  ).toBe(true)
+  expect(ed25519.verify(signature.subarray(3309), representative, identityPoint)).toBe(true)
+  const forged = { event, sigs: [base64urlnopad.encode(signature)] }
+  const did = didFromInception(event)
+  const p = provider()
+  expect(await verifyInception({ signed: forged, did, crypto: p.crypto })).toBe(false)
+  expect(p.verified).toHaveLength(1)
   expect(await foldLog({ did, input: { chain: [forged], events: [] } })).toEqual({
     ok: false,
     reason: 'invalid inception',
@@ -526,15 +555,18 @@ test('identity construction captures private material before verification suspen
 for (const invalidFirst of [true, false]) {
   test(`sixteen root signatures are refused before verification with invalidFirst=${invalidFirst}`, async () => {
     const icp = await createInception({ seed, profile: 0 })
-    const privateKeys = Array.from({ length: 16 }, (_, index) => new Uint8Array(32).fill(index + 1))
+    const privateKeys = Array.from({ length: 16 }, (_, index) => new Uint8Array(64).fill(index + 1))
     const keys = privateKeys.map((key) =>
-      encodeKey({ publicKey: ed25519.getPublicKey(key), alg: 'EdDSA' }),
+      encodeKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
     )
     const sigs = await signEvent(
       icp.event,
-      privateKeys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+      privateKeys.map((privateKey) => ({ alg: 'ML-DSA-65-Ed25519', privateKey })),
     )
-    if (invalidFirst) sigs[0] = base64urlnopad.encode(new Uint8Array(64))
+    expect(
+      await verifySignatures({ event: icp.event, sigs: sigs.slice(0, 1), keys: keys.slice(0, 1) }),
+    ).toBe(true)
+    if (invalidFirst) sigs[0] = base64urlnopad.encode(new Uint8Array(3373))
     const p = provider()
     expect(await verifySignatures({ event: icp.event, sigs, keys, crypto: p.crypto })).toBe(false)
     expect(p.verified).toHaveLength(0)

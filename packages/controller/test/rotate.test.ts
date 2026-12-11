@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import { canonicalBytes, digestOf } from '../src/canonical.js'
+import * as derivation from '../src/derivation.js'
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
-import type { RotateEvent } from '../src/events.js'
+import type { InceptionEvent, RotateEvent } from '../src/events.js'
 import {
   createInception,
   createRotate,
@@ -188,12 +189,43 @@ describe('verifyRotate()', () => {
   test('rejects a rotate whose keys were not pre-committed — a stolen device cannot rotate', async () => {
     const { inception, did, priorDigest } = await setup()
     const other = new Uint8Array(32).fill(9)
-    const signed = await createRotate({
+    const foreign = await createInception({ seed: other, profile: 0 })
+    const current = deriveKeyPair({
       seed: other,
-      profile: 0,
-      did,
-      prior: inception.event,
-      snapshot: { members: [], deny: [] },
+      path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
+      alg: 'ML-DSA-65-Ed25519',
+    })
+    const event: RotateEvent = {
+      v: 1,
+      t: 'rot',
+      i: did,
+      g: 0,
+      s: 1,
+      p: priorDigest,
+      crit: true,
+      k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
+      ka: foreign.event.ka,
+      n: foreign.event.n,
+      kt: 1,
+      nt: 1,
+      m: [],
+      d: [],
+    }
+    const signed = {
+      event,
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey }]),
+    }
+    expect(await verifySignatures({ event, sigs: signed.sigs, keys: event.k })).toBe(true)
+    expect(
+      await verifyRotate({
+        signed,
+        prior: { digest: priorDigest, n: event.k.map((key) => digestOf(key)) },
+      }),
+    ).toBe(true)
+    expect(await foldLog({ did, input: { chain: [inception, signed], events: [] } })).toEqual({
+      ok: false,
+      reason: 'invalid rotate',
+      index: 1,
     })
     expect(
       await verifyRotate({ signed, prior: { digest: priorDigest, n: inception.event.n } }),
@@ -322,10 +354,17 @@ describe('createRotate() refuses to emit an event the fold would reject', () => 
   const snapshot = { members: [], deny: [] }
 
   test('a prior that commits no key is refused', async () => {
-    const { inception, did } = await setup()
+    const { inception } = await setup()
     const { n: _n, ...uncommitted } = inception.event
     await expect(
-      async () => await createRotate({ seed, profile: 0, did, prior: uncommitted, snapshot }),
+      async () =>
+        await createRotate({
+          seed,
+          profile: 0,
+          did: didFromInception(uncommitted as InceptionEvent),
+          prior: uncommitted,
+          snapshot,
+        }),
     ).rejects.toThrow(/pre-commits no key/)
   })
 
@@ -333,7 +372,14 @@ describe('createRotate() refuses to emit an event the fold would reject', () => 
     const { inception, did } = await setup()
     const elsewhere = { ...inception.event, n: [digestOf('a key nothing derives')] }
     await expect(
-      async () => await createRotate({ seed, profile: 0, did, prior: elsewhere, snapshot }),
+      async () =>
+        await createRotate({
+          seed,
+          profile: 0,
+          did: didFromInception(elsewhere),
+          prior: elsewhere,
+          snapshot,
+        }),
     ).rejects.toThrow(/pre-committed/)
     const good = await createRotate({
       seed,
@@ -345,24 +391,73 @@ describe('createRotate() refuses to emit an event the fold would reject', () => 
     expect((await foldLog({ did, input: { chain: [inception, good], events: [] } })).ok).toBe(true)
   })
 
-  test('a seed that is not the log`s root is left alone — the fold is that layer', async () => {
+  test.each(['seed', 'profile'] as const)('refuses a wrong %s at creation', async (wrong) => {
     const { inception, did } = await setup()
-    const foreign = new Uint8Array(32).fill(9)
-
-    const forged = await createRotate({
-      seed: foreign,
-      profile: 0,
-      did,
-      prior: inception.event,
-      snapshot: { members: [], deny: [] },
-    })
-    expect(forged.event.t).toBe('rot')
-    expect(await foldLog({ did, input: { chain: [inception, forged], events: [] } })).toEqual({
-      ok: false,
-      reason: 'invalid rotate',
-      index: 1,
-    })
+    await expect(
+      createRotate({
+        seed: wrong === 'seed' ? new Uint8Array(32).fill(9) : seed,
+        profile: wrong === 'profile' ? 1 : 0,
+        did,
+        prior: inception.event,
+        snapshot,
+      }),
+    ).rejects.toThrow(/pre-committed/)
   })
+
+  test.each(['inception', 'rotation'] as const)(
+    'refuses a prior %s of another log without deriving keys',
+    async (kind) => {
+      const { did } = await setup()
+      const other = await createInception({ seed, profile: 1 })
+      const prior =
+        kind === 'inception'
+          ? other.event
+          : (
+              await createRotate({
+                seed,
+                profile: 1,
+                did: didFromInception(other.event),
+                prior: other.event,
+                snapshot,
+              })
+            ).event
+      const pairs = vi.spyOn(derivation, 'deriveKeyPair')
+      try {
+        await expect(createRotate({ seed, profile: 0, did, prior, snapshot })).rejects.toThrow(
+          /prior.*DID/,
+        )
+        expect(pairs).not.toHaveBeenCalled()
+      } finally {
+        pairs.mockRestore()
+      }
+    },
+  )
+
+  test('refuses an inception prior without k', async () => {
+    const { inception, did } = await setup()
+    const { k: _k, ...prior } = inception.event
+    await expect(createRotate({ seed, profile: 0, did, prior, snapshot })).rejects.toThrow(
+      /prior.*DID/,
+    )
+  })
+
+  test.each([undefined, [], ['one', 'two']].map((n) => ({ n })))(
+    'refuses a rotation prior without exactly one commitment: $n',
+    async ({ n }) => {
+      const { inception, did } = await setup()
+      const rotation = await createRotate({
+        seed,
+        profile: 0,
+        did,
+        prior: inception.event,
+        snapshot,
+      })
+      const prior = { ...rotation.event, n }
+      await expect(createRotate({ seed, profile: 0, did, prior, snapshot })).rejects.toThrow(
+        /pre-commits/,
+      )
+    },
+  )
 })
 
 describe('a rotate`s thresholds and seal are checked', () => {
