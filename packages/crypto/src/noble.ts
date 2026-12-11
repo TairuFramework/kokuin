@@ -5,14 +5,17 @@ import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 
 import { type SignatureAlgorithmName, signatureAlgorithms } from './algorithms.js'
 import { assertUnsharedBytes } from './bytes.js'
+import { compositeSign, compositeVerify } from './composite.js'
 import { strictEd25519Verify } from './ed25519.js'
 import type { CryptoProvider, VerifyItem } from './types.js'
 
 function sign(alg: SignatureAlgorithmName, seed: Uint8Array, message: Uint8Array): Uint8Array {
-  if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
+  const descriptor = signatureAlgorithms.get(alg)
+  if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
   assertUnsharedBytes(seed)
   assertUnsharedBytes(message)
-  if (seed.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
+  if (seed.length !== descriptor.privateKeyLength) throw new TypeError('Invalid private key length')
+  if (alg === 'ML-DSA-65-Ed25519') return compositeSign({ privateKey: seed, message })
   return ed25519.sign(message, seed)
 }
 
@@ -26,9 +29,11 @@ function verify({ alg, signature, message, publicKey }: VerifyItem): boolean {
   )
     return false
   try {
+    if (alg === 'ML-DSA-65-Ed25519') return compositeVerify({ signature, message, publicKey })
     if (alg === 'EdDSA') {
       return strictEd25519Verify({ signature, message, publicKey })
     }
+    if (alg !== 'ES256') throw new TypeError('Unsupported verification algorithm')
     if (
       !(
         (publicKey.length === 33 && (publicKey[0] === 2 || publicKey[0] === 3)) ||

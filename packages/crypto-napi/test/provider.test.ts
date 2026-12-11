@@ -1,13 +1,15 @@
 import { runInNewContext } from 'node:vm'
-import { nobleCrypto } from '@kokuin/crypto'
+import { compositeSign, compositeVerify, nobleCrypto, signatureAlgorithms } from '@kokuin/crypto'
 import { cryptoConformance } from '@kokuin/crypto-conformance'
 import { encapsulateTo } from '@kokuin/jwe'
 import { createIdentity, isKEMIdentity } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { blake3 } from '@noble/hashes/blake3.js'
+import { hexToBytes } from '@noble/hashes/utils.js'
 import { expect, test } from 'vitest'
 
+import compositeVectors from '../../crypto-conformance/vectors/composite.json' with { type: 'json' }
 import {
   BLAKE3_SYNC_BATCH_BYTES,
   createNapiCrypto,
@@ -18,13 +20,13 @@ import {
 } from '../src/index.js'
 
 type NapiVerifyParams = {
-  es256: boolean
+  algorithm: number
   signature: Uint8Array<ArrayBufferLike>
   message: Uint8Array<ArrayBufferLike>
   publicKey: Uint8Array<ArrayBufferLike>
 }
 type VerifyParams = {
-  alg: 'EdDSA' | 'ES256'
+  alg: string
   signature: Uint8Array
   message: Uint8Array
   key: Uint8Array
@@ -34,14 +36,14 @@ function recordingBinding() {
   const calls: Array<string> = []
   const binding: NapiBinding = {
     ABI_VERSION: NAPI_ABI_VERSION,
-    sign({ seed, message }) {
+    sign({ algorithm, privateKey, message }) {
       calls.push('sign')
-      return noble.sign(seed, message)
+      return noble.sign(algorithm, privateKey, message)
     },
-    verify({ es256, signature, message, publicKey }: NapiVerifyParams) {
-      calls.push(`verify:${es256 ? 'ES256' : 'EdDSA'}`)
+    verify({ algorithm, signature, message, publicKey }: NapiVerifyParams) {
+      calls.push(`verify:${algorithmName(algorithm)}`)
       return noble.verify({
-        alg: es256 ? 'ES256' : 'EdDSA',
+        alg: algorithmName(algorithm),
         signature,
         message,
         key: publicKey,
@@ -53,13 +55,13 @@ function recordingBinding() {
     },
     async signBatch(items) {
       calls.push(`signBatch:${items.length}`)
-      return items.map((item) => noble.sign(item.seed, item.message))
+      return items.map((item) => noble.sign(item.algorithm, item.privateKey, item.message))
     },
     async verifyBatch(items: Array<NapiVerifyParams>) {
       calls.push(`verifyBatch:${items.length}`)
       return items.map((item) => {
         return noble.verify({
-          alg: item.es256 ? 'ES256' : 'EdDSA',
+          alg: algorithmName(item.algorithm),
           signature: item.signature,
           message: item.message,
           key: item.publicKey,
@@ -74,9 +76,21 @@ function recordingBinding() {
   return { binding, calls }
 }
 
+function algorithmName(id: number): string {
+  const descriptor = signatureAlgorithms.descriptors.find((entry) => entry.abiID === id)
+  if (!descriptor) throw new TypeError('Unsupported algorithm ID')
+  return descriptor.name
+}
+
 const noble = {
-  sign: (seed: Uint8Array, message: Uint8Array) => ed25519.sign(message, seed),
+  sign: (id: number, seed: Uint8Array, message: Uint8Array) => {
+    const alg = algorithmName(id)
+    if (alg === 'ML-DSA-65-Ed25519') return compositeSign({ privateKey: seed, message })
+    if (alg !== 'EdDSA') throw new TypeError('Unsupported signing algorithm')
+    return ed25519.sign(message, seed)
+  },
   verify({ alg, signature, message, key }: VerifyParams) {
+    if (alg === 'ML-DSA-65-Ed25519') return compositeVerify({ signature, message, publicKey: key })
     const strictPoint = (bytes: Uint8Array) => {
       const point = ed25519.Point.fromBytes(bytes, false)
       return !point.isSmallOrder() && point.isTorsionFree()
@@ -243,7 +257,7 @@ test('verify batches of two or more and large sign batches use the pool; smaller
   expect(calls).toEqual([`signBatch:${SIGN_SYNC_BATCH_ITEMS + 1}`])
 })
 
-test('mixed verification batches send only Ed25519 items to native and keep their order', async () => {
+test('mixed verification batches group native algorithms and keep their order', async () => {
   const { binding, calls } = recordingBinding()
   const provider = createNapiCrypto({ binding })
   const edKey = ed25519.getPublicKey(seed)
@@ -439,4 +453,20 @@ test('refuses unshipped verification and unsupported signing before dispatch', a
     }
   }
   expect(calls).toEqual([])
+})
+
+test('falls back to the node provider when the addon reports ABI 1', async () => {
+  const provider = createNapiCrypto({ binding: { ...recordingBinding().binding, ABI_VERSION: 1 } })
+  expect(provider.backend).toBe('node')
+  const vector = compositeVectors.vectors.find((entry) => entry.valid)
+  if (!vector) throw new Error('missing composite vector')
+  const item = {
+    alg: 'ML-DSA-65-Ed25519',
+    publicKey: hexToBytes(vector.publicKey),
+    signature: hexToBytes(vector.signature),
+    message: hexToBytes(vector.message),
+  }
+  expect(await provider.verify(item)).toBe(true)
+  item.signature[0] = (item.signature[0] ?? 0) ^ 1
+  expect(await provider.verify(item)).toBe(false)
 })

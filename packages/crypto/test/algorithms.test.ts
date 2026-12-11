@@ -26,6 +26,7 @@ test('matches every field and row order in the golden algorithm file', () => {
     signature: SIGNATURE_ALGORITHM_DESCRIPTORS.map((descriptor) => ({
       jose: descriptor.name,
       multicodec: bytesToHex(descriptor.multicodec),
+      private_key_length: descriptor.privateKeyLength,
       did_key_length: descriptor.didKeyLength,
       verify_key_lengths: descriptor.verifyKeyLengths,
       signature_length: descriptor.signatureLength,
@@ -44,8 +45,8 @@ test('matches every field and row order in the golden algorithm file', () => {
   }
   const golden: unknown = JSON.parse(readFileSync(path, 'utf8'))
   expect(actual).toEqual(golden)
-  expect(SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ signs }) => signs)).toEqual([false, true])
-  expect(signatureAlgorithms.maxEncodedKey).toBe(64)
+  expect(SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ signs }) => signs)).toEqual([false, true, true])
+  expect(signatureAlgorithms.maxEncodedKey).toBe(2716)
   expect(agreementAlgorithms.maxEncodedKey).toBe(1668)
   expect(agreementAlgorithms.get('X-Wing')).toEqual(AGREEMENT_ALGORITHM_DESCRIPTORS[0])
   expect(agreementAlgorithms.get('unknown')).toBeUndefined()
@@ -55,6 +56,7 @@ test('registers a test descriptor without enabling it in the shipped table', () 
   expect(TEST_BLAKE3_DESCRIPTOR).toEqual({
     name: 'X-TEST-BLAKE3',
     multicodec: new Uint8Array([0x80, 0x80, 0xc0, 0x01]),
+    privateKeyLength: 32,
     didKeyLength: 48,
     verifyKeyLengths: [48],
     signatureLength: 96,
@@ -70,7 +72,7 @@ test('registers a test descriptor without enabling it in the shipped table', () 
   expect(
     table.splitMulticodec(new Uint8Array([...TEST_BLAKE3_DESCRIPTOR.multicodec, ...publicKey])),
   ).toEqual({ descriptor: TEST_BLAKE3_DESCRIPTOR, publicKey })
-  expect(table.maxEncodedKey).toBe(80)
+  expect(table.maxEncodedKey).toBe(signatureAlgorithms.maxEncodedKey)
   expect(signatureAlgorithms.get('X-TEST-BLAKE3')).toBeUndefined()
   expect(table.splitMulticodec(new Uint8Array([0xff]))).toBeNull()
   expect(table.splitMulticodec(new Uint8Array([0x80]))).toBeNull()
@@ -228,4 +230,18 @@ test('ships only the hybrid agreement descriptor', () => {
   expect(
     agreementAlgorithms.splitMulticodec(new Uint8Array([0xec, 0x01, ...new Uint8Array(32)])),
   ).toBeNull()
+})
+
+test('composite descriptor has a prefix distinct from all signature and agreement prefixes', () => {
+  const composite = signatureAlgorithms.get('ML-DSA-65-Ed25519')
+  expect(composite).toBeDefined()
+  if (!composite) throw new Error('missing composite descriptor')
+  expect(composite.privateKeyLength).toBe(64)
+  for (const other of [...SIGNATURE_ALGORITHM_DESCRIPTORS, ...AGREEMENT_ALGORITHM_DESCRIPTORS]) {
+    if (other === composite) continue
+    expect(composite.multicodec.subarray(0, other.multicodec.length)).not.toEqual(other.multicodec)
+    expect(other.multicodec.subarray(0, composite.multicodec.length)).not.toEqual(
+      composite.multicodec,
+    )
+  }
 })

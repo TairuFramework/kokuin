@@ -30,11 +30,17 @@ const SPKI_P256_PREFIX = Uint8Array.from([
 ])
 const P256_HALF_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n >> 1n
 
-function sign(alg: SignatureAlgorithmName, seed: Uint8Array, message: Uint8Array): Uint8Array {
-  if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
+async function sign(
+  alg: SignatureAlgorithmName,
+  seed: Uint8Array,
+  message: Uint8Array,
+): Promise<Uint8Array> {
+  const descriptor = signatureAlgorithms.get(alg)
+  if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
   assertUnsharedBytes(seed)
   assertUnsharedBytes(message)
-  if (seed.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
+  if (seed.length !== descriptor.privateKeyLength) throw new TypeError('Invalid private key length')
+  if (alg === 'ML-DSA-65-Ed25519') return nobleCrypto.sign({ alg, privateKey: seed, message })
   const der = new Uint8Array(PKCS8_ED25519_PREFIX.length + 32)
   der.set(PKCS8_ED25519_PREFIX)
   der.set(seed, PKCS8_ED25519_PREFIX.length)
@@ -109,7 +115,7 @@ export const nodeCrypto: CryptoProvider = {
   },
   async signBatch({ alg, items }) {
     if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
-    return items.map((item) => sign(alg, item.privateKey, item.message))
+    return Promise.all(items.map((item) => sign(alg, item.privateKey, item.message)))
   },
   async verify({ alg, signature, message, publicKey }: VerifyItem) {
     return await verifyOne({

@@ -3,6 +3,7 @@ import { blake3 } from '@noble/hashes/blake3.js'
 export const TEST_BLAKE3_DESCRIPTOR = {
   name: 'X-TEST-BLAKE3',
   multicodec: new Uint8Array([0x80, 0x80, 0xc0, 0x01]),
+  privateKeyLength: 32,
   didKeyLength: 48,
   verifyKeyLengths: [48],
   signatureLength: 96,

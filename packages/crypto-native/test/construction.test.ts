@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 
-const registration = vi.hoisted(() => ({ missing: true, abiVersion: 1, created: 0 }))
+const registration = vi.hoisted(() => ({ missing: true, abiVersion: 2, created: 0 }))
 
 vi.mock('react-native-nitro-modules', () => {
   return {
@@ -31,13 +31,13 @@ test('explicit construction rejects missing native registration with a clear err
 
 test('explicit construction rejects incompatible native binaries', () => {
   registration.missing = false
-  registration.abiVersion = 2
+  registration.abiVersion = 1
   expect(() => createNativeCrypto()).toThrow('ABI mismatch')
 })
 
 test('explicit construction succeeds when the native object is registered', () => {
   registration.missing = false
-  registration.abiVersion = 1
+  registration.abiVersion = 2
   expect(typeof createNativeCrypto().sign).toBe('function')
 })
 

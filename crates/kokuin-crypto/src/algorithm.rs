@@ -3,7 +3,7 @@ use std::{
     hash::{Hash, Hasher},
 };
 
-use crate::{CryptoError, ed25519, p256};
+use crate::{CryptoError, composite, ed25519, p256};
 
 pub type VerifyFn = fn(signature: &[u8], message: &[u8], public_key: &[u8]) -> bool;
 pub type SignFn = fn(seed: &[u8], message: &[u8]) -> Result<Vec<u8>, CryptoError>;
@@ -11,6 +11,7 @@ pub type SignFn = fn(seed: &[u8], message: &[u8]) -> Result<Vec<u8>, CryptoError
 pub struct SignatureDescriptor {
     pub jose: &'static str,
     pub multicodec: &'static [u8],
+    pub private_key_length: usize,
     pub did_key_length: usize,
     pub verify_key_lengths: &'static [usize],
     pub signature_length: usize,
@@ -23,6 +24,7 @@ pub struct SignatureDescriptor {
 static ED25519: SignatureDescriptor = SignatureDescriptor {
     jose: "EdDSA",
     multicodec: &[0xed, 0x01],
+    private_key_length: 32,
     did_key_length: 32,
     verify_key_lengths: &[32],
     signature_length: 64,
@@ -35,6 +37,7 @@ static ED25519: SignatureDescriptor = SignatureDescriptor {
 static ES256: SignatureDescriptor = SignatureDescriptor {
     jose: "ES256",
     multicodec: &[0x80, 0x24],
+    private_key_length: 32,
     did_key_length: 33,
     verify_key_lengths: &[33, 65],
     signature_length: 64,
@@ -42,6 +45,22 @@ static ES256: SignatureDescriptor = SignatureDescriptor {
     abi_id: 2,
     verify: p256::verify,
     sign: None,
+};
+
+static COMPOSITE: SignatureDescriptor = SignatureDescriptor {
+    jose: "ML-DSA-65-Ed25519",
+    multicodec: &[0x82, 0x80, 0xc0, 0x01],
+    private_key_length: 64,
+    did_key_length: 1984,
+    verify_key_lengths: &[1984],
+    signature_length: 3373,
+    max_encoded_key: 2716,
+    abi_id: 3,
+    verify: composite::verify,
+    sign: Some(|seed, message| {
+        let seed = seed.try_into().map_err(|_| CryptoError::InvalidSeed)?;
+        Ok(composite::sign(seed, message).to_vec())
+    }),
 };
 
 #[derive(Clone, Copy)]
@@ -52,12 +71,14 @@ impl Algorithm {
     pub const Ed25519: Algorithm = Algorithm::new(&ED25519);
     #[allow(non_upper_case_globals)]
     pub const Es256: Algorithm = Algorithm::new(&ES256);
+    #[allow(non_upper_case_globals)]
+    pub const Composite: Algorithm = Algorithm::new(&COMPOSITE);
 
     pub const fn new(descriptor: &'static SignatureDescriptor) -> Self {
         Self(descriptor)
     }
 
-    pub fn descriptor(self) -> &'static SignatureDescriptor {
+    pub const fn descriptor(self) -> &'static SignatureDescriptor {
         self.0
     }
 
@@ -139,7 +160,8 @@ impl fmt::Debug for AgreementAlgorithm {
     }
 }
 
-pub const SIGNATURE_ALGORITHMS: &[Algorithm] = &[Algorithm::Es256, Algorithm::Ed25519];
+pub const SIGNATURE_ALGORITHMS: &[Algorithm] =
+    &[Algorithm::Es256, Algorithm::Ed25519, Algorithm::Composite];
 pub const AGREEMENT_ALGORITHMS: &[AgreementAlgorithm] = &[AgreementAlgorithm::X_WING];
 
 const fn starts_with(bytes: &[u8], prefix: &[u8]) -> bool {
@@ -157,6 +179,30 @@ const fn starts_with(bytes: &[u8], prefix: &[u8]) -> bool {
 }
 
 const _: () = {
+    let mut signature = 0;
+    while signature < SIGNATURE_ALGORITHMS.len() {
+        let codec = SIGNATURE_ALGORITHMS[signature].descriptor().multicodec;
+        let mut other = 0;
+        while other < signature {
+            let previous = SIGNATURE_ALGORITHMS[other].descriptor().multicodec;
+            assert!(
+                !starts_with(codec, previous) && !starts_with(previous, codec),
+                "Overlapping multicodec prefix"
+            );
+            other += 1;
+        }
+        other = 0;
+        while other < AGREEMENT_ALGORITHMS.len() {
+            let previous = AGREEMENT_ALGORITHMS[other].descriptor().multicodec;
+            assert!(
+                !starts_with(codec, previous) && !starts_with(previous, codec),
+                "Overlapping multicodec prefix"
+            );
+            other += 1;
+        }
+        signature += 1;
+    }
+
     let mut index = 0;
     while index < AGREEMENT_ALGORITHMS.len() {
         let descriptor = AGREEMENT_ALGORITHMS[index].descriptor();
@@ -214,5 +260,8 @@ pub fn sign(algorithm: Algorithm, seed: &[u8], message: &[u8]) -> Result<Vec<u8>
         .descriptor()
         .sign
         .ok_or(CryptoError::UnsupportedAlgorithm)?;
+    if seed.len() != algorithm.descriptor().private_key_length {
+        return Err(CryptoError::InvalidSeed);
+    }
     sign(seed, message)
 }

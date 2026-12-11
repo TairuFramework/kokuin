@@ -4,23 +4,32 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export type NapiVerifyParams = {
-  es256: boolean
+  algorithm: number
   signature: Uint8Array
   message: Uint8Array
   publicKey: Uint8Array
 }
 
-export const NAPI_ABI_VERSION = 1
+export const NAPI_ABI_VERSION = 2
 
 type NativeNapiBinding = {
   ABI_VERSION: number
-  sign(seed: Uint8Array, message: Uint8Array): Uint8Array
-  signBatch(seeds: Array<Uint8Array>, messages: Array<Uint8Array>): Promise<Array<Uint8Array>>
+  sign(algorithm: number, privateKey: Uint8Array, message: Uint8Array): Uint8Array
+  signBatch(
+    algorithms: Array<number>,
+    privateKeys: Array<Uint8Array>,
+    messages: Array<Uint8Array>,
+  ): Promise<Array<Uint8Array>>
   blake3(input: Uint8Array, length: number): Uint8Array
   blake3Batch(inputs: Array<Uint8Array>, length: number): Promise<Array<Uint8Array>>
-  verify(es256: boolean, signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean
+  verify(
+    algorithm: number,
+    signature: Uint8Array,
+    message: Uint8Array,
+    publicKey: Uint8Array,
+  ): boolean
   verifyBatch(
-    es256: Array<boolean>,
+    algorithms: Array<number>,
     signatures: Array<Uint8Array>,
     messages: Array<Uint8Array>,
     publicKeys: Array<Uint8Array>,
@@ -30,21 +39,22 @@ type NativeNapiBinding = {
 function adaptBinding(native: NativeNapiBinding): NapiBinding {
   return {
     ABI_VERSION: native.ABI_VERSION,
-    sign: ({ seed, message }) => native.sign(seed, message),
+    sign: ({ algorithm, privateKey, message }) => native.sign(algorithm, privateKey, message),
     signBatch: (items) => {
       return native.signBatch(
-        items.map((item) => item.seed),
+        items.map((item) => item.algorithm),
+        items.map((item) => item.privateKey),
         items.map((item) => item.message),
       )
     },
     blake3: ({ input, length }) => native.blake3(input, length),
     blake3Batch: ({ inputs, length }) => native.blake3Batch(inputs, length),
-    verify: ({ es256, signature, message, publicKey }) => {
-      return native.verify(es256, signature, message, publicKey)
+    verify: ({ algorithm, signature, message, publicKey }) => {
+      return native.verify(algorithm, signature, message, publicKey)
     },
     verifyBatch: (items) => {
       return native.verifyBatch(
-        items.map((item) => item.es256),
+        items.map((item) => item.algorithm),
         items.map((item) => item.signature),
         items.map((item) => item.message),
         items.map((item) => item.publicKey),
@@ -53,7 +63,11 @@ function adaptBinding(native: NativeNapiBinding): NapiBinding {
   }
 }
 
-export type NapiBindingSignParams = { seed: Uint8Array; message: Uint8Array }
+export type NapiBindingSignParams = {
+  algorithm: number
+  privateKey: Uint8Array
+  message: Uint8Array
+}
 export type NapiBindingBlake3Params = { input: Uint8Array; length: number }
 export type NapiBindingBlake3BatchParams = { inputs: Array<Uint8Array>; length: number }
 

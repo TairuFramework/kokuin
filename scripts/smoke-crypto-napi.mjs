@@ -53,12 +53,20 @@ writeFileSync(join(napiSource, 'package.json'), JSON.stringify(napiManifest))
 
 const check = `
 import { createNapiCrypto } from '@kokuin/crypto-napi'
+import { compositePublicKey } from '@kokuin/crypto'
 const crypto = createNapiCrypto()
 const privateKey = new Uint8Array(32).fill(7)
 const message = new TextEncoder().encode('smoke')
 const signature = await crypto.sign({ alg: 'EdDSA', privateKey, message })
 const digest = await crypto.blake3({ input: message, dkLen: 32 })
 if (signature.length !== 64 || digest.length !== 32) throw new Error('Unexpected output')
+const compositeSeed = new Uint8Array(64).fill(9)
+const compositeKey = compositePublicKey(compositeSeed)
+const compositeSignature = await crypto.sign({ alg: 'ML-DSA-65-Ed25519', privateKey: compositeSeed, message })
+const item = { alg: 'ML-DSA-65-Ed25519', signature: compositeSignature, message, publicKey: compositeKey }
+if (!await crypto.verify(item)) throw new Error('Composite verification failed')
+compositeSignature[0] ^= 1
+if (await crypto.verify(item)) throw new Error('Corrupt composite signature accepted')
 console.log(JSON.stringify({ backend: crypto.backend, failure: crypto.failure }))
 `
 

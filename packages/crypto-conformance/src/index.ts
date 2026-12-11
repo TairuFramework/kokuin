@@ -1,6 +1,7 @@
 import type { CryptoProvider } from '@kokuin/crypto'
 import { hexToBytes } from '@noble/hashes/utils.js'
 
+import compositeVectors from '../vectors/composite.json' with { type: 'json' }
 import xwingVectors from '../vectors/xwing.json' with { type: 'json' }
 import { type CorpusVerifyCase, corpus } from './corpus.js'
 
@@ -68,6 +69,98 @@ async function rejects(operation: Promise<unknown>, errorType: typeof TypeError)
 
 export function cryptoConformance(provider: CryptoProvider): Array<CryptoConformanceCase> {
   const cases: Array<CryptoConformanceCase> = [
+    {
+      name: 'composite signs and verifies',
+      async run() {
+        for (const vector of compositeVectors.vectors) {
+          const item = {
+            alg: 'ML-DSA-65-Ed25519',
+            publicKey: hexToBytes(vector.publicKey),
+            message: hexToBytes(vector.message),
+            signature: hexToBytes(vector.signature),
+          }
+          assert((await provider.verify(item)) === vector.valid, vector.name)
+          assert((await provider.verifyBatch([item]))[0] === vector.valid, vector.name)
+          if (vector.deterministic) {
+            equal(
+              await provider.sign({
+                alg: item.alg,
+                privateKey: hexToBytes(vector.seed),
+                message: item.message,
+              }),
+              item.signature,
+            )
+            const signed = await provider.signBatch({
+              alg: item.alg,
+              items: [{ privateKey: hexToBytes(vector.seed), message: item.message }],
+            })
+            equal(signed[0] as Uint8Array, item.signature)
+          }
+        }
+      },
+    },
+    {
+      name: 'batch mixes EdDSA, ES256 and composite',
+      async run() {
+        const vector = compositeVectors.vectors.find((entry) => entry.deterministic && entry.valid)
+        if (!vector) throw new Error('missing deterministic composite vector')
+        const composite = {
+          alg: 'ML-DSA-65-Ed25519',
+          publicKey: hexToBytes(vector.publicKey),
+          message: hexToBytes(vector.message),
+          signature: hexToBytes(vector.signature),
+        }
+        const ed = {
+          alg: 'EdDSA',
+          publicKey: hexToBytes(KEY),
+          message: new Uint8Array(),
+          signature: hexToBytes(SIGNATURE),
+        }
+        const es = {
+          alg: 'ES256',
+          publicKey: hexToBytes(ES_KEY),
+          message: hexToBytes(ES_MESSAGE),
+          signature: hexToBytes(ES_SIGNATURE),
+        }
+        const results = await provider.verifyBatch([
+          ed,
+          { ...composite, signature: new Uint8Array() },
+          es,
+          composite,
+          { ...ed, signature: new Uint8Array() },
+          composite,
+        ])
+        assert(JSON.stringify(results) === '[true,false,true,true,false,true]', 'mixed batch order')
+      },
+    },
+    {
+      name: 'unknown algorithm throws in sign, signBatch, verify and verifyBatch',
+      async run() {
+        const alg = 'unknown'
+        const item = {
+          alg,
+          publicKey: hexToBytes(KEY),
+          message: new Uint8Array(),
+          signature: hexToBytes(SIGNATURE),
+        }
+        await rejects(
+          provider.sign({ alg, privateKey: hexToBytes(SEED), message: item.message }),
+          TypeError,
+        )
+        await rejects(provider.signBatch({ alg, items: [] }), TypeError)
+        await rejects(provider.verify(item), TypeError)
+        await rejects(provider.verifyBatch([item]), TypeError)
+      },
+    },
+    {
+      name: 'composite refuses a 32-byte private key',
+      async run() {
+        const item = { privateKey: hexToBytes(SEED), message: new Uint8Array() }
+        await rejects(provider.sign({ alg: 'ML-DSA-65-Ed25519', ...item }), TypeError)
+        await rejects(provider.signBatch({ alg: 'ML-DSA-65-Ed25519', items: [item] }), TypeError)
+      },
+    },
+
     {
       name: 'batch array membership is captured before suspension',
       async run() {

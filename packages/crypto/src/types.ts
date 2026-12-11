@@ -1,6 +1,6 @@
 import type { SignatureAlgorithmName } from './algorithms.js'
 
-export type CryptoAlgorithm = 'EdDSA' | 'ES256'
+export type CryptoAlgorithm = 'EdDSA' | 'ES256' | 'ML-DSA-65-Ed25519'
 export type SignItem = { privateKey: Uint8Array; message: Uint8Array }
 export type VerifyItem = {
   alg: SignatureAlgorithmName
