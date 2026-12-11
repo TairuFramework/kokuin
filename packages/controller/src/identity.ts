@@ -80,7 +80,10 @@ function identityForKey({
     throw new Error(`${CONTEXT}: ${mismatch} of ${did}`)
   }
 
-  return withKid(createSigningIdentityForDID({ id: did, privateKey, crypto }), `#${key}`)
+  return withKid(
+    createSigningIdentityForDID({ id: did, alg: 'EdDSA', publicKey, privateKey, crypto }),
+    `#${key}`,
+  )
 }
 
 function identityForState({

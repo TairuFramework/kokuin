@@ -32,6 +32,7 @@ import {
   stringifyToken,
   verifyToken,
 } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -93,7 +94,12 @@ function memberOf(fill: number): Member {
   const key = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
   const long = peerDID(key)
   return {
-    signer: createSigningIdentityForDID({ id: asDID(long), privateKey }),
+    signer: createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(privateKey),
+      id: asDID(long),
+      privateKey,
+    }),
     key,
     did: long,
   }
@@ -439,7 +445,12 @@ describe('member-issued grants', () => {
       }),
     ).resolves.toMatchObject({ lease: LEASE })
     const forgery = await grantOf(
-      createSigningIdentityForDID({ id: asDID(forged), privateKey: new Uint8Array(32).fill(64) }),
+      createSigningIdentityForDID({
+        alg: 'EdDSA',
+        publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(64)),
+        id: asDID(forged),
+        privateKey: new Uint8Array(32).fill(64),
+      }),
       claims({ mbr }),
     )
     await expect(
@@ -458,7 +469,12 @@ describe('member-issued grants', () => {
 
     const short = getPeer4ShortForm(peer.did)
     const shortGrant = await grantOf(
-      createSigningIdentityForDID({ id: asDID(short), privateKey: new Uint8Array(32).fill(52) }),
+      createSigningIdentityForDID({
+        alg: 'EdDSA',
+        publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(52)),
+        id: asDID(short),
+        privateKey: new Uint8Array(32).fill(52),
+      }),
       claims({ mbr }),
     )
     const cache = createInMemoryDIDCache()
@@ -489,6 +505,8 @@ describe('member-issued grants', () => {
     }
 
     const impostor = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(64)),
       id: asDID(m.did),
       privateKey: new Uint8Array(32).fill(64),
     })

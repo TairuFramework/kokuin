@@ -30,9 +30,12 @@ async function fixture() {
   db.register(vaultRecordsStoreDefinition)
   await getVaultRecordsStore({ provider: db, opKind: VAULT_OP_KIND })
   const identity = await createKEMRecipient()
+  const privateKey = ed25519.utils.randomSecretKey()
   const signer = createSigningIdentityForDID({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(privateKey),
     id: 'did:test:provider-issuer',
-    privateKey: ed25519.utils.randomSecretKey(),
+    privateKey,
   })
   const signingKey = { alg: 'EdDSA' as const, publicKey: signer.publicKey }
   const staticMethods: MethodRegistry = [{ method: 'test', resolve: async () => signingKey }]

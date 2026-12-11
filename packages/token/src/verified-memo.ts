@@ -1,4 +1,5 @@
-import { equalBytes } from '@sozai/bytes'
+import { sha256 } from '@noble/hashes/sha2.js'
+import { fromUTF } from '@sozai/codec'
 
 import type { SignatureAlgorithm } from './schemas.js'
 import type { Verifier } from './verifier.js'
@@ -9,36 +10,31 @@ export const VERIFIED_MEMO_MAX_MESSAGE_BYTES = 16 * 1024
 
 export const VERIFIED_MEMO_MAX_TOTAL_BYTES = 8 * 1024 * 1024
 
-const verified = new Map<string, Uint8Array>()
-let totalBytes = 0
+const verified = new Set<string>()
+const ENTRY_BYTES = 64
 let nextScope = 0
 const scopes = new WeakMap<Verifier, number>()
 
-function bytesKey(bytes: Uint8Array): string {
-  let out = ''
-  for (const byte of bytes) {
-    out += String.fromCharCode(byte)
+function memoKey(parts: Array<Uint8Array>): string {
+  const hash = sha256.create()
+  for (const part of parts) {
+    const length = new Uint8Array(4)
+    new DataView(length.buffer).setUint32(0, part.length)
+    hash.update(length).update(part)
   }
-  return out
+  return String.fromCharCode(...hash.digest())
 }
 
-function memoKey(alg: SignatureAlgorithm, signature: Uint8Array, publicKey: Uint8Array): string {
-  return `${alg}:${publicKey.length}:${bytesKey(publicKey)}${bytesKey(signature)}`
-}
-
-function remember(key: string, message: Uint8Array): void {
-  const previous = verified.get(key)
-  if (previous !== undefined) {
-    verified.delete(key)
-    totalBytes -= previous.length
-  }
-  verified.set(key, message)
-  totalBytes += message.length
-  while (verified.size > VERIFIED_MEMO_SIZE || totalBytes > VERIFIED_MEMO_MAX_TOTAL_BYTES) {
-    const oldest = verified.entries().next().value
+function remember(key: string): void {
+  verified.delete(key)
+  verified.add(key)
+  while (
+    verified.size > VERIFIED_MEMO_SIZE ||
+    verified.size * ENTRY_BYTES > VERIFIED_MEMO_MAX_TOTAL_BYTES
+  ) {
+    const oldest = verified.values().next().value
     if (oldest === undefined) break
-    verified.delete(oldest[0])
-    totalBytes -= oldest[1].length
+    verified.delete(oldest)
   }
 }
 
@@ -53,25 +49,22 @@ export function memoizeVerifier(alg: SignatureAlgorithm, verify: Verifier): Veri
     const message = new Uint8Array(inputMessage)
     const publicKey = new Uint8Array(inputPublicKey)
     const cacheable = message.length <= VERIFIED_MEMO_MAX_MESSAGE_BYTES
-    const key = cacheable ? `${scope}:${memoKey(alg, signature, publicKey)}` : undefined
-    if (key !== undefined) {
-      const known = verified.get(key)
-      if (known !== undefined && equalBytes(known, message)) {
-        verified.delete(key)
-        verified.set(key, known)
-        return true
-      }
+    const key = cacheable
+      ? memoKey([fromUTF(String(scope)), fromUTF(alg), publicKey, signature, message])
+      : undefined
+    if (key !== undefined && verified.has(key)) {
+      remember(key)
+      return true
     }
     const result = verify({ signature, message, publicKey })
     if (key === undefined) return result
     if (result instanceof Promise) {
-      const copy = new Uint8Array(message)
       return result.then((ok) => {
-        if (ok === true) remember(key, copy)
+        if (ok === true) remember(key)
         return ok
       })
     }
-    if (result === true) remember(key, new Uint8Array(message))
+    if (result === true) remember(key)
     return result
   }
 }

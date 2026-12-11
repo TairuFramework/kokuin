@@ -1,5 +1,3 @@
-import { signatureAlgorithms } from '@kokuin/crypto'
-
 import { DIDDocumentMissingError, resolveKidOrAuth, UnresolvableIssuerError } from './did.js'
 import type {
   DIDMethodResolver,
@@ -7,6 +5,7 @@ import type {
   ResolvedSigningKey,
 } from './method.js'
 import { getPeer4ShortForm, isPeer4, validatePeer4LongForm } from './peer4.js'
+import { didSigningAlgorithms } from './policy.js'
 
 export type Peer4DocumentLoader = (shortForm: string) => Promise<string | undefined>
 
@@ -28,7 +27,7 @@ export function createPeer4DocumentMethod({
     if (shortForm !== did) {
       throw new UnresolvableIssuerError({ message: 'DID document short form mismatch' })
     }
-    const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, signatureAlgorithms)
+    const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, didSigningAlgorithms)
     return { alg, publicKey }
   }
   return { method: 'peer', resolve, resolveHistoric: resolve }

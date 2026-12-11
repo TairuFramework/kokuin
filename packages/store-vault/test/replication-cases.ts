@@ -309,9 +309,12 @@ export function replicationCases(harness: StoreHarness): void {
     )(
       '%s persists its input snapshot when the resolver suspends during %s mutation',
       async (method, mutation) => {
+        const privateKey = ed25519.utils.randomSecretKey()
         const signer = createSigningIdentityForDID({
+          alg: 'EdDSA',
+          publicKey: ed25519.getPublicKey(privateKey),
           id: 'did:test:snapshot',
-          privateKey: ed25519.utils.randomSecretKey(),
+          privateKey,
         })
         const source = await chain(signer)
         const record =
@@ -373,9 +376,12 @@ export function replicationCases(harness: StoreHarness): void {
     )(
       '%s verifies copies without deadlocking a %s-bound resolver',
       async (read, binding) => {
+        const privateKey = ed25519.utils.randomSecretKey()
         const signer = createSigningIdentityForDID({
+          alg: 'EdDSA',
+          publicKey: ed25519.getPublicKey(privateKey),
           id: 'did:test:vault-issuer',
-          privateKey: ed25519.utils.randomSecretKey(),
+          privateKey,
         })
         const source = await chain(signer)
         const key = { alg: 'EdDSA' as const, publicKey: signer.publicKey }

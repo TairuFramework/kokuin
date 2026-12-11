@@ -1,4 +1,5 @@
 import { createSigningIdentityForDID, stringifyToken, verifyToken } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
@@ -36,7 +37,12 @@ async function mintWithKeyAt({ did, gen, seq, keySeed = seed }: MintWithKeyAtPar
     path: authorityPath({ profile: 0, gen, seq }),
     alg: 'EdDSA',
   })
-  const identity = createSigningIdentityForDID({ id: did as never, privateKey: pair.privateKey })
+  const identity = createSigningIdentityForDID({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(pair.privateKey),
+    id: did as never,
+    privateKey: pair.privateKey,
+  })
   const token = await identity.signToken({
     payload: { hello: 'world' },
     header: { kid: `#${encodeKey({ publicKey: pair.publicKey, alg: 'EdDSA' })}` },

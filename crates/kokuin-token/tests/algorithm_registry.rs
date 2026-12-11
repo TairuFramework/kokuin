@@ -13,7 +13,12 @@ use sozai_codec::base64url;
 use test_algorithm::{TEST, TestSigner};
 
 fn table() -> Vec<Algorithm> {
-    SIGNATURE_ALGORITHMS.iter().copied().chain([TEST]).collect()
+    SIGNATURE_ALGORITHMS
+        .iter()
+        .copied()
+        .filter(|alg| *alg != Algorithm::Composite)
+        .chain([TEST])
+        .collect()
 }
 
 #[test]
@@ -51,9 +56,15 @@ fn refuses_the_test_algorithm_under_the_shipped_table() {
 #[test]
 fn caps_encoded_keys_at_the_table_maximum() {
     let table = table();
-    assert_eq!(did_key::max_encoded_key(SIGNATURE_ALGORITHMS), 64);
+    assert_eq!(
+        did_key::max_encoded_key(kokuin_token::DID_SIGNING_ALGORITHMS),
+        64
+    );
     assert_eq!(did_key::max_encoded_key(&table), 80);
-    for (algorithms, length) in [(SIGNATURE_ALGORITHMS, 65), (table.as_slice(), 81)] {
+    for (algorithms, length) in [
+        (kokuin_token::DID_SIGNING_ALGORITHMS, 65),
+        (table.as_slice(), 81),
+    ] {
         assert_eq!(
             did_key::decode_in(algorithms, &format!("did:key:z{}", "2".repeat(length)))
                 .unwrap_err()
@@ -115,20 +126,123 @@ fn caps_encoded_keys_at_the_table_maximum() {
 }
 
 #[test]
-fn checks_the_signature_with_the_resolved_key_s_algorithm() {
+fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
+    struct Resolver(Vec<u8>);
+    impl kokuin_token::DIDMethodResolver for Resolver {
+        fn method(&self) -> &str {
+            "kokuin"
+        }
+        fn resolve(
+            &self,
+            _: &str,
+            _: &ResolveIssuerHeader,
+        ) -> Result<kokuin_token::ResolvedSigningKey, kokuin_token::MethodError> {
+            Ok(kokuin_token::ResolvedSigningKey {
+                alg: Algorithm::Ed25519,
+                public_key: self.0.clone(),
+            })
+        }
+    }
     let seed = [7; 32];
     let key = ed25519_dalek::SigningKey::from_bytes(&seed)
         .verifying_key()
         .to_bytes();
-    let iss = did_key::encode(Algorithm::Ed25519, &key).unwrap();
-    let header = base64url::encode(json!({"typ": "JWT", "alg": "ES256"}).to_string().as_bytes());
-    let payload = base64url::encode(json!({"iss": iss}).to_string().as_bytes());
-    let data = format!("{header}.{payload}");
-    let signature = kokuin_crypto::sign_ed25519(&seed, data.as_bytes()).unwrap();
-    let token = format!("{data}.{}", base64url::encode(&signature));
-    let verified = verify_token(&token, &VerifyOptions::default()).unwrap();
-    assert_eq!(verified.alg, Algorithm::Ed25519);
-    assert_eq!(verified.public_key, key);
+    let resolver = Resolver(key.to_vec());
+    let doc = json!({
+        "verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": multibase::encode(&[Algorithm::Ed25519.descriptor().multicodec, &key].concat()).unwrap()}],
+        "authentication": ["#key"]
+    });
+    for iss in [
+        did_key::encode(Algorithm::Ed25519, &key).unwrap(),
+        peer4::encode(&doc).unwrap().long_form,
+        "did:kokuin:test".into(),
+    ] {
+        let header = base64url::encode(
+            json!({"typ": "JWT", "alg": "ES256", "kid": "#key"})
+                .to_string()
+                .as_bytes(),
+        );
+        let payload = base64url::encode(json!({"iss": iss}).to_string().as_bytes());
+        let data = format!("{header}.{payload}");
+        let signature = kokuin_crypto::sign_ed25519(&seed, data.as_bytes()).unwrap();
+        let token = format!("{data}.{}", base64url::encode(&signature));
+        let methods: &[&dyn kokuin_token::DIDMethodResolver] = &[&resolver];
+        let error = verify_token(
+            &token,
+            &VerifyOptions {
+                methods,
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(error, kokuin_token::TokenError::Invalid(_)));
+        assert_eq!(
+            error.to_string(),
+            "Invalid token: header algorithm does not match issuer key"
+        );
+    }
+}
+
+#[test]
+fn refuses_a_did_key_that_carries_a_composite_key() {
+    let key = kokuin_crypto::composite::public_key(&[9; 64]);
+    let did = did_key::encode(Algorithm::Composite, &key).unwrap();
+    assert_eq!(
+        did_key::decode_in(SIGNATURE_ALGORITHMS, &did).unwrap().1,
+        key
+    );
+    assert_eq!(
+        did_key::decode(&did).unwrap_err().to_string(),
+        "Invalid DID format: key too large"
+    );
+}
+
+#[test]
+fn refuses_a_did_peer4_that_carries_a_composite_key() {
+    let key = kokuin_crypto::composite::public_key(&[9; 64]);
+    let encoded =
+        multibase::encode(&[Algorithm::Composite.descriptor().multicodec, &key].concat()).unwrap();
+    let doc = json!({"verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": encoded}], "authentication": ["#key"]});
+    let forms = peer4::encode(&doc).unwrap();
+    assert_eq!(
+        resolve_issuer(
+            &forms.long_form,
+            &ResolveIssuerHeader::default(),
+            &ResolveIssuerParams {
+                algorithms: Some(SIGNATURE_ALGORITHMS),
+                ..Default::default()
+            }
+        )
+        .unwrap()
+        .public_key,
+        key
+    );
+    assert_eq!(
+        resolve_issuer(
+            &forms.long_form,
+            &ResolveIssuerHeader::default(),
+            &Default::default()
+        )
+        .unwrap_err()
+        .to_string(),
+        "Invalid verification method: key too large"
+    );
+}
+
+#[test]
+fn keeps_the_did_key_length_cap() {
+    let table: Vec<_> = SIGNATURE_ALGORITHMS
+        .iter()
+        .copied()
+        .filter(|alg| *alg == Algorithm::Ed25519 || *alg == Algorithm::Es256)
+        .collect();
+    assert_eq!(did_key::max_encoded_key(&table), 64);
+    assert_eq!(
+        did_key::decode(&format!("did:key:z{}", "2".repeat(65)))
+            .unwrap_err()
+            .to_string(),
+        "Invalid DID format: key too large"
+    );
 }
 
 #[test]

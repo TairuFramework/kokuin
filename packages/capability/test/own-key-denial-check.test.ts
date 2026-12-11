@@ -13,6 +13,7 @@ import {
   randomPrivateKey,
   stringifyToken,
 } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -294,7 +295,13 @@ describe('key revocation, independently', () => {
       }),
     )
 
-    const impostor = createSigningIdentityForDID({ id: did, privateKey: randomPrivateKey() })
+    const signingPrivateKey = randomPrivateKey()
+    const impostor = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(signingPrivateKey),
+      id: did,
+      privateKey: signingPrivateKey,
+    })
     const planted = await createRevocationRecord({ signer: impostor, jti: 'grant-3' })
     const untrusted = {
       add: async () => {},

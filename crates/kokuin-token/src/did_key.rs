@@ -1,4 +1,4 @@
-use kokuin_crypto::SIGNATURE_ALGORITHMS;
+use crate::DID_SIGNING_ALGORITHMS;
 
 pub use kokuin_crypto::max_encoded_key;
 
@@ -16,7 +16,7 @@ fn expected_key_size(algorithm: SignatureAlgorithm) -> usize {
 }
 
 pub fn algorithm_and_public_key(bytes: &[u8]) -> Option<(SignatureAlgorithm, Vec<u8>)> {
-    algorithm_and_public_key_in(SIGNATURE_ALGORITHMS, bytes)
+    algorithm_and_public_key_in(DID_SIGNING_ALGORITHMS, bytes)
 }
 
 pub fn algorithm_and_public_key_in(
@@ -33,7 +33,7 @@ pub fn encode(algorithm: SignatureAlgorithm, public_key: &[u8]) -> Result<String
 }
 
 pub fn decode(did: &str) -> Result<(SignatureAlgorithm, Vec<u8>), TokenError> {
-    decode_in(SIGNATURE_ALGORITHMS, did)
+    decode_in(DID_SIGNING_ALGORITHMS, did)
 }
 
 pub fn decode_in(
@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn rejects_malformed_identifiers() {
-        assert_eq!(65, max_encoded_key(SIGNATURE_ALGORITHMS) + 1);
+        assert_eq!(65, max_encoded_key(DID_SIGNING_ALGORITHMS) + 1);
         let error = |did: &str| decode(did).unwrap_err().to_string();
         assert_eq!(error("did:key:abc"), "Invalid DID format");
         assert_eq!(

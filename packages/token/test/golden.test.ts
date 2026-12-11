@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { compositePublicKey, compositeSign, signatureAlgorithms } from '@kokuin/crypto'
 import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
@@ -423,6 +424,41 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
       token: signRaw({ typ: 'JWT', alg: 'EdDSA' }, { typ: 'note' }, seeds[0] as string),
     }),
   )
+  for (const iss of [p256DID, p256Peer.longForm]) {
+    cases.push(
+      await rejectedCase(
+        `reject header alg mismatch: ${iss === p256DID ? 'did:key' : 'did:peer:4'} issuer`,
+        {
+          token: signRawES256({ typ: 'JWT', alg: 'EdDSA', kid: '#key-0' }, { iss }, p256Seed),
+        },
+      ),
+    )
+  }
+  const compositeSeed = new Uint8Array(64).fill(9)
+  const compositeKey = compositePublicKey(compositeSeed)
+  const descriptor = signatureAlgorithms.get('ML-DSA-65-Ed25519')
+  if (descriptor === undefined) throw new Error('Missing composite algorithm')
+  const encoded = encodeMultibase(new Uint8Array([...descriptor.multicodec, ...compositeKey]))
+  const compositePeer = encodePeer4({
+    verificationMethod: [{ id: '#key', type: 'Multikey', publicKeyMultibase: encoded }],
+    authentication: ['#key'],
+  })
+  for (const iss of [`did:key:${encoded}`, compositePeer.longForm]) {
+    const header = Buffer.from(
+      JSON.stringify({ typ: 'JWT', alg: descriptor.name, kid: '#key' }),
+    ).toString('base64url')
+    const payload = Buffer.from(JSON.stringify({ iss })).toString('base64url')
+    const data = `${header}.${payload}`
+    const signature = compositeSign({ privateKey: compositeSeed, message: Buffer.from(data) })
+    cases.push(
+      await rejectedCase(
+        `reject composite signing DID: ${iss.startsWith('did:key:') ? 'did:key' : 'did:peer:4'} issuer`,
+        {
+          token: `${data}.${Buffer.from(signature).toString('base64url')}`,
+        },
+      ),
+    )
+  }
   return cases
 }
 

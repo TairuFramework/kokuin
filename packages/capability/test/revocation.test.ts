@@ -22,6 +22,7 @@ import {
   stringifyToken,
   UnresolvableIssuerError,
 } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import { type CapabilityPayload, checkDelegationChain, createCapability } from '../src/index.js'
@@ -35,7 +36,13 @@ import {
 const profileDID = 'did:kokuin:zTestProfile' as DIDString
 
 function buildProfile(): { identity: SigningIdentity; resolver: DIDMethodResolver } {
-  const identity = createSigningIdentityForDID({ id: profileDID, privateKey: randomPrivateKey() })
+  const signingPrivateKey = randomPrivateKey()
+  const identity = createSigningIdentityForDID({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(signingPrivateKey),
+    id: profileDID,
+    privateKey: signingPrivateKey,
+  })
   const resolver: DIDMethodResolver = {
     method: 'kokuin',
     resolve: async ({ did }: DIDMethodResolverResolveParams) => {
@@ -130,7 +137,13 @@ describe('revocation', () => {
   })
 
   test('a record signed by a key the issuer has denied still revokes', async () => {
-    const identity = createSigningIdentityForDID({ id: profileDID, privateKey: randomPrivateKey() })
+    const signingPrivateKey = randomPrivateKey()
+    const identity = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(signingPrivateKey),
+      id: profileDID,
+      privateKey: signingPrivateKey,
+    })
     const liveKid = '#zLiveAuthorityKey'
     const deniedKid = '#zLeakedAuthorityKey'
     const keyFor = async ({ did, header }: DIDMethodResolverResolveParams) => {
@@ -694,9 +707,12 @@ describe('revocation', () => {
       checker({ token: capability, raw: stringifyToken(capability) }),
     ).resolves.toBeUndefined()
 
+    const signingPrivateKey = randomPrivateKey()
     const madeUpIdentity = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(signingPrivateKey),
       id: madeUpDID,
-      privateKey: randomPrivateKey(),
+      privateKey: signingPrivateKey,
     })
     const targeted = await createCapability({
       signer: madeUpIdentity,
@@ -766,7 +782,13 @@ describe('revocation', () => {
   }
 
   test('a fabricated record with an invented kid does not deny the capability', async () => {
-    const root = createSigningIdentityForDID({ id: profileDID, privateKey: randomPrivateKey() })
+    const signingPrivateKey = randomPrivateKey()
+    const root = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(signingPrivateKey),
+      id: profileDID,
+      privateKey: signingPrivateKey,
+    })
     const resolver = buildKidProfile(root)
     const capability = await createCapability({
       signer: root,
@@ -822,8 +844,20 @@ describe('revocation', () => {
   })
 
   test('a genuine record under a retired key does not deny a capability reusing its jti', async () => {
-    const retired = createSigningIdentityForDID({ id: profileDID, privateKey: randomPrivateKey() })
-    const current = createSigningIdentityForDID({ id: profileDID, privateKey: randomPrivateKey() })
+    const retiredPrivateKey = randomPrivateKey()
+    const retired = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(retiredPrivateKey),
+      id: profileDID,
+      privateKey: retiredPrivateKey,
+    })
+    const currentPrivateKey = randomPrivateKey()
+    const current = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(currentPrivateKey),
+      id: profileDID,
+      privateKey: currentPrivateKey,
+    })
     const resolver = buildKidProfile(current)
     const iat = Math.floor(Date.now() / 1000)
 
@@ -971,9 +1005,12 @@ describe('revocation', () => {
       const deniedKid = '#zLeakedAuthorityKey'
 
       function deniedKeyProfile() {
+        const signingPrivateKey = randomPrivateKey()
         const identity = createSigningIdentityForDID({
+          alg: 'EdDSA',
+          publicKey: ed25519.getPublicKey(signingPrivateKey),
           id: profileDID,
-          privateKey: randomPrivateKey(),
+          privateKey: signingPrivateKey,
         })
         const keyFor = async ({ did, header }: DIDMethodResolverResolveParams) => {
           if (did !== profileDID) {
@@ -1036,7 +1073,13 @@ describe('revocation', () => {
     })
 
     test('an unresolvable own issuer with a record about another jti is not a fault', async () => {
-      const root = createSigningIdentityForDID({ id: profileDID, privateKey: randomPrivateKey() })
+      const signingPrivateKey = randomPrivateKey()
+      const root = createSigningIdentityForDID({
+        alg: 'EdDSA',
+        publicKey: ed25519.getPublicKey(signingPrivateKey),
+        id: profileDID,
+        privateKey: signingPrivateKey,
+      })
       const capB = await grantBy(root, 'jti-B')
       const revokesA = (await root.signToken({
         payload: {

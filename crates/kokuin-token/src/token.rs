@@ -259,6 +259,11 @@ pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<Verified
             historic: options.historic,
         },
     )?;
+    if alg != Some(resolved.alg.as_str()) {
+        return Err(TokenError::invalid(
+            "Invalid token: header algorithm does not match issuer key",
+        ));
+    }
     if !kokuin_crypto::verify(
         resolved.alg,
         &signature_bytes,

@@ -65,7 +65,7 @@ fn signing_keys_of(did: &str) -> Option<Vec<(SignatureAlgorithm, Vec<u8>)>> {
             continue;
         };
         if method.encode_utf16().count()
-            > did_key::max_encoded_key(kokuin_crypto::SIGNATURE_ALGORITHMS)
+            > did_key::max_encoded_key(kokuin_token::DID_SIGNING_ALGORITHMS)
         {
             continue;
         }

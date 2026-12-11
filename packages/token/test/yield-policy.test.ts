@@ -34,7 +34,13 @@ beforeEach(() => {
 const factories = {
   signing: () => createSigningIdentity({ privateKey }),
   random: () => randomIdentity(),
-  suppliedDID: () => createSigningIdentityForDID({ id: 'did:kokuin:yield', privateKey }),
+  suppliedDID: () =>
+    createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(privateKey),
+      id: 'did:kokuin:yield',
+      privateKey,
+    }),
   multiKey: () => createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey }] }),
   peer: () => {
     return createIdentity({

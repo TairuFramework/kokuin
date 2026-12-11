@@ -9,6 +9,7 @@ import type { DIDCache, DIDResolver } from './cache.js'
 import { resolveIssuerWithDoc } from './did.js'
 import type { CryptoOptions, SigningIdentity, YieldOptions } from './identity.js'
 import type { DIDMethodResolver, MethodRegistry } from './method.js'
+import { didSigningAlgorithms } from './policy.js'
 import {
   createSignedHeaderValidator,
   type SignatureAlgorithm,
@@ -199,8 +200,11 @@ async function verifySignedPayloadWithPolicy<
     resolver: effectiveResolver,
     methods,
     historic,
-    algorithms,
+    algorithms: algorithms === signatureAlgorithms ? didSigningAlgorithms : algorithms,
   })
+  if (header.alg !== alg) {
+    throw new Error('Invalid token: header algorithm does not match issuer key')
+  }
   const verify = getVerifier({ algorithm: alg, algorithms, verifiers, crypto, yield: input.yield })
   const key = new Uint8Array(publicKey)
   const verified = await verify({ signature, message, publicKey: key })
@@ -383,6 +387,28 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       known.publicKey === toB64U(token.verifiedPublicKey) &&
       !(historic !== true && historicallyVerifiedTokens.has(token))
     ) {
+      if (token.payload.iss.startsWith('did:kokuin:')) {
+        const resolved = await resolveIssuerWithDoc({
+          iss: token.payload.iss,
+          header: token.header,
+          methods,
+          historic,
+          algorithms,
+        })
+        assertVerifiedDataUnchanged(token)
+        if (
+          known.signature !== token.signature ||
+          known.publicKey !== toB64U(token.verifiedPublicKey)
+        ) {
+          throw new Error('Invalid token: verified signature or key changed')
+        }
+        if (resolved.alg !== token.header.alg) {
+          throw new Error('Invalid token: header algorithm does not match issuer key')
+        }
+        if (resolved.alg !== known.alg || toB64U(resolved.publicKey) !== known.publicKey) {
+          throw new Error('Invalid token: issuer key changed')
+        }
+      }
       assertTimeClaimsValid({ payload: token.payload as Record<string, unknown>, ...timeOptions })
       assertAudienceValid(token.payload as Record<string, unknown>, audience)
       return token

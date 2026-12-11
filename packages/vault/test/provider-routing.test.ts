@@ -2,6 +2,7 @@ import type { CryptoProviderBlake3Params } from '@kokuin/crypto'
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { recordPayloadDigest } from '@kokuin/records'
 import { createSigningIdentity } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { toB64U } from '@sozai/codec'
 import { expect, test, vi } from 'vitest'
 
@@ -306,6 +307,8 @@ test('record factories capture ordinary resolver options at construction', async
   const { verifySignedRecord } = await import('@kokuin/records')
   const { vaultRecordTypes } = await import('../src/record-types.js')
   const signer = createSigningIdentityForDID({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(23)),
     id: 'did:test:owner',
     privateKey: new Uint8Array(32).fill(23),
   })
