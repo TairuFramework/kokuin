@@ -1,11 +1,11 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { blake3 } from '@noble/hashes/blake3.js'
-import { bytesToHex } from '@noble/hashes/utils.js'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 
 import { type SignatureAlgorithmName, signatureAlgorithms } from './algorithms.js'
 import { assertUnsharedBytes } from './bytes.js'
+import { strictEd25519Verify } from './ed25519.js'
 import type { CryptoProvider, VerifyItem } from './types.js'
 
 function sign(alg: SignatureAlgorithmName, seed: Uint8Array, message: Uint8Array): Uint8Array {
@@ -14,30 +14,6 @@ function sign(alg: SignatureAlgorithmName, seed: Uint8Array, message: Uint8Array
   assertUnsharedBytes(message)
   if (seed.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
   return ed25519.sign(message, seed)
-}
-
-function strictPoint(bytes: Uint8Array): boolean {
-  const point = ed25519.Point.fromBytes(bytes, false)
-  return !point.isSmallOrder() && point.isTorsionFree()
-}
-
-const PUBLIC_KEY_CACHE_LIMIT = 256
-const publicKeyValidation = new Map<string, boolean>()
-
-function strictPublicKey(bytes: Uint8Array): boolean {
-  const key = bytesToHex(bytes)
-  const cached = publicKeyValidation.get(key)
-  if (cached !== undefined) return cached
-  let valid = false
-  try {
-    valid = strictPoint(bytes)
-  } catch {}
-  if (publicKeyValidation.size === PUBLIC_KEY_CACHE_LIMIT) {
-    const oldest = publicKeyValidation.keys().next().value
-    if (oldest !== undefined) publicKeyValidation.delete(oldest)
-  }
-  publicKeyValidation.set(key, valid)
-  return valid
 }
 
 function verify({ alg, signature, message, publicKey }: VerifyItem): boolean {
@@ -51,11 +27,7 @@ function verify({ alg, signature, message, publicKey }: VerifyItem): boolean {
     return false
   try {
     if (alg === 'EdDSA') {
-      return (
-        strictPublicKey(publicKey) &&
-        strictPoint(signature.subarray(0, 32)) &&
-        ed25519.verify(signature, message, publicKey, { zip215: false })
-      )
+      return strictEd25519Verify({ signature, message, publicKey })
     }
     if (
       !(
