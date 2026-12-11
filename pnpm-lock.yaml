@@ -571,6 +571,9 @@ importers:
         specifier: ^0.88.0
         version: 0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
     devDependencies:
+      '@kokuin/crypto-conformance':
+        specifier: workspace:^
+        version: link:../crypto-conformance
       nitrogen:
         specifier: 'catalog:'
         version: 0.37.2
