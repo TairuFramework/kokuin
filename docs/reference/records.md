@@ -244,6 +244,8 @@ Params objects carry `methods?` and `crypto?` as top-level fields.
 `signRecordOp({ identity, claim, opKind, crypto? })` keeps its Promise result. Options select hashing, while the identity owns signing.
 `verifyRecordOp({ opJWT, opKind, methods?, crypto? })` and `verifySignedRecord({ record, opKind, methods?, crypto? })` keep `Promise<VerifiedRecordOp | null>`.
 `createRecordVerifier(params: CreateRecordVerifierParams)` remains synchronous and captures options for its asynchronous verifier.
+A verifier checks each op once and keeps the result for every issuer, so create one for each batch. Never keep one across a controller rotation or key denial: it would still accept the op.
+A `did:kokuin` issuer signs record ops with `ML-DSA-65-Ed25519`, every other issuer with `EdDSA`.
 `ApplyRecordChunkParams`, `RecordReceiveContext` and `VisibilityContext` gain `crypto?`.
 `verifyHolderProof`, `visibleTo` and `filterVisibleRecords` keep their asynchronous contracts and forward that context.
 `visibilityRules(rules)` keeps its signature. Its returned hook consumes the extended context.
