@@ -93,6 +93,16 @@ pub fn signing_key_from(
     header: &ResolveIssuerHeader,
     historic: bool,
 ) -> Result<ResolvedSigningKey, ControllerError> {
+    signing_key_from_using(did, view, header, historic, decode_key)
+}
+
+pub(crate) fn signing_key_from_using(
+    did: &str,
+    view: &FoldedView,
+    header: &ResolveIssuerHeader,
+    historic: bool,
+    decode: impl FnOnce(&str) -> Result<(KeyAlgorithm, Vec<u8>), String>,
+) -> Result<ResolvedSigningKey, ControllerError> {
     let head = &view.head;
     if head.keys.is_empty() {
         return Err(ControllerError::plain(format!(
@@ -111,7 +121,7 @@ pub fn signing_key_from(
             "Controller {did} {KEY_REVOKED}: {target}"
         )));
     }
-    match decode_key(&selected).map_err(ControllerError::plain)? {
+    match decode(&selected).map_err(ControllerError::plain)? {
         (KeyAlgorithm::Signature(alg), public_key)
             if CONTROLLER_SIGNING_ALGORITHMS.contains(&alg) =>
         {

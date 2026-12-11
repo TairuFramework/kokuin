@@ -77,6 +77,13 @@ pub fn try_decode_key_in(
     None
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static DECODE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn decode_key(value: &str) -> Result<(KeyAlgorithm, Vec<u8>), String> {
+    #[cfg(test)]
+    DECODE_CALLS.with(|count| count.set(count.get() + 1));
     try_decode_key(value).ok_or_else(|| format!("Unrecognised key encoding: {value}"))
 }

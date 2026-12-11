@@ -82,6 +82,8 @@ function historicSigningKey(did: string, { states, head }: FoldedView, kid?: str
   })
 }
 
+const signingKeys = new WeakMap<KeyState, Map<string, ResolvedSigningKey>>()
+
 export const KEY_REVOKED = 'kid names a key the controller has revoked'
 
 export function signingKeyFrom({
@@ -107,11 +109,21 @@ export function signingKeyFrom({
       message: `Controller ${did} ${KEY_REVOKED}: ${keyTarget(selected)}`,
     })
   }
+  let decoded = signingKeys.get(head)
+  const cached = decoded?.get(selected)
+  if (cached !== undefined) {
+    return { alg: cached.alg, publicKey: cached.publicKey.slice() }
+  }
   const key = decodeKey(selected)
   if (!CONTROLLER_SIGNING_ALGORITHMS.includes(key.alg)) {
     throw new Error(`Controller ${did} signing key is not a signature algorithm: ${key.alg}`)
   }
-  return { alg: key.alg, publicKey: key.publicKey }
+  if (decoded === undefined) {
+    decoded = new Map()
+    signingKeys.set(head, decoded)
+  }
+  decoded.set(selected, { alg: key.alg, publicKey: key.publicKey })
+  return { alg: key.alg, publicKey: key.publicKey.slice() }
 }
 
 export function agreementKeysFrom(did: string, head: KeyState): Array<ResolvedAgreementKey> {
