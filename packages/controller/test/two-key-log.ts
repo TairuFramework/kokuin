@@ -24,32 +24,32 @@ export async function buildTwoKeyLog(seed: Uint8Array, profile = 0): Promise<Two
   const controller = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 0 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const controllerNext = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 1 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const cosigner = deriveKeyPair({
     seed: COSIGNER_SEED,
     path: authorityPath({ profile, gen: 0, seq: 0 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const cosignerNext = deriveKeyPair({
     seed: COSIGNER_SEED,
     path: authorityPath({ profile, gen: 0, seq: 1 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen: 0, seq: 0 }),
     alg: 'X-Wing',
   })
-  const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' })
+  const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
 
-  const cosignerKey = encodeKey({ publicKey: cosigner.publicKey, alg: 'EdDSA' })
-  const controllerKey = encodeKey({ publicKey: controller.publicKey, alg: 'EdDSA' })
+  const cosignerKey = encodeKey({ publicKey: cosigner.publicKey, alg: 'ML-DSA-65-Ed25519' })
+  const controllerKey = encodeKey({ publicKey: controller.publicKey, alg: 'ML-DSA-65-Ed25519' })
   const event: InceptionEvent = {
     v: 1,
     t: 'icp',
@@ -59,19 +59,19 @@ export async function buildTwoKeyLog(seed: Uint8Array, profile = 0): Promise<Two
     k: [cosignerKey, controllerKey],
     ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
     n: [
-      digestOf(encodeKey({ publicKey: cosignerNext.publicKey, alg: 'EdDSA' })),
-      digestOf(encodeKey({ publicKey: controllerNext.publicKey, alg: 'EdDSA' })),
+      digestOf(encodeKey({ publicKey: cosignerNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      digestOf(encodeKey({ publicKey: controllerNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     ],
     kt: 2,
     nt: 2,
-    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' })),
+    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
   }
   const inception: SignedEvent<InceptionEvent> = {
     event,
     sigs: await signEvent(
       event,
       [cosigner.privateKey, controller.privateKey].map((privateKey) => ({
-        alg: 'EdDSA',
+        alg: 'ML-DSA-65-Ed25519',
         privateKey,
       })),
     ),
@@ -91,8 +91,8 @@ export function strangerKey(): string {
     publicKey: deriveKeyPair({
       seed: new Uint8Array(32).fill(31),
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     }).publicKey,
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
 }

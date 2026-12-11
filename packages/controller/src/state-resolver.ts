@@ -51,11 +51,7 @@ function targetFromKid(did: string, kid: string | undefined): string | null {
 function headSigningKey(did: string, head: KeyState, kid?: string): string {
   const key = targetFromKid(did, kid)
   if (key == null) {
-    const first = head.keys[0]
-    if (first === undefined) {
-      throw new IssuerKeyNotFoundError({ message: `Controller ${did} has no signing key` })
-    }
-    return first
+    throw new IssuerKeyNotFoundError({ message: `Controller ${did} requires kid` })
   }
   const selected = head.keys.find((value) => keyTarget(value) === key)
   if (selected === undefined) {
@@ -69,11 +65,7 @@ function headSigningKey(did: string, head: KeyState, kid?: string): string {
 function historicSigningKey(did: string, { states, head }: FoldedView, kid?: string): string {
   const key = targetFromKid(did, kid)
   if (key == null) {
-    const first = head.keys[0]
-    if (first === undefined) {
-      throw new IssuerKeyNotFoundError({ message: `Controller ${did} has no signing key` })
-    }
-    return first
+    throw new IssuerKeyNotFoundError({ message: `Controller ${did} requires kid` })
   }
   for (let i = states.length - 1; i >= 0; i--) {
     const state = states[i]

@@ -252,7 +252,7 @@ describe('epoch-aware resolution', () => {
         did,
         header: { kid: keyTarget(retired) },
       }),
-    ).resolves.toMatchObject({ alg: 'EdDSA' })
+    ).resolves.toMatchObject({ alg: 'ML-DSA-65-Ed25519' })
     const denial = await createRevoke({
       signer: root,
       did,
@@ -281,8 +281,12 @@ describe('saturation', async () => {
 
   async function expectEveryMemberRefused(resolver: DIDMethodResolver): Promise<void> {
     const expected = `${EPOCH_SATURATED}: ${did}`
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(expected)
-    await expect(resolver.resolveHistoric?.({ did, header: {} })).rejects.toThrow(expected)
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+    ).rejects.toThrow(expected)
+    await expect(
+      resolver.resolveHistoric?.({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+    ).rejects.toThrow(expected)
     await expect(
       resolver.resolveMemberHistoric?.({ subject: did, member: { did: m.did, add, gen: 0 } }),
     ).rejects.toThrow(expected)
@@ -312,8 +316,10 @@ describe('saturation', async () => {
 
   test('CONTROL: the same log under the default threshold answers', async () => {
     const resolver = createControllerResolverWithin({ loadLog: async () => saturated }, {})
-    await expect(resolver.resolve({ did, header: {} })).resolves.toMatchObject({
-      alg: 'EdDSA',
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+    ).resolves.toMatchObject({
+      alg: 'ML-DSA-65-Ed25519',
     })
     await expect(
       resolver.resolveMember?.({ subject: did, member: { did: m.did, add, gen: 0 } }),
@@ -355,13 +361,13 @@ describe('frozen()', () => {
     await expect(view.resolveMember?.({ subject: did, member: query })).resolves.toMatchObject({
       lease: LEASE,
     })
-    await view.resolve({ did, header: {} })
+    await view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
     await expect(view.resolveMemberHistoric?.({ subject: did, member: query })).resolves.toEqual({
       key: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(m.privateKey) },
       lease: LEASE,
       removed: false,
     })
-    await view.resolveHistoric?.({ did, header: {} })
+    await view.resolveHistoric?.({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
     await view.resolveAgreementKey?.(did)
     expect(store.loads()).toBe(1)
     expect((await resolver.resolveDenySet?.(did))?.has(audience)).toBe(true)
@@ -431,9 +437,16 @@ describe('frozen()', () => {
 
   test('a frozen view answers only for the DIDs its loader knows', async () => {
     const view = createControllerResolver({ loadLog: async () => undefined }).frozen()
-    await expect(view.resolve({ did, header: {} })).rejects.toThrow(/Unknown DID/)
     await expect(
-      serving(withMember).frozen().resolve({ did: 'did:key:zNotKokuin', header: {} }),
+      view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+    ).rejects.toThrow(/Unknown DID/)
+    await expect(
+      serving(withMember)
+        .frozen()
+        .resolve({
+          did: 'did:key:zNotKokuin',
+          header: { kid: keyTarget(icp.event.k[0] as string) },
+        }),
     ).rejects.toThrow(/Unknown DID/)
   })
 })

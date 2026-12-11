@@ -162,9 +162,9 @@ describe('createRotate()', () => {
         publicKey: deriveKeyPair({
           seed,
           path: authorityPath({ profile: 0, gen: 0, seq: 4 }),
-          alg: 'EdDSA',
+          alg: 'ML-DSA-65-Ed25519',
         }).publicKey,
-        alg: 'EdDSA',
+        alg: 'ML-DSA-65-Ed25519',
       }),
     ])
   })
@@ -253,13 +253,15 @@ describe('verifyRotate()', () => {
     const current = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const event = {
       ...signed.event,
       k: signed.event.ka,
     }
-    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }])
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey },
+    ])
     expect(await verifySignatures({ event, sigs, keys: event.k })).toBe(false)
   })
 
@@ -275,10 +277,12 @@ describe('verifyRotate()', () => {
     const current = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const event = { ...signed.event, ka: [] }
-    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }])
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey },
+    ])
     expect(
       await verifyRotate({
         signed: { event, sigs },
@@ -299,10 +303,12 @@ describe('verifyRotate()', () => {
     const current = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const event = { ...signed.event, ka: [at(signed.event.k, 0)] }
-    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }])
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey },
+    ])
     expect(
       await verifyRotate({
         signed: { event, sigs },
@@ -373,12 +379,12 @@ describe('a rotate`s thresholds and seal are checked', () => {
     const key = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     return {
       signed: {
         event,
-        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
+        sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: key.privateKey }]),
       },
       prior: { digest: priorDigest, n: inception.event.n },
       did,

@@ -137,7 +137,9 @@ fn verify_epoch_signature(signed: &Value, signer: &EpochSigner<'_>) -> bool {
     }
     match signer {
         EpochSigner::Root(keys) => {
-            prop(event, "by").is_none()
+            keys.len() == 1
+                && sigs.len() == 1
+                && prop(event, "by").is_none()
                 && verify_signatures(event, sigs, keys, CONTROLLER_SIGNING_ALGORITHMS)
         }
         EpochSigner::Member(key) => {

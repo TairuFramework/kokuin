@@ -15,11 +15,7 @@ import {
 } from '../src/events.js'
 import { foldLog, RESET_HAS_TOMBSTONES, snapshotOf } from '../src/fold.js'
 import { encodeKey } from '../src/keys.js'
-import {
-  SNAPSHOT_MALFORMED,
-  SNAPSHOT_MEMBER_DID_MISMATCH,
-  SNAPSHOT_MEMBER_KEY_IS_ROOT,
-} from '../src/members.js'
+import { SNAPSHOT_MALFORMED, SNAPSHOT_MEMBER_DID_MISMATCH } from '../src/members.js'
 import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
@@ -52,11 +48,11 @@ async function folded(members: Array<MemberEntry>, removed: unknown) {
           event,
           sigs: await signEvent(event, [
             {
-              alg: 'EdDSA',
+              alg: 'ML-DSA-65-Ed25519',
               privateKey: deriveKeyPair({
                 seed,
                 path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-                alg: 'EdDSA',
+                alg: 'ML-DSA-65-Ed25519',
               }).privateKey,
             },
           ]),
@@ -167,7 +163,7 @@ describe('snapshot removed incarnations', () => {
     expect(await folded([], [{ ...entry, did: `did:key:${rootKey}`, key: rootKey }])).toMatchObject(
       {
         ok: false,
-        reason: SNAPSHOT_MEMBER_KEY_IS_ROOT,
+        reason: SNAPSHOT_MALFORMED,
       },
     )
     expect(await folded([], [{ ...entry, did: `did:key:${rootKey}` }])).toMatchObject({
@@ -229,8 +225,9 @@ describe('tombstones in resets', () => {
         event,
         sigs: await signEvent(event, [
           {
-            alg: 'EdDSA',
-            privateKey: deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey,
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
+              .privateKey,
           },
         ]),
       }
@@ -258,8 +255,9 @@ describe('tombstones in resets', () => {
       event,
       sigs: await signEvent(event, [
         {
-          alg: 'EdDSA',
-          privateKey: deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' }).privateKey,
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
+            .privateKey,
         },
       ]),
     }
@@ -284,11 +282,11 @@ describe('tombstones in resets', () => {
                 event: half,
                 sigs: await signEvent(half, [
                   {
-                    alg: 'EdDSA',
+                    alg: 'ML-DSA-65-Ed25519',
                     privateKey: deriveKeyPair({
                       seed,
                       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-                      alg: 'EdDSA',
+                      alg: 'ML-DSA-65-Ed25519',
                     }).privateKey,
                   },
                 ]),

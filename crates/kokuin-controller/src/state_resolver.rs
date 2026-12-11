@@ -43,19 +43,15 @@ fn target_from_kid(did: &str, kid: Option<&Value>) -> Result<Option<String>, Con
     }
 }
 
-fn first_key(did: &str, head: &KeyState) -> Result<String, ControllerError> {
-    head.keys.first().cloned().ok_or_else(|| {
-        ControllerError::key_not_found(format!("Controller {did} has no signing key"))
-    })
-}
-
 fn head_signing_key(
     did: &str,
     head: &KeyState,
     kid: Option<&Value>,
 ) -> Result<String, ControllerError> {
     let Some(key) = target_from_kid(did, kid)? else {
-        return first_key(did, head);
+        return Err(ControllerError::key_not_found(format!(
+            "Controller {did} requires kid"
+        )));
     };
     head.keys
         .iter()
@@ -74,7 +70,9 @@ fn historic_signing_key(
     kid: Option<&Value>,
 ) -> Result<String, ControllerError> {
     let Some(key) = target_from_kid(did, kid)? else {
-        return first_key(did, &view.head);
+        return Err(ControllerError::key_not_found(format!(
+            "Controller {did} requires kid"
+        )));
     };
     for state in view.states.iter().rev() {
         if state.generation != view.head.generation {

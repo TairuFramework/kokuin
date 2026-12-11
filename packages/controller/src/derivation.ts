@@ -1,3 +1,4 @@
+import { compositePublicKey } from '@kokuin/crypto'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
@@ -65,6 +66,7 @@ export function recoveryPath(profile: number): string {
 
 const KEY_LENGTHS: Record<string, number> = {
   EdDSA: 32,
+  'ML-DSA-65-Ed25519': 64,
   'X-Wing': 32,
   'ML-DSA-65': 32,
   'ML-KEM-768': 64,
@@ -87,11 +89,13 @@ export function deriveKeyMaterial({
 
 export type DeriveKeyPairParams = { seed: Uint8Array; path: string; alg: string }
 
-export function deriveKeyPair({ alg, path, seed }: DeriveKeyPairParams): {
-  privateKey: Uint8Array
-  publicKey: Uint8Array
-} {
+export type DerivedKeyPair = { privateKey: Uint8Array; publicKey: Uint8Array }
+
+export function deriveKeyPair({ alg, path, seed }: DeriveKeyPairParams): DerivedKeyPair {
   const privateKey = deriveKeyMaterial({ seed, path, alg })
+  if (alg === 'ML-DSA-65-Ed25519') {
+    return { privateKey, publicKey: compositePublicKey(privateKey) }
+  }
   if (alg === 'EdDSA') {
     return { privateKey, publicKey: ed25519.getPublicKey(privateKey) }
   }

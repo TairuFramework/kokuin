@@ -64,7 +64,7 @@ pub(crate) fn member_entry(value: &Value) -> Option<MemberEntry> {
 }
 
 fn is_enforced_threshold(threshold: Option<&Value>, keys: &[String]) -> bool {
-    strict_eq_number(threshold, keys.len() as f64)
+    keys.len() == 1 && strict_eq_number(threshold, 1.0)
 }
 
 fn verify_agreement_keys(ka: Option<&Value>) -> bool {
@@ -93,7 +93,7 @@ pub fn verify_signatures(
     keys: &[String],
     signing: &[Algorithm],
 ) -> bool {
-    if sigs.len() != keys.len() || sigs.is_empty() {
+    if sigs.len() != 1 || keys.len() != 1 {
         return false;
     }
     let Some(text) = canonical_text(event) else {
@@ -125,6 +125,8 @@ fn is_published_rotate(event: &Value) -> Option<(Vec<String>, Vec<String>)> {
     };
     (is_enforced_threshold(prop(event, "kt"), &k)
         && is_enforced_threshold(prop(event, "nt"), &n)
+        && k.iter()
+            .all(|key| try_decode_key_in(key, CONTROLLER_SIGNING_ALGORITHMS, &[]).is_some())
         && seal_ok
         && prop(event, "r").is_none())
     .then_some((k, n))

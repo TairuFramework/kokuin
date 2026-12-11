@@ -40,15 +40,15 @@ describe('pre-rotation bypass attempts', async () => {
     const thief = deriveKeyPair({
       seed: thiefSeed,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const body: RotateEvent = {
       ...honest.event,
-      k: [encodeKey({ publicKey: thief.publicKey, alg: 'EdDSA' })],
+      k: [encodeKey({ publicKey: thief.publicKey, alg: 'ML-DSA-65-Ed25519' })],
     }
     const forged: SignedEvent<RotateEvent> = {
       event: body,
-      sigs: await signEvent(body, [{ alg: 'EdDSA', privateKey: thief.privateKey }]),
+      sigs: await signEvent(body, [{ alg: 'ML-DSA-65-Ed25519', privateKey: thief.privateKey }]),
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)
     expect((await foldLog({ did, input: { chain: [icp, honest], events: [] } })).ok).toBe(true)
@@ -65,12 +65,12 @@ describe('pre-rotation bypass attempts', async () => {
     const current = deriveKeyPair({
       seed: seedA,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const body: RotateEvent = { ...honest.event, k: [...icp.event.k] }
     const forged: SignedEvent<RotateEvent> = {
       event: body,
-      sigs: await signEvent(body, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
+      sigs: await signEvent(body, [{ alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey }]),
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)
   })
@@ -100,20 +100,23 @@ describe('pre-rotation bypass attempts', async () => {
     const thief = deriveKeyPair({
       seed: thiefSeed,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
-    const thiefKey = encodeKey({ publicKey: thief.publicKey, alg: 'EdDSA' })
+    const thiefKey = encodeKey({ publicKey: thief.publicKey, alg: 'ML-DSA-65-Ed25519' })
     const body: RotateEvent = { ...honest.event, k: [...honest.event.k, thiefKey] }
     const revealed = deriveKeyPair({
       seed: seedA,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const forged: SignedEvent<RotateEvent> = {
       event: body,
       sigs: await signEvent(
         body,
-        [revealed.privateKey, thief.privateKey].map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+        [revealed.privateKey, thief.privateKey].map((privateKey) => ({
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey,
+        })),
       ),
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)
@@ -218,7 +221,7 @@ describe('superseding recovery abuse', () => {
     const current = deriveKeyPair({
       seed: seedA,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const revokeBody = {
       v: 1,
@@ -233,7 +236,7 @@ describe('superseding recovery abuse', () => {
     const thiefRevoke = {
       event: revokeBody,
       sigs: await signEvent(revokeBody as never, [
-        { alg: 'EdDSA', privateKey: current.privateKey },
+        { alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey },
       ]),
     } as unknown as SignedEvent
     expect((await foldLog({ did, input: { chain: [icp, thiefRevoke], events: [] } })).ok).toBe(
@@ -284,12 +287,14 @@ describe('superseding recovery abuse', () => {
     const thief = deriveKeyPair({
       seed: thiefSeed,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const forged: SignedEvent<RotateEvent> = {
       event: honest.event,
-      sigs: await signEvent(honest.event, [{ alg: 'EdDSA', privateKey: thief.privateKey }]),
-      recoveryKey: encodeKey({ publicKey: thief.publicKey, alg: 'EdDSA' }),
+      sigs: await signEvent(honest.event, [
+        { alg: 'ML-DSA-65-Ed25519', privateKey: thief.privateKey },
+      ]),
+      recoveryKey: encodeKey({ publicKey: thief.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)
     expect((await foldLog({ did, input: { chain: [icp, honest], events: [] } })).ok).toBe(true)
@@ -301,11 +306,13 @@ describe('superseding recovery abuse', () => {
     const thief = deriveKeyPair({
       seed: thiefSeed,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const forged: SignedEvent<RotateEvent> = {
       event: honest.event,
-      sigs: await signEvent(honest.event, [{ alg: 'EdDSA', privateKey: thief.privateKey }]),
+      sigs: await signEvent(honest.event, [
+        { alg: 'ML-DSA-65-Ed25519', privateKey: thief.privateKey },
+      ]),
       recoveryKey: honest.recoveryKey,
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)

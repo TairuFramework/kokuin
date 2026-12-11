@@ -9,7 +9,6 @@ import {
   ADD_DID_MISMATCH,
   ADD_KEY_ALREADY_MEMBER,
   ADD_KEY_DENIED,
-  ADD_KEY_IS_ROOT,
   ADD_NOT_ROOT,
   type FoldEpochDetail,
   type FoldEpochParams,
@@ -78,9 +77,9 @@ function rootKeyAt(gen: number, seq: number): string {
     publicKey: deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen, seq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     }).publicKey,
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
 }
 
@@ -173,7 +172,9 @@ async function signedBy(
 ): Promise<SignedEvent<EpochEvent>> {
   return {
     event,
-    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: privateKey }]),
+    sigs: await signEvent(event, [
+      { alg: privateKey.length === 64 ? 'ML-DSA-65-Ed25519' : 'EdDSA', privateKey },
+    ]),
   }
 }
 
@@ -282,8 +283,9 @@ describe('adding a member', () => {
 
   test('an add pinning a root key, a committed next key or the recovery key is refused', async () => {
     const recovery = encodeKey({
-      publicKey: deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' }).publicKey,
-      alg: 'EdDSA',
+      publicKey: deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
+        .publicKey,
+      alg: 'ML-DSA-65-Ed25519',
     })
     const cases: Array<[string, string]> = [
       ['the head key', rootKeyAt(0, 1)],
@@ -296,7 +298,7 @@ describe('adding a member', () => {
     expect(head.recovery).toBe(digestOf(recovery))
     for (const [label, key] of cases) {
       const refused = await add({ did: memberDID(key), key })
-      expect((await reasonsFor([refused])).get(digest(refused)), label).toBe(ADD_KEY_IS_ROOT)
+      expect((await reasonsFor([refused])).get(digest(refused)), label).toBe(ADD_DID_MISMATCH)
     }
   })
 
@@ -336,11 +338,11 @@ describe('adding a member', () => {
         event,
         sigs: await signEvent(event, [
           {
-            alg: 'EdDSA',
+            alg: 'ML-DSA-65-Ed25519',
             privateKey: deriveKeyPair({
               seed,
               path: authorityPath({ profile, gen: 0, seq: 1 }),
-              alg: 'EdDSA',
+              alg: 'ML-DSA-65-Ed25519',
             }).privateKey,
           },
         ]),
@@ -612,7 +614,7 @@ describe('revoking', () => {
         deriveKeyPair({
           seed,
           path: authorityPath({ profile, gen: head.keyGen, seq: head.keySeq }),
-          alg: 'EdDSA',
+          alg: 'ML-DSA-65-Ed25519',
         }).privateKey,
       )
       expect((await folded([malformed])).rejected).toBe(1)

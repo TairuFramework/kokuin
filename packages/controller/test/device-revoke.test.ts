@@ -15,7 +15,7 @@ import {
   type SignedEvent,
   type StateSnapshot,
 } from '../src/index.js'
-import { memberDID } from './member-fixture.js'
+import { createMember, memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(1)
 const profile = 0
@@ -23,8 +23,7 @@ const inception = await createInception({ seed, profile })
 const did = didFromInception(inception.event)
 const subject = 'did:key:zStolenDevice'
 const empty: StateSnapshot = { members: [], deny: [] }
-const deviceKey = (await createInception({ seed: new Uint8Array(32).fill(2), profile })).event.k[0]
-if (deviceKey == null) throw new Error('Missing device key')
+const deviceKey = (await createMember(2)).key
 const { longForm, shortForm } = encodePeer4({
   '@context': ['https://www.w3.org/ns/did/v1'],
   verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: deviceKey }],
@@ -209,8 +208,7 @@ describe('deviceRevokeIndex()', () => {
 
 describe('createDeviceRevoke()', () => {
   test('creates a valid revoke while preserving snapshot members and existing denials', async () => {
-    const memberKey = (await createInception({ seed: new Uint8Array(32).fill(2), profile })).event
-      .k[0]
+    const memberKey = (await createMember(2)).key
     if (memberKey == null) throw new Error('Missing member key')
     const member: MemberEntry = {
       did: memberDID(memberKey),

@@ -1,0 +1,191 @@
+import { readFileSync } from 'node:fs'
+import * as crypto from '@kokuin/crypto'
+import { createSigningIdentityForDID, verifyToken } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
+import { expect, test, vi } from 'vitest'
+
+import { digestOf } from '../src/canonical.js'
+import * as derivation from '../src/derivation.js'
+import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import { createRevoke, verifyEpochSignature } from '../src/epoch-events.js'
+import {
+  createInception,
+  createReset,
+  createRotate,
+  didFromInception,
+  keyTarget,
+  signEvent,
+  verifyInception,
+  verifyReset,
+  verifyRotate,
+} from '../src/events.js'
+import { foldLog } from '../src/fold.js'
+import { createMemoryLogStore } from '../src/history.js'
+import { encodeKey } from '../src/keys.js'
+import { provideControllerIdentity } from '../src/keystore-identity.js'
+import { createControllerResolver } from '../src/resolver.js'
+
+const seed = new Uint8Array(32).fill(71)
+const profile = 0
+const alg = 'ML-DSA-65-Ed25519'
+
+test('derives each signing key once per operation', async () => {
+  const generator = vi.spyOn(crypto, 'compositePublicKey')
+  const pairs = vi.spyOn(derivation, 'deriveKeyPair')
+  try {
+    const inception = await createInception({ seed, profile })
+    expect(generator).toHaveBeenCalledTimes(3)
+    const did = didFromInception(inception.event)
+    generator.mockClear()
+    await createRotate({
+      seed,
+      profile,
+      did,
+      prior: inception.event,
+      snapshot: { members: [], deny: [] },
+    })
+    expect(generator).toHaveBeenCalledTimes(2)
+    generator.mockClear()
+    await createReset({ seed, profile, gen: 1 })
+    expect(generator).toHaveBeenCalledTimes(5)
+    generator.mockClear()
+    pairs.mockClear()
+    await provideControllerIdentity({
+      entry: { keyID: 'hybrid-seed', getAsync: async () => seed, provideAsync: async () => seed },
+      profile,
+      logStore: createMemoryLogStore(),
+    })
+    expect(generator).toHaveBeenCalledTimes(3)
+    expect(
+      new Set(generator.mock.calls.map(([key]) => Buffer.from(key).toString('hex'))).size,
+    ).toBe(3)
+  } finally {
+    generator.mockRestore()
+    pairs.mockRestore()
+  }
+})
+
+test('inception, rotation, reset and root epoch signatures verify with composite keys', async () => {
+  const inception = await createInception({ seed, profile })
+  const did = didFromInception(inception.event)
+  const rotate = await createRotate({
+    seed,
+    profile,
+    did,
+    prior: inception.event,
+    snapshot: { members: [], deny: [] },
+  })
+  const reset = await createReset({ seed, profile, gen: 1 })
+  expect(await verifyInception({ did, signed: inception })).toBe(true)
+  expect(
+    await verifyRotate({
+      signed: rotate,
+      prior: { digest: digestOf(inception.event), n: inception.event.n },
+    }),
+  ).toBe(true)
+  expect(await verifyReset({ signed: reset, inception: inception.event })).toBe(true)
+  const folded = await foldLog({ did, input: { chain: [inception, rotate, reset], events: [] } })
+  if (!folded.ok) throw new Error(folded.reason)
+  const signed = await createRevoke({
+    signer: { root: { seed, profile } },
+    did,
+    head: folded.head,
+    parents: [folded.head.epoch],
+    target: 'did:key:retired-device',
+  })
+  expect(await verifyEpochSignature({ signed, signer: { rootKeys: folded.head.keys } })).toBe(true)
+  expect(
+    await verifyEpochSignature({
+      signed: { ...signed, sigs: [...signed.sigs, ...signed.sigs] },
+      signer: { rootKeys: [...folded.head.keys, ...folded.head.keys] },
+    }),
+  ).toBe(false)
+})
+
+test.each(['k', 'n', 'kt', 'nt', 'sigs'] as const)(
+  'refuses malformed controller cardinality: %s',
+  async (field) => {
+    const inception = await createInception({ seed, profile })
+    const event = { ...inception.event }
+    if (field === 'k' || field === 'n') event[field] = [...event[field], ...event[field]]
+    if (field === 'kt' || field === 'nt') event[field] = 2
+    const pair = deriveKeyPair({ seed, path: authorityPath({ profile, gen: 0, seq: 0 }), alg })
+    const sigs = await signEvent(event, [{ alg, privateKey: pair.privateKey }])
+    if (field === 'sigs') sigs.push(...sigs)
+    expect(
+      await foldLog({
+        did: didFromInception(event),
+        input: { chain: [{ event, sigs }], events: [] },
+      }),
+    ).toMatchObject({ ok: false, reason: 'invalid inception' })
+  },
+)
+
+test('refuses a legacy controller log', async () => {
+  const fixture = JSON.parse(
+    readFileSync(new URL('./fixtures/step-3-controller.json', import.meta.url), 'utf8'),
+  )
+  expect(await foldLog({ did: fixture.did, input: fixture.log })).toMatchObject({
+    ok: false,
+    reason: 'invalid inception',
+  })
+})
+
+test('refuses missing kid in current and historical token verification and Ed25519 controller claims', async () => {
+  const inception = await createInception({ seed, profile })
+  const did = didFromInception(inception.event)
+  const resolver = createControllerResolver({
+    loadLog: async () => ({ chain: [inception], events: [] }),
+  })
+  const pair = deriveKeyPair({ seed, path: authorityPath({ profile, gen: 0, seq: 0 }), alg })
+  const signer = createSigningIdentityForDID({ id: did, alg, ...pair })
+  const token = await signer.signToken({ payload: { act: 'write' } })
+  for (const historic of [false, true])
+    await expect(verifyToken({ token, methods: [resolver], historic })).rejects.toMatchObject({
+      name: 'IssuerKeyNotFoundError',
+    })
+  const privateKey = new Uint8Array(32).fill(5)
+  const forged = await createSigningIdentityForDID({
+    id: did,
+    alg: 'EdDSA',
+    privateKey,
+    publicKey: ed25519.getPublicKey(privateKey),
+  }).signToken({
+    payload: { act: 'write' },
+    header: { kid: keyTarget(inception.event.k[0] as string) },
+  })
+  await expect(verifyToken({ token: forged, methods: [resolver] })).rejects.toThrow(
+    /header algorithm does not match/,
+  )
+  expect(encodeKey({ alg, publicKey: pair.publicKey })).toBe(inception.event.k[0])
+})
+
+test('member epoch signatures still require Ed25519 pins', async () => {
+  const inception = await createInception({ seed, profile })
+  const did = didFromInception(inception.event)
+  const folded = await foldLog({ did, input: { chain: [inception], events: [] } })
+  if (!folded.ok) throw new Error(folded.reason)
+  const root = await createRevoke({
+    signer: { root: { seed, profile } },
+    did,
+    head: folded.head,
+    parents: [folded.head.epoch],
+    target: 'did:key:removed-device',
+  })
+  const event = { ...root.event, by: 'member-add' }
+  const pair = deriveKeyPair({ seed, path: authorityPath({ profile, gen: 0, seq: 0 }), alg })
+  expect(
+    await verifyEpochSignature({
+      signed: { event, sigs: await signEvent(event, [{ alg, privateKey: pair.privateKey }]) },
+      signer: { memberKey: inception.event.k[0] as string },
+    }),
+  ).toBe(false)
+  const privateKey = new Uint8Array(32).fill(77)
+  const key = encodeKey({ alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) })
+  expect(
+    await verifyEpochSignature({
+      signed: { event, sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey }]) },
+      signer: { memberKey: key },
+    }),
+  ).toBe(true)
+})

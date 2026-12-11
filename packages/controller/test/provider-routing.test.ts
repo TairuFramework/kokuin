@@ -1,4 +1,10 @@
-import { type CryptoProvider, nobleCrypto, type SignItem, type VerifyItem } from '@kokuin/crypto'
+import {
+  type CryptoProvider,
+  compositePublicKey,
+  nobleCrypto,
+  type SignItem,
+  type VerifyItem,
+} from '@kokuin/crypto'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { base64urlnopad } from '@scure/base'
 import { beforeEach, expect, test, vi } from 'vitest'
@@ -14,6 +20,7 @@ import {
   createRotate,
   didFor,
   didFromInception,
+  keyTarget,
   signEvent,
   verifyInception,
   verifySignatures,
@@ -144,7 +151,9 @@ test('provider failures escape verification and folds unchanged and remain retry
     loadLog: async () => ({ chain: [icp], events: [] }),
   })
   for (let i = 0; i < 2; i++)
-    await expect(resolver.resolve({ did, header: {} })).rejects.toBe(sentinel)
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+    ).rejects.toBe(sentinel)
   expect(await history.get(did)).toBeUndefined()
   expect(p.verified).toHaveLength(4)
 })
@@ -167,7 +176,7 @@ for (const failure of [false, new Error('provider failed')]) {
           history,
           loadLog: async () => structuredClone(log),
         })
-        await first.resolve({ did, header: {} })
+        await first.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
         expect(permissive.verified.length).toBeGreaterThan(0)
         const resolver = createControllerResolver({
           ...rejecting,
@@ -176,19 +185,23 @@ for (const failure of [false, new Error('provider failed')]) {
         })
         const view = frozen ? resolver.frozen() : resolver
         const outcomes = await Promise.allSettled([
-          view.resolve({ did, header: {} }),
-          view.resolve({ did, header: {} }),
+          view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+          view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
         ])
         expect(outcomes.map((result) => result.status)).toEqual(['rejected', 'rejected'])
         expect(rejecting.verified).toHaveLength(1)
-        await expect(view.resolve({ did, header: {} })).rejects.toThrow()
+        await expect(
+          view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+        ).rejects.toThrow()
         expect(rejecting.verified).toHaveLength(2)
         const second = createControllerResolver({
           ...rejecting,
           history,
           loadLog: async () => structuredClone(log),
         })
-        await expect(second.resolve({ did, header: {} })).rejects.toThrow()
+        await expect(
+          second.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+        ).rejects.toThrow()
         expect(rejecting.verified).toHaveLength(3)
       })
     }
@@ -251,7 +264,7 @@ test('profile enumeration stays synchronous without provider operations', () => 
   }
 })
 
-test('root signature sets verify in bounded ordered batches', async () => {
+test('refuses multiple root signatures before calling the provider', async () => {
   const icp = await createInception({ seed, profile: 0 })
   const privateKeys = Array.from({ length: 17 }, (_, index) => new Uint8Array(32).fill(index + 1))
   const keys = privateKeys.map((key) =>
@@ -262,11 +275,8 @@ test('root signature sets verify in bounded ordered batches', async () => {
     privateKeys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
   )
   const p = provider()
-  expect(await verifySignatures({ event: icp.event, sigs, keys, crypto: p.crypto })).toBe(true)
-  expect(p.verified.map((items) => items.length)).toEqual([4, 4, 4, 4, 1])
-  expect(p.verified.flat().map((item) => item.publicKey)).toEqual(
-    privateKeys.map((key) => ed25519.getPublicKey(key)),
-  )
+  expect(await verifySignatures({ event: icp.event, sigs, keys, crypto: p.crypto })).toBe(false)
+  expect(p.verified).toHaveLength(0)
 })
 
 test('all controller builders and identity signers retain the selected provider', async () => {
@@ -312,7 +322,7 @@ test('all controller builders and identity signers retain the selected provider'
   const privateKey = deriveKeyPair({
     seed,
     path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   }).privateKey
   const keyed = await createControllerIdentityWithKey({ crypto: p.crypto, privateKey, log })
   await identity.signToken({ payload: { example: true } })
@@ -445,22 +455,27 @@ test('memo keys, persisted logs and folded state share the authenticated snapsho
     history,
     loadLog: async () => loaded,
   })
-  const pending = resolver.resolve({ did, header: {} })
+  const pending = resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
   await p.waiting
   const mutable = loaded.chain[0]
   if (mutable === undefined) throw new Error('missing inception fixture')
   mutable.event.k = (await createInception({ seed, profile: 1 })).event.k
   p.release()
-  const expectedKey = ed25519.getPublicKey(
-    deriveKeyPair({ seed, path: authorityPath({ profile: 0, gen: 0, seq: 0 }), alg: 'EdDSA' })
-      .privateKey,
+  const expectedKey = compositePublicKey(
+    deriveKeyPair({
+      seed,
+      path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
+      alg: 'ML-DSA-65-Ed25519',
+    }).privateKey,
   )
-  expect(await pending).toEqual({ alg: 'EdDSA', publicKey: expectedKey })
+  expect(await pending).toEqual({ alg: 'ML-DSA-65-Ed25519', publicKey: expectedKey })
   expect(await history.get(did)).toEqual(pristine)
   loaded = structuredClone(pristine)
   const second = createControllerResolver({ crypto: p.crypto, loadLog: async () => loaded })
-  expect(await second.resolve({ did, header: {} })).toEqual({
-    alg: 'EdDSA',
+  expect(
+    await second.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+  ).toEqual({
+    alg: 'ML-DSA-65-Ed25519',
     publicKey: expectedKey,
   })
 })
@@ -485,7 +500,7 @@ test('identity construction captures private material before verification suspen
     const privateKey = deriveKeyPair({
       seed: privateSeed,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     }).privateKey
     const p = gatedProvider()
     const log = { chain: [icp], events: [] }
@@ -502,14 +517,14 @@ test('identity construction captures private material before verification suspen
       deriveKeyPair({
         seed,
         path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-        alg: 'EdDSA',
+        alg: 'ML-DSA-65-Ed25519',
       }).publicKey,
     )
   }
 })
 
 for (const invalidFirst of [true, false]) {
-  test(`sixteen signatures stop at the first failed chunk with invalidFirst=${invalidFirst}`, async () => {
+  test(`sixteen root signatures are refused before verification with invalidFirst=${invalidFirst}`, async () => {
     const icp = await createInception({ seed, profile: 0 })
     const privateKeys = Array.from({ length: 16 }, (_, index) => new Uint8Array(32).fill(index + 1))
     const keys = privateKeys.map((key) =>
@@ -521,9 +536,7 @@ for (const invalidFirst of [true, false]) {
     )
     if (invalidFirst) sigs[0] = base64urlnopad.encode(new Uint8Array(64))
     const p = provider()
-    expect(await verifySignatures({ event: icp.event, sigs, keys, crypto: p.crypto })).toBe(
-      !invalidFirst,
-    )
-    expect(p.verified.map((items) => items.length)).toEqual(invalidFirst ? [4] : [4, 4, 4, 4])
+    expect(await verifySignatures({ event: icp.event, sigs, keys, crypto: p.crypto })).toBe(false)
+    expect(p.verified).toHaveLength(0)
   })
 }

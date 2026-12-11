@@ -258,7 +258,7 @@ describe('signing as the profile without the root seed', () => {
     const current = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
 
     const identity = await createControllerIdentityWithKey({
@@ -274,7 +274,7 @@ describe('signing as the profile without the root seed', () => {
     const retired = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     await expect(async () => {
       return await createControllerIdentityWithKey({

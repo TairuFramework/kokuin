@@ -32,9 +32,9 @@ function authorityKey(gen: number, seq: number): string {
     publicKey: deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen, seq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     }).publicKey,
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
 }
 
@@ -83,7 +83,7 @@ describe('createControllerIdentity()', () => {
       profile: 0,
       log: { chain: [inception, rotate], events: [] },
     })
-    const publicKey = encodeKey({ publicKey: identity.publicKey, alg: 'EdDSA' })
+    const publicKey = encodeKey({ publicKey: identity.publicKey, alg: 'ML-DSA-65-Ed25519' })
 
     expect(publicKey).toBe(rotate.event.k[0])
     expect(publicKey).toBe(authorityKey(0, 1))
@@ -254,18 +254,11 @@ describe('createControllerIdentity() kid', () => {
     expect(signed.header.kid).not.toBe(keyTarget(inception.event.k[0] as string))
   })
 
-  test('signs with the seed-derived key when the set publishes another key first', async () => {
-    const { log, cosignerKey, controllerKey } = await buildTwoKeyLog(seed)
-    const identity = await createControllerIdentity({
-      seed,
-      profile: 0,
-      log: { chain: log, events: [] },
-    })
-
-    expect(encodeKey({ publicKey: identity.publicKey, alg: 'EdDSA' })).toBe(controllerKey)
-    const signed = await identity.signToken({ payload: { hello: 'world' } })
-    expect(signed.header.kid).toBe(keyTarget(controllerKey))
-    expect(signed.header.kid).not.toBe(keyTarget(cosignerKey))
+  test('refuses a log publishing two signing keys', async () => {
+    const { log } = await buildTwoKeyLog(seed)
+    await expect(
+      createControllerIdentity({ seed, profile: 0, log: { chain: log, events: [] } }),
+    ).rejects.toThrow(/invalid inception/)
   })
 
   test('keeps caller header fields alongside the kid', async () => {
@@ -313,7 +306,10 @@ describe('createControllerIdentity() kid', () => {
   })
 
   test('refuses a caller kid naming any other key', async () => {
-    const { log, cosignerKey, controllerKey } = await buildTwoKeyLog(seed)
+    const inception = await createInception({ seed, profile: 0 })
+    const log = [inception]
+    const controllerKey = inception.event.k[0] as string
+    const cosignerKey = authorityKey(0, 1)
     const identity = await createControllerIdentity({
       seed,
       profile: 0,
@@ -331,7 +327,10 @@ describe('createControllerIdentity() kid', () => {
   })
 
   test('refuses a caller kid passed as the key-selection option too', async () => {
-    const { log, cosignerKey, controllerKey } = await buildTwoKeyLog(seed)
+    const inception = await createInception({ seed, profile: 0 })
+    const log = [inception]
+    const controllerKey = inception.event.k[0] as string
+    const cosignerKey = authorityKey(0, 1)
     const identity = await createControllerIdentity({
       seed,
       profile: 0,
@@ -371,14 +370,14 @@ describe('controller identity is a KEMIdentity', () => {
     const current = deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const next = deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
     const foreignAgreement = deriveKeyPair({
       seed: new Uint8Array(32).fill(13),
       path: agreementPath({ profile, gen: 0, seq: 0 }),
@@ -390,16 +389,16 @@ describe('controller identity is a KEMIdentity', () => {
       g: 0,
       s: 0,
       crit: true,
-      k: [encodeKey({ publicKey: current.publicKey, alg: 'EdDSA' })],
+      k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
       ka: [encodeKey({ publicKey: foreignAgreement.publicKey, alg: 'X-Wing' })],
-      n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'EdDSA' }))],
+      n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'ML-DSA-65-Ed25519' }))],
       kt: 1,
       nt: 1,
-      r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' })),
+      r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     }
     const tampered = {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey }]),
     }
 
     await expect(async () => {
@@ -550,11 +549,11 @@ test('refuses historical published keys that do not match the seed-derived publi
   const authority = deriveKeyPair({
     seed,
     path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const inception = {
     event,
-    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority.privateKey }]),
+    sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: authority.privateKey }]),
   }
   const did = didFromInception(event)
   const rotate = await createRotate({

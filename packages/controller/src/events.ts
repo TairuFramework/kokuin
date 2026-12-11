@@ -6,11 +6,20 @@ import {
   type VerifyItem,
 } from '@kokuin/crypto'
 import { type CryptoOptions, type DIDString, decodeMultibase, encodeMultibase } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { base64urlnopad } from '@scure/base'
+import { equalBytes } from '@sozai/bytes'
 
 import { canonicalBytes, digestOf, isCanonicalizable } from './canonical.js'
 import { cloneData } from './clone-data.js'
-import { agreementPath, authorityPath, deriveKeyPair, recoveryPath } from './derivation.js'
+import {
+  agreementPath,
+  authorityPath,
+  type DerivedKeyPair,
+  deriveKeyMaterial,
+  deriveKeyPair,
+  recoveryPath,
+} from './derivation.js'
 import type { EpochEventCommon } from './epoch-events.js'
 import { encodeKey, tryDecodeKeyIn } from './keys.js'
 import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from './policy.js'
@@ -100,7 +109,7 @@ export async function signEvent(
 }
 
 function isEnforcedThreshold(threshold: unknown, keys: Array<string>): boolean {
-  return threshold === keys.length
+  return keys.length === 1 && threshold === 1
 }
 
 export function isKeyList(value: unknown): value is Array<string> {
@@ -135,7 +144,7 @@ export async function verifySignatures({
   if (!Array.isArray(sigs) || !Array.isArray(keys)) {
     return false
   }
-  if (sigs.length !== keys.length || sigs.length === 0) {
+  if (sigs.length !== 1 || keys.length !== 1) {
     return false
   }
   if (!isCanonicalizable({ value: event })) {
@@ -179,49 +188,56 @@ export async function createInception({
   seed,
   ...options
 }: CreateInceptionParams): Promise<SignedEvent<InceptionEvent>> {
-  const event = inceptionEvent(seed, profile)
-  const current = deriveKeyPair({
-    seed,
-    path: authorityPath({ profile, gen: 0, seq: 0 }),
-    alg: 'EdDSA',
-  })
+  const { event, current } = inceptionMaterial({ seed, profile })
   return {
     event,
-    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }], options),
+    sigs: await signEvent(
+      event,
+      [{ alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey }],
+      options,
+    ),
   }
 }
 
-function inceptionEvent(seed: Uint8Array, profile: number): InceptionEvent {
+export type InceptionMaterial = {
+  event: InceptionEvent
+  current: DerivedKeyPair
+  recovery: DerivedKeyPair
+  agreement: DerivedKeyPair
+}
+
+export function inceptionMaterial({ seed, profile }: DidForParams): InceptionMaterial {
   const current = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 0 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
+  const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
   const next = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 1 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
-  const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' })
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen: 0, seq: 0 }),
     alg: 'X-Wing',
   })
 
-  return {
+  const event: InceptionEvent = {
     v: 1,
     t: 'icp',
     g: 0,
     s: 0,
     crit: true,
-    k: [encodeKey({ publicKey: current.publicKey, alg: 'EdDSA' })],
+    k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
     ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
-    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'EdDSA' }))],
+    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'ML-DSA-65-Ed25519' }))],
     kt: 1,
     nt: 1,
-    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' })),
+    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
   }
+  return { event, current, recovery, agreement }
 }
 
 export function didFromInception(event: InceptionEvent): DIDString {
@@ -231,7 +247,7 @@ export function didFromInception(event: InceptionEvent): DIDString {
 export type DidForParams = { seed: Uint8Array; profile: number }
 
 export function didFor({ profile, seed }: DidForParams): DIDString {
-  return didFromInception(inceptionEvent(seed, profile))
+  return didFromInception(inceptionMaterial({ seed, profile }).event)
 }
 
 export type VerifyInceptionParams = {
@@ -336,19 +352,32 @@ export async function createRotate({
   const seq = prior.s + 1
   const commitment = (prior as { n?: unknown }).n
   const committed = isKeyList(commitment) && commitment.length > 0 ? commitment : undefined
-  const root = didFromInception(inceptionEvent(seed, profile)) === did
+  const priorKey = tryDecodeKeyIn({
+    value: (prior as { k?: Array<string> }).k?.[0] ?? '',
+    signing: CONTROLLER_SIGNING_ALGORITHMS,
+    agreement: [],
+  })
+  const priorMaterial = deriveKeyMaterial({
+    seed,
+    path: authorityPath({ profile, gen: prior.g, seq: prior.s }),
+    alg: 'ML-DSA-65-Ed25519',
+  })
+  // Check the classical half without generating another composite public key.
+  const root =
+    priorKey !== undefined &&
+    equalBytes(ed25519.getPublicKey(priorMaterial.subarray(32)), priorKey.publicKey.subarray(1952))
   if (root && committed == null) {
     throw new Error('createRotate: prior event pre-commits no key, so there is nothing to reveal')
   }
   const current = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen, seq }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const next = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen, seq: seq + 1 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const agreement = deriveKeyPair({
     seed,
@@ -357,7 +386,7 @@ export async function createRotate({
   })
 
   if (root && committed != null) {
-    const revealed = encodeKey({ publicKey: current.publicKey, alg: 'EdDSA' })
+    const revealed = encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })
     if (committed.length !== 1 || digestOf(revealed) !== committed[0]) {
       throw new Error(
         `createRotate: the key at (gen ${gen}, seq ${seq}) is not the one the prior event ` +
@@ -374,9 +403,9 @@ export async function createRotate({
     s: seq,
     p: digestOf(prior),
     crit: true,
-    k: [encodeKey({ publicKey: current.publicKey, alg: 'EdDSA' })],
+    k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
     ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
-    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'EdDSA' }))],
+    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'ML-DSA-65-Ed25519' }))],
     kt: 1,
     nt: 1,
     a: seal,
@@ -387,7 +416,9 @@ export async function createRotate({
 
   return {
     event,
-    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }], { crypto }),
+    sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey }], {
+      crypto,
+    }),
   }
 }
 
@@ -397,6 +428,11 @@ function isPublishedRotate(event: RotateEvent): boolean {
     isKeyList(event.n) &&
     isEnforcedThreshold(event.kt, event.k) &&
     isEnforcedThreshold(event.nt, event.n) &&
+    event.k.every(
+      (value) =>
+        tryDecodeKeyIn({ value, signing: CONTROLLER_SIGNING_ALGORITHMS, agreement: [] }) !==
+        undefined,
+    ) &&
     (event.a == null || typeof event.a === 'string') &&
     (event as { r?: unknown }).r === undefined
   )
@@ -445,19 +481,18 @@ export async function createReset({
     throw new Error(`Reset: gen must be >= 1, got ${gen}`)
   }
 
-  const inception = inceptionEvent(seed, profile)
+  const { event: inception, recovery } = inceptionMaterial({ seed, profile })
   const did = didFromInception(inception)
   const current = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen, seq: 0 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const next = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen, seq: 1 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
-  const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' })
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen, seq: 0 }),
@@ -472,9 +507,9 @@ export async function createReset({
     s: 0,
     p: digestOf(inception),
     crit: true,
-    k: [encodeKey({ publicKey: current.publicKey, alg: 'EdDSA' })],
+    k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
     ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
-    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'EdDSA' }))],
+    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'ML-DSA-65-Ed25519' }))],
     kt: 1,
     nt: 1,
   }
@@ -487,8 +522,12 @@ export async function createReset({
 
   return {
     event,
-    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }], options),
-    recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' }),
+    sigs: await signEvent(
+      event,
+      [{ alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey }],
+      options,
+    ),
+    recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' }),
   }
 }
 

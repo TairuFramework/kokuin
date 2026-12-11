@@ -2,10 +2,11 @@ import type { CryptoOptions } from '@kokuin/token'
 
 import { canonicalBytes, isCanonicalizable } from './canonical.js'
 import { authorityPath, deriveKeyPair } from './derivation.js'
-import { didFor, isKeyTarget, type SignedEvent, signEvent, verifySignatures } from './events.js'
+import { isKeyTarget, type SignedEvent, signEvent, verifySignatures } from './events.js'
 import type { KeyState } from './fold.js'
 import { encodeKey } from './keys.js'
 import { MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES } from './limits.js'
+import { MEMBER_PIN_ALGORITHMS } from './policy.js'
 
 export type EpochSignatureSigner = { rootKeys: Array<string> } | { memberKey: string }
 type BuildEventParams<TEvent extends EpochEvent> = {
@@ -97,13 +98,10 @@ async function buildEvent<TEvent extends EpochEvent>({
     const pair = deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen: head.keyGen, seq: head.keySeq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
-    const derived = encodeKey({ publicKey: pair.publicKey, alg: 'EdDSA' })
-    if (
-      didFor({ seed, profile }) === did &&
-      !(head.keys.length === 1 && head.keys[0] === derived)
-    ) {
+    const derived = encodeKey({ publicKey: pair.publicKey, alg: 'ML-DSA-65-Ed25519' })
+    if (!(head.keys.length === 1 && head.keys[0] === derived)) {
       throw new Error(
         `Epoch event: the key at (gen ${head.keyGen}, seq ${head.keySeq}) is not the head's only ` +
           'published key -- pass the folded head, whose keyGen / keySeq name the active authority key',
@@ -130,7 +128,11 @@ async function buildEvent<TEvent extends EpochEvent>({
   } as TEvent
   const signed: SignedEvent<TEvent> = {
     event,
-    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey }], { crypto }),
+    sigs: await signEvent(
+      event,
+      [{ alg: 'root' in signer ? 'ML-DSA-65-Ed25519' : 'EdDSA', privateKey }],
+      { crypto },
+    ),
   }
   if (!isEpochEventShape(signed)) {
     throw new Error(
@@ -278,6 +280,8 @@ export async function verifyEpochSignature({
   }
   if ('rootKeys' in signer) {
     return (
+      signer.rootKeys.length === 1 &&
+      sigs.length === 1 &&
       event.by === undefined &&
       (await verifySignatures({
         ...options,
@@ -295,6 +299,7 @@ export async function verifyEpochSignature({
       event,
       sigs,
       keys: [signer.memberKey],
+      signing: MEMBER_PIN_ALGORITHMS,
     }))
   )
 }

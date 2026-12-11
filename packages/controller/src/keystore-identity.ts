@@ -1,8 +1,9 @@
 import type { CryptoOptions, KeyEntry } from '@kokuin/token'
 
-import { createInception, didFor } from './events.js'
+import { didFromInception, inceptionMaterial, signEvent } from './events.js'
 import type { LogStore } from './history.js'
-import { type ControllerIdentity, createControllerIdentity } from './identity.js'
+import { type ControllerIdentity, identityForState } from './identity.js'
+import { currentState } from './state.js'
 
 export type ProvideControllerIdentityParams = CryptoOptions & {
   entry: KeyEntry<Uint8Array>
@@ -17,10 +18,20 @@ export async function provideControllerIdentity({
   crypto,
 }: ProvideControllerIdentityParams): Promise<ControllerIdentity> {
   const seed = (await entry.provideAsync()).slice()
-  const did = didFor({ seed, profile })
+  const material = inceptionMaterial({ seed, profile })
+  const did = didFromInception(material.event)
   let log = await logStore.get(did)
   if (log == null || log.chain.length === 0) {
-    const inception = [await createInception({ seed, profile, crypto })]
+    const inception = [
+      {
+        event: material.event,
+        sigs: await signEvent(
+          material.event,
+          [{ alg: 'ML-DSA-65-Ed25519', privateKey: material.current.privateKey }],
+          { crypto },
+        ),
+      },
+    ]
     log = await logStore.merge({
       did,
       update: async (current) => {
@@ -30,5 +41,16 @@ export async function provideControllerIdentity({
       },
     })
   }
-  return await createControllerIdentity({ seed, profile, log, crypto })
+  const state = await currentState({ did, log, context: 'Controller identity', crypto })
+  return identityForState({
+    seed,
+    profile,
+    did,
+    state,
+    crypto,
+    keys:
+      state.keyGen === 0 && state.keySeq === 0
+        ? { authority: material.current, agreement: material.agreement }
+        : undefined,
+  })
 }

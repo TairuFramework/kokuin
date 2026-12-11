@@ -1,0 +1,32 @@
+{
+  "did": "did:kokuin:zQmQr1ZrpRkKkrEvwHK3Nm8ez89uLYdRWkqHUJyxgVjfEGR",
+  "log": {
+    "chain": [
+      {
+        "event": {
+          "v": 1,
+          "t": "icp",
+          "g": 0,
+          "s": 0,
+          "crit": true,
+          "k": [
+            "z6MkvCKU9ccSU1fK9aGAqPvbr2QM6BKTjAjdGqT3FqBCxoFR"
+          ],
+          "ka": [
+            "zmavgcLLTZZ2yRFUbo4uW16BMV9T6RfYPLoRPdkubKxVG458oHCWvrHWA4xrMht4498ZmdfSbaC6bw7f3BwNYqQZnuQwUfHGHabpuqccP7REVn6mfjdtgdp4NgK6L3TN8moLMZ61jMCRQzA5Q1EXDAVnc3puw2H66nq7JTonydgqaNaHHv2qDs112sZ2R7FtZFkGo3D3zbdUFG8kEokusaCDFZk1n357hJzxgKCt2BsB2YnSkQberEFdV4eJ12oosuEdvp5Knf2gDDGhAbuRQcVpXd33du4YBsR1p8CLbsRojnLSVAL3UtCEFC4YFSbxherRWSX75H3nwcbzH7QcfVi8xyA4cxUJLyqHVZEmHKdrEeCUhpq63g6RYPyPaU3FuM6ikkRrbeTsEGzVi6Jyb6pTsBz6hKxJs6T2DFujc6jr1Fzodkfdg8PC2Vi1QYmgyphjD6inWxJA79q8Gk4vUX2dKjizz85f5q2QJZ5RQ3MHvQDjeb8k3DFEypyCThhugAyontWGAUnKGDcgCFXAC52kwpz5orJqmSe6pBz7JW3uK5DxHcWuQ72XSLprkmkPEFjLdhom7pktaX17exWfuS7fFHC58wJUBaVhNPFdL9h5gbnmBGVKiaJgYwQ8fNM6Ha3YZrjReYzQgaDT7WtqdumXQTYYP77LvbhF5gGHwBLsGvi7LSszq8LGqU3ufhudLapDiGqkjCiY6oWgoxVaTzsxSmMQUTLcr9ZgcoWohRnCvzgdF9VNQ1sNXHtVwTZj8J6968Jbz7jwkcHUVGwYHWGF5UCwi8Jum91aAydLUm4KezMBw6QxhYJE7X5XxbK1x14dF6ZuuXeBKcZEZsAgpqfCHa2ea1J7rPuovdoDaaP6qgE2Qrw6TqKaBzv1oZWth1V9gVUwSx8BnXxTaCS8Y9tQeaFxqmk51c3rcJEdmEcXBHW5q44chnFZrgt9WzGcUkAFueJhaSRwfp6ydptwDi5wLJvD8DLpr3JKaY9QNd4sqRH58pxqHf4vSjNLfWutdseSL3GKv1UnhjFHjySueBQzNXgNBjgFRAwUWxckN1eDF2HWQuvX6GCCqULzQG61aE5dkf18fhQmHtXBRdfuP2arYpuXLDHXRQPX3C58Af9nhPhQKAtLgkDU6sfe9Eufv7WCE2CFAUouaGyQTEVA6CxXUU9pfSBbgAfiQwPS2Gh9uJvdULgU54UUP5JsaKBBkw4DQz39FBEj2JoTqRyAMpShb72sZR2C8S61GTgezjwdeHydx1FjmCtsX2oatddeLD4MFoCAVXV3dTHB6ZfDdSoWxChkRNorqRzkBw5SLARMXaZjyCFU639KYwsEwWHCQrsvB1tToYwNZRrbKP8N27Hzjk9m4WgKit8j6BoMGg4GCZC2THDYAQgDEAgkCEU88k46NHXHqxs6xWA5qn4aHPwAtRbRxMeK5A5L9U9eiWKwsRp92WmaiZgjSXofRcPQ4tGfDQDnuq46CK3k6kzYiYczGjpE4YArERzitD2ec8r1Lc3wDZcgoMXASpDYnSfJZJ1yhK4x5zrExXrNveyKaV6RQowg95GnEB572DncKH2f4SZYhyt7fPaMMtu4BjtHmayNymLcq4YdjV4vr822GPsdXn3yEcRE1ThdfQkPKdRqSu5FHgRAQbZ7c2oNPmnw8ep"
+          ],
+          "n": [
+            "zQmaBkzd8yo6md7uQdnb291Ugz18B3Ge7mXpTxnretw4hax"
+          ],
+          "kt": 1,
+          "nt": 1,
+          "r": "zQmZdPx8LaN3qTiMegqLDoqoRJ32QQokjZRAKqHrxbcDYz5"
+        },
+        "sigs": [
+          "ieXff76iWnXXQcGeQRvnMGETAOjFbPyRh_fvFgR_ced5bDEUa8e_Jc9uVmyg2XxFRLFKbwcqdEbkee44b9BuDQ"
+        ]
+      }
+    ],
+    "events": []
+  }
+}

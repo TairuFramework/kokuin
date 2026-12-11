@@ -4,9 +4,7 @@ use kokuin_controller::{
     encode_key, fold_log, member_from, signing_key_from, try_decode_key, try_decode_key_in,
     try_digest_of, verify_signatures,
 };
-use kokuin_crypto::{
-    AgreementAlgorithm, Algorithm, SignatureDescriptor, hash_blake3, sign_ed25519,
-};
+use kokuin_crypto::{AgreementAlgorithm, Algorithm, SignatureDescriptor, hash_blake3};
 use kokuin_token::{MemberQuery, ResolveIssuerHeader};
 use serde_json::{Value, json};
 use sozai_codec::base64url;
@@ -31,19 +29,18 @@ static TEST_BLAKE3: SignatureDescriptor = SignatureDescriptor {
 
 const TEST: Algorithm = Algorithm::new(&TEST_BLAKE3);
 
-fn ed_key() -> String {
+fn root_key() -> String {
     encode_key(
-        KeyAlgorithm::Signature(Algorithm::Ed25519),
-        &hex::decode("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a").unwrap(),
+        KeyAlgorithm::Signature(Algorithm::Composite),
+        &kokuin_crypto::composite::public_key(&[7; 64]),
     )
 }
 
-fn ed_signature(event: &Value) -> Value {
-    let seed =
-        hex::decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60").unwrap();
-    json!(base64url::encode(
-        &sign_ed25519(&seed, canonical::stringify(event).unwrap().as_bytes()).unwrap()
-    ))
+fn root_signature(event: &Value) -> Value {
+    json!(base64url::encode(&kokuin_crypto::composite::sign(
+        &[7; 64],
+        canonical::stringify(event).unwrap().as_bytes()
+    )))
 }
 
 fn test_signature(event: &Value, public_key: &[u8]) -> Value {
@@ -58,7 +55,7 @@ fn test_signature(event: &Value, public_key: &[u8]) -> Value {
 
 fn inception(keys: &[String]) -> Value {
     json!({"v": 1, "t": "icp", "g": 0, "s": 0, "k": keys, "kt": keys.len(),
-        "n": [try_digest_of(&json!(ed_key())).unwrap()], "nt": 1, "r": "recovery",
+        "n": [try_digest_of(&json!(root_key())).unwrap()], "nt": 1, "r": "recovery",
         "ka": [encode_key(KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING), &[3; 1216])]})
 }
 
@@ -89,11 +86,11 @@ fn decodes_a_key_whose_codec_is_longer_than_two_bytes() {
 
 #[test]
 fn refuses_keys_outside_the_role_policy() {
-    let event = inception(&[ed_key()]);
+    let event = inception(&[root_key()]);
     let did = did_from_inception(&event);
     let folded = fold_log(
         &did,
-        &json!({"chain": [{"event": event, "sigs": [ed_signature(&event)]}], "events": []}),
+        &json!({"chain": [{"event": event, "sigs": [root_signature(&event)]}], "events": []}),
     )
     .unwrap();
     let mut view = FoldedView {
@@ -108,9 +105,16 @@ fn refuses_keys_outside_the_role_policy() {
         assert_eq!(try_decode_key(&encoded), None);
         view.head.keys = vec![encoded.clone()];
         assert_eq!(
-            signing_key_from(&did, &view, &ResolveIssuerHeader::default(), false)
-                .unwrap_err()
-                .message(),
+            signing_key_from(
+                &did,
+                &view,
+                &ResolveIssuerHeader {
+                    kid: Some(json!(kokuin_controller::key_target(&encoded))),
+                },
+                false
+            )
+            .unwrap_err()
+            .message(),
             format!("Unrecognised key encoding: {encoded}")
         );
     }
@@ -121,7 +125,7 @@ fn refuses_keys_outside_the_role_policy() {
     assert_eq!(
         fold_log(
             &did_from_inception(&event),
-            &json!({"chain": [{"event": event, "sigs": [ed_signature(&event)]}], "events": []})
+            &json!({"chain": [{"event": event, "sigs": [root_signature(&event)]}], "events": []})
         )
         .unwrap_err()
         .reason,
@@ -145,13 +149,13 @@ fn verifies_an_inception_signed_by_a_test_algorithm_key_under_its_policy() {
 }
 
 #[test]
-fn verifies_an_event_whose_k_holds_keys_of_two_algorithms() {
+fn refuses_an_event_whose_k_holds_keys_of_two_algorithms() {
     let key = hash_blake3(b"test seed", 48).unwrap();
-    let keys = [ed_key(), encode_key(KeyAlgorithm::Signature(TEST), &key)];
+    let keys = [root_key(), encode_key(KeyAlgorithm::Signature(TEST), &key)];
     let event = inception(&keys);
-    let sigs = [ed_signature(&event), test_signature(&event, &key)];
-    let policy = [Algorithm::Ed25519, TEST];
-    assert!(verify_signatures(&event, &sigs, &keys, &policy));
+    let sigs = [root_signature(&event), test_signature(&event, &key)];
+    let policy = [Algorithm::Composite, TEST];
+    assert!(!verify_signatures(&event, &sigs, &keys, &policy));
     assert!(!verify_signatures(&event, &sigs[..1], &keys, &policy));
     assert!(!verify_signatures(
         &event,
@@ -171,7 +175,7 @@ fn verifies_an_event_whose_k_holds_keys_of_two_algorithms() {
 fn keeps_member_pins_ed25519_only() {
     assert_eq!(MEMBER_PIN_ALGORITHMS, &[Algorithm::Ed25519]);
     assert_eq!(MEMBER_PIN_ALGORITHMS, kokuin_token::MEMBER_PIN_ALGORITHMS);
-    let event = inception(&[ed_key()]);
+    let event = inception(&[root_key()]);
     let did = did_from_inception(&event);
     for (algorithm, key) in [
         (
@@ -184,8 +188,8 @@ fn keeps_member_pins_ed25519_only() {
         let pin = encode_key(algorithm, &key);
         for member_field in ["m", "u"] {
             let mut rotate = json!({"v": 1, "t": "rot", "i": did, "g": 0, "s": 1,
-            "p": try_digest_of(&event).unwrap(), "k": [ed_key()], "kt": 1,
-            "n": [], "nt": 0, "ka": event["ka"], "m": [{"did": kokuin_token::peer4::encode(&json!({"@context":["https://www.w3.org/ns/did/v1"], "verificationMethod":[{"id":"#key-0","type":"Multikey","publicKeyMultibase":encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[4;32])}], "authentication":["#key-0"]})).unwrap().long_form,
+            "p": try_digest_of(&event).unwrap(), "k": [root_key()], "kt": 1,
+            "n": [try_digest_of(&json!(root_key())).unwrap()], "nt": 1, "ka": event["ka"], "m": [{"did": kokuin_token::peer4::encode(&json!({"@context":["https://www.w3.org/ns/did/v1"], "verificationMethod":[{"id":"#key-0","type":"Multikey","publicKeyMultibase":encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[4;32])}], "authentication":["#key-0"]})).unwrap().long_form,
                 "key": pin, "add": "member-add", "lease": 1000}], "d": []});
             if member_field == "u" {
                 rotate["u"] = rotate["m"].take();
@@ -194,8 +198,8 @@ fn keeps_member_pins_ed25519_only() {
             let result = fold_log(
                 &did,
                 &json!({"chain": [
-            {"event": event, "sigs": [ed_signature(&event)]},
-            {"event": rotate, "sigs": [ed_signature(&rotate)]}], "events": []}),
+            {"event": event, "sigs": [root_signature(&event)]},
+            {"event": rotate, "sigs": [root_signature(&rotate)]}], "events": []}),
             );
             if algorithm == KeyAlgorithm::Signature(Algorithm::Ed25519) {
                 assert!(result.is_ok(), "{result:?}");
@@ -208,11 +212,11 @@ fn keeps_member_pins_ed25519_only() {
 
 #[test]
 fn resolves_member_pins_and_preserves_refusal_messages() {
-    let event = inception(&[ed_key()]);
+    let event = inception(&[root_key()]);
     let did = did_from_inception(&event);
     let mut head = fold_log(
         &did,
-        &json!({"chain": [{"event": event, "sigs": [ed_signature(&event)]}], "events": []}),
+        &json!({"chain": [{"event": event, "sigs": [root_signature(&event)]}], "events": []}),
     )
     .unwrap()
     .head;
@@ -249,7 +253,10 @@ fn resolves_member_pins_and_preserves_refusal_messages() {
             "malformed".into(),
             "Unrecognised key encoding: malformed".into(),
         ),
-        (ed_key(), String::new()),
+        (
+            encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[4; 32]),
+            String::new(),
+        ),
     ] {
         head.members.insert(
             &query.add,
@@ -268,7 +275,7 @@ fn resolves_member_pins_and_preserves_refusal_messages() {
         if expected.is_empty() {
             let member = result.unwrap();
             assert_eq!(member.key.alg, Algorithm::Ed25519);
-            assert_eq!(member.key.public_key, try_decode_key(&ed_key()).unwrap().1);
+            assert_eq!(member.key.public_key, vec![4; 32]);
             assert_eq!(member.lease, 1000);
         } else {
             assert_eq!(result.unwrap_err().message(), expected);
@@ -282,12 +289,12 @@ fn accepts_x_wing_ka_and_rejects_wrong_length_ka() {
         (AgreementAlgorithm::X_WING, vec![3; 1216], true),
         (AgreementAlgorithm::X_WING, vec![3; 32], false),
     ] {
-        let mut event = inception(&[ed_key()]);
+        let mut event = inception(&[root_key()]);
         event["ka"] = json!([encode_key(KeyAlgorithm::Agreement(algorithm), &public_key)]);
         let result = fold_log(
             &did_from_inception(&event),
             &json!({
-                "chain": [{"event": event, "sigs": [ed_signature(&event)]}], "events": []
+                "chain": [{"event": event, "sigs": [root_signature(&event)]}], "events": []
             }),
         );
         assert_eq!(result.is_ok(), accepted, "{result:?}");
@@ -300,14 +307,14 @@ fn merge_keeps_rotations_superseded_by_a_reset() {
         ControllerLog, EpochLimits, LogStore, MemoryLogStore, authoritative_log,
     };
 
-    let mut icp = inception(&[ed_key()]);
-    icp["r"] = json!(try_digest_of(&json!(ed_key())).unwrap());
+    let mut icp = inception(&[root_key()]);
+    icp["r"] = json!(try_digest_of(&json!(root_key())).unwrap());
     let did = did_from_inception(&icp);
-    let signed = |event: &Value| json!({"event": event, "sigs": [ed_signature(event)]});
+    let signed = |event: &Value| json!({"event": event, "sigs": [root_signature(event)]});
     let rotate = |prior: &Value, generation: u64, seq: u64, ka: u8| {
         json!({"v": 1, "t": "rot", "i": did, "g": generation, "s": seq,
-            "p": try_digest_of(prior).unwrap(), "k": [ed_key()], "kt": 1,
-            "n": [try_digest_of(&json!(ed_key())).unwrap()], "nt": 1,
+            "p": try_digest_of(prior).unwrap(), "k": [root_key()], "kt": 1,
+            "n": [try_digest_of(&json!(root_key())).unwrap()], "nt": 1,
             "ka": [encode_key(KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING), &[ka; 1216])],
             "m": [], "d": ["did:key:zRecovery"]})
     };
@@ -315,7 +322,7 @@ fn merge_keeps_rotations_superseded_by_a_reset() {
     let r2 = rotate(&r1, 0, 2, 5);
     let reset = rotate(&icp, 1, 0, 6);
     let mut signed_reset = signed(&reset);
-    signed_reset["recoveryKey"] = json!(ed_key());
+    signed_reset["recoveryKey"] = json!(root_key());
     let next = rotate(&reset, 1, 1, 7);
     let recovery = json!({"chain": [signed(&icp), signed_reset, signed(&next)], "events": []});
     for include_reset in [false, true] {
@@ -353,12 +360,12 @@ fn merge_keeps_rotations_superseded_by_a_reset() {
 fn resolver_omits_a_denied_current_agreement_key() {
     use kokuin_controller::{agreement_keys_from, key_target};
 
-    let event = inception(&[ed_key()]);
+    let event = inception(&[root_key()]);
     let did = did_from_inception(&event);
     let mut head = fold_log(
         &did,
         &json!({"chain": [{"event": event,
-        "sigs": [ed_signature(&event)]}], "events": []}),
+        "sigs": [root_signature(&event)]}], "events": []}),
     )
     .unwrap()
     .head;
@@ -367,4 +374,15 @@ fn resolver_omits_a_denied_current_agreement_key() {
     head.deny.insert(key_target(&current));
     assert!(head.deny.contains(&key_target(&current)));
     assert!(agreement_keys_from(&did, &head).unwrap().is_empty());
+}
+
+#[test]
+fn controllers_require_composite_keys() {
+    assert_eq!(CONTROLLER_SIGNING_ALGORITHMS, &[Algorithm::Composite]);
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/controller/test/fixtures/step-3-controller.json"
+    ))
+    .unwrap();
+    let result = fold_log(fixture["did"].as_str().unwrap(), &fixture["log"]);
+    assert_eq!(result.unwrap_err().reason, "invalid inception");
 }

@@ -21,7 +21,7 @@ const seed = new Uint8Array(32).fill(1)
 const authorityPrivateKey = deriveKeyPair({
   seed,
   path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-  alg: 'EdDSA',
+  alg: 'ML-DSA-65-Ed25519',
 }).privateKey
 
 function nest(depth: number): unknown {
@@ -56,7 +56,7 @@ describe('MAX_CANONICAL_DEPTH: both directions', () => {
     const did = didFromInception(event)
     const signed: SignedEvent<InceptionEvent> = {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authorityPrivateKey }]),
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: authorityPrivateKey }]),
     }
     const r = await foldLog({ did, input: { chain: [signed], events: [] } })
     expect(r.ok).toBe(true)

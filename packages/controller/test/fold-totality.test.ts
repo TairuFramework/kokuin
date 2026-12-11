@@ -60,11 +60,11 @@ const revoke = {
   event: revokeBody,
   sigs: await signEvent(revokeBody as unknown as EventCommon, [
     {
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
       privateKey: deriveKeyPair({
         seed,
         path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-        alg: 'EdDSA',
+        alg: 'ML-DSA-65-Ed25519',
       }).privateKey,
     },
   ]),
@@ -303,15 +303,17 @@ describe('a malformed event its own author signed', async () => {
     deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
-  const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+  const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
 
   async function signedRotate(member: string, value: unknown): Promise<SignedEvent<RotateEvent>> {
     const event = { ...rot.event, [member]: value } as RotateEvent
     return {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority(1).privateKey }]),
+      sigs: await signEvent(event, [
+        { alg: 'ML-DSA-65-Ed25519', privateKey: authority(1).privateKey },
+      ]),
     }
   }
 
@@ -319,8 +321,8 @@ describe('a malformed event its own author signed', async () => {
     const event = { ...reset.event, [member]: value } as RotateEvent
     return {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }]),
-      recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' }),
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey }]),
+      recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     }
   }
 
@@ -332,7 +334,7 @@ describe('a malformed event its own author signed', async () => {
     const signed = {
       event,
       sigs: await signEvent(event as EventCommon, [
-        { alg: 'EdDSA', privateKey: authority(0).privateKey },
+        { alg: 'ML-DSA-65-Ed25519', privateKey: authority(0).privateKey },
       ]),
     }
     return [didFromInception(event), signed]
@@ -478,7 +480,7 @@ describe('a malformed event its own author signed', async () => {
       seed,
       profile: 0,
       did: forgedDID,
-      prior: forged.event,
+      prior: icp.event,
       snapshot: { members: [], deny: [] },
     })
     expect(
@@ -512,7 +514,7 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
     deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
 
   function nest(levels: number): unknown {
@@ -536,7 +538,9 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
     return JSON.parse(
       JSON.stringify({
         event,
-        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority(1).privateKey }]),
+        sigs: await signEvent(event, [
+          { alg: 'ML-DSA-65-Ed25519', privateKey: authority(1).privateKey },
+        ]),
       }),
     ) as SignedEvent<RotateEvent>
   }

@@ -23,7 +23,6 @@ import {
   SNAPSHOT_DROPS_RETIRED_KEY,
   SNAPSHOT_MALFORMED,
   SNAPSHOT_MEMBER_DID_MISMATCH,
-  SNAPSHOT_MEMBER_KEY_IS_ROOT,
   snapshotOf,
 } from '../src/fold.js'
 import { encodeKey } from '../src/keys.js'
@@ -47,9 +46,9 @@ function rootKeyAt(gen: number, seq: number): string {
     publicKey: deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen, seq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     }).publicKey,
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
 }
 
@@ -100,11 +99,11 @@ async function resignedRotate(
   const key = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 1 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   return {
     event,
-    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
+    sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: key.privateKey }]),
   }
 }
 
@@ -197,7 +196,7 @@ describe('snapshot members and root keys are disjoint', () => {
       const rot = await rotate(icp.event, { members: [peerMember(key)], deny: [] })
       expect(rot.event.k).toEqual([rootKeyAt(0, 1)])
       expect(await foldReason([icp, rot])).toEqual({
-        reason: SNAPSHOT_MEMBER_KEY_IS_ROOT,
+        reason: SNAPSHOT_MALFORMED,
         index: 1,
       })
     }
@@ -207,18 +206,19 @@ describe('snapshot members and root keys are disjoint', () => {
     const next = rootKeyAt(0, 2)
     const rot = await rotate(icp.event, { members: [peerMember(next)], deny: [] })
     expect(rot.event.n).toEqual([digestOf(next)])
-    expect(await foldReason([icp, rot])).toEqual({ reason: SNAPSHOT_MEMBER_KEY_IS_ROOT, index: 1 })
+    expect(await foldReason([icp, rot])).toEqual({ reason: SNAPSHOT_MALFORMED, index: 1 })
   })
 
   test('a snapshot member pinning the recovery key is refused, on a rotate and on a reset', async () => {
     const recoveryKey = encodeKey({
-      publicKey: deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' }).publicKey,
-      alg: 'EdDSA',
+      publicKey: deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
+        .publicKey,
+      alg: 'ML-DSA-65-Ed25519',
     })
     expect(digestOf(recoveryKey)).toBe(icp.event.r)
     const pinned = peerMember(recoveryKey)
     const rot = await rotate(icp.event, { members: [pinned], deny: [] })
-    expect(await foldReason([icp, rot])).toEqual({ reason: SNAPSHOT_MEMBER_KEY_IS_ROOT, index: 1 })
+    expect(await foldReason([icp, rot])).toEqual({ reason: SNAPSHOT_MALFORMED, index: 1 })
     const reset = await createReset({
       seed,
       profile,
@@ -226,7 +226,7 @@ describe('snapshot members and root keys are disjoint', () => {
       snapshot: { members: [pinned], deny: [] },
     })
     expect(await foldReason([icp, reset])).toEqual({
-      reason: SNAPSHOT_MEMBER_KEY_IS_ROOT,
+      reason: SNAPSHOT_MALFORMED,
       index: 1,
     })
     expect(
@@ -252,7 +252,7 @@ describe('snapshot members and root keys are disjoint', () => {
     })
     expect(reset.event.k).toEqual([newKey])
     expect(await foldReason([icp, reset])).toEqual({
-      reason: SNAPSHOT_MEMBER_KEY_IS_ROOT,
+      reason: SNAPSHOT_MALFORMED,
       index: 1,
     })
 
@@ -267,12 +267,12 @@ describe('snapshot members and root keys are disjoint', () => {
       },
     })
     expect(await foldReason([icp, committed])).toEqual({
-      reason: SNAPSHOT_MEMBER_KEY_IS_ROOT,
+      reason: SNAPSHOT_MALFORMED,
       index: 1,
     })
   })
 
-  test('a reset snapshot may carry a member pinning a key of the generation it closes', async () => {
+  test('a reset snapshot refuses a composite member pin from a retired generation', async () => {
     const oldKey = rootKeyAt(0, 0)
     const reset = await createReset({
       seed,
@@ -280,7 +280,7 @@ describe('snapshot members and root keys are disjoint', () => {
       gen: 1,
       snapshot: { members: [peerMember(oldKey)], deny: [] },
     })
-    expect((await foldLog({ did, input: { chain: [icp, reset], events: [] } })).ok).toBe(true)
+    expect((await foldLog({ did, input: { chain: [icp, reset], events: [] } })).ok).toBe(false)
   })
 })
 
@@ -503,7 +503,7 @@ describe('a reset', () => {
   })
 
   test('a reset carrying only half a snapshot does not fold', async () => {
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
     const full = await createReset({
       seed,
       profile,
@@ -514,7 +514,9 @@ describe('a reset', () => {
       return {
         ...full,
         event,
-        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }]),
+        sigs: await signEvent(event, [
+          { alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey },
+        ]),
       }
     }
     expect(
@@ -545,13 +547,15 @@ describe('a reset', () => {
   })
 
   test('a blind reset has one encoding: neither half, or an empty snapshot, is refused', async () => {
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
     const blind = await createReset({ seed, profile, gen: 1 })
     const resigned = async (event: RotateEvent): Promise<SignedEvent<RotateEvent>> => {
       return {
         ...blind,
         event,
-        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }]),
+        sigs: await signEvent(event, [
+          { alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey },
+        ]),
       }
     }
     expect(

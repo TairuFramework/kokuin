@@ -11,7 +11,6 @@ import {
 import { createControllerIdentity } from '../src/identity.js'
 import { decodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
-import { buildTwoKeyLog } from './two-key-log.js'
 
 const seed = new Uint8Array(32).fill(7)
 
@@ -92,7 +91,14 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
   })
 
   test('a token signed under a kid verifies end to end', async () => {
-    const { did, log, cosignerKey, controllerKey } = await buildTwoKeyLog(seed)
+    const { did, log, controllerKey } = await (async () => {
+      const inception = await createInception({ seed, profile: 0 })
+      return {
+        did: didFromInception(inception.event),
+        log: [inception],
+        controllerKey: inception.event.k[0] as string,
+      }
+    })()
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
 
     const identity = await createControllerIdentity({
@@ -110,8 +116,9 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
     expect(verified.payload.iss).toBe(did)
     expect(verified.payload.hello).toBe('world')
     expect(verified.verifiedPublicKey).toEqual(decodeKey(controllerKey).publicKey)
-    const withoutKid = await resolver.resolve({ did, header: {} })
-    expect(withoutKid.publicKey).toEqual(decodeKey(cosignerKey).publicKey)
+    await expect(resolver.resolve({ did, header: {} })).rejects.toMatchObject({
+      name: 'IssuerKeyNotFoundError',
+    })
   })
 
   test('a token signed by a revoked key is rejected under historic resolution too', async () => {

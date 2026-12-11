@@ -1,12 +1,13 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { compositeSign } from '@kokuin/crypto'
 import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
 import { type DIDDoc, encodePeer4, type MemberQuery, verifyToken } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
-import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import { authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
 import { createDeviceRevoke, deviceRevokeIndices } from '../src/device-revoke.js'
 import { foldEpochDetailed } from '../src/epoch.js'
 import { createAdd, createRemove, createRenew, createRevoke } from '../src/epoch-events.js'
@@ -51,11 +52,15 @@ async function device(name: string): Promise<Device> {
 }
 
 function rootKey(gen: number, seq: number) {
-  return deriveKeyPair({ seed, path: authorityPath({ profile, gen, seq }), alg: 'EdDSA' })
+  return deriveKeyPair({
+    seed,
+    path: authorityPath({ profile, gen, seq }),
+    alg: 'ML-DSA-65-Ed25519',
+  })
 }
 
 function rootEncoded(gen: number, seq: number): string {
-  return encodeKey({ publicKey: rootKey(gen, seq).publicKey, alg: 'EdDSA' })
+  return encodeKey({ publicKey: rootKey(gen, seq).publicKey, alg: 'ML-DSA-65-Ed25519' })
 }
 
 function hex(bytes: Uint8Array): string {
@@ -268,8 +273,11 @@ async function resolveCase(name: string, params: ResolveInput): Promise<GoldenCa
 const b64u = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url')
 
 function signRaw(header: Record<string, unknown>, payload: unknown, privateKey: Uint8Array) {
-  const data = `${b64u({ typ: 'JWT', alg: 'EdDSA', ...header })}.${b64u(payload)}`
-  const signature = ed25519.sign(Buffer.from(data), privateKey)
+  const data = `${b64u({ typ: 'JWT', alg: privateKey.length === 64 ? 'ML-DSA-65-Ed25519' : 'EdDSA', ...header })}.${b64u(payload)}`
+  const signature =
+    privateKey.length === 64
+      ? compositeSign({ message: Buffer.from(data), privateKey })
+      : ed25519.sign(Buffer.from(data), privateKey)
   return `${data}.${Buffer.from(signature).toString('base64url')}`
 }
 
@@ -303,7 +311,10 @@ async function signed(event: unknown, keys: Array<Uint8Array>): Promise<SignedEv
     event,
     sigs: await signEvent(
       event as never,
-      keys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+      keys.map((privateKey) => ({
+        alg: privateKey.length === 64 ? 'ML-DSA-65-Ed25519' : 'EdDSA',
+        privateKey,
+      })),
     ),
   } as SignedEvent
 }
@@ -1316,6 +1327,99 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     await foldCase('fold: owner rotates and removes member after rejected next-key denial', did, {
       chain: [icp, checkpoint],
       events: [add1, deniedNextAttempt, removedAfterAttempt],
+    }),
+  )
+  const legacy = JSON.parse(
+    readFileSync(new URL('./fixtures/step-3-controller.json', import.meta.url), 'utf8'),
+  )
+  cases.push(
+    await foldCase('hybrid: refuses legacy Ed25519 controller log', legacy.did, legacy.log),
+  )
+  const rootPrivate = rootKey(0, 0).privateKey
+  for (const field of ['k', 'n', 'kt', 'nt', 'sigs'] as const) {
+    const event = { ...icp.event }
+    if (field === 'k' || field === 'n') event[field] = [...event[field], ...event[field]]
+    if (field === 'kt' || field === 'nt') event[field] = 2
+    const malformed = await signed(event, [rootPrivate])
+    if (field === 'sigs') malformed.sigs.push(...malformed.sigs)
+    cases.push(
+      await foldCase(`hybrid: refuses duplicate or threshold ${field}`, didFromInception(event), {
+        chain: [malformed],
+        events: [],
+      }),
+    )
+  }
+  const classicalPrivate = new Uint8Array(32).fill(73)
+  const classicalKey = encodeKey({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(classicalPrivate),
+  })
+  const classicalInception = { ...icp.event, k: [classicalKey] }
+  cases.push(
+    await foldCase('hybrid: refuses Ed25519 current key', didFromInception(classicalInception), {
+      chain: [await signed(classicalInception, [classicalPrivate])],
+      events: [],
+    }),
+  )
+  const committedClassical = {
+    ...icp.event,
+    n: [digestOf(classicalKey)],
+    r: digestOf(classicalKey),
+  }
+  const classicalDID = didFromInception(committedClassical)
+  const committedSigned = await signed(committedClassical, [rootPrivate])
+  const next = await createRotate({ seed, profile, did, prior: icp.event, snapshot: empty })
+  const classicalRotate = {
+    ...next.event,
+    i: classicalDID,
+    p: digestOf(committedClassical),
+    k: [classicalKey],
+  }
+  cases.push(
+    await foldCase('hybrid: refuses revealed Ed25519 next key', classicalDID, {
+      chain: [committedSigned, await signed(classicalRotate, [classicalPrivate])],
+      events: [],
+    }),
+  )
+  const freshReset = await createReset({ seed, profile, gen: 1 })
+  const classicalResetEvent = {
+    ...freshReset.event,
+    i: classicalDID,
+    p: digestOf(committedClassical),
+  }
+  const classicalReset = {
+    ...(await signed(classicalResetEvent, [classicalPrivate])),
+    recoveryKey: classicalKey,
+  }
+  cases.push(
+    await foldCase('hybrid: refuses revealed Ed25519 recovery key', classicalDID, {
+      chain: [committedSigned, classicalReset],
+      events: [],
+    }),
+  )
+  const resetWithClassicalCurrent = { ...freshReset.event, k: [classicalKey] }
+  const recoveryPrivate = deriveKeyPair({
+    seed,
+    path: recoveryPath(profile),
+    alg: 'ML-DSA-65-Ed25519',
+  }).privateKey
+  cases.push(
+    await foldCase('hybrid: refuses Ed25519 current key on a composite recovery reset', did, {
+      chain: [
+        icp,
+        {
+          ...(await signed(resetWithClassicalCurrent, [recoveryPrivate])),
+          recoveryKey: freshReset.recoveryKey,
+        },
+      ],
+      events: [],
+    }),
+  )
+  const duplicatedEpoch = { ...add1, sigs: [...add1.sigs, ...add1.sigs] }
+  cases.push(
+    await foldCase('hybrid: refuses duplicate root epoch signatures', did, {
+      chain: [icp],
+      events: [duplicatedEpoch],
     }),
   )
   expect(cases.length).toBeGreaterThan(60)

@@ -26,7 +26,6 @@ import {
   type MemberEntry,
   type RotateEvent,
   type SignedEvent,
-  signEvent,
 } from '../src/events.js'
 import { type FoldResult, foldLog, type KeyState } from '../src/fold.js'
 import {
@@ -547,20 +546,10 @@ describe('mergeLogs()', () => {
 })
 
 describe('the copy the fold verifies', async () => {
-  const secondKey = new Uint8Array(32).fill(31)
-  const anchor = {
-    ...head,
-    keys: [...head.keys, encodeKey({ publicKey: ed25519.getPublicKey(secondKey), alg: 'EdDSA' })],
-  }
-  const once = await revoke({ target: 'did:key:zTwoKeys' })
-  const genuine = {
-    event: once.event,
-    sigs: [
-      ...once.sigs,
-      ...(await signEvent(once.event, [{ alg: 'EdDSA', privateKey: secondKey }])),
-    ],
-  }
-  const joined = { event: once.event, sigs: [genuine.sigs.join(',')] }
+  const anchor = head
+  const once = await revoke({ target: 'did:key:zOneKey' })
+  const genuine = once
+  const joined = { event: once.event, sigs: [`${once.sigs[0]},${once.sigs[0]}`] }
 
   test('a forgery spelling the genuine signatures as one string never shadows them', async () => {
     for (const events of [

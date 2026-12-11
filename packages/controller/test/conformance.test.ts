@@ -42,14 +42,14 @@ type CreateRotateParams = {
 }
 
 function recoveryPrivateKey({ seed, profile }: { seed: Uint8Array; profile: number }): Uint8Array {
-  return deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' }).privateKey
+  return deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' }).privateKey
 }
 
 function authorityPrivateKey({ seed, profile, gen, seq }: AuthorityPrivateKeyParams): Uint8Array {
   return deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen, seq }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   }).privateKey
 }
 
@@ -114,7 +114,10 @@ const implementation = {
   signEvent: async ({ event, privateKeys }: SignEventParams) => {
     return await signEvent(
       event,
-      privateKeys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+      privateKeys.map((privateKey) => ({
+        alg: privateKey.length === 64 ? 'ML-DSA-65-Ed25519' : 'EdDSA',
+        privateKey,
+      })),
     )
   },
 }

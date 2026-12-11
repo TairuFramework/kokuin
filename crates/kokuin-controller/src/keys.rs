@@ -1,7 +1,7 @@
 use kokuin_crypto::{AgreementAlgorithm, Algorithm};
 use kokuin_token::multibase;
 
-use crate::policy::{CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS};
+use crate::policy::CONTROLLER_AGREEMENT_ALGORITHMS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyAlgorithm {
@@ -41,7 +41,7 @@ pub fn encode_key(alg: KeyAlgorithm, public_key: &[u8]) -> String {
 pub fn try_decode_key(value: &str) -> Option<(KeyAlgorithm, Vec<u8>)> {
     try_decode_key_in(
         value,
-        CONTROLLER_SIGNING_ALGORITHMS,
+        &[Algorithm::Composite, Algorithm::Ed25519],
         CONTROLLER_AGREEMENT_ALGORITHMS,
     )
 }

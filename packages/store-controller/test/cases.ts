@@ -55,6 +55,7 @@ async function buildRotatedLog(logSeed: Uint8Array = seed) {
     did,
     log: [icp, rot] as Array<SignedEvent>,
     headKey: decodeKey(headKeyEncoded).publicKey,
+    kid: keyTarget(headKeyEncoded),
     inceptionKey: decodeKey(inceptionKeyEncoded).publicKey,
   }
 }
@@ -213,16 +214,19 @@ export function controllerStoreCases(
   })
 
   test('resolves the head signing key through the store', async () => {
-    const { did, log, headKey, inceptionKey } = await buildRotatedLog()
+    const { did, log, headKey, inceptionKey, kid } = await buildRotatedLog()
     await put(did, log)
 
     const resolver = createControllerResolver({
       loadLog: async (loadDID) => await store.get(loadDID),
       history: store,
     })
-    const resolved = await resolver.resolve({ did, header: {} })
+    const resolved = await resolver.resolve({
+      did,
+      header: { kid },
+    })
 
-    expect(resolved.alg).toBe('EdDSA')
+    expect(resolved.alg).toBe('ML-DSA-65-Ed25519')
     expect(resolved.publicKey).toEqual(headKey)
     expect(resolved.publicKey).not.toEqual(inceptionKey)
   })
@@ -643,14 +647,20 @@ export function controllerStoreCases(
   })
 
   test('a resolution that learns nothing new writes nothing', async () => {
-    const { did, log } = await buildRotatedLog(RESOLVED_SEED)
+    const { did, log, kid } = await buildRotatedLog(RESOLVED_SEED)
     await insertUnstamped(did, chainOnly(log))
     const resolver = createControllerResolver({
       loadLog: async () => chainOnly(log),
       history: store,
     })
-    await resolver.resolve({ did, header: {} })
-    await resolver.resolve({ did, header: {} })
+    await resolver.resolve({
+      did,
+      header: { kid },
+    })
+    await resolver.resolve({
+      did,
+      header: { kid },
+    })
     expect(await stampOf(did)).toBeNull()
   })
 
@@ -688,9 +698,12 @@ export function controllerStoreCases(
       loadLog: async (loadDID) => await store.get(loadDID),
       history: store,
     })
-    await expect(resolver.resolve({ did: 'did:kokuin:unknown', header: {} })).rejects.toThrow(
-      /Unknown DID/,
-    )
+    await expect(
+      resolver.resolve({
+        did: 'did:kokuin:unknown',
+        header: {},
+      }),
+    ).rejects.toThrow(/Unknown DID/)
   })
 
   test('getObservedAt returns a Date after insert and after update', async () => {

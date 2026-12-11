@@ -105,7 +105,7 @@ export function tryDecodeKeyIn({
 export function tryDecodeKey(value: string): TaggedKey | undefined {
   return tryDecodeKeyIn({
     value,
-    signing: CONTROLLER_SIGNING_ALGORITHMS,
+    signing: [...CONTROLLER_SIGNING_ALGORITHMS, 'EdDSA'],
     agreement: CONTROLLER_AGREEMENT_ALGORITHMS,
   })
 }

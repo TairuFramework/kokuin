@@ -3,25 +3,22 @@ use kokuin_controller::{
     did_from_inception, encode_key, fold_log, try_digest_of,
 };
 use kokuin_crypto::xwing::xwing_derive_key_pair;
-use kokuin_crypto::{AgreementAlgorithm, Algorithm, sign_ed25519};
+use kokuin_crypto::{AgreementAlgorithm, Algorithm};
 use kokuin_token::{normalize_did, peer4};
 use serde_json::{Value, json};
 use sozai_codec::base64url;
 use sozai_json::canonical;
 
-fn seed() -> Vec<u8> {
-    hex::decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60").unwrap()
-}
-
 fn key() -> String {
     encode_key(
-        KeyAlgorithm::Signature(Algorithm::Ed25519),
-        &hex::decode("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a").unwrap(),
+        KeyAlgorithm::Signature(Algorithm::Composite),
+        &kokuin_crypto::composite::public_key(&[7; 64]),
     )
 }
 
 fn signed(event: Value) -> Value {
-    let sig = sign_ed25519(&seed(), canonical::stringify(&event).unwrap().as_bytes()).unwrap();
+    let sig =
+        kokuin_crypto::composite::sign(&[7; 64], canonical::stringify(&event).unwrap().as_bytes());
     json!({"event": event, "sigs": [base64url::encode(&sig)]})
 }
 

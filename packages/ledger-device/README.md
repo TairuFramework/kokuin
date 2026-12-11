@@ -1,5 +1,7 @@
 # @kokuin/ledger-device
 
+These signers support Ed25519 only and cannot act as a controller.
+
 ## Installation
 
 ```sh
@@ -50,3 +52,5 @@ requests the 32-byte X-Wing ka seed with `EXPORT_KA_SEED` (`0x05`). The request 
 agreement path and the existing hardened APDU path encoding. The device must derive
 HKDF-SHA256 over the SLIP-10 private key at that path, with no salt and info `did:kokuin/v1|X-Wing`.
 The seed leaves the device; signing private keys remain on it. This requires matching firmware.
+
+These signers are Ed25519 only and cannot act as a controller.

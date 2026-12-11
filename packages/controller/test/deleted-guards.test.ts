@@ -16,7 +16,7 @@ const icp = await createInception({ seed, profile: 0 })
 const authority = deriveKeyPair({
   seed,
   path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-  alg: 'EdDSA',
+  alg: 'ML-DSA-65-Ed25519',
 })
 
 describe('kept: `isKeyList(event.k)` in verifyInception', () => {
@@ -27,7 +27,7 @@ describe('kept: `isKeyList(event.k)` in verifyInception', () => {
       {
         event,
         sigs: await signEvent(event as EventCommon, [
-          { alg: 'EdDSA', privateKey: authority.privateKey },
+          { alg: 'ML-DSA-65-Ed25519', privateKey: authority.privateKey },
         ]),
       },
     ]

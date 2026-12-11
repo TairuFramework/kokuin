@@ -145,7 +145,7 @@ test('drives end to end from mnemonic-derived key material', async () => {
   const seed = deriveKeyMaterial({
     seed: mnemonicToSeedSync('test test test test test test test test test test test junk'),
     path: "m/44'/876'/0'",
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const logStore = createMemoryLogStore()
 

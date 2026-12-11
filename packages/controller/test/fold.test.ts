@@ -24,7 +24,7 @@ const stolen = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 const authorityKey = deriveKeyPair({
   seed,
   path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-  alg: 'EdDSA',
+  alg: 'ML-DSA-65-Ed25519',
 })
 
 async function build() {
@@ -67,7 +67,9 @@ describe('foldLog()', () => {
     const forgedDID = didFromInception(event)
     const forged = {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authorityKey.privateKey }]),
+      sigs: await signEvent(event, [
+        { alg: 'ML-DSA-65-Ed25519', privateKey: authorityKey.privateKey },
+      ]),
     }
 
     const result = await foldLog({ did: forgedDID, input: { chain: [forged], events: [] } })
@@ -79,7 +81,7 @@ describe('foldLog()', () => {
     if (!genuine.ok) return
     expect(at(genuine.states, 0).keySeq).toBe(0)
     expect(at(genuine.states, 0).keys).toEqual([
-      encodeKey({ publicKey: authorityKey.publicKey, alg: 'EdDSA' }),
+      encodeKey({ publicKey: authorityKey.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     ])
   })
 
@@ -205,9 +207,9 @@ describe('foldLog() and a revoke naming a key', () => {
       publicKey: deriveKeyPair({
         seed,
         path: authorityPath({ profile: 0, gen: 0, seq: 3 }),
-        alg: 'EdDSA',
+        alg: 'ML-DSA-65-Ed25519',
       }).publicKey,
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const committed = keyTarget(committedKey)
     for (const target of [committed, '#' + icp.event.r]) {
