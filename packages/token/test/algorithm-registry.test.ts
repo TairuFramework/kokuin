@@ -8,7 +8,7 @@ import { TEST_BLAKE3_DESCRIPTOR, testBlake3Sign, testBlake3Verify } from '@kokui
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { blake3 } from '@noble/hashes/blake3.js'
 import { base58 } from '@scure/base'
-import { fromUTF, toB64U } from '@sozai/codec'
+import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON } from '@sozai/json'
 import { expect, it } from 'vitest'
 
@@ -328,3 +328,59 @@ it('signs with the supplied composite algorithm and public key for a custom DID'
   ]
   expect((await verifyToken({ token, methods })).verifiedPublicKey).toEqual(publicKey)
 })
+
+for (const method of ['key', 'peer:4'] as const) {
+  it(`honours supplied full tables in every verification entry point (${method})`, async () => {
+    const iss =
+      method === 'key'
+        ? (`did:key:${compositeEncoded}` as const)
+        : encodePeer4({
+            verificationMethod: [
+              { id: '#key', type: 'Multikey', publicKeyMultibase: compositeEncoded },
+            ],
+            authentication: ['#key'],
+          }).longForm
+    const identity = createSigningIdentityForDID({
+      id: iss,
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey: compositeKey,
+      privateKey: new Uint8Array(64).fill(9),
+    })
+    const signed = await identity.signToken({ payload: {} })
+    const raw = { ...signed, signature: fromB64U(signed.signature) }
+    await expect(verifySignedPayload(raw)).rejects.toThrow('key too large')
+    for (const table of [
+      signatureAlgorithms,
+      createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS),
+    ]) {
+      expect(
+        readDIDKey({ did: `did:key:${compositeEncoded}`, algorithms: table }).publicKey,
+      ).toEqual(compositeKey)
+      expect(await resolveIssuer({ iss, algorithms: table })).toEqual([
+        'ML-DSA-65-Ed25519',
+        compositeKey,
+      ])
+      expect(signingKeysOf({ did: iss, algorithms: table })).toEqual([
+        { alg: identity.alg, publicKey: compositeKey },
+      ])
+      expect(await verifySignedPayload({ ...raw, algorithms: table })).toEqual(compositeKey)
+      for (const token of [signed, `${signed.data}.${signed.signature}`]) {
+        await expect(verifyToken({ token })).rejects.toThrow('key too large')
+        const verified = await verifyToken({ token, algorithms: table })
+        expect(verified.verifiedPublicKey).toEqual(compositeKey)
+        expect(
+          (await verifyToken({ token: verified, algorithms: table })).verifiedPublicKey,
+        ).toEqual(compositeKey)
+        await expect(verifyToken({ token: verified })).rejects.toThrow('key too large')
+        await expect(
+          verifyToken({
+            token: verified,
+            algorithms: createSignatureAlgorithms(
+              SIGNATURE_ALGORITHM_DESCRIPTORS.filter(({ name }) => name !== identity.alg),
+            ),
+          }),
+        ).rejects.toThrow()
+      }
+    }
+  })
+}

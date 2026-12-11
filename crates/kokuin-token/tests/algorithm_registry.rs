@@ -336,3 +336,57 @@ fn enforces_each_codec_cap_in_a_mixed_registry() {
         "Invalid verification method: key too large"
     );
 }
+
+#[test]
+fn honours_supplied_full_tables_in_every_verification_entry_point() {
+    let seed = [9; 64];
+    let key = kokuin_crypto::composite::public_key(&seed);
+    let did = did_key::encode(Algorithm::Composite, &key).unwrap();
+    let encoded =
+        multibase::encode(&[Algorithm::Composite.descriptor().multicodec, &key].concat()).unwrap();
+    let forms = peer4::encode(&json!({
+        "verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": encoded}],
+        "authentication": ["#key"]
+    }))
+    .unwrap();
+    let rebuilt = SIGNATURE_ALGORITHMS.to_vec();
+    for iss in [did, forms.long_form] {
+        let header = base64url::encode(
+            json!({"typ": "JWT", "alg": "ML-DSA-65-Ed25519"})
+                .to_string()
+                .as_bytes(),
+        );
+        let payload = base64url::encode(json!({"iss": iss}).to_string().as_bytes());
+        let data = format!("{header}.{payload}");
+        let signature = kokuin_crypto::sign(Algorithm::Composite, &seed, data.as_bytes()).unwrap();
+        let token = format!("{data}.{}", base64url::encode(&signature));
+        assert!(
+            verify_token(&token, &VerifyOptions::default())
+                .unwrap_err()
+                .to_string()
+                .contains("key too large")
+        );
+        for table in [SIGNATURE_ALGORITHMS, rebuilt.as_slice()] {
+            let resolved = resolve_issuer(
+                &iss,
+                &ResolveIssuerHeader::default(),
+                &ResolveIssuerParams {
+                    algorithms: Some(table),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(resolved.public_key, key);
+            let verified = verify_token(
+                &token,
+                &VerifyOptions {
+                    algorithms: Some(table),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(verified.public_key, key);
+            assert_eq!(verified.alg, Algorithm::Composite);
+        }
+    }
+}

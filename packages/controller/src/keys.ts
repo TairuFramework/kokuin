@@ -74,10 +74,10 @@ export function tryDecodeKeyIn({
   value,
   signing,
   agreement,
-  algorithms = signatureAlgorithms,
+  algorithms,
 }: TryDecodeKeyInParams): TaggedKey | undefined {
   const policy =
-    algorithms === signatureAlgorithms &&
+    algorithms === undefined &&
     signing === CONTROLLER_SIGNING_ALGORITHMS &&
     agreement === CONTROLLER_AGREEMENT_ALGORITHMS
       ? CONTROLLER_KEY_POLICY

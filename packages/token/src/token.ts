@@ -9,7 +9,6 @@ import type { DIDCache, DIDResolver } from './cache.js'
 import { resolveIssuerWithDoc } from './did.js'
 import type { CryptoOptions, SigningIdentity, YieldOptions } from './identity.js'
 import type { DIDMethodResolver, MethodRegistry } from './method.js'
-import { didSigningAlgorithms } from './policy.js'
 import {
   createSignedHeaderValidator,
   type SignatureAlgorithm,
@@ -45,7 +44,7 @@ type MethodPolicy = Pick<DIDMethodResolver, 'method' | 'resolve' | 'resolveHisto
 }
 
 type VerificationPolicy = {
-  algorithms: SignatureAlgorithms
+  algorithms: SignatureAlgorithms | undefined
   crypto: NonNullable<CryptoOptions['crypto']>
   verifiers: Verifiers
   resolver: DIDResolver | undefined
@@ -65,7 +64,7 @@ const provenance = new WeakMap<object, Provenance>()
 
 function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
   return {
-    algorithms: options.algorithms ?? signatureAlgorithms,
+    algorithms: options.algorithms,
     crypto: options.crypto ?? nobleCrypto,
     verifiers: { ...options.verifiers },
     resolver: options.resolver,
@@ -87,7 +86,8 @@ function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
 function samePolicy(known: Provenance, policy: VerificationPolicy, iss: unknown): boolean {
   const prior = known.policy
   return (
-    prior.algorithms === policy.algorithms &&
+    prior.algorithms === undefined &&
+    policy.algorithms === undefined &&
     prior.crypto === policy.crypto &&
     prior.verifiers[known.alg] === policy.verifiers[known.alg] &&
     prior.resolver === policy.resolver &&
@@ -200,7 +200,7 @@ async function verifySignedPayloadWithPolicy<
     resolver: effectiveResolver,
     methods,
     historic,
-    algorithms: algorithms === signatureAlgorithms ? didSigningAlgorithms : algorithms,
+    algorithms: input.algorithms,
   })
   if (header.alg !== alg) {
     throw new Error('Invalid token: header algorithm does not match issuer key')
@@ -354,7 +354,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
   const policy = capturePolicy(options)
   const {
     crypto,
-    algorithms,
+    algorithms: suppliedAlgorithms,
     verifiers,
     resolver,
     cache,
@@ -368,6 +368,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     cacheSet: _cacheSet,
     ...timeOptions
   } = { ...options, ...policy }
+  const algorithms = suppliedAlgorithms ?? signatureAlgorithms
   const guards = createTokenGuards({ algorithms })
   const audience = Array.isArray(inputAudience) ? inputAudience.slice() : inputAudience
   if (typeof token !== 'string') {
@@ -393,7 +394,8 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
           header: token.header,
           methods,
           historic,
-          algorithms,
+          algorithms: suppliedAlgorithms,
+          resolver,
         })
         assertVerifiedDataUnchanged(token)
         if (
@@ -429,7 +431,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
         header: snapshot.header as { alg?: string; kid?: string },
         data,
         crypto,
-        algorithms,
+        algorithms: suppliedAlgorithms,
         verifiers,
         resolver,
         cache,
@@ -493,7 +495,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       header: header as { alg?: string; kid?: string },
       data,
       crypto,
-      algorithms,
+      algorithms: suppliedAlgorithms,
       verifiers,
       resolver,
       cache,
