@@ -9,14 +9,23 @@ import {
   foldEpoch,
   foldEpochDetailed,
 } from './epoch.js'
-import { type FoldLogParams, type FoldResult, foldLog } from './fold.js'
+import { type FoldLogParams, type FoldResult, foldLog, foldLogWithTarget } from './fold.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import { isControllerLog } from './log.js'
 import { snapshotEntries, snapshotLog } from './log-snapshot.js'
+import { createKeyTarget } from './members.js'
 
 export type ControllerFoldOptions = CryptoOptions & { foldScope?: ControllerFoldScope }
 
+type VerifiedChain = {
+  did: string
+  log: FoldLogParams['input']
+  result: Extract<FoldResult, { ok: true }>
+}
+
 export class ControllerFoldScope {
+  #target = createKeyTarget()
+  #chains = new WeakMap<CryptoProvider, Map<string, VerifiedChain>>()
   #epochs = new WeakMap<CryptoProvider, Map<string, Promise<FoldEpochDetail | FoldEpochRefusal>>>()
   #folds = new WeakMap<CryptoProvider, Map<string, Promise<FoldResult>>>()
 
@@ -33,14 +42,51 @@ export class ControllerFoldScope {
     }
     let folded = folds.get(key)
     if (folded == null) {
+      const prefix = this.#verifiedPrefix({ did, input: log, crypto })
       folded =
-        log.events.length === 0
-          ? foldLog({ did, input: log, crypto })
-          : this.#withEpoch({ did, input: log, crypto })
+        prefix == null
+          ? log.events.length === 0
+            ? foldLogWithTarget({ did, input: log, crypto }, this.#target)
+            : this.#withEpoch({ did, input: log, crypto })
+          : Promise.resolve(prefix)
       folds.set(key, folded)
       folded.catch(() => folds.delete(key))
+      if (log.events.length === 0) {
+        folded.then(
+          (result) => {
+            if (!result.ok) return
+            let chains = this.#chains.get(crypto)
+            if (chains == null) {
+              chains = new Map()
+              this.#chains.set(crypto, chains)
+            }
+            chains.set(key, { did, log, result })
+          },
+          () => folds.delete(key),
+        )
+      }
     }
     return structuredClone(await folded)
+  }
+
+  #verifiedPrefix({ did, input, crypto = nobleCrypto }: FoldLogParams): FoldResult | undefined {
+    if (input.events.length !== 0 || input.chain.length === 0) return undefined
+    const wanted = digestOf(input)
+    for (const verified of this.#chains.get(crypto)?.values() ?? []) {
+      if (verified.did !== did || verified.log.chain.length < input.chain.length) continue
+      const chain = verified.log.chain.slice(0, input.chain.length)
+      if (digestOf({ chain, events: [] }) !== wanted) continue
+      const states = verified.result.states.slice(0, chain.length)
+      const head = states.at(-1)
+      if (
+        head == null ||
+        states.length !== chain.length ||
+        states.some((state, index) => state.digest !== digestOf(chain[index]?.event))
+      )
+        continue
+      return { ok: true, states, head, applied: [], pending: 0, rejected: 0 }
+    }
+    return undefined
   }
 
   async #withEpoch({ did, input, crypto }: FoldLogParams): Promise<FoldResult> {
@@ -63,7 +109,7 @@ export class ControllerFoldScope {
     ...input
   }: FoldEpochParams): Promise<FoldEpochDetail | FoldEpochRefusal> {
     const params = {
-      ...input,
+      did: input.did,
       chainStates: structuredClone(input.chainStates),
       events: snapshotEntries(input.events),
       trusted: input.trusted === undefined ? undefined : snapshotEntries(input.trusted),
@@ -80,7 +126,7 @@ export class ControllerFoldScope {
         tombstones: state.tombstones === undefined ? undefined : [...state.tombstones],
       })),
     }
-    if (!isCanonicalizable({ value: content })) return foldEpochDetailed(params)
+    if (!isCanonicalizable({ value: content })) return foldEpochDetailed(params, this.#target)
     const key = digestOf(content)
     let epochs = this.#epochs.get(crypto)
     if (epochs == null) {
@@ -89,7 +135,7 @@ export class ControllerFoldScope {
     }
     let folded = epochs.get(key)
     if (folded == null) {
-      folded = foldEpochDetailed(params)
+      folded = foldEpochDetailed(params, this.#target)
       epochs.set(key, folded)
       folded.catch(() => epochs.delete(key))
     }

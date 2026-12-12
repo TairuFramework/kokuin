@@ -126,6 +126,21 @@ async function foldCase(name: string, did: string, log: ControllerLog): Promise<
   const params = { did: input.did, input: input.log, foldScope }
   expect(await foldLog(params)).toEqual(expected)
   expect(await foldLog(params)).toEqual(expected)
+  if (Array.isArray(input.log?.chain)) {
+    const prefixScope = new ControllerFoldScope()
+    await foldLog({
+      did: input.did,
+      input: { chain: input.log.chain, events: [] },
+      foldScope: prefixScope,
+    })
+    for (let length = 0; length <= input.log.chain.length; length++) {
+      const prefix = {
+        did: input.did,
+        input: { chain: input.log.chain.slice(0, length), events: [] },
+      }
+      expect(await foldLog({ ...prefix, foldScope: prefixScope })).toEqual(await foldLog(prefix))
+    }
+  }
   return {
     name,
     input: { kind: 'fold', ...input },

@@ -8,10 +8,11 @@ import { MAX_EPOCH_EVENTS, MAX_FAILED_SIGNATURES } from './limits.js'
 import { snapshotEntries } from './log-snapshot.js'
 import {
   createDenialMatcher,
+  createKeyTarget,
   type DenialMatcher,
   isRootKey,
   memberCarriesKey,
-  namesCurrentRoot,
+  namesRoot,
   type RootKeySet,
 } from './members.js'
 
@@ -21,6 +22,7 @@ type EvaluateParams = {
   anchor: KeyState
   roots: RootKeySet
   matches: DenialMatcher
+  target: (key: string) => string
   budget: SignatureBudget
 } & ControllerFoldOptions
 
@@ -176,6 +178,7 @@ async function evaluate({
   roots,
   matches,
   budget,
+  target,
   ...options
 }: EvaluateParams): Promise<{ reason: string } | { effect: EpochState }> {
   const { event, digest } = candidate
@@ -217,7 +220,7 @@ async function evaluate({
           }
         }
       }
-      if (namesCurrentRoot(event.x, anchor)) {
+      if (namesRoot({ target: event.x, state: anchor, keyTarget: target })) {
         return { reason: REVOKE_NAMES_ROOT_KEY }
       }
       effect.deny.add(event.x)
@@ -266,6 +269,7 @@ function insertSorted(sorted: Array<string>, digest: string): void {
 
 export async function foldEpochDetailed(
   params: FoldEpochParams,
+  target = createKeyTarget(),
 ): Promise<FoldEpochDetail | FoldEpochRefusal> {
   if (params.foldScope != null) return params.foldScope.epoch(params)
   const { did } = params
@@ -286,7 +290,7 @@ export async function foldEpochDetailed(
     for (const commitment of state.next) commitments.add(commitment)
   }
   const roots: RootKeySet = { keys: rootKeys, commitments, recovery: anchor.recovery }
-  const matches = createDenialMatcher()
+  const matches = createDenialMatcher(target)
 
   const candidates = new Map<string, Candidate>()
   const otherEpochs = new Set<string>()
@@ -403,6 +407,7 @@ export async function foldEpochDetailed(
       anchor,
       roots,
       matches,
+      target,
       budget,
     })
     if (exhausted(budget)) {
@@ -462,8 +467,9 @@ export async function foldEpochDetailed(
 
 export async function foldEpoch(
   params: FoldEpochParams,
+  target = createKeyTarget(),
 ): Promise<FoldEpochResult | FoldEpochRefusal> {
-  const detail = await foldEpochDetailed(params)
+  const detail = await foldEpochDetailed(params, target)
   if (!detail.ok) return detail
   const { reasons: _reasons, authentic: _authentic, ...result } = detail
   return result

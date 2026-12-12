@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use kokuin_token::{SignatureAlgorithm, did_key, multibase, normalize_did, peer4};
 use serde_json::Value;
@@ -65,19 +65,6 @@ pub(crate) fn denial_targets_member(entry: &str, member: &MemberEntry) -> bool {
         return true;
     }
     entry.starts_with("did:") && normalize_did(entry) == normalize_did(&member.did)
-}
-
-pub fn names_current_root(target: &str, state: &crate::fold::KeyState) -> bool {
-    state
-        .keys
-        .iter()
-        .chain(&state.agreement)
-        .any(|key| key_target(key) == target)
-        || state
-            .next
-            .iter()
-            .any(|digest| format!("#{digest}") == target)
-        || format!("#{}", state.recovery) == target
 }
 
 pub(crate) struct RootKeySet {
@@ -183,4 +170,36 @@ pub(crate) fn validate_snapshot(
         removed: gone,
         deny,
     })
+}
+
+#[derive(Default)]
+pub(crate) struct KeyTargets(HashMap<String, String>);
+
+impl KeyTargets {
+    pub(crate) fn target(&mut self, key: &str) -> String {
+        self.0
+            .entry(key.to_owned())
+            .or_insert_with(|| key_target(key))
+            .clone()
+    }
+}
+
+impl KeyTargets {
+    pub(crate) fn denies(&mut self, entry: &str, member: &MemberEntry) -> bool {
+        entry == self.target(&member.key)
+            || (entry.starts_with("did:") && normalize_did(entry) == normalize_did(&member.did))
+    }
+
+    pub(crate) fn names_root(&mut self, target: &str, state: &crate::fold::KeyState) -> bool {
+        state
+            .keys
+            .iter()
+            .chain(&state.agreement)
+            .any(|key| self.target(key) == target)
+            || state
+                .next
+                .iter()
+                .any(|digest| format!("#{digest}") == target)
+            || format!("#{}", state.recovery) == target
+    }
 }

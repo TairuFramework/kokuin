@@ -56,11 +56,21 @@ function canonicalDID(did: string): string {
 }
 
 export function denialTargetsMember(entry: string, member: MemberEntry): boolean {
-  return targets(entry, member, canonicalDID)
+  return targets({ entry, member, canonical: canonicalDID, target: keyTarget })
 }
 
-function targets(entry: string, member: MemberEntry, canonical: (did: string) => string): boolean {
-  if (entry === keyTarget(member.key)) {
+function targets({
+  entry,
+  member,
+  canonical,
+  target,
+}: {
+  entry: string
+  member: MemberEntry
+  canonical: (did: string) => string
+  target: (key: string) => string
+}): boolean {
+  if (entry === target(member.key)) {
     return true
   }
   return entry.startsWith('did:') && canonical(entry) === canonical(member.did)
@@ -68,7 +78,7 @@ function targets(entry: string, member: MemberEntry, canonical: (did: string) =>
 
 export type DenialMatcher = (entry: string, member: MemberEntry) => boolean
 
-export function createDenialMatcher(): DenialMatcher {
+export function createDenialMatcher(target = createKeyTarget()): DenialMatcher {
   const canonical = new Map<string, string>()
   const canonicalOnce = (did: string): string => {
     let value = canonical.get(did)
@@ -78,10 +88,30 @@ export function createDenialMatcher(): DenialMatcher {
     }
     return value
   }
-  return (entry, member) => targets(entry, member, canonicalOnce)
+  return (entry, member) => targets({ entry, member, canonical: canonicalOnce, target })
 }
 
-export function namesCurrentRoot(target: string, state: KeyState): boolean {
+export function createKeyTarget(): (key: string) => string {
+  const targets = new Map<string, string>()
+  return (key) => {
+    let value = targets.get(key)
+    if (value === undefined) {
+      value = keyTarget(key)
+      targets.set(key, value)
+    }
+    return value
+  }
+}
+
+export function namesRoot({
+  target,
+  state,
+  keyTarget,
+}: {
+  target: string
+  state: KeyState
+  keyTarget: (key: string) => string
+}): boolean {
   return (
     state.keys.some((key) => keyTarget(key) === target) ||
     state.agreement.some((key) => keyTarget(key) === target) ||

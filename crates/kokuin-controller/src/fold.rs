@@ -1,31 +1,17 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use serde_json::Value;
 
 use crate::canonical::{digest_of, is_canonicalizable};
-use crate::epoch::{EpochLimits, fold_epoch_detailed};
+use crate::epoch::{EpochLimits, fold_epoch_with_targets};
 use crate::events::{MemberEntry, key_list, verify_inception, verify_reset, verify_rotate};
 use crate::js::{is_safe_integer, js_string, prop, prop_is, strict_eq_number, to_number};
 use crate::limits::MAX_LOG_EVENTS;
 use crate::log::{ControllerLog, LOG_TOO_LARGE, MALFORMED_LOG, snapshot_entries};
 use crate::members::{
-    ROTATE_NEEDS_SNAPSHOT, RootKeySet, WireSnapshot, denial_targets_member, validate_snapshot,
+    KeyTargets, ROTATE_NEEDS_SNAPSHOT, RootKeySet, WireSnapshot, validate_snapshot,
 };
 use crate::ordered::{OrderedMap, OrderedSet};
-
-#[cfg(not(test))]
-use crate::events::key_target;
-
-#[cfg(test)]
-thread_local! {
-    static TARGET_WORK: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-#[cfg(test)]
-fn key_target(key: &str) -> String {
-    TARGET_WORK.with_borrow_mut(|work| work.push(key.to_owned()));
-    crate::events::key_target(key)
-}
 
 pub const RESET_HAS_TOMBSTONES: &str = "reset must not carry removed incarnations";
 pub const TOO_MANY_UNKNOWN_EVENTS: &str = "too many unknown events";
@@ -117,18 +103,6 @@ fn sigs_of(signed: &Value) -> &[Value] {
 
 fn nullish(value: Option<&Value>) -> bool {
     matches!(value, None | Some(Value::Null))
-}
-
-#[derive(Default)]
-struct KeyTargets(HashMap<String, String>);
-
-impl KeyTargets {
-    fn target(&mut self, key: &str) -> String {
-        self.0
-            .entry(key.to_owned())
-            .or_insert_with(|| key_target(key))
-            .clone()
-    }
 }
 
 enum Step {
@@ -298,7 +272,7 @@ fn rotate(
         let denied = snapshot
             .deny
             .iter()
-            .any(|denial| denial_targets_member(denial, &entry));
+            .any(|denial| targets.denies(denial, &entry));
         members.insert(
             entry.add.clone(),
             MemberState {
@@ -395,15 +369,22 @@ fn init_fold(did: &str, events: &[Value]) -> Result<KeyState, FoldFailure> {
 }
 
 pub(crate) fn fold_chain(did: &str, events: &[Value]) -> Result<Vec<KeyState>, FoldFailure> {
+    fold_chain_with_targets(did, events, &mut KeyTargets::default())
+}
+
+fn fold_chain_with_targets(
+    did: &str,
+    events: &[Value],
+    targets: &mut KeyTargets,
+) -> Result<Vec<KeyState>, FoldFailure> {
     let first = init_fold(did, events)?;
     let inception = prop(&events[0], "event").cloned().unwrap_or(Value::Null);
     let mut states = vec![first];
     let mut understood = 1usize;
     let mut skipped = 0usize;
-    let mut targets = KeyTargets::default();
     for (i, signed) in events.iter().enumerate().skip(1) {
         let prior = &states[i - 1];
-        match step_event(did, &inception, signed, prior, &states, &mut targets) {
+        match step_event(did, &inception, signed, prior, &states, targets) {
             Err(reason) => return Err(FoldFailure::new(reason, i as i64)),
             Ok(Step::Skipped(state)) => {
                 skipped += 1;
@@ -437,9 +418,17 @@ pub fn fold_controller_log(did: &str, log: &ControllerLog) -> FoldOutcome {
         return Err(FoldFailure::new(LOG_TOO_LARGE, -1));
     }
     let log = log.snapshot();
-    let states = fold_chain(did, &log.chain)?;
-    let detail = fold_epoch_detailed(did, &states, &log.events, None, EpochLimits::default())
-        .map_err(|reason| FoldFailure::new(reason, -1))?;
+    let mut targets = KeyTargets::default();
+    let states = fold_chain_with_targets(did, &log.chain, &mut targets)?;
+    let detail = fold_epoch_with_targets(
+        did,
+        &states,
+        &log.events,
+        None,
+        EpochLimits::default(),
+        &mut targets,
+    )
+    .map_err(|reason| FoldFailure::new(reason, -1))?;
     Ok(Folded {
         states,
         head: detail.head,
@@ -458,6 +447,59 @@ mod work_tests {
     use super::*;
 
     #[test]
+    fn retained_member_targets_are_computed_once_with_multiple_denials() {
+        use crate::keys::{KeyAlgorithm, encode_key};
+        use kokuin_crypto::{AgreementAlgorithm, Algorithm, composite};
+        use serde_json::json;
+        use sozai_codec::base64url;
+
+        let key = encode_key(
+            KeyAlgorithm::Signature(Algorithm::Composite),
+            &composite::public_key(&[7; 64]),
+        );
+        let agreement = encode_key(
+            KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING),
+            &kokuin_crypto::xwing::xwing_derive_key_pair(&[1; 32])
+                .unwrap()
+                .1,
+        );
+        let member_key = encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[11; 32]);
+        let peer = kokuin_token::peer4::encode(&json!({
+            "@context": ["https://www.w3.org/ns/did/v1"],
+            "verificationMethod": [{"id":"#key-0", "type":"Multikey", "publicKeyMultibase":member_key}],
+            "authentication": ["#key-0"]
+        })).unwrap();
+        let sign = |event: Value| {
+            let signature = composite::sign(
+                &[7; 64],
+                crate::canonical::canonical_text(&event).unwrap().as_bytes(),
+            );
+            json!({"event":event, "sigs":[base64url::encode(&signature)]})
+        };
+        let inception = sign(json!({"v":1,"t":"icp","crit":true,"g":0,"s":0,
+            "k":[key],"kt":1,"n":[digest_of(&json!(key))],"nt":1,"r":digest_of(&json!(key)),"ka":[agreement]}));
+        let did = crate::events::did_from_inception(&inception["event"]);
+        let mut chain = vec![inception];
+        for sequence in 1..=8 {
+            chain.push(sign(json!({"v":1,"t":"rot","crit":true,"i":did,"g":0,"s":sequence,
+                "p":digest_of(&chain.last().unwrap()["event"]),"k":[key],"kt":1,
+                "n":[digest_of(&json!(key))],"nt":1,"ka":[agreement],
+                "m":[{"did":peer.long_form,"key":member_key,"add":digest_of(&json!(11)),"lease":1000}],
+                "d":["did:key:unrelated-a","did:key:unrelated-b","did:key:unrelated-c"]})));
+        }
+        let epoch = digest_of(&chain.last().unwrap()["event"]);
+        let revoke = sign(json!({"v":1,"t":"rev","crit":true,"i":did,"g":0,
+            "e":epoch,"p":[epoch],"x":"did:key:another-denial"}));
+        crate::events::TARGET_WORK.with_borrow_mut(Vec::clear);
+        let folded = fold_log(&did, &json!({"chain":chain,"events":[revoke]})).unwrap();
+        assert!(folded.head.members.values().all(|member| member.effective));
+        crate::events::TARGET_WORK.with_borrow(|work| {
+            assert_eq!(work.iter().filter(|key| **key == member_key).count(), 1);
+            assert_eq!(work.len(), work.iter().collect::<HashSet<_>>().len());
+        });
+    }
+
+    #[test]
     fn target_work_is_linear_for_golden_rotation_histories() {
         let vectors: Value = serde_json::from_str(crate::golden::CONTROLLER_VECTORS).unwrap();
         let mut checked_empty = 0;
@@ -473,11 +515,11 @@ mod work_tests {
             let Some(did) = input["did"].as_str() else {
                 continue;
             };
-            TARGET_WORK.with_borrow_mut(Vec::clear);
+            crate::events::TARGET_WORK.with_borrow_mut(Vec::clear);
             if fold_chain(did, chain).is_err() {
                 continue;
             }
-            TARGET_WORK.with_borrow(|work| {
+            crate::events::TARGET_WORK.with_borrow(|work| {
                 let distinct: HashSet<_> = work.iter().collect();
                 assert_eq!(work.len(), distinct.len(), "{}", case["name"]);
             });

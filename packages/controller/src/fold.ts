@@ -2,7 +2,6 @@ import { digestOf, isCanonicalizable } from './canonical.js'
 import { foldEpoch } from './epoch.js'
 import {
   type InceptionEvent,
-  keyTarget,
   type MemberEntry,
   type RotateEvent,
   type SignedEvent,
@@ -15,7 +14,12 @@ import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log.js'
 import { snapshotLog } from './log-snapshot.js'
-import { denialTargetsMember, ROTATE_NEEDS_SNAPSHOT, validateSnapshot } from './members.js'
+import {
+  createDenialMatcher,
+  createKeyTarget,
+  ROTATE_NEEDS_SNAPSHOT,
+  validateSnapshot,
+} from './members.js'
 
 type StepEventParams = {
   did: string
@@ -200,10 +204,11 @@ async function stepEvent({
       }
     }
 
+    const matches = createDenialMatcher(target)
     const members = new Map<string, MemberState>()
     for (const { did: memberDID, key, add, lease } of snapshot.members) {
       const entry: MemberEntry = { did: memberDID, key, add, lease }
-      const denied = snapshot.deny.some((denial) => denialTargetsMember(denial, entry))
+      const denied = snapshot.deny.some((denial) => matches(denial, entry))
       members.set(add, { ...entry, removed: false, effective: !denied })
     }
     const memberTombstones = new Map<string, MemberEntry>()
@@ -335,27 +340,26 @@ async function initFold(
   }
 }
 
-async function foldChain(
-  did: string,
-  events: Array<SignedEvent>,
-  options: ControllerFoldOptions = {},
-): Promise<{ ok: true; states: Array<KeyState> } | { ok: false; result: FoldResult }> {
+type FoldChainParams = ControllerFoldOptions & {
+  did: string
+  events: Array<SignedEvent>
+  target: (key: string) => string
+}
+
+async function foldChain({
+  did,
+  events,
+  target,
+  ...options
+}: FoldChainParams): Promise<
+  { ok: true; states: Array<KeyState> } | { ok: false; result: FoldResult }
+> {
   const init = await initFold(did, events, options)
   if (!init.ok) {
     return init
   }
   const { inception, states } = init
   const budget = skipBudget()
-  const targets = new Map<string, string>()
-  const target = (key: string): string => {
-    let value = targets.get(key)
-    if (value === undefined) {
-      value = keyTarget(key)
-      targets.set(key, value)
-    }
-    return value
-  }
-
   for (let i = 1; i < events.length; i++) {
     const prior = states[i - 1]
     if (prior === undefined) {
@@ -388,12 +392,14 @@ async function foldChain(
 
 export type FoldLogParams = { did: string; input: ControllerLog } & ControllerFoldOptions
 
-export async function foldLog({
-  input,
-  did,
-  foldScope,
-  ...options
-}: FoldLogParams): Promise<FoldResult> {
+export async function foldLog(params: FoldLogParams): Promise<FoldResult> {
+  return foldLogWithTarget(params, createKeyTarget())
+}
+
+export async function foldLogWithTarget(
+  { input, did, foldScope, ...options }: FoldLogParams,
+  target: (key: string) => string,
+): Promise<FoldResult> {
   if (!isControllerLog(input)) {
     return fail(MALFORMED_LOG, 0)
   }
@@ -402,12 +408,15 @@ export async function foldLog({
   }
   if (foldScope != null) return foldScope.fold({ input, did, ...options })
   const log = snapshotLog(input)
-  const chain = await foldChain(did, log.chain, options)
+  const chain = await foldChain({ did, events: log.chain, target, ...options })
   if (!chain.ok) {
     return chain.result
   }
   const { states } = chain
-  const merged = await foldEpoch({ ...options, did, chainStates: states, events: log.events })
+  const merged = await foldEpoch(
+    { ...options, did, chainStates: states, events: log.events },
+    target,
+  )
   if (!merged.ok) {
     return fail(merged.reason, -1)
   }

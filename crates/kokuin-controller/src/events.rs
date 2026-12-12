@@ -11,7 +11,14 @@ pub const DID_PREFIX: &str = "did:kokuin:";
 
 pub const KEY_TARGET_PREFIX: &str = "#";
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TARGET_WORK: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 pub fn key_target(key: &str) -> String {
+    #[cfg(test)]
+    TARGET_WORK.with_borrow_mut(|work| work.push(key.to_owned()));
     format!("{KEY_TARGET_PREFIX}{}", digest_of_str(key))
 }
 
