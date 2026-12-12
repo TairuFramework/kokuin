@@ -1,5 +1,6 @@
-import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
+import { type CryptoProvider, nobleCrypto, type VerifyItem } from '@kokuin/crypto'
 import type { CryptoOptions } from '@kokuin/token'
+import { base64urlnopad } from '@scure/base'
 
 import { digestOf, isCanonicalizable } from './canonical.js'
 import {
@@ -25,9 +26,39 @@ type VerifiedChain = {
 
 export class ControllerFoldScope {
   #target = createKeyTarget()
+  #verifiers = new WeakMap<CryptoProvider, CryptoProvider>()
   #chains = new WeakMap<CryptoProvider, Map<string, VerifiedChain>>()
   #epochs = new WeakMap<CryptoProvider, Map<string, Promise<FoldEpochDetail | FoldEpochRefusal>>>()
   #folds = new WeakMap<CryptoProvider, Map<string, Promise<FoldResult>>>()
+
+  #verificationCrypto(crypto: CryptoProvider): CryptoProvider {
+    let verifier = this.#verifiers.get(crypto)
+    if (verifier == null) {
+      const checks = new Map<string, Promise<Array<boolean>>>()
+      verifier = {
+        ...crypto,
+        verifyBatch(items: Array<VerifyItem>): Promise<Array<boolean>> {
+          const key = digestOf(
+            items.map((item) => ({
+              alg: item.alg,
+              message: base64urlnopad.encode(item.message),
+              signature: base64urlnopad.encode(item.signature),
+              publicKey: base64urlnopad.encode(item.publicKey),
+            })),
+          )
+          let checked = checks.get(key)
+          if (checked == null) {
+            checked = Promise.resolve().then(() => crypto.verifyBatch(items))
+            checks.set(key, checked)
+            checked.catch(() => checks.delete(key))
+          }
+          return checked.then((results) => [...results])
+        },
+      }
+      this.#verifiers.set(crypto, verifier)
+    }
+    return verifier
+  }
 
   async fold({ did, input, crypto = nobleCrypto }: FoldLogParams): Promise<FoldResult> {
     if (!isControllerLog(input) || input.events.length > MAX_LOG_EVENTS)
@@ -46,7 +77,10 @@ export class ControllerFoldScope {
       folded =
         prefix == null
           ? log.events.length === 0
-            ? foldLogWithTarget({ did, input: log, crypto }, this.#target)
+            ? foldLogWithTarget(
+                { did, input: log, crypto: this.#verificationCrypto(crypto) },
+                this.#target,
+              )
             : this.#withEpoch({ did, input: log, crypto })
           : Promise.resolve(prefix)
       folds.set(key, folded)
@@ -114,7 +148,7 @@ export class ControllerFoldScope {
       events: snapshotEntries(input.events),
       trusted: input.trusted === undefined ? undefined : snapshotEntries(input.trusted),
       limits: input.limits === undefined ? undefined : { ...input.limits },
-      crypto,
+      crypto: this.#verificationCrypto(crypto),
     }
     const content = {
       ...params,
