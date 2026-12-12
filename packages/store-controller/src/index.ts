@@ -2,10 +2,9 @@ export type {
   ControllerStoreAPI,
   ControllerStoreAPIMarkObservedParams,
   ControllerStoreMergeParams,
-  ControllerStoreReadOptions,
   CreateControllerStoreParams,
 } from './api.js'
-export { createControllerStore, UnreadableControllerLogError } from './api.js'
+export { createControllerStore, protectControllerLog, UnreadableControllerLogError } from './api.js'
 export {
   CONTROLLER_STORE,
   controllerStoreDefinition,

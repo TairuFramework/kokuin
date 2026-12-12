@@ -1,5 +1,5 @@
 import type { Adapter } from '@hozon/adapter'
-import { HozonDB, type Kysely, sql, withKeyLock } from '@hozon/db'
+import { HozonDB, type Kysely, type StoreProvider, sql, withKeyLock } from '@hozon/db'
 import {
   authoritativeLog,
   type ControllerLog,
@@ -23,6 +23,7 @@ import {
   type ControllerStoreTables,
   controllerStoreDefinition,
   getControllerStore,
+  protectControllerLog,
   UnreadableControllerLogError,
 } from '../src/index.js'
 
@@ -694,72 +695,28 @@ export function controllerStoreCases(
     expect(await store.get(did)).toBeUndefined()
   })
 
-  test.each(['not-json', 'not-log'] as const)(
-    'refuses an unreadable %s row without changing it',
-    async (damage) => {
-      if (damage === 'not-json' && adapter.kind === 'postgres') return
-      const did = `did:kokuin:refuse-${damage}`
-      const value =
-        damage === 'not-json' ? '{"chain": [' : adapter.encodeJSON({ secret: 'damaged' })
-      await rows
-        .insertInto('controller_logs')
-        .values({ did, log: value as ControllerLog })
-        .execute()
-      const before = await rows
-        .selectFrom('controller_logs')
-        .selectAll()
-        .where('did', '=', did)
-        .executeTakeFirstOrThrow()
-      for (const read of [
-        () => store.get(did, { refuseUnreadable: true }),
-        () => store.getForUpdate(did, { refuseUnreadable: true }),
-      ]) {
-        await expect(read()).rejects.toBeInstanceOf(UnreadableControllerLogError)
-        await expect(read()).rejects.toMatchObject({
-          did,
-          message: `Unreadable controller log for ${did}`,
-        })
-      }
-      let called = false
-      await expect(
-        store.merge({
-          did,
-          refuseUnreadable: true,
-          update: async () => {
-            called = true
-            return { chain: [], events: [] }
-          },
-        }),
-      ).rejects.toBeInstanceOf(UnreadableControllerLogError)
-      expect(called).toBe(false)
-      expect(
-        await rows
-          .selectFrom('controller_logs')
-          .selectAll()
-          .where('did', '=', did)
-          .executeTakeFirstOrThrow(),
-      ).toEqual(before)
-      expect(await store.get(did)).toBeUndefined()
-      await store.merge({
-        did,
-        update: async (current) => {
-          expect(current).toBeUndefined()
-          return { chain: [], events: [] }
-        },
-      })
-      expect(await store.get(did)).toEqual({ chain: [], events: [] })
-    },
-  )
+  async function snapshot(did: string) {
+    return await rows
+      .selectFrom('controller_logs')
+      .selectAll()
+      .select(sql<string>`cast(log as text)`.as('bytes'))
+      .where('did', '=', did)
+      .executeTakeFirstOrThrow()
+  }
 
-  test('refusal is decided from the row inside merge after an earlier missing read', async () => {
-    const did = 'did:kokuin:damaged-after-read'
-    expect(await store.get(did, { refuseUnreadable: true })).toBeUndefined()
-    await insertUnstamped(did, { damaged: true })
+  async function expectRefusal(logs: ControllerStoreAPI, did: string): Promise<void> {
+    for (const read of [() => logs.get(did), () => logs.getForUpdate(did)]) {
+      await expect(read()).rejects.toBeInstanceOf(UnreadableControllerLogError)
+      await expect(read()).rejects.toMatchObject({
+        did,
+        message: `Unreadable controller log for ${did}`,
+      })
+      await expect(read()).rejects.not.toHaveProperty('cause')
+    }
     let called = false
     await expect(
-      store.merge({
+      logs.merge({
         did,
-        refuseUnreadable: true,
         update: async () => {
           called = true
           return { chain: [], events: [] }
@@ -767,6 +724,128 @@ export function controllerStoreCases(
       }),
     ).rejects.toBeInstanceOf(UnreadableControllerLogError)
     expect(called).toBe(false)
+  }
+
+  describe.each(['base', 'scope', 'transaction', 'savepoint'] as const)(
+    'database protection registered through %s',
+    (binding) => {
+      test.each(['not-json', 'not-log'] as const)(
+        'refuses an unreadable %s row in every store without changing it',
+        async (damage) => {
+          if (damage === 'not-json' && adapter.kind === 'postgres') return
+          const did = `did:kokuin:protected-${binding}-${damage}`
+          const value =
+            damage === 'not-json' ? '{"chain": [' : adapter.encodeJSON({ secret: 'damaged' })
+          await rows
+            .insertInto('controller_logs')
+            .values({ did, log: value as ControllerLog })
+            .execute()
+          const before = await snapshot(did)
+          expect(await store.get(did)).toBeUndefined()
+          const activate = async (provider: StoreProvider) => {
+            const openedBefore = await getControllerStore(provider)
+            expect(await openedBefore.get(did)).toBeUndefined()
+            protectControllerLog(provider, did)
+            protectControllerLog(provider, did)
+            await expectRefusal(openedBefore, did)
+            await expectRefusal(await getControllerStore(provider), did)
+          }
+          if (binding === 'base') await activate(db)
+          if (binding === 'scope') await db.withScope(activate)
+          if (binding === 'transaction') await db.withTransaction(activate)
+          if (binding === 'savepoint') {
+            await db.withTransaction(async (tx) => {
+              if (tx.withSavepoint == null) throw new Error('expected savepoint support')
+              await tx.withSavepoint(activate)
+              await expectRefusal(await getControllerStore(tx), did)
+            })
+          }
+          await expectRefusal(store, did)
+          await db.withScope(async (scope) => {
+            await expectRefusal(await getControllerStore(scope), did)
+          })
+          await db.withTransaction(async (tx) => {
+            await expectRefusal(await getControllerStore(tx), did)
+            if (tx.withSavepoint == null) throw new Error('expected savepoint support')
+            await tx.withSavepoint(async (savepoint) => {
+              await expectRefusal(await getControllerStore(savepoint), did)
+            })
+          })
+          expect(await snapshot(did)).toEqual(before)
+        },
+      )
+    },
+  )
+
+  test('protection leaves other DIDs and another database unchanged', async () => {
+    const did = 'did:kokuin:protected-isolated'
+    const otherDID = 'did:kokuin:unprotected-isolated'
+    await insertUnstamped(did, { secret: 'damaged' })
+    await insertUnstamped(otherDID, { secret: 'other-damage' })
+    protectControllerLog(db, did)
+    const before = await snapshot(did)
+    await expectRefusal(store, did)
+    for (const [logs, targetDID] of [
+      [store, otherDID],
+      [competingStore, did],
+    ] as const) {
+      expect(await logs.get(targetDID)).toBeUndefined()
+      expect(await logs.getForUpdate(targetDID)).toBeUndefined()
+      await logs.merge({
+        did: targetDID,
+        update: async (current) => {
+          expect(current).toBeUndefined()
+          return { chain: [], events: [] }
+        },
+      })
+      expect(await logs.get(targetDID)).toEqual({ chain: [], events: [] })
+    }
+    expect(await store.get(did)).toEqual({ chain: [], events: [] })
+    expect((await snapshot(did)).bytes).not.toEqual(before.bytes)
+  })
+
+  test('a protected missing row can be created and a healthy row can be read and merged', async () => {
+    const { did, log } = await buildRotatedLog(new Uint8Array(32).fill(35))
+    protectControllerLog(db, did)
+    expect(await store.get(did)).toBeUndefined()
+    expect(await store.getForUpdate(did)).toBeUndefined()
+    await store.merge({
+      did,
+      update: async (current) => {
+        expect(current).toBeUndefined()
+        return chainOnly(log.slice(0, 1))
+      },
+    })
+    expect(await store.get(did)).toEqual(chainOnly(log.slice(0, 1)))
+    expect(await store.getForUpdate(did)).toEqual(chainOnly(log.slice(0, 1)))
+    await store.merge({
+      did,
+      update: async (current) => {
+        expect(current).toEqual(chainOnly(log.slice(0, 1)))
+        return chainOnly(log)
+      },
+    })
+    expect(await store.get(did)).toEqual(chainOnly(log))
+  })
+
+  test('refusal is decided from the row inside merge after an earlier missing read', async () => {
+    const did = 'did:kokuin:damaged-after-read'
+    protectControllerLog(db, did)
+    expect(await store.get(did)).toBeUndefined()
+    await insertUnstamped(did, { damaged: true })
+    const before = await snapshot(did)
+    let called = false
+    await expect(
+      store.merge({
+        did,
+        update: async () => {
+          called = true
+          return { chain: [], events: [] }
+        },
+      }),
+    ).rejects.toBeInstanceOf(UnreadableControllerLogError)
+    expect(called).toBe(false)
+    expect(await snapshot(did)).toEqual(before)
   })
 
   test('resolve rejects an unknown DID', async () => {

@@ -1,5 +1,5 @@
 import type { Adapter } from '@hozon/adapter'
-import { type Kysely, type StoreContext, withKeyLock } from '@hozon/db'
+import { type Kysely, type StoreContext, type StoreProvider, withKeyLock } from '@hozon/db'
 import {
   type ControllerLog,
   isControllerLog,
@@ -10,18 +10,24 @@ import {
 
 import type { ControllerStoreTables } from './tables.js'
 
-export type ControllerStoreAPI = Omit<LogStore, 'get' | 'merge'> & {
-  get(did: string, options?: ControllerStoreReadOptions): Promise<ControllerLog | undefined>
+export type ControllerStoreAPI = LogStore & {
   merge(params: ControllerStoreMergeParams): Promise<ControllerLog>
-  getForUpdate(
-    did: string,
-    options?: ControllerStoreReadOptions,
-  ): Promise<ControllerLog | undefined>
+  getForUpdate(did: string): Promise<ControllerLog | undefined>
   markObserved(params: ControllerStoreAPIMarkObservedParams): Promise<void>
   getObservedAt(did: string): Promise<Date | undefined>
 }
 
-export type ControllerStoreReadOptions = { refuseUnreadable?: boolean }
+const protectedControllerLogs = new WeakMap<StoreProvider, Set<string>>()
+
+export function protectControllerLog(provider: StoreProvider, did: string): void {
+  const root = provider.root ?? provider
+  let protectedDIDs = protectedControllerLogs.get(root)
+  if (protectedDIDs == null) {
+    protectedDIDs = new Set()
+    protectedControllerLogs.set(root, protectedDIDs)
+  }
+  protectedDIDs.add(did)
+}
 
 export class UnreadableControllerLogError extends Error {
   #did: string
@@ -35,16 +41,6 @@ export class UnreadableControllerLogError extends Error {
   get did(): string {
     return this.#did
   }
-}
-
-function readLog(
-  did: string,
-  value: unknown,
-  options?: ControllerStoreReadOptions,
-): ControllerLog | undefined {
-  const log = decodeLog(value)
-  if (log == null && options?.refuseUnreadable) throw new UnreadableControllerLogError(did)
-  return log
 }
 
 function now(): number {
@@ -79,6 +75,14 @@ export function createControllerStore({
   adapter,
   db,
 }: CreateControllerStoreParams): ControllerStoreAPI {
+  function readLog(did: string, value: unknown): ControllerLog | undefined {
+    const log = decodeLog(value)
+    if (log == null && protectedControllerLogs.get(context.root)?.has(did)) {
+      throw new UnreadableControllerLogError(did)
+    }
+    return log
+  }
+
   async function withLockedDatabase<Result>(
     did: string,
     fn: (trx: Kysely<ControllerStoreTables>) => Promise<Result>,
@@ -92,27 +96,21 @@ export function createControllerStore({
   }
 
   const api: ControllerStoreAPI = {
-    async get(
-      did: string,
-      options?: ControllerStoreReadOptions,
-    ): Promise<ControllerLog | undefined> {
+    async get(did: string): Promise<ControllerLog | undefined> {
       const row = await db
         .selectFrom('controller_logs')
         .select('log')
         .where('did', '=', did)
         .executeTakeFirst()
-      return row == null ? undefined : readLog(did, row.log, options)
+      return row == null ? undefined : readLog(did, row.log)
     },
 
-    async getForUpdate(
-      did: string,
-      options?: ControllerStoreReadOptions,
-    ): Promise<ControllerLog | undefined> {
+    async getForUpdate(did: string): Promise<ControllerLog | undefined> {
       return await withLockedDatabase(did, async (trx) => {
         let query = trx.selectFrom('controller_logs').select('log').where('did', '=', did)
         if (adapter.kind === 'postgres') query = query.forUpdate()
         const row = await query.executeTakeFirst()
-        return row == null ? undefined : readLog(did, row.log, options)
+        return row == null ? undefined : readLog(did, row.log)
       })
     },
 
@@ -139,12 +137,7 @@ export function createControllerStore({
       return adapter.decodeTimestamp(row.updated_at ?? row.created_at)
     },
 
-    async merge({
-      did,
-      update,
-      atTime,
-      refuseUnreadable,
-    }: ControllerStoreMergeParams): Promise<ControllerLog> {
+    async merge({ did, update, atTime }: ControllerStoreMergeParams): Promise<ControllerLog> {
       return await withLockedDatabase(did, async (trx) => {
         const lock = adapter.kind === 'postgres'
         const values = (next: ControllerLog) => {
@@ -175,7 +168,7 @@ export function createControllerStore({
         if (lock) query = query.forUpdate()
         const row = await query.executeTakeFirst()
         if (row != null || !lock) {
-          const current = row == null ? undefined : readLog(did, row.log, { refuseUnreadable })
+          const current = row == null ? undefined : readLog(did, row.log)
           const next = await update(current)
           if (next !== current) await write(next)
           return next
@@ -190,7 +183,7 @@ export function createControllerStore({
         if (Number(inserted.numInsertedOrUpdatedRows ?? 0) > 0) return first
 
         const raced = await query.executeTakeFirst()
-        const current = raced == null ? undefined : readLog(did, raced.log, { refuseUnreadable })
+        const current = raced == null ? undefined : readLog(did, raced.log)
         const next = await update(current)
         if (next !== current) await write(next)
         return next
@@ -204,5 +197,4 @@ export function createControllerStore({
 
 export type ControllerStoreAPIMarkObservedParams = { did: string; at?: Date; atTime?: number }
 
-export type ControllerStoreMergeParams = LogStoreMergeParams &
-  ControllerStoreReadOptions & { atTime?: number }
+export type ControllerStoreMergeParams = LogStoreMergeParams & { atTime?: number }
