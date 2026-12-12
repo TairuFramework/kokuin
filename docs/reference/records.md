@@ -32,7 +32,7 @@ const verified = await verifySignedRecord({ record: record, opKind: opKind, meth
 ```
 
 The token envelope contains exactly `iss`, `kind`, and the base64url canonical claim bytes.
-Signing uses EdDSA and embeds the long-form identity where required.
+Controller issuers sign with `ML-DSA-65-Ed25519`. Other issuers sign with EdDSA. Signing embeds the long-form identity where required.
 `opHash` hashes the length-prefixed exact token string. Verification rejects alternative compact-token spellings and non-canonical claims.
 `verifySignedRecord` also checks the indexed fields and `opHash` against the verified token.
 It leaves payload verification to `recordPayloadMatches`.
