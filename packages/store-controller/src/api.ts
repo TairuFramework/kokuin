@@ -10,11 +10,41 @@ import {
 
 import type { ControllerStoreTables } from './tables.js'
 
-export type ControllerStoreAPI = Omit<LogStore, 'merge'> & {
+export type ControllerStoreAPI = Omit<LogStore, 'get' | 'merge'> & {
+  get(did: string, options?: ControllerStoreReadOptions): Promise<ControllerLog | undefined>
   merge(params: ControllerStoreMergeParams): Promise<ControllerLog>
-  getForUpdate(did: string): Promise<ControllerLog | undefined>
+  getForUpdate(
+    did: string,
+    options?: ControllerStoreReadOptions,
+  ): Promise<ControllerLog | undefined>
   markObserved(params: ControllerStoreAPIMarkObservedParams): Promise<void>
   getObservedAt(did: string): Promise<Date | undefined>
+}
+
+export type ControllerStoreReadOptions = { refuseUnreadable?: boolean }
+
+export class UnreadableControllerLogError extends Error {
+  #did: string
+
+  constructor(did: string) {
+    super(`Unreadable controller log for ${did}`)
+    this.name = 'UnreadableControllerLogError'
+    this.#did = did
+  }
+
+  get did(): string {
+    return this.#did
+  }
+}
+
+function readLog(
+  did: string,
+  value: unknown,
+  options?: ControllerStoreReadOptions,
+): ControllerLog | undefined {
+  const log = decodeLog(value)
+  if (log == null && options?.refuseUnreadable) throw new UnreadableControllerLogError(did)
+  return log
 }
 
 function now(): number {
@@ -62,21 +92,27 @@ export function createControllerStore({
   }
 
   const api: ControllerStoreAPI = {
-    async get(did: string): Promise<ControllerLog | undefined> {
+    async get(
+      did: string,
+      options?: ControllerStoreReadOptions,
+    ): Promise<ControllerLog | undefined> {
       const row = await db
         .selectFrom('controller_logs')
         .select('log')
         .where('did', '=', did)
         .executeTakeFirst()
-      return row == null ? undefined : decodeLog(row.log)
+      return row == null ? undefined : readLog(did, row.log, options)
     },
 
-    async getForUpdate(did: string): Promise<ControllerLog | undefined> {
+    async getForUpdate(
+      did: string,
+      options?: ControllerStoreReadOptions,
+    ): Promise<ControllerLog | undefined> {
       return await withLockedDatabase(did, async (trx) => {
         let query = trx.selectFrom('controller_logs').select('log').where('did', '=', did)
         if (adapter.kind === 'postgres') query = query.forUpdate()
         const row = await query.executeTakeFirst()
-        return row == null ? undefined : decodeLog(row.log)
+        return row == null ? undefined : readLog(did, row.log, options)
       })
     },
 
@@ -103,7 +139,12 @@ export function createControllerStore({
       return adapter.decodeTimestamp(row.updated_at ?? row.created_at)
     },
 
-    async merge({ did, update, atTime }: ControllerStoreMergeParams): Promise<ControllerLog> {
+    async merge({
+      did,
+      update,
+      atTime,
+      refuseUnreadable,
+    }: ControllerStoreMergeParams): Promise<ControllerLog> {
       return await withLockedDatabase(did, async (trx) => {
         const lock = adapter.kind === 'postgres'
         const values = (next: ControllerLog) => {
@@ -134,7 +175,7 @@ export function createControllerStore({
         if (lock) query = query.forUpdate()
         const row = await query.executeTakeFirst()
         if (row != null || !lock) {
-          const current = row == null ? undefined : decodeLog(row.log)
+          const current = row == null ? undefined : readLog(did, row.log, { refuseUnreadable })
           const next = await update(current)
           if (next !== current) await write(next)
           return next
@@ -149,7 +190,7 @@ export function createControllerStore({
         if (Number(inserted.numInsertedOrUpdatedRows ?? 0) > 0) return first
 
         const raced = await query.executeTakeFirst()
-        const current = raced == null ? undefined : decodeLog(raced.log)
+        const current = raced == null ? undefined : readLog(did, raced.log, { refuseUnreadable })
         const next = await update(current)
         if (next !== current) await write(next)
         return next
@@ -163,4 +204,5 @@ export function createControllerStore({
 
 export type ControllerStoreAPIMarkObservedParams = { did: string; at?: Date; atTime?: number }
 
-export type ControllerStoreMergeParams = LogStoreMergeParams & { atTime?: number }
+export type ControllerStoreMergeParams = LogStoreMergeParams &
+  ControllerStoreReadOptions & { atTime?: number }

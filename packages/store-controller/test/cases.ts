@@ -23,6 +23,7 @@ import {
   type ControllerStoreTables,
   controllerStoreDefinition,
   getControllerStore,
+  UnreadableControllerLogError,
 } from '../src/index.js'
 
 type BuildAddParams = { did: string; log: Array<SignedEvent>; logSeed: Uint8Array; name: string }
@@ -691,6 +692,81 @@ export function controllerStoreCases(
       .values({ did, log: adapter.encodeJSON({ nope: true }) as ControllerLog })
       .execute()
     expect(await store.get(did)).toBeUndefined()
+  })
+
+  test.each(['not-json', 'not-log'] as const)(
+    'refuses an unreadable %s row without changing it',
+    async (damage) => {
+      if (damage === 'not-json' && adapter.kind === 'postgres') return
+      const did = `did:kokuin:refuse-${damage}`
+      const value =
+        damage === 'not-json' ? '{"chain": [' : adapter.encodeJSON({ secret: 'damaged' })
+      await rows
+        .insertInto('controller_logs')
+        .values({ did, log: value as ControllerLog })
+        .execute()
+      const before = await rows
+        .selectFrom('controller_logs')
+        .selectAll()
+        .where('did', '=', did)
+        .executeTakeFirstOrThrow()
+      for (const read of [
+        () => store.get(did, { refuseUnreadable: true }),
+        () => store.getForUpdate(did, { refuseUnreadable: true }),
+      ]) {
+        await expect(read()).rejects.toBeInstanceOf(UnreadableControllerLogError)
+        await expect(read()).rejects.toMatchObject({
+          did,
+          message: `Unreadable controller log for ${did}`,
+        })
+      }
+      let called = false
+      await expect(
+        store.merge({
+          did,
+          refuseUnreadable: true,
+          update: async () => {
+            called = true
+            return { chain: [], events: [] }
+          },
+        }),
+      ).rejects.toBeInstanceOf(UnreadableControllerLogError)
+      expect(called).toBe(false)
+      expect(
+        await rows
+          .selectFrom('controller_logs')
+          .selectAll()
+          .where('did', '=', did)
+          .executeTakeFirstOrThrow(),
+      ).toEqual(before)
+      expect(await store.get(did)).toBeUndefined()
+      await store.merge({
+        did,
+        update: async (current) => {
+          expect(current).toBeUndefined()
+          return { chain: [], events: [] }
+        },
+      })
+      expect(await store.get(did)).toEqual({ chain: [], events: [] })
+    },
+  )
+
+  test('refusal is decided from the row inside merge after an earlier missing read', async () => {
+    const did = 'did:kokuin:damaged-after-read'
+    expect(await store.get(did, { refuseUnreadable: true })).toBeUndefined()
+    await insertUnstamped(did, { damaged: true })
+    let called = false
+    await expect(
+      store.merge({
+        did,
+        refuseUnreadable: true,
+        update: async () => {
+          called = true
+          return { chain: [], events: [] }
+        },
+      }),
+    ).rejects.toBeInstanceOf(UnreadableControllerLogError)
+    expect(called).toBe(false)
   })
 
   test('resolve rejects an unknown DID', async () => {
