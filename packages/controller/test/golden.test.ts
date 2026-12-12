@@ -21,6 +21,7 @@ import {
   signEvent,
 } from '../src/events.js'
 import { type FoldResult, foldLog, type KeyState } from '../src/fold.js'
+import { ControllerFoldScope } from '../src/fold-scope.js'
 import { authoritativeLogWithin, createMemoryLogStore } from '../src/history.js'
 import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
@@ -120,10 +121,15 @@ function foldOf(result: FoldResult): Json {
 
 async function foldCase(name: string, did: string, log: ControllerLog): Promise<GoldenCase> {
   const input = json({ did, log })
+  const expected = await foldLog({ did: input.did, input: input.log })
+  const foldScope = new ControllerFoldScope()
+  const params = { did: input.did, input: input.log, foldScope }
+  expect(await foldLog(params)).toEqual(expected)
+  expect(await foldLog(params)).toEqual(expected)
   return {
     name,
     input: { kind: 'fold', ...input },
-    expected: foldOf(await foldLog({ did: input.did, input: input.log })),
+    expected: foldOf(expected),
   }
 }
 

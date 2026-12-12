@@ -1,12 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
 use crate::canonical::{digest_of, is_canonicalizable};
 use crate::epoch::{EpochLimits, fold_epoch_detailed};
-use crate::events::{
-    MemberEntry, key_list, key_target, verify_inception, verify_reset, verify_rotate,
-};
+use crate::events::{MemberEntry, key_list, verify_inception, verify_reset, verify_rotate};
 use crate::js::{is_safe_integer, js_string, prop, prop_is, strict_eq_number, to_number};
 use crate::limits::MAX_LOG_EVENTS;
 use crate::log::{ControllerLog, LOG_TOO_LARGE, MALFORMED_LOG, snapshot_entries};
@@ -14,6 +12,20 @@ use crate::members::{
     ROTATE_NEEDS_SNAPSHOT, RootKeySet, WireSnapshot, denial_targets_member, validate_snapshot,
 };
 use crate::ordered::{OrderedMap, OrderedSet};
+
+#[cfg(not(test))]
+use crate::events::key_target;
+
+#[cfg(test)]
+thread_local! {
+    static TARGET_WORK: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+fn key_target(key: &str) -> String {
+    TARGET_WORK.with_borrow_mut(|work| work.push(key.to_owned()));
+    crate::events::key_target(key)
+}
 
 pub const RESET_HAS_TOMBSTONES: &str = "reset must not carry removed incarnations";
 pub const TOO_MANY_UNKNOWN_EVENTS: &str = "too many unknown events";
@@ -107,6 +119,18 @@ fn nullish(value: Option<&Value>) -> bool {
     matches!(value, None | Some(Value::Null))
 }
 
+#[derive(Default)]
+struct KeyTargets(HashMap<String, String>);
+
+impl KeyTargets {
+    fn target(&mut self, key: &str) -> String {
+        self.0
+            .entry(key.to_owned())
+            .or_insert_with(|| key_target(key))
+            .clone()
+    }
+}
+
 enum Step {
     State(KeyState),
     Skipped(KeyState),
@@ -118,6 +142,7 @@ fn step_event(
     signed: &Value,
     prior: &KeyState,
     chain: &[KeyState],
+    targets: &mut KeyTargets,
 ) -> Result<Step, String> {
     if !is_signed_event_shape(signed) {
         return Err(MALFORMED_EVENT.into());
@@ -125,14 +150,12 @@ fn step_event(
     let Some(event) = prop(signed, "event") else {
         return Err(MALFORMED_EVENT.into());
     };
-    let sigs = sigs_of(signed);
-
     if !prop_is(event, "i", did) {
         return Err("event names a different controller".into());
     }
 
     if prop_is(event, "t", "rot") {
-        return rotate(did, inception, signed, event, sigs, prior, chain).map(Step::State);
+        return rotate(did, inception, signed, prior, chain, targets).map(Step::State);
     }
 
     if !prop_is(event, "p", &prior.digest) {
@@ -159,11 +182,12 @@ fn rotate(
     did: &str,
     inception: &Value,
     signed: &Value,
-    event: &Value,
-    sigs: &[Value],
     prior: &KeyState,
     chain: &[KeyState],
+    targets: &mut KeyTargets,
 ) -> Result<KeyState, String> {
+    let event = prop(signed, "event").ok_or(MALFORMED_EVENT)?;
+    let sigs = sigs_of(signed);
     let g = prop(event, "g");
     let is_reset = to_number(g) > prior.generation;
 
@@ -235,8 +259,10 @@ fn rotate(
     let tombstones: HashSet<String> = if is_reset {
         HashSet::new()
     } else {
-        let generation_targets: HashSet<String> =
-            generation_keys.iter().map(|key| key_target(key)).collect();
+        let generation_targets: HashSet<String> = generation_keys
+            .iter()
+            .map(|key| targets.target(key))
+            .collect();
         prior
             .deny
             .iter()
@@ -252,19 +278,17 @@ fn rotate(
     let snapshot = validate_snapshot(&wire, &root, &tombstones).map_err(str::to_owned)?;
 
     let deny: OrderedSet = snapshot.deny.iter().cloned().collect();
-    let mut established = prior.clone();
-    established.keys = keys.clone();
-    established.agreement = agreement.clone();
-    established.next = next.clone();
-    if let Some(target) = snapshot
-        .deny
-        .iter()
-        .find(|target| crate::members::names_current_root(target, &established))
-    {
+    if let Some(target) = snapshot.deny.iter().find(|target| {
+        keys.iter()
+            .chain(&agreement)
+            .any(|key| targets.target(key) == **target)
+            || next.iter().any(|digest| format!("#{digest}") == **target)
+            || format!("#{}", prior.recovery) == **target
+    }) {
         let key = keys
             .iter()
             .chain(&agreement)
-            .find(|key| key_target(key) == **target)
+            .find(|key| targets.target(key) == **target)
             .unwrap_or(target);
         return Err(format!("rotate establishes a denied key: {key}"));
     }
@@ -376,9 +400,10 @@ pub(crate) fn fold_chain(did: &str, events: &[Value]) -> Result<Vec<KeyState>, F
     let mut states = vec![first];
     let mut understood = 1usize;
     let mut skipped = 0usize;
+    let mut targets = KeyTargets::default();
     for (i, signed) in events.iter().enumerate().skip(1) {
         let prior = &states[i - 1];
-        match step_event(did, &inception, signed, prior, &states) {
+        match step_event(did, &inception, signed, prior, &states, &mut targets) {
             Err(reason) => return Err(FoldFailure::new(reason, i as i64)),
             Ok(Step::Skipped(state)) => {
                 skipped += 1;
@@ -426,4 +451,47 @@ pub fn fold_controller_log(did: &str, log: &ControllerLog) -> FoldOutcome {
 
 pub fn key_state_at(outcome: &FoldOutcome, position: usize) -> Option<&KeyState> {
     outcome.as_ref().ok()?.states.get(position)
+}
+
+#[cfg(test)]
+mod work_tests {
+    use super::*;
+
+    #[test]
+    fn target_work_is_linear_for_golden_rotation_histories() {
+        let vectors: Value = serde_json::from_str(crate::golden::CONTROLLER_VECTORS).unwrap();
+        let mut checked_empty = 0;
+        let mut checked_denied = 0;
+        for case in vectors["cases"].as_array().unwrap() {
+            let input = &case["input"];
+            let Some(chain) = input["log"]["chain"].as_array() else {
+                continue;
+            };
+            if chain.len() < 3 {
+                continue;
+            }
+            let Some(did) = input["did"].as_str() else {
+                continue;
+            };
+            TARGET_WORK.with_borrow_mut(Vec::clear);
+            if fold_chain(did, chain).is_err() {
+                continue;
+            }
+            TARGET_WORK.with_borrow(|work| {
+                let distinct: HashSet<_> = work.iter().collect();
+                assert_eq!(work.len(), distinct.len(), "{}", case["name"]);
+            });
+            if chain.iter().any(|signed| {
+                signed["event"]["d"]
+                    .as_array()
+                    .is_some_and(|deny| !deny.is_empty())
+            }) {
+                checked_denied += 1;
+            } else {
+                checked_empty += 1;
+            }
+        }
+        assert!(checked_empty > 0);
+        assert!(checked_denied > 0);
+    }
 }

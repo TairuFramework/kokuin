@@ -1,10 +1,9 @@
-import type { CryptoOptions } from '@kokuin/token'
-
 import { digestOf } from './canonical.js'
 import { cloneData } from './clone-data.js'
 import { type EpochEvent, isEpochEventShape, verifyEpochSignature } from './epoch-events.js'
 import type { MemberEntry, SignedEvent } from './events.js'
 import type { KeyState, MemberState } from './fold.js'
+import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_EPOCH_EVENTS, MAX_FAILED_SIGNATURES } from './limits.js'
 import { snapshotEntries } from './log-snapshot.js'
 import {
@@ -23,7 +22,7 @@ type EvaluateParams = {
   roots: RootKeySet
   matches: DenialMatcher
   budget: SignatureBudget
-} & CryptoOptions
+} & ControllerFoldOptions
 
 export const ADD_NOT_ROOT = 'only root may add a member'
 
@@ -59,7 +58,7 @@ export type EpochLimits = { MAX_EPOCH_EVENTS: number }
 
 export const DEFAULT_EPOCH_LIMITS: EpochLimits = { MAX_EPOCH_EVENTS }
 
-export type FoldEpochParams = CryptoOptions & {
+export type FoldEpochParams = ControllerFoldOptions & {
   did: string
   chainStates: Array<KeyState>
   events: Array<unknown>
@@ -268,6 +267,7 @@ function insertSorted(sorted: Array<string>, digest: string): void {
 export async function foldEpochDetailed(
   params: FoldEpochParams,
 ): Promise<FoldEpochDetail | FoldEpochRefusal> {
+  if (params.foldScope != null) return params.foldScope.epoch(params)
   const { did } = params
   const chainStates = cloneData(params.chainStates)
   const events = snapshotEntries(params.events)

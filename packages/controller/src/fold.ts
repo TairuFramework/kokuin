@@ -1,5 +1,3 @@
-import type { CryptoOptions } from '@kokuin/token'
-
 import { digestOf, isCanonicalizable } from './canonical.js'
 import { foldEpoch } from './epoch.js'
 import {
@@ -13,15 +11,11 @@ import {
   verifyReset,
   verifyRotate,
 } from './events.js'
+import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log.js'
 import { snapshotLog } from './log-snapshot.js'
-import {
-  denialTargetsMember,
-  namesCurrentRoot,
-  ROTATE_NEEDS_SNAPSHOT,
-  validateSnapshot,
-} from './members.js'
+import { denialTargetsMember, ROTATE_NEEDS_SNAPSHOT, validateSnapshot } from './members.js'
 
 type StepEventParams = {
   did: string
@@ -29,7 +23,8 @@ type StepEventParams = {
   signed: SignedEvent
   prior: KeyState
   chain: ReadonlyArray<KeyState>
-} & CryptoOptions
+  target: (key: string) => string
+} & ControllerFoldOptions
 
 export const RESET_HAS_TOMBSTONES = 'reset must not carry removed incarnations'
 
@@ -108,6 +103,7 @@ async function stepEvent({
   signed,
   prior,
   chain,
+  target,
   ...options
 }: StepEventParams): Promise<StepOutcome> {
   if (!isSignedEventShape(signed)) {
@@ -174,7 +170,7 @@ async function stepEvent({
     }
     const tombstones = new Set<string>()
     if (!isReset) {
-      const generationTargets = new Set([...generationKeys].map(keyTarget))
+      const generationTargets = new Set([...generationKeys].map(target))
       for (const entry of prior.deny) {
         if (generationTargets.has(entry)) tombstones.add(entry)
       }
@@ -191,19 +187,16 @@ async function stepEvent({
     }
 
     const denyAfter = new Set(snapshot.deny)
-    const established = {
-      ...prior,
-      keys: rot.event.k,
-      agreement: rot.event.ka,
-      next: rot.event.n,
-    }
-    const establishedButDenied = snapshot.deny.find((target) =>
-      namesCurrentRoot(target, established),
+    const establishedButDenied = snapshot.deny.find(
+      (entry) =>
+        [...rot.event.k, ...rot.event.ka].some((key) => target(key) === entry) ||
+        rot.event.n.some((digest) => `#${digest}` === entry) ||
+        `#${prior.recovery}` === entry,
     )
     if (establishedButDenied != null) {
       return {
         status: 'fail',
-        reason: `rotate establishes a denied key: ${[...rot.event.k, ...rot.event.ka].find((key) => keyTarget(key) === establishedButDenied) ?? establishedButDenied}`,
+        reason: `rotate establishes a denied key: ${[...rot.event.k, ...rot.event.ka].find((key) => target(key) === establishedButDenied) ?? establishedButDenied}`,
       }
     }
 
@@ -296,7 +289,7 @@ type FoldInit =
 async function initFold(
   did: string,
   events: Array<SignedEvent>,
-  options: CryptoOptions = {},
+  options: ControllerFoldOptions = {},
 ): Promise<FoldInit> {
   if (!Array.isArray(events)) {
     return { ok: false, result: fail(MALFORMED_LOG, 0) }
@@ -345,7 +338,7 @@ async function initFold(
 async function foldChain(
   did: string,
   events: Array<SignedEvent>,
-  options: CryptoOptions = {},
+  options: ControllerFoldOptions = {},
 ): Promise<{ ok: true; states: Array<KeyState> } | { ok: false; result: FoldResult }> {
   const init = await initFold(did, events, options)
   if (!init.ok) {
@@ -353,6 +346,15 @@ async function foldChain(
   }
   const { inception, states } = init
   const budget = skipBudget()
+  const targets = new Map<string, string>()
+  const target = (key: string): string => {
+    let value = targets.get(key)
+    if (value === undefined) {
+      value = keyTarget(key)
+      targets.set(key, value)
+    }
+    return value
+  }
 
   for (let i = 1; i < events.length; i++) {
     const prior = states[i - 1]
@@ -366,6 +368,7 @@ async function foldChain(
       signed: events[i] as SignedEvent,
       prior,
       chain: states,
+      target,
     })
     if (outcome.status === 'fail') {
       return { ok: false, result: fail(outcome.reason, i) }
@@ -383,15 +386,21 @@ async function foldChain(
   return { ok: true, states }
 }
 
-export type FoldLogParams = { did: string; input: ControllerLog } & CryptoOptions
+export type FoldLogParams = { did: string; input: ControllerLog } & ControllerFoldOptions
 
-export async function foldLog({ input, did, ...options }: FoldLogParams): Promise<FoldResult> {
+export async function foldLog({
+  input,
+  did,
+  foldScope,
+  ...options
+}: FoldLogParams): Promise<FoldResult> {
   if (!isControllerLog(input)) {
     return fail(MALFORMED_LOG, 0)
   }
   if (input.events.length > MAX_LOG_EVENTS) {
     return fail(LOG_TOO_LARGE, -1)
   }
+  if (foldScope != null) return foldScope.fold({ input, did, ...options })
   const log = snapshotLog(input)
   const chain = await foldChain(did, log.chain, options)
   if (!chain.ok) {

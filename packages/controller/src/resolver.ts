@@ -1,9 +1,10 @@
 import { nobleCrypto } from '@kokuin/crypto'
-import type { CryptoOptions, DIDMethodResolver } from '@kokuin/token'
+import type { DIDMethodResolver } from '@kokuin/token'
 
 import type { EpochLimits } from './epoch.js'
 import { DID_PREFIX } from './events.js'
 import { memoizedAuthoritativeLog } from './fold-memo.js'
+import type { ControllerFoldOptions } from './fold-scope.js'
 import type { LogStore } from './history.js'
 import {
   type ControllerLog,
@@ -15,7 +16,7 @@ import { type ControllerMethodResolver, type FoldedView, resolverOver } from './
 
 const CONTEXT = 'Controller resolver'
 
-export type ControllerResolverOptions = CryptoOptions & {
+export type ControllerResolverOptions = ControllerFoldOptions & {
   loadLog(did: string): Promise<ControllerLog | DigestedControllerLog | undefined>
   history?: LogStore
 }
@@ -36,7 +37,7 @@ export function createControllerResolverWithin(
   options: ControllerResolverOptions,
   limits?: Partial<EpochLimits>,
 ): ControllerResolverWithMembers {
-  const { loadLog, history, crypto = nobleCrypto } = options
+  const { loadLog, history, crypto = nobleCrypto, foldScope } = options
   const inFlight = new Map<string, Promise<FoldedView>>()
 
   async function computeView(did: string): Promise<FoldedView> {
@@ -51,7 +52,15 @@ export function createControllerResolverWithin(
     if (history == null) {
       return (
         await memoizedAuthoritativeLog(
-          { did, loaded: log, loadedDigest: digest, seen: undefined, context: CONTEXT, crypto },
+          {
+            did,
+            loaded: log,
+            loadedDigest: digest,
+            seen: undefined,
+            context: CONTEXT,
+            crypto,
+            foldScope,
+          },
           limits,
         )
       ).result
@@ -61,7 +70,7 @@ export function createControllerResolverWithin(
       did,
       update: async (seen) => {
         const settled = await memoizedAuthoritativeLog(
-          { did, loaded: log, loadedDigest: digest, seen, context: CONTEXT, crypto },
+          { did, loaded: log, loadedDigest: digest, seen, context: CONTEXT, crypto, foldScope },
           limits,
         )
         view = settled.result

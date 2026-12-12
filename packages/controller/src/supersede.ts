@@ -1,8 +1,7 @@
-import type { CryptoOptions } from '@kokuin/token'
-
 import { digestOf } from './canonical.js'
 import type { SignedEvent } from './events.js'
 import { type FoldResult, foldLog, type KeyState } from './fold.js'
+import type { ControllerFoldOptions } from './fold-scope.js'
 import { snapshotLog, unchangedEntries } from './log-snapshot.js'
 
 function required<TValue>(items: ReadonlyArray<TValue>, index: number, what: string): TValue {
@@ -122,7 +121,7 @@ function resolveContenders(contenders: Array<FoldedBranch>): Resolution {
 export type ResolveBranchesParams = {
   did: string
   chains: Array<Array<SignedEvent>>
-} & CryptoOptions
+} & ControllerFoldOptions
 
 export async function resolveBranches({
   chains,

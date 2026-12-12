@@ -1,10 +1,9 @@
-import type { CryptoOptions } from '@kokuin/token'
-
 import { digestOf } from './canonical.js'
 import { DEFAULT_EPOCH_LIMITS, type EpochLimits, foldEpochDetailed } from './epoch.js'
 import { type EpochEvent, isEpochEventShape } from './epoch-events.js'
 import type { SignedEvent } from './events.js'
 import { type FoldResult, foldLog, type KeyState } from './fold.js'
+import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_EPOCH_EVENTS, MAX_EVENT_PARENTS, MAX_LOG_EVENTS } from './limits.js'
 import { snapshotLog } from './log-snapshot.js'
 import { resolveBranches } from './supersede.js'
@@ -13,24 +12,24 @@ type FoldHeldParams = {
   did: string
   log: ControllerLog
   limits?: Partial<EpochLimits>
-} & CryptoOptions
+} & ControllerFoldOptions
 type WithEpochParams = {
   did: string
   states: Array<KeyState>
   events: Array<unknown>
   limits?: Partial<EpochLimits>
   trusted?: Array<unknown>
-} & CryptoOptions
+} & ControllerFoldOptions
 type SettledChainParams = {
   did: string
   a: Array<SignedEvent>
   b: Array<SignedEvent>
-} & CryptoOptions
+} & ControllerFoldOptions
 export type MergeLogsParams = {
   did: string
   left: ControllerLog
   right: ControllerLog
-} & CryptoOptions
+} & ControllerFoldOptions
 
 export type ControllerLog = { chain: Array<SignedEvent>; events: Array<SignedEvent<EpochEvent>> }
 
@@ -132,7 +131,7 @@ export async function withEpoch({
   }
 }
 
-export type EpochHeadsParams = { did: string; log: ControllerLog } & CryptoOptions
+export type EpochHeadsParams = { did: string; log: ControllerLog } & ControllerFoldOptions
 
 export async function epochHeads({
   log,
@@ -257,7 +256,7 @@ export async function mergeLogs({
   return { chain, events }
 }
 
-export type PruneLogParams = { did: string; input: ControllerLog } & CryptoOptions
+export type PruneLogParams = { did: string; input: ControllerLog } & ControllerFoldOptions
 
 export async function pruneLog({ input, did, ...options }: PruneLogParams): Promise<ControllerLog> {
   const log = snapshotLog(input)

@@ -1,25 +1,25 @@
-import type { CryptoOptions } from '@kokuin/token'
 import { normalizeDID } from '@kokuin/token'
 
 import { createRotate, type SignedEvent } from './events.js'
 import { type FoldResult, foldLog, snapshotOf } from './fold.js'
+import type { ControllerFoldOptions } from './fold-scope.js'
 import { snapshotLog } from './log-snapshot.js'
 
 export type DeviceRevokeIndicesParams = {
   did: string
   chain: Array<SignedEvent>
   subject: string
-} & CryptoOptions
+} & ControllerFoldOptions
 export type DeviceRevokeIndexParams = {
   did: string
   chain: Array<SignedEvent>
   subject: string
-} & CryptoOptions
+} & ControllerFoldOptions
 
 async function foldDeviceChain(
   did: string,
   input: Array<SignedEvent>,
-  options: CryptoOptions = {},
+  options: ControllerFoldOptions = {},
 ): Promise<FoldResult> {
   const chain = snapshotLog({ chain: input, events: [] }).chain
   const folded = await foldLog({ ...options, did, input: { chain, events: [] } })
@@ -71,7 +71,7 @@ export async function deviceRevokeIndex({
   return (await deviceRevokeIndices({ ...options, did, chain, subject }))[0]
 }
 
-export type CreateDeviceRevokeParams = CryptoOptions & {
+export type CreateDeviceRevokeParams = ControllerFoldOptions & {
   seed: Uint8Array
   profile: number
   did: string
@@ -86,9 +86,10 @@ export async function createDeviceRevoke({
   chain,
   subject,
   crypto,
+  foldScope,
 }: CreateDeviceRevokeParams): Promise<SignedEvent> {
   chain = snapshotLog({ chain, events: [] }).chain
-  const folded = await foldDeviceChain(did, chain, { crypto })
+  const folded = await foldDeviceChain(did, chain, { crypto, foldScope })
   if (!folded.ok) throw new Error(folded.reason)
   const head = folded.head
   if (deniesSubject(head.deny, subject))
