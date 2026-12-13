@@ -22,7 +22,10 @@ test('regenerates byte-stable golden JSON matching repository Biome formatting',
   vi.stubEnv('UPDATE_GOLDEN', '1')
   checkGolden(path, cases)
   const content = readFileSync(path, 'utf8')
-  const biome = createRequire(import.meta.url).resolve('@biomejs/biome/bin/biome')
+  const require = createRequire(new URL('../../../package.json', import.meta.url))
+  const biome = createRequire(require.resolve('@kigu/dev/biome.json')).resolve(
+    '@biomejs/biome/bin/biome',
+  )
   const formatted = execFileSync(process.execPath, [biome, 'format', '--stdin-file-path', path], {
     cwd: fileURLToPath(new URL('../../../', import.meta.url)),
     input: content,

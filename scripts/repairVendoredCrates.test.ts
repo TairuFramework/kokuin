@@ -127,6 +127,28 @@ describe.each([...new Set([process.platform, 'win32'])])(
       return { name, directory }
     }
 
+    it('repairs a linked crate when copy rejects links as non-directories', () => {
+      fixture()
+      const before = readFileSync(join(target, '.cargo-checksum.json'))
+      vi.spyOn(fs, 'cpSync').mockImplementation((source, destination, options) => {
+        if (!actualFS.lstatSync(source).isDirectory()) {
+          throw new Error(`Cannot overwrite directory ${destination} with non-directory ${source}`)
+        }
+        actualFS.cpSync(source, destination, options)
+      })
+
+      expect(repairVendoredCrates(root)).toEqual([crateName])
+      expect(readFileSync(join(entry, 'README.md'), 'utf8')).toBe('survivor')
+      const checksum = JSON.parse(readFileSync(join(entry, '.cargo-checksum.json'), 'utf8'))
+      expect(checksum.files['README.md']).toBe(hash('survivor'))
+      expect(Object.keys(checksum.files)).not.toContain('Readme.md')
+      expect(readFileSync(join(target, '.cargo-checksum.json'))).toEqual(before)
+      expect(readdirSync(crates).sort()).toEqual([
+        `.${crateName}.repaired-${hash(readFileSync(join(entry, '.cargo-checksum.json'), 'utf8')).slice(0, 16)}`,
+        crateName,
+      ])
+    })
+
     it('reuses an existing content-addressed copy without changing it', () => {
       fixture()
       const { name, directory } = publishedCopy()

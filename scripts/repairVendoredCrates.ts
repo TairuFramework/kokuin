@@ -7,9 +7,11 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { join, posix } from 'node:path'
@@ -73,10 +75,11 @@ export function repairVendoredCrates(root: string): Array<string> {
     const prefix = `.${name}.repair-`
     const temporary = mkdtempSync(join(crates, prefix))
     const temporaryLink = `${temporary}.link`
+    const previousLink = join(temporary, 'previous')
     try {
       const content = `${JSON.stringify(checksum)}\n`
       if (lstatSync(entry).isSymbolicLink()) {
-        cpSync(entry, temporary, { recursive: true, dereference: true })
+        cpSync(realpathSync(entry), temporary, { recursive: true, dereference: true })
         writeFileSync(join(temporary, '.cargo-checksum.json'), content)
         const digest = createHash('sha256').update(content).digest('hex').slice(0, 16)
         const publishedName = `.${name}.repaired-${digest}`
@@ -101,7 +104,6 @@ export function repairVendoredCrates(root: string): Array<string> {
         )
         if (process.platform === 'win32') {
           mkdirSync(temporary, { recursive: true })
-          const previousLink = join(temporary, 'previous')
           renameSync(entry, previousLink)
           try {
             renameSync(temporaryLink, entry)
@@ -118,7 +120,10 @@ export function repairVendoredCrates(root: string): Array<string> {
         renameSync(stagedChecksum, checksumPath)
       }
     } finally {
-      rmSync(temporaryLink, { force: true })
+      if (existsSync(temporaryLink)) unlinkSync(temporaryLink)
+      if (existsSync(previousLink) && lstatSync(previousLink).isSymbolicLink()) {
+        unlinkSync(previousLink)
+      }
       rmSync(temporary, { recursive: true, force: true })
     }
     repaired.push(name)

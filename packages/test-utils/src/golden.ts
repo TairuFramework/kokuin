@@ -8,7 +8,10 @@ import { fileURLToPath } from 'node:url'
 export type GoldenCase = { name: string; input: unknown; expected: unknown }
 
 export function writeGoldenJSON(path: string | URL, value: unknown): void {
-  const biome = createRequire(import.meta.url).resolve('@biomejs/biome/bin/biome')
+  const require = createRequire(new URL('../../../package.json', import.meta.url))
+  const biome = createRequire(require.resolve('@kigu/dev/biome.json')).resolve(
+    '@biomejs/biome/bin/biome',
+  )
   const filename = typeof path === 'string' ? path : fileURLToPath(path)
   const content = execFileSync(process.execPath, [biome, 'format', '--stdin-file-path', filename], {
     cwd: fileURLToPath(new URL('../../../', import.meta.url)),
