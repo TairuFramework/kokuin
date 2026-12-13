@@ -26,6 +26,12 @@ import {
   MEMBER_PIN_ALGORITHMS,
 } from './policy.js'
 
+type TargetFromKidParams = { did: string; kid: string | undefined }
+
+type HeadSigningKeyParams = { did: string; head: KeyState; kid?: string }
+
+type HistoricSigningKeyParams = { did: string; view: FoldedView; kid?: string }
+
 export const DID_METHOD = DID_PREFIX.slice('did:'.length, -1)
 
 export type FoldedView = { states: Array<KeyState>; head: KeyState }
@@ -36,7 +42,7 @@ export const MEMBER_NOT_EFFECTIVE = 'not an effective management member'
 
 export const MEMBER_NOT_HISTORIC = 'not a historic management member'
 
-function targetFromKid(did: string, kid: string | undefined): string | null {
+function targetFromKid({ did, kid }: TargetFromKidParams): string | null {
   if (kid == null) {
     return null
   }
@@ -48,8 +54,8 @@ function targetFromKid(did: string, kid: string | undefined): string | null {
   return kid
 }
 
-function headSigningKey(did: string, head: KeyState, kid?: string): string {
-  const key = targetFromKid(did, kid)
+function headSigningKey({ did, head, kid }: HeadSigningKeyParams): string {
+  const key = targetFromKid({ did, kid })
   if (key == null) {
     throw new IssuerKeyNotFoundError({ message: `Controller ${did} requires kid` })
   }
@@ -62,8 +68,12 @@ function headSigningKey(did: string, head: KeyState, kid?: string): string {
   return selected
 }
 
-function historicSigningKey(did: string, { states, head }: FoldedView, kid?: string): string {
-  const key = targetFromKid(did, kid)
+function historicSigningKey({
+  did,
+  view: { states, head },
+  kid,
+}: HistoricSigningKeyParams): string {
+  const key = targetFromKid({ did, kid })
   if (key == null) {
     throw new IssuerKeyNotFoundError({ message: `Controller ${did} requires kid` })
   }
@@ -102,8 +112,8 @@ export function signingKeyFrom({
     throw new Error(`Controller ${did} has no signing key`)
   }
   const selected = historic
-    ? historicSigningKey(did, view, header.kid)
-    : headSigningKey(did, head, header.kid)
+    ? historicSigningKey({ did, view, kid: header.kid })
+    : headSigningKey({ did, head, kid: header.kid })
   if (head.deny.has(keyTarget(selected))) {
     throw new IssuerKeyNotFoundError({
       message: `Controller ${did} ${KEY_REVOKED}: ${keyTarget(selected)}`,

@@ -8,11 +8,11 @@ import { MAX_EPOCH_EVENTS, MAX_FAILED_SIGNATURES } from './limits.js'
 import { MALFORMED_LOG } from './log.js'
 import { snapshotEntries } from './log-snapshot.js'
 import {
-  createDenialMatcher,
   createKeyTarget,
   type DenialMatcher,
   isRootKey,
   memberCarriesKey,
+  memberMatching,
   namesRoot,
   type RootKeySet,
 } from './members.js'
@@ -269,10 +269,21 @@ function insertSorted(sorted: Array<string>, digest: string): void {
   sorted.splice(lo, 0, digest)
 }
 
+type FoldEpochWithTargetParams = {
+  params: FoldEpochParams
+  target: (key: string) => string
+}
+
 export async function foldEpochDetailed(
   params: FoldEpochParams,
-  target = createKeyTarget(),
 ): Promise<FoldEpochDetail | FoldEpochRefusal> {
+  return foldEpochWithTarget({ params, target: createKeyTarget() })
+}
+
+async function foldEpochWithTarget({
+  params,
+  target,
+}: FoldEpochWithTargetParams): Promise<FoldEpochDetail | FoldEpochRefusal> {
   if (
     !params.events.every(hasOnlyWireFields) ||
     (params.trusted !== undefined && !params.trusted.every(hasOnlyWireFields))
@@ -298,7 +309,7 @@ export async function foldEpochDetailed(
     for (const commitment of state.next) commitments.add(commitment)
   }
   const roots: RootKeySet = { keys: rootKeys, commitments, recovery: anchor.recovery }
-  const matches = createDenialMatcher(target)
+  const matches = memberMatching.withTarget({ target })
 
   const candidates = new Map<string, Candidate>()
   const otherEpochs = new Set<string>()
@@ -475,10 +486,18 @@ export async function foldEpochDetailed(
 
 export async function foldEpoch(
   params: FoldEpochParams,
-  target = createKeyTarget(),
 ): Promise<FoldEpochResult | FoldEpochRefusal> {
-  const detail = await foldEpochDetailed(params, target)
+  return foldEpochResultWithTarget({ params, target: createKeyTarget() })
+}
+
+async function foldEpochResultWithTarget({
+  params,
+  target,
+}: FoldEpochWithTargetParams): Promise<FoldEpochResult | FoldEpochRefusal> {
+  const detail = await foldEpochWithTarget({ params, target })
   if (!detail.ok) return detail
   const { reasons: _reasons, authentic: _authentic, ...result } = detail
   return result
 }
+
+export const epochFolding = { detailed: foldEpochWithTarget, result: foldEpochResultWithTarget }

@@ -10,6 +10,11 @@ import {
 import { type ControllerLog, isControllerLog } from './log.js'
 import { snapshotLog } from './log-snapshot.js'
 
+type MemoizedAuthoritativeLogWithinParams = {
+  params: MemoizedAuthoritativeLogParams
+  limits?: Partial<EpochLimits>
+}
+
 export const FOLD_MEMO_SIZE = 256
 
 type MemoEntry = { log: ControllerLog; unchanged: boolean; result: AuthoritativeLog['result'] }
@@ -67,10 +72,10 @@ function memoKey({ params, loadedDigest, limits }: MemoKeyParams): string | unde
   }
 }
 
-export async function memoizedAuthoritativeLog(
-  { loadedDigest, ...input }: MemoizedAuthoritativeLogParams,
-  limits?: Partial<EpochLimits>,
-): Promise<AuthoritativeLog> {
+export async function memoizedAuthoritativeLog({
+  params: { loadedDigest, ...input },
+  limits,
+}: MemoizedAuthoritativeLogWithinParams): Promise<AuthoritativeLog> {
   const owned =
     loadedDigest === undefined ? { ...input, loaded: snapshotLog(input.loaded) } : undefined
   const key =
@@ -93,7 +98,7 @@ export async function memoizedAuthoritativeLog(
         'a DigestedControllerLog must carry digestOf(log) over that exact log',
     )
   }
-  const settled = await authoritativeLogWithin(params, limits)
+  const settled = await authoritativeLogWithin({ params, limits })
   if (key === undefined) {
     return settled
   }

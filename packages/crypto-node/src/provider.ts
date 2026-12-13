@@ -14,6 +14,8 @@ import {
   signatureAlgorithms,
 } from '@kokuin/crypto'
 
+type SignParams = { alg: SignatureAlgorithmName; seed: Uint8Array; message: Uint8Array }
+
 type VerifyOneParams = {
   alg: SignatureAlgorithmName
   signature: Uint8Array
@@ -30,11 +32,7 @@ const SPKI_P256_PREFIX = Uint8Array.from([
 ])
 const P256_HALF_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n >> 1n
 
-async function sign(
-  alg: SignatureAlgorithmName,
-  seed: Uint8Array,
-  message: Uint8Array,
-): Promise<Uint8Array> {
+async function sign({ alg, seed, message }: SignParams): Promise<Uint8Array> {
   const descriptor = signatureAlgorithms.get(alg)
   if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
   assertUnsharedBytes(seed)
@@ -111,11 +109,13 @@ function verifyOne({ alg, signature, message, publicKey }: VerifyOneParams): Pro
 
 export const nodeCrypto: CryptoProvider = {
   async sign({ alg, privateKey: seed, message }) {
-    return sign(alg, seed, message)
+    return sign({ alg, seed, message })
   },
   async signBatch({ alg, items }) {
     if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
-    return Promise.all(items.map((item) => sign(alg, item.privateKey, item.message)))
+    return Promise.all(
+      items.map((item) => sign({ alg, seed: item.privateKey, message: item.message })),
+    )
   },
   async verify({ alg, signature, message, publicKey }: VerifyItem) {
     return await verifyOne({

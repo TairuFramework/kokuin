@@ -14,6 +14,8 @@ import {
   type NapiLoadFailure,
 } from './binding.js'
 
+type AssertSigningParams = { alg: SignatureAlgorithmName; seed: Uint8Array; message: Uint8Array }
+
 type AssertVerifyingParams = {
   alg: SignatureAlgorithmName
   signature: Uint8Array
@@ -30,11 +32,7 @@ export type NapiCryptoOptions = {
   binding?: NapiBinding | null
 }
 
-function assertSigning(
-  alg: SignatureAlgorithmName,
-  seed: Uint8Array,
-  message: Uint8Array,
-): SignatureAlgorithmDescriptor {
+function assertSigning({ alg, seed, message }: AssertSigningParams): SignatureAlgorithmDescriptor {
   const descriptor = signatureAlgorithms.get(alg)
   if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
   assertUnsharedBytes(seed)
@@ -72,7 +70,7 @@ function assertResultCount<TResult>(results: Array<TResult>, count: number): Arr
 function napiProvider(binding: NapiBinding): CryptoProvider {
   return {
     async sign({ alg, privateKey: seed, message }) {
-      const descriptor = assertSigning(alg, seed, message)
+      const descriptor = assertSigning({ alg, seed, message })
       return binding.sign({
         algorithm: descriptor.abiID,
         privateKey: seed,
@@ -82,7 +80,7 @@ function napiProvider(binding: NapiBinding): CryptoProvider {
     async signBatch({ alg, items }) {
       const descriptor = signatureAlgorithms.get(alg)
       if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
-      for (const item of items) assertSigning(alg, item.privateKey, item.message)
+      for (const item of items) assertSigning({ alg, seed: item.privateKey, message: item.message })
       if (items.length === 0) return []
       if (items.length <= SIGN_SYNC_BATCH_ITEMS) {
         return items.map((item) =>

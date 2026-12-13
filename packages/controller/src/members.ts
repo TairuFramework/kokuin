@@ -78,7 +78,15 @@ function targets({
 
 export type DenialMatcher = (entry: string, member: MemberEntry) => boolean
 
-export function createDenialMatcher(target = createKeyTarget()): DenialMatcher {
+type CreateDenialMatcherWithTargetParams = { target: (key: string) => string }
+
+export function createDenialMatcher(): DenialMatcher {
+  return createDenialMatcherWithTarget({ target: createKeyTarget() })
+}
+
+function createDenialMatcherWithTarget({
+  target,
+}: CreateDenialMatcherWithTargetParams): DenialMatcher {
   const canonical = new Map<string, string>()
   const canonicalOnce = (did: string): string => {
     let value = canonical.get(did)
@@ -201,3 +209,5 @@ export function validateSnapshot(params: ValidateSnapshotParams): string | null 
   }
   return null
 }
+
+export const memberMatching = { withTarget: createDenialMatcherWithTarget }

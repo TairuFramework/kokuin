@@ -5,6 +5,12 @@ import { type FoldResult, foldLog, snapshotOf } from './fold.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
 import { snapshotLog } from './log-snapshot.js'
 
+type FoldDeviceChainParams = {
+  did: string
+  input: Array<SignedEvent>
+  options?: ControllerFoldOptions
+}
+
 export type DeviceRevokeIndicesParams = {
   did: string
   chain: Array<SignedEvent>
@@ -16,11 +22,11 @@ export type DeviceRevokeIndexParams = {
   subject: string
 } & ControllerFoldOptions
 
-async function foldDeviceChain(
-  did: string,
-  input: Array<SignedEvent>,
-  options: ControllerFoldOptions = {},
-): Promise<FoldResult> {
+async function foldDeviceChain({
+  did,
+  input,
+  options = {},
+}: FoldDeviceChainParams): Promise<FoldResult> {
   const chain = snapshotLog({ chain: input, events: [] }).chain
   const folded = await foldLog({ ...options, did, input: { chain, events: [] } })
   if (!folded.ok) return folded
@@ -42,7 +48,7 @@ export async function deviceRevokeIndices({
   ...options
 }: DeviceRevokeIndicesParams): Promise<Array<number>> {
   const chain = snapshotLog({ chain: suppliedChain, events: [] }).chain
-  const folded = await foldDeviceChain(did, chain, options)
+  const folded = await foldDeviceChain({ did, input: chain, options })
   if (!folded.ok) return []
   const indices: Array<number> = []
   for (let index = 1; index < chain.length; index++) {
@@ -89,7 +95,7 @@ export async function createDeviceRevoke({
   foldScope,
 }: CreateDeviceRevokeParams): Promise<SignedEvent> {
   chain = snapshotLog({ chain, events: [] }).chain
-  const folded = await foldDeviceChain(did, chain, { crypto, foldScope })
+  const folded = await foldDeviceChain({ did, input: chain, options: { crypto, foldScope } })
   if (!folded.ok) throw new Error(folded.reason)
   const head = folded.head
   if (deniesSubject(head.deny, subject))

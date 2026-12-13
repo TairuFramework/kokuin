@@ -14,6 +14,11 @@ import {
 } from './log.js'
 import { type ControllerMethodResolver, type FoldedView, resolverOver } from './state-resolver.js'
 
+type CreateControllerResolverWithinParams = {
+  options: ControllerResolverOptions
+  limits?: Partial<EpochLimits>
+}
+
 const CONTEXT = 'Controller resolver'
 
 export type ControllerResolverOptions = ControllerFoldOptions & {
@@ -30,13 +35,13 @@ export type ControllerResolverWithMembers = ControllerMethodResolver & {
 export function createControllerResolver(
   options: ControllerResolverOptions,
 ): ControllerResolverWithMembers {
-  return createControllerResolverWithin(options)
+  return createControllerResolverWithin({ options })
 }
 
-export function createControllerResolverWithin(
-  options: ControllerResolverOptions,
-  limits?: Partial<EpochLimits>,
-): ControllerResolverWithMembers {
+export function createControllerResolverWithin({
+  options,
+  limits,
+}: CreateControllerResolverWithinParams): ControllerResolverWithMembers {
   const { loadLog, history, crypto = nobleCrypto, foldScope } = options
   const inFlight = new Map<string, Promise<FoldedView>>()
 
@@ -51,8 +56,8 @@ export function createControllerResolverWithin(
     }
     if (history == null) {
       return (
-        await memoizedAuthoritativeLog(
-          {
+        await memoizedAuthoritativeLog({
+          params: {
             did,
             loaded: log,
             loadedDigest: digest,
@@ -62,17 +67,25 @@ export function createControllerResolverWithin(
             foldScope,
           },
           limits,
-        )
+        })
       ).result
     }
     let view: FoldedView | undefined
     await history.merge({
       did,
       update: async (seen) => {
-        const settled = await memoizedAuthoritativeLog(
-          { did, loaded: log, loadedDigest: digest, seen, context: CONTEXT, crypto, foldScope },
+        const settled = await memoizedAuthoritativeLog({
+          params: {
+            did,
+            loaded: log,
+            loadedDigest: digest,
+            seen,
+            context: CONTEXT,
+            crypto,
+            foldScope,
+          },
           limits,
-        )
+        })
         view = settled.result
         return settled.log
       },

@@ -20,6 +20,8 @@ import { assertTimeClaimsValid, type TimeValidationOptions } from './time.js'
 import type { DIDString, SignedToken, Token, UnsignedToken, VerifiedToken } from './types.js'
 import { getVerifier, type Verifiers } from './verifier.js'
 
+type SamePolicyParams = { known: Provenance; policy: VerificationPolicy; iss: unknown }
+
 const tokenTracer = createTracer('token')
 
 const verifiedTokens = new WeakSet<object>()
@@ -83,7 +85,7 @@ function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
   }
 }
 
-function samePolicy(known: Provenance, policy: VerificationPolicy, iss: unknown): boolean {
+function samePolicy({ known, policy, iss }: SamePolicyParams): boolean {
   const prior = known.policy
   return (
     prior.algorithms === undefined &&
@@ -383,7 +385,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     if (
       guards.isVerifiedToken(token) &&
       known !== undefined &&
-      samePolicy(known, policy, token.payload.iss) &&
+      samePolicy({ known, policy, iss: token.payload.iss }) &&
       known.signature === token.signature &&
       known.publicKey === toB64U(token.verifiedPublicKey) &&
       !(historic !== true && historicallyVerifiedTokens.has(token))

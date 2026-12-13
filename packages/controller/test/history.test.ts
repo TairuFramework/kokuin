@@ -106,7 +106,7 @@ async function underLimit({
   limits,
   ...params
 }: AuthoritativeLogParams & { limits: Partial<EpochLimits> }) {
-  return await authoritativeLogWithin(params, limits)
+  return await authoritativeLogWithin({ params, limits })
 }
 
 const digest = (signed: SignedEvent<EpochEvent>): string => digestOf(signed.event)

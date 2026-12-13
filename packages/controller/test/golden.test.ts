@@ -192,15 +192,15 @@ async function authoritativeCase(name: string, params: AuthoritativeInput): Prom
   const input = json(params)
   let expected: Json
   try {
-    const settled = await authoritativeLogWithin(
-      {
+    const settled = await authoritativeLogWithin({
+      params: {
         did: input.did,
         loaded: input.loaded as ControllerLog,
         seen: input.seen,
         context: CONTEXT,
       },
-      input.limits,
-    )
+      limits: input.limits,
+    })
     expected = { log: json(settled.log), result: foldOf(settled.result) }
   } catch (error) {
     expected = errorOf(error)
@@ -228,13 +228,13 @@ async function resolveCase(name: string, params: ResolveInput): Promise<GoldenCa
     const seen = input.seen
     await history.merge({ did: input.did, update: async () => seen })
   }
-  const resolver = createControllerResolverWithin(
-    {
+  const resolver = createControllerResolverWithin({
+    options: {
       loadLog: async (did) => input.logs[did] as ControllerLog | undefined,
       history,
     },
-    input.limits,
-  )
+    limits: input.limits,
+  })
   const { did, call } = input
   let expected: Json
   try {
@@ -307,7 +307,9 @@ type TokenInput = { token: string; logs: Record<string, unknown>; historic: bool
 async function tokenCase(name: string, params: TokenInput): Promise<GoldenCase> {
   const input = json(params)
   const resolver = createControllerResolverWithin({
-    loadLog: async (did) => input.logs[did] as ControllerLog | undefined,
+    options: {
+      loadLog: async (did) => input.logs[did] as ControllerLog | undefined,
+    },
   })
   let expected: Json
   try {

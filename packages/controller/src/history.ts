@@ -18,6 +18,17 @@ import {
 import { snapshotLog } from './log-snapshot.js'
 import { resolveBranches } from './supersede.js'
 
+type RecallParams = {
+  did: string
+  seen: ControllerLog | undefined
+  options?: ControllerFoldOptions
+}
+
+type AuthoritativeLogWithinParams = {
+  params: AuthoritativeLogParams
+  limits?: Partial<EpochLimits>
+}
+
 export { LOG_FORKED, LOG_NOT_AUTHORITATIVE }
 
 export type LogStore = {
@@ -58,11 +69,11 @@ export function createMemoryLogStore(): LogStore {
   }
 }
 
-async function recall(
-  did: string,
-  seen: ControllerLog | undefined,
-  options: ControllerFoldOptions = {},
-): Promise<{ log: ControllerLog; head: KeyState } | undefined> {
+async function recall({
+  did,
+  seen,
+  options = {},
+}: RecallParams): Promise<{ log: ControllerLog; head: KeyState } | undefined> {
   if (seen == null || !isControllerLog(seen) || seen.chain.length === 0) {
     return undefined
   }
@@ -103,13 +114,13 @@ export type AuthoritativeLogParams = ControllerFoldOptions & {
 export type AuthoritativeLog = { log: ControllerLog; result: Extract<FoldResult, { ok: true }> }
 
 export async function authoritativeLog(params: AuthoritativeLogParams): Promise<AuthoritativeLog> {
-  return await authoritativeLogWithin(params)
+  return await authoritativeLogWithin({ params })
 }
 
-export async function authoritativeLogWithin(
-  { did, loaded, seen, context, crypto, foldScope }: AuthoritativeLogParams,
-  limits?: Partial<EpochLimits>,
-): Promise<AuthoritativeLog> {
+export async function authoritativeLogWithin({
+  params: { did, loaded, seen, context, crypto, foldScope },
+  limits,
+}: AuthoritativeLogWithinParams): Promise<AuthoritativeLog> {
   const invalid = (reason: string, index: number) => {
     return new Error(`${context}: invalid log for ${did}: ${reason} at event ${index}`)
   }
@@ -138,7 +149,7 @@ export async function authoritativeLogWithin(
 
   let chain = loaded.chain
   let states = loadedChain.states
-  const memory = await recall(did, seen, { crypto, foldScope })
+  const memory = await recall({ did, seen, options: { crypto, foldScope } })
   if (memory !== undefined && !states.some((state) => state.digest === memory.head.digest)) {
     const resolved = await resolveBranches({
       did,

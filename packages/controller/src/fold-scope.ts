@@ -4,13 +4,13 @@ import { base64urlnopad } from '@scure/base'
 
 import { digestOf, isCanonicalizable } from './canonical.js'
 import {
+  epochFolding,
   type FoldEpochDetail,
   type FoldEpochParams,
   type FoldEpochRefusal,
   foldEpoch,
-  foldEpochDetailed,
 } from './epoch.js'
-import { type FoldLogParams, type FoldResult, foldLog, foldLogWithTarget } from './fold.js'
+import { type FoldLogParams, type FoldResult, foldLog, logFolding } from './fold.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import { isControllerLog, MALFORMED_LOG } from './log.js'
 import { snapshotEntries, snapshotLog } from './log-snapshot.js'
@@ -78,10 +78,10 @@ export class ControllerFoldScope {
       folded =
         prefix == null
           ? log.events.length === 0
-            ? foldLogWithTarget(
-                { did, input: log, crypto: this.#verificationCrypto(crypto) },
-                this.#target,
-              )
+            ? logFolding.withTarget({
+                params: { did, input: log, crypto: this.#verificationCrypto(crypto) },
+                target: this.#target,
+              })
             : this.#withEpoch({ did, input: log, crypto })
           : Promise.resolve(prefix)
       folds.set(key, folded)
@@ -167,7 +167,8 @@ export class ControllerFoldScope {
         tombstones: state.tombstones === undefined ? undefined : [...state.tombstones],
       })),
     }
-    if (!isCanonicalizable({ value: content })) return foldEpochDetailed(params, this.#target)
+    if (!isCanonicalizable({ value: content }))
+      return epochFolding.detailed({ params, target: this.#target })
     const key = digestOf(content)
     let epochs = this.#epochs.get(crypto)
     if (epochs == null) {
@@ -176,7 +177,7 @@ export class ControllerFoldScope {
     }
     let folded = epochs.get(key)
     if (folded == null) {
-      folded = foldEpochDetailed(params, this.#target)
+      folded = epochFolding.detailed({ params, target: this.#target })
       epochs.set(key, folded)
       folded.catch(() => epochs.delete(key))
     }

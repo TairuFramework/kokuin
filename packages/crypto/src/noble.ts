@@ -9,7 +9,9 @@ import { compositeSign, compositeVerify } from './composite.js'
 import { strictEd25519Verify } from './ed25519.js'
 import type { CryptoProvider, VerifyItem } from './types.js'
 
-function sign(alg: SignatureAlgorithmName, seed: Uint8Array, message: Uint8Array): Uint8Array {
+type SignParams = { alg: SignatureAlgorithmName; seed: Uint8Array; message: Uint8Array }
+
+function sign({ alg, seed, message }: SignParams): Uint8Array {
   const descriptor = signatureAlgorithms.get(alg)
   if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
   assertUnsharedBytes(seed)
@@ -79,11 +81,11 @@ export const nobleCrypto: CryptoProvider = {
     return xwing.decapsulate(enc, secretKey)
   },
   async sign({ alg, privateKey: seed, message }) {
-    return sign(alg, seed, message)
+    return sign({ alg, seed, message })
   },
   async signBatch({ alg, items }) {
     if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
-    return items.map((item) => sign(alg, item.privateKey, item.message))
+    return items.map((item) => sign({ alg, seed: item.privateKey, message: item.message }))
   },
   async verify({ alg, signature, message, publicKey }: VerifyItem) {
     return verify({ alg, signature, message, publicKey })

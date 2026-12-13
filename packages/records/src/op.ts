@@ -31,6 +31,12 @@ import {
   snapshotRecord,
 } from './record.js'
 
+type HasRecordOpEnvelopeParams = {
+  payload: Record<string, unknown>
+  header: Record<string, unknown>
+  opKind: string
+}
+
 export type RecordOpSigningErrorParams = { message: string }
 export type SignRecordOpParams = {
   identity: SigningIdentity
@@ -124,11 +130,7 @@ export const RECORD_OP_ALGORITHMS: ReadonlyArray<SignatureAlgorithmName> = [
   'ML-DSA-65-Ed25519',
 ]
 
-function hasRecordOpEnvelope(
-  payload: Record<string, unknown>,
-  header: Record<string, unknown>,
-  opKind: string,
-): boolean {
+function hasRecordOpEnvelope({ payload, header, opKind }: HasRecordOpEnvelopeParams): boolean {
   const { iss, kind, claim } = payload
   if (
     typeof iss !== 'string' ||
@@ -192,7 +194,7 @@ export async function signRecordOp({
   const { signed, opJWT, opHash } = await signing
   if (
     !isCanonicalCompactToken(opJWT) ||
-    !hasRecordOpEnvelope(signed.payload, signed.header, opKind) ||
+    !hasRecordOpEnvelope({ payload: signed.payload, header: signed.header, opKind }) ||
     typeof signed.payload.iss !== 'string' ||
     normalizeDID(signed.payload.iss) !== normalizeDID(identity.id) ||
     signed.payload.claim !== toB64U(bytes)
@@ -254,7 +256,8 @@ export async function verifyRecordOp({
   if (!isVerifiedToken<SignedPayload & Record<string, unknown>>(verified)) {
     return null
   }
-  if (!hasRecordOpEnvelope(verified.payload, verified.header, opKind)) return null
+  if (!hasRecordOpEnvelope({ payload: verified.payload, header: verified.header, opKind }))
+    return null
   const { iss, claim } = verified.payload
   if (typeof iss !== 'string' || typeof claim !== 'string') return null
   const decoded = decodeClaim(claim)

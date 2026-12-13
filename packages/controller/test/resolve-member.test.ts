@@ -298,13 +298,16 @@ describe('saturation', async () => {
   }
 
   test('a saturated epoch refuses every resolver member', async () => {
-    const plain = createControllerResolverWithin({ loadLog: async () => saturated }, limits)
+    const plain = createControllerResolverWithin({
+      options: { loadLog: async () => saturated },
+      limits,
+    })
     await expectEveryMemberRefused(plain)
     await expectEveryMemberRefused(plain.frozen())
-    const remembering = createControllerResolverWithin(
-      { loadLog: async () => saturated, history: createMemoryLogStore() },
+    const remembering = createControllerResolverWithin({
+      options: { loadLog: async () => saturated, history: createMemoryLogStore() },
       limits,
-    )
+    })
     await expectEveryMemberRefused(remembering)
 
     const result = await foldLog({ did, input: saturated })
@@ -315,7 +318,10 @@ describe('saturation', async () => {
   })
 
   test('CONTROL: the same log under the default threshold answers', async () => {
-    const resolver = createControllerResolverWithin({ loadLog: async () => saturated }, {})
+    const resolver = createControllerResolverWithin({
+      options: { loadLog: async () => saturated },
+      limits: {},
+    })
     await expect(
       resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
     ).resolves.toMatchObject({

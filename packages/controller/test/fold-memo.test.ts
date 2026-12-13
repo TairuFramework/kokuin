@@ -219,10 +219,10 @@ describe('the fold memo', () => {
     const log: ControllerLog = { chain, events: [revA, revB] }
     const plain = createControllerResolver({ loadLog: async () => copy(log) })
     expect((await denied(plain)).has('did:key:zB')).toBe(true)
-    const lowered = createControllerResolverWithin(
-      { loadLog: async () => copy(log) },
-      { MAX_EPOCH_EVENTS: 1 },
-    )
+    const lowered = createControllerResolverWithin({
+      options: { loadLog: async () => copy(log) },
+      limits: { MAX_EPOCH_EVENTS: 1 },
+    })
     await expect(
       lowered.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
     ).rejects.toThrow(EPOCH_SATURATED)
@@ -302,10 +302,10 @@ describe('the fold memo with a supplied digest', () => {
 
   test('a supplied digest is ignored under lowered limits', async () => {
     const digested = digestControllerLog({ chain, events: [revA, revB] })
-    const lowered = createControllerResolverWithin(
-      { loadLog: async () => digested },
-      { MAX_EPOCH_EVENTS: 1 },
-    )
+    const lowered = createControllerResolverWithin({
+      options: { loadLog: async () => digested },
+      limits: { MAX_EPOCH_EVENTS: 1 },
+    })
     await expect(
       lowered.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
     ).rejects.toThrow(EPOCH_SATURATED)
