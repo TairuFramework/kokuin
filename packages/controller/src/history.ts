@@ -39,6 +39,7 @@ export function createMemoryLogStore(): LogStore {
         const stored = logs.get(did)
         const current = isControllerLog(stored) ? stored : undefined
         const next = await update(current)
+        if (!isControllerLog(next)) throw new Error(MALFORMED_LOG)
         if (next !== current) logs.set(did, next)
         return next
       })

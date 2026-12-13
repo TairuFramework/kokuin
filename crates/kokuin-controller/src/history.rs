@@ -68,6 +68,19 @@ impl LogStore for MemoryLogStore {
     ) -> Result<ControllerLog, ControllerError> {
         let mut logs = self.lock();
         let next = update(logs.get(did).filter(|log| log.has_only_wire_fields()))?;
+        if !next.has_only_wire_fields()
+            || !next
+                .chain
+                .iter()
+                .chain(&next.events)
+                .all(within_input_depth)
+        {
+            next.chain
+                .into_iter()
+                .chain(next.events)
+                .for_each(dismantle);
+            return Err(ControllerError::plain(MALFORMED_LOG));
+        }
         if logs.get(did) != Some(&next) {
             logs.insert(did.to_owned(), next.clone());
         }

@@ -5,6 +5,7 @@ import {
   isControllerLog,
   type LogStore,
   type LogStoreMergeParams,
+  MALFORMED_LOG,
   type SignedEvent,
 } from '@kokuin/controller'
 
@@ -170,11 +171,13 @@ export function createControllerStore({
         if (row != null || !lock) {
           const current = row == null ? undefined : readLog(did, row.log)
           const next = await update(current)
+          if (!isControllerLog(next)) throw new Error(MALFORMED_LOG)
           if (next !== current) await write(next)
           return next
         }
 
         const first = await update(undefined)
+        if (!isControllerLog(first)) throw new Error(MALFORMED_LOG)
         const inserted = await trx
           .insertInto('controller_logs')
           .values(values(first))
@@ -185,6 +188,7 @@ export function createControllerStore({
         const raced = await query.executeTakeFirst()
         const current = raced == null ? undefined : readLog(did, raced.log)
         const next = await update(current)
+        if (!isControllerLog(next)) throw new Error(MALFORMED_LOG)
         if (next !== current) await write(next)
         return next
       })

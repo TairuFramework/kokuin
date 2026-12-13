@@ -727,6 +727,44 @@ export function controllerStoreCases(
     expect(called).toBe(false)
   }
 
+  test('merge refuses unknown callback fields before inserting or replacing a log', async () => {
+    const fixture: { log: ControllerLog; paths: Array<Array<string | number>> } = JSON.parse(
+      readFileSync(new URL('../../controller/test/unknown-fields.json', import.meta.url), 'utf8'),
+    )
+    for (const [index, path] of fixture.paths.entries()) {
+      const did = `did:kokuin:invalid-merge-${index}`
+      const log = structuredClone(fixture.log)
+      let target: unknown = log
+      for (const key of path) target = (target as Record<string | number, unknown>)[key]
+      Object.assign(target as object, { unknown: true })
+      await expect(store.merge({ did, update: async () => log })).rejects.toThrow(/^malformed log$/)
+      expect(
+        await rows
+          .selectFrom('controller_logs')
+          .selectAll()
+          .where('did', '=', did)
+          .executeTakeFirst(),
+      ).toBeUndefined()
+      await store.merge({ did, update: async () => fixture.log })
+      const before = await snapshot(did)
+      await expect(store.merge({ did, update: async () => log })).rejects.toThrow(/^malformed log$/)
+      expect(await snapshot(did)).toEqual(before)
+      await expect(
+        store.merge({
+          did,
+          update: async (current) => {
+            if (current === undefined) throw new Error('expected stored log')
+            let target: unknown = current
+            for (const key of path) target = (target as Record<string | number, unknown>)[key]
+            Object.assign(target as object, { unknown: true })
+            return current
+          },
+        }),
+      ).rejects.toThrow(/^malformed log$/)
+      expect(await snapshot(did)).toEqual(before)
+    }
+  })
+
   test('unknown wire fields are unreadable on every stored-log read path', async () => {
     const fixture: { log: ControllerLog; paths: Array<Array<string | number>> } = JSON.parse(
       readFileSync(new URL('../../controller/test/unknown-fields.json', import.meta.url), 'utf8'),
@@ -748,13 +786,15 @@ export function controllerStoreCases(
           .execute()
         expect(await store.get(did)).toBeUndefined()
         expect(await store.getForUpdate(did)).toBeUndefined()
-        await store.merge({
-          did,
-          update: async (current) => {
-            expect(current).toBeUndefined()
-            return log
-          },
-        })
+        await expect(
+          store.merge({
+            did,
+            update: async (current) => {
+              expect(current).toBeUndefined()
+              return log
+            },
+          }),
+        ).rejects.toThrow(/^malformed log$/)
         protectControllerLog(db, did)
         await expectRefusal(store, did)
       }

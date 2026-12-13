@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use kokuin_controller::{
     ControllerError, ControllerLog, ControllerResolver, EpochLimits, FoldOutcome, KeyState,
-    MemoryLogStore, authoritative_log, deny_set_from, device_revoke_indices, fold_epoch_detailed,
-    fold_log,
+    LogStore, MemoryLogStore, authoritative_log, deny_set_from, device_revoke_indices,
+    fold_epoch_detailed, fold_log,
 };
 use kokuin_token::{
     DIDMethodResolver, MemberQuery, ResolveIssuerHeader, TokenError, VerifyOptions, verify_token,
@@ -362,6 +362,15 @@ fn unknown_fields_fail_at_log_admission() {
         if !path.as_array().unwrap().is_empty() {
             let store = MemoryLogStore::default();
             assert!(!store.put(did, typed.clone()), "{path}");
+            let error = store.merge(did, &mut |_| Ok(typed.clone())).unwrap_err();
+            assert_eq!(error.name(), "Error", "{path}");
+            assert_eq!(error.message(), "malformed log", "{path}");
+            assert_eq!(store.get(did), None);
+            let valid = ControllerLog::from_value(&fixture["log"]).unwrap();
+            assert!(store.put(did, valid.clone()));
+            let error = store.merge(did, &mut |_| Ok(typed.clone())).unwrap_err();
+            assert_eq!(error.message(), "malformed log", "{path}");
+            assert_eq!(store.get(did), Some(valid));
             assert_eq!(
                 kokuin_controller::fold_controller_log(did, &typed)
                     .unwrap_err()
