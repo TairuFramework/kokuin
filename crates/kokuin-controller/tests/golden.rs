@@ -468,7 +468,10 @@ fn negative_zero_fails_at_log_admission() {
                 None => &mut target[key.as_u64().unwrap() as usize],
             };
         }
-        *target = serde_json::from_str("-0").unwrap();
+        *target = case
+            .get("value")
+            .cloned()
+            .unwrap_or_else(|| serde_json::from_str("-0").unwrap());
         assert!(
             ControllerLog::from_value(&log).is_none(),
             "{}",

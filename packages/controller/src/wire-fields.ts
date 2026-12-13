@@ -11,11 +11,20 @@ const EVENT_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = {
 }
 
 function onlyFields(value: object, fields: ReadonlyArray<string>): boolean {
-  return (
-    Array.isArray(value) ||
-    (Object.keys(value).every((key) => fields.includes(key)) &&
-      Object.values(value).every((entry) => !Object.is(entry, -0)))
-  )
+  return Array.isArray(value) || Object.keys(value).every((key) => fields.includes(key))
+}
+
+function hasNegativeZero(value: unknown): boolean {
+  const pending: Array<unknown> = [value]
+  const visited = new WeakSet<object>()
+  while (pending.length > 0) {
+    const entry = pending.pop()
+    if (Object.is(entry, -0)) return true
+    if (entry === null || typeof entry !== 'object' || visited.has(entry)) continue
+    visited.add(entry)
+    for (const child of Object.values(entry)) pending.push(child)
+  }
+  return false
 }
 
 function memberFields(value: unknown): boolean {
@@ -25,6 +34,7 @@ function memberFields(value: unknown): boolean {
 }
 
 export function hasOnlyWireFields(value: unknown): boolean {
+  if (hasNegativeZero(value)) return false
   if (value === null || typeof value !== 'object') return true
   if (!onlyFields(value, ['event', 'sigs', 'recoveryKey'])) return false
   const { event } = value as { event?: unknown }

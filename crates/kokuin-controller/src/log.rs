@@ -59,15 +59,28 @@ pub(crate) fn has_only_log_fields(value: &Value) -> bool {
 }
 
 fn only_fields(value: &Value, fields: &[&str]) -> bool {
-    value.as_object().is_none_or(|object| {
-        object
-            .iter()
-            .all(|(key, value)| fields.contains(&key.as_str()) && !is_negative_zero(Some(value)))
-    })
+    value
+        .as_object()
+        .is_none_or(|object| object.iter().all(|(key, _)| fields.contains(&key.as_str())))
+}
+
+fn has_negative_zero(value: &Value) -> bool {
+    let mut pending = vec![value];
+    while let Some(entry) = pending.pop() {
+        if is_negative_zero(Some(entry)) {
+            return true;
+        }
+        match entry {
+            Value::Array(items) => pending.extend(items),
+            Value::Object(object) => pending.extend(object.values()),
+            _ => {}
+        }
+    }
+    false
 }
 
 pub(crate) fn has_only_wire_fields(value: &Value) -> bool {
-    if !only_fields(value, &["event", "sigs", "recoveryKey"]) {
+    if has_negative_zero(value) || !only_fields(value, &["event", "sigs", "recoveryKey"]) {
         return false;
     }
     let Some(event) = prop(value, "event") else {

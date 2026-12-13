@@ -123,5 +123,131 @@
     "name": "rot.u.lease",
     "path": ["chain", 1, "event", "u", 0, "lease"],
     "type": "rot"
+  },
+  {
+    "name": "epoch.payload.array",
+    "path": ["events", 0, "event", "p"],
+    "type": "rev",
+    "value": [-0]
+  },
+  {
+    "name": "epoch.payload.object",
+    "path": ["events", 0, "event", "p"],
+    "type": "rev",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "epoch.payload.mixed",
+    "path": ["events", 0, "event", "p"],
+    "type": "rev",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "epoch.sigs.array",
+    "path": ["events", 0, "sigs"],
+    "type": "rev",
+    "value": [-0]
+  },
+  {
+    "name": "epoch.sigs.object",
+    "path": ["events", 0, "sigs"],
+    "type": "rev",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "epoch.sigs.mixed",
+    "path": ["events", 0, "sigs"],
+    "type": "rev",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "snapshot.member.array",
+    "path": ["chain", 1, "event", "m", 0, "key"],
+    "type": "rot",
+    "value": [-0]
+  },
+  {
+    "name": "snapshot.member.object",
+    "path": ["chain", 1, "event", "m", 0, "key"],
+    "type": "rot",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "snapshot.member.mixed",
+    "path": ["chain", 1, "event", "m", 0, "key"],
+    "type": "rot",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "snapshot.tombstone.array",
+    "path": ["chain", 1, "event", "u", 0, "lease"],
+    "type": "rot",
+    "value": [-0]
+  },
+  {
+    "name": "snapshot.tombstone.object",
+    "path": ["chain", 1, "event", "u", 0, "lease"],
+    "type": "rot",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "snapshot.tombstone.mixed",
+    "path": ["chain", 1, "event", "u", 0, "lease"],
+    "type": "rot",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "chain.payload.array",
+    "path": ["chain", 0, "event", "p"],
+    "type": "icp",
+    "value": [-0]
+  },
+  {
+    "name": "chain.payload.object",
+    "path": ["chain", 0, "event", "p"],
+    "type": "icp",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "chain.payload.mixed",
+    "path": ["chain", 0, "event", "p"],
+    "type": "icp",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "chain.sigs.array",
+    "path": ["chain", 0, "sigs"],
+    "type": "icp",
+    "value": [-0]
+  },
+  {
+    "name": "chain.sigs.object",
+    "path": ["chain", 0, "sigs"],
+    "type": "icp",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "chain.sigs.mixed",
+    "path": ["chain", 0, "sigs"],
+    "type": "icp",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "wrapper.recoveryKey.array",
+    "path": ["chain", 0, "recoveryKey"],
+    "type": "icp",
+    "value": [-0]
+  },
+  {
+    "name": "wrapper.recoveryKey.object",
+    "path": ["chain", 0, "recoveryKey"],
+    "type": "icp",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "wrapper.recoveryKey.mixed",
+    "path": ["chain", 0, "recoveryKey"],
+    "type": "icp",
+    "value": [{ "nested": [0, { "value": -0 }] }]
   }
 ]

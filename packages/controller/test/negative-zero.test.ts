@@ -10,11 +10,10 @@ import { createControllerResolver } from '../src/resolver.js'
 const fixture: { did: string; log: ControllerLog } = JSON.parse(
   readFileSync(new URL('./unknown-fields.json', import.meta.url), 'utf8'),
 )
-const cases: Array<{ name: string; path: Array<string | number>; type: string }> = JSON.parse(
-  readFileSync(new URL('./negative-zero.json', import.meta.url), 'utf8'),
-)
+const cases: Array<{ name: string; path: Array<string | number>; type: string; value?: unknown }> =
+  JSON.parse(readFileSync(new URL('./negative-zero.json', import.meta.url), 'utf8'))
 
-test.each(cases)('refuses negative zero in $name at admission', async ({ path, type }) => {
+test.each(cases)('refuses negative zero in $name at admission', async ({ path, type, value }) => {
   const log = structuredClone(fixture.log)
   let target: unknown = log
   for (const key of path.slice(0, 2)) target = (target as Record<string | number, unknown>)[key]
@@ -36,7 +35,7 @@ test.each(cases)('refuses negative zero in $name at admission', async ({ path, t
   for (const key of path.slice(2, -1)) target = (target as Record<string | number, unknown>)[key]
   const field = path.at(-1)
   if (field === undefined) throw new Error('missing field')
-  ;(target as Record<string | number, unknown>)[field] = JSON.parse('-0')
+  ;(target as Record<string | number, unknown>)[field] = value ?? JSON.parse('-0')
   expect(isControllerLog(log)).toBe(false)
   for (const foldScope of [undefined, new ControllerFoldScope()]) {
     expect(await foldLog({ did: fixture.did, input: log, foldScope })).toEqual({
