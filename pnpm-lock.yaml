@@ -384,6 +384,9 @@ importers:
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
     devDependencies:
+      '@kokuin/crypto':
+        specifier: workspace:^
+        version: link:../crypto
       '@kokuin/jwe':
         specifier: workspace:^
         version: link:../jwe
@@ -759,6 +762,9 @@ importers:
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
     devDependencies:
+      '@kokuin/crypto':
+        specifier: workspace:^
+        version: link:../crypto
       '@kokuin/deterministic':
         specifier: workspace:^
         version: link:../deterministic
@@ -904,6 +910,9 @@ importers:
       '@kokuin/controller':
         specifier: workspace:^
         version: link:../controller
+      '@kokuin/crypto':
+        specifier: workspace:^
+        version: link:../crypto
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
