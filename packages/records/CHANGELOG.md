@@ -1,5 +1,11 @@
 # @kokuin/records
 
+## 0.9.1
+
+### Patch Changes
+
+- Allow controller-signed record operations with ML-DSA-65-Ed25519. Require EdDSA for other issuers while preserving envelope and key resolution rules.
+
 ## 0.9.0
 
 ### Minor Changes

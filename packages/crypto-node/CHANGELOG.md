@@ -1,5 +1,11 @@
 # @kokuin/crypto-node
 
+## 0.9.1
+
+### Patch Changes
+
+- Add the composite ML-DSA-65 and Ed25519 signature algorithm of RFC 10073 (`ML-DSA-65-Ed25519`) to every provider, with shared conformance cases. The native module ABI is now 2: rebuild the native binaries together with the JavaScript packages.
+
 ## 0.9.0
 
 ### Minor Changes

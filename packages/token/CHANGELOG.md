@@ -1,5 +1,11 @@
 # @kokuin/token
 
+## 0.9.1
+
+### Patch Changes
+
+- Refuse a token whose header `alg` differs from the algorithm of the resolved issuer key. `did:key` and `did:peer:4` accept EdDSA and ES256 keys only.
+
 ## 0.9.0
 
 ### Minor Changes

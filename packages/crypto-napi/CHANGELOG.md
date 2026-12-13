@@ -1,5 +1,21 @@
 # @kokuin/crypto-napi
 
+## 0.9.1
+
+### Patch Changes
+
+- Add the composite ML-DSA-65 and Ed25519 signature algorithm of RFC 10073 (`ML-DSA-65-Ed25519`) to every provider, with shared conformance cases. The native module ABI is now 2: rebuild the native binaries together with the JavaScript packages.
+
+- Updated dependencies:
+  - @kokuin/crypto-napi-darwin-arm64@0.9.1
+  - @kokuin/crypto-napi-darwin-x64@0.9.1
+  - @kokuin/crypto-napi-linux-arm64-gnu@0.9.1
+  - @kokuin/crypto-napi-linux-arm64-musl@0.9.1
+  - @kokuin/crypto-napi-linux-x64-gnu@0.9.1
+  - @kokuin/crypto-napi-linux-x64-musl@0.9.1
+  - @kokuin/crypto-napi-win32-arm64-msvc@0.9.1
+  - @kokuin/crypto-napi-win32-x64-msvc@0.9.1
+
 ## 0.9.0
 
 ### Minor Changes

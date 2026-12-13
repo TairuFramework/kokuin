@@ -1,5 +1,23 @@
 # @kokuin/controller
 
+## 0.9.1
+
+### Patch Changes
+
+- Hash each distinct controller key target once per fold in TypeScript and Rust.
+  Expose an explicit operation scope for reusing verified folds over complete signed inputs and their crypto provider.
+  Keep resolver memoisation unchanged for callers without an operation scope.
+
+  Share the fold-local target map with retained member denials and epoch checks in both languages.
+
+- Controllers publish composite ML-DSA-65 and Ed25519 signing keys only, one key per event. Logs with Ed25519 controller keys are refused, and the same seed gives a new controller DID. Device and member keys stay Ed25519.
+
+  Key names and key denials are now the digest of the encoded key. `keyFromTarget` is removed: use `keyTarget` and `isKeyTarget`. A rotation that denies a key its own state still commits to is refused. A controller-signed token without a `kid` is refused.
+
+  `createRotate` refuses a prior event, seed or profile that does not match the log.
+
+- Refuse unknown fields in controller logs, signed events and rotation snapshot members at log admission. Align TypeScript and Rust malformed-log failures before copying or digesting stored values, including trusted epoch evidence and legacy stored chains. Preserve valid wire values and their digests.
+
 ## 0.9.0
 
 ### Minor Changes

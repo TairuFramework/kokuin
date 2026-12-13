@@ -1,5 +1,13 @@
 # @kokuin/store-controller
 
+## 0.9.1
+
+### Patch Changes
+
+- Refuse unknown fields in controller logs, signed events and rotation snapshot members at log admission. Align TypeScript and Rust malformed-log failures before copying or digesting stored values, including trusted epoch evidence and legacy stored chains. Preserve valid wire values and their digests.
+
+- Add protectControllerLog(provider, did) to permanently refuse unreadable logs for a DID across all store APIs of that database, including scopes, transactions and savepoints. Reads and locked merges throw UnreadableControllerLogError without retaining stored content. Other DIDs and databases keep the default replacement behaviour.
+
 ## 0.9.0
 
 ### Minor Changes

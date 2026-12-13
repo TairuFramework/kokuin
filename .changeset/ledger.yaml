@@ -80,6 +80,10 @@
   dir: packages/capability
   intents:
     - xwing-key-agreement
+"@kokuin/capability@0.9.1":
+  dir: packages/capability
+  intents:
+    - token-header-algorithm
 "@kokuin/controller-conformance@0.1.1":
   dir: packages/controller-conformance
   intents:
@@ -88,6 +92,10 @@
   dir: packages/controller-conformance
   intents:
     - xwing-key-agreement
+"@kokuin/controller-conformance@0.9.1":
+  dir: packages/controller-conformance
+  intents:
+    - hybrid-controllers
 "@kokuin/controller@0.1.0":
   dir: packages/controller
   intents:
@@ -132,6 +140,12 @@
   dir: packages/controller
   intents:
     - xwing-key-agreement
+"@kokuin/controller@0.9.1":
+  dir: packages/controller
+  intents:
+    - controller-fold-work
+    - hybrid-controllers
+    - refuse-unknown-controller-fields
 "@kokuin/crypto-conformance@0.1.1":
   dir: packages/crypto-conformance
   intents:
@@ -144,6 +158,10 @@
   dir: packages/crypto-conformance
   intents:
     - xwing-key-agreement
+"@kokuin/crypto-conformance@0.9.1":
+  dir: packages/crypto-conformance
+  intents:
+    - composite-signatures
 "@kokuin/crypto-napi@0.7.0":
   dir: packages/crypto-napi
   intents:
@@ -173,6 +191,10 @@
   dir: packages/crypto-napi
   intents:
     - xwing-key-agreement
+"@kokuin/crypto-napi@0.9.1":
+  dir: packages/crypto-napi
+  intents:
+    - composite-signatures
 "@kokuin/crypto-native@0.7.0":
   dir: packages/crypto-native
   intents:
@@ -190,6 +212,10 @@
   dir: packages/crypto-native
   intents:
     - xwing-key-agreement
+"@kokuin/crypto-native@0.9.1":
+  dir: packages/crypto-native
+  intents:
+    - composite-signatures
 "@kokuin/crypto-node@0.7.0":
   dir: packages/crypto-node
   intents:
@@ -206,6 +232,10 @@
   dir: packages/crypto-node
   intents:
     - xwing-key-agreement
+"@kokuin/crypto-node@0.9.1":
+  dir: packages/crypto-node
+  intents:
+    - composite-signatures
 "@kokuin/crypto@0.7.0":
   dir: packages/crypto
   intents:
@@ -227,6 +257,10 @@
   dir: packages/crypto
   intents:
     - xwing-key-agreement
+"@kokuin/crypto@0.9.1":
+  dir: packages/crypto
+  intents:
+    - composite-signatures
 "@kokuin/deterministic@0.2.4":
   dir: packages/deterministic
   intents:
@@ -239,6 +273,10 @@
   dir: packages/deterministic
   intents:
     - xwing-key-agreement
+"@kokuin/deterministic@0.9.1":
+  dir: packages/deterministic
+  intents:
+    - hybrid-controllers
 "@kokuin/electron@0.4.4":
   dir: packages/electron
   intents:
@@ -315,6 +353,10 @@
   dir: packages/ledger-device
   intents:
     - xwing-key-agreement
+"@kokuin/ledger-device@0.9.1":
+  dir: packages/ledger-device
+  intents:
+    - hybrid-controllers
 "@kokuin/node@0.4.0":
   dir: packages/node
   intents:
@@ -417,6 +459,10 @@
   dir: packages/records
   intents:
     - xwing-key-agreement
+"@kokuin/records@0.9.1":
+  dir: packages/records
+  intents:
+    - controller-record-operations
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -441,6 +487,11 @@
   dir: packages/store-controller
   intents:
     - xwing-key-agreement
+"@kokuin/store-controller@0.9.1":
+  dir: packages/store-controller
+  intents:
+    - refuse-unknown-controller-fields
+    - refuse-unreadable-controller-log
 "@kokuin/store-delegation@0.1.1":
   dir: packages/store-delegation
   intents:
@@ -583,6 +634,10 @@
   dir: packages/token
   intents:
     - xwing-key-agreement
+"@kokuin/token@0.9.1":
+  dir: packages/token
+  intents:
+    - token-header-algorithm
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:
