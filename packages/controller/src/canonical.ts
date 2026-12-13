@@ -48,18 +48,49 @@ export function isCanonicalizable({ depth = 1, value }: IsCanonicalizableParams)
   return false
 }
 
-export function canonicalBytes(value: unknown): Uint8Array {
+function canonicalText(value: unknown): string {
   if (!isCanonicalizable({ value })) {
     throw new Error(
       'Canonicalization: value is not canonicalizable (non-finite, non-plain, unrepresentable, or ' +
         `nests deeper than ${MAX_CANONICAL_DEPTH})`,
     )
   }
-  return encoder.encode(canonicalize(value) as string)
+  const text = canonicalize(value)
+  if (text === undefined) {
+    throw new Error('Canonicalization: canonicalize returned undefined')
+  }
+  return text
 }
 
+export function canonicalBytes(value: unknown): Uint8Array {
+  return encoder.encode(canonicalText(value))
+}
+
+const digests = new Map<string, string>()
+const MAX_DIGEST_ENTRIES = 64
+const MAX_DIGEST_CHARACTERS = 5 * 1024 * 1024
+let digestCharacters = 0
+
 export function digestOf(value: unknown): string {
-  return encodeMultibase(multihashSHA256(canonicalBytes(value)))
+  const text = canonicalText(value)
+  const known = digests.get(text)
+  if (known !== undefined) {
+    digests.delete(text)
+    digests.set(text, known)
+    return known
+  }
+  const digest = encodeMultibase(multihashSHA256(encoder.encode(text)))
+  if (text.length <= MAX_DIGEST_CHARACTERS) {
+    digests.set(text, digest)
+    digestCharacters += text.length
+    while (digests.size > MAX_DIGEST_ENTRIES || digestCharacters > MAX_DIGEST_CHARACTERS) {
+      const oldest = digests.keys().next().value
+      if (oldest === undefined) break
+      digests.delete(oldest)
+      digestCharacters -= oldest.length
+    }
+  }
+  return digest
 }
 
 export type VerifyDigestParams = { digest: string; value: unknown }
