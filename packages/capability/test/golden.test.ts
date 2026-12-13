@@ -18,6 +18,7 @@ import {
   type EventCommon,
   encodeKey,
   foldLog,
+  isControllerLog,
   type KeyState,
   keyTarget,
   type SignedEvent,
@@ -1993,9 +1994,10 @@ async function unitDenyCases(): Promise<Array<Case>> {
     const priorState = folded.states[1]
     if (priorState == null) throw new Error('fixture')
     const forged = {
-      event: { v: 1, t: 'nop', i: did, g: 0, s: 99, p: priorState.digest, crit: false, d: [] },
+      event: { v: 1, t: 'nop', i: did, g: 0, s: 99, p: priorState.digest, crit: false },
       sigs: [],
     }
+    expect(isControllerLog({ chain: [inception, revoke, forged], events: [] })).toBe(true)
     const row3 = name(
       'ROW 3: a forged unsigned non-critical event appended after the revoke does NOT clear it',
     )

@@ -5,6 +5,7 @@ import {
   createRotate,
   didFromInception,
   foldLog,
+  isControllerLog,
   type SignedEvent,
 } from '@kokuin/controller'
 import {
@@ -113,11 +114,11 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
         s: 99,
         p: priorState.digest,
         crit: false,
-        d: [],
       },
       sigs: [],
     } as unknown as SignedEvent
     log = [inception, revoke, forged]
+    expect(isControllerLog({ chain: log, events: [] })).toBe(true)
     const folded = await foldLog({ did, input: { chain: log, events: [] } })
     let outcome: unknown = 'accepted'
     await invoke(delegate, cap).catch((e) => {
