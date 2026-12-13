@@ -11,7 +11,11 @@ const EVENT_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = {
 }
 
 function onlyFields(value: object, fields: ReadonlyArray<string>): boolean {
-  return Array.isArray(value) || Object.keys(value).every((key) => fields.includes(key))
+  return (
+    Array.isArray(value) ||
+    (Object.keys(value).every((key) => fields.includes(key)) &&
+      Object.values(value).every((entry) => !Object.is(entry, -0)))
+  )
 }
 
 function memberFields(value: unknown): boolean {

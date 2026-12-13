@@ -416,3 +416,86 @@ fn unknown_fields_fail_at_log_admission() {
         );
     }
 }
+
+#[test]
+fn negative_zero_fails_at_log_admission() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/controller/test/unknown-fields.json"
+    ))
+    .unwrap();
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../../packages/controller/test/negative-zero.json"
+    ))
+    .unwrap();
+    let did = fixture["did"].as_str().unwrap();
+    assert!(ControllerLog::from_value(&fixture["log"]).is_some());
+    assert!(fold_log(did, &fixture["log"]).is_ok());
+    for case in cases.as_array().unwrap() {
+        let path = case["path"].as_array().unwrap();
+        let mut log = fixture["log"].clone();
+        let entry = &mut log[path[0].as_str().unwrap()][path[1].as_u64().unwrap() as usize];
+        entry["event"]["t"] = case["type"].clone();
+        let event = entry["event"].as_object_mut().unwrap();
+        match case["type"].as_str().unwrap() {
+            "nop" => {
+                for key in ["k", "ka", "n", "kt", "nt", "r"] {
+                    event.remove(key);
+                }
+            }
+            "ren" => {
+                event.remove("did");
+                event.remove("key");
+                event.insert("add".into(), json!("zAdd"));
+            }
+            "rmv" => {
+                event.remove("x");
+                event.insert("add".into(), json!("zAdd"));
+            }
+            _ => {}
+        }
+        if path.iter().any(|key| key == "u") {
+            entry["event"]["u"] = entry["event"]["m"].clone();
+        }
+        assert!(
+            ControllerLog::from_value(&log).is_some(),
+            "{}",
+            case["name"]
+        );
+        let mut target = &mut log;
+        for key in path {
+            target = match key.as_str() {
+                Some(key) => &mut target[key],
+                None => &mut target[key.as_u64().unwrap() as usize],
+            };
+        }
+        *target = serde_json::from_str("-0").unwrap();
+        assert!(
+            ControllerLog::from_value(&log).is_none(),
+            "{}",
+            case["name"]
+        );
+        let failure = fold_log(did, &log).unwrap_err();
+        assert_eq!(
+            (failure.reason.as_str(), failure.index),
+            ("malformed log", 0),
+            "{}",
+            case["name"]
+        );
+        let typed = ControllerLog {
+            chain: log["chain"].as_array().unwrap().clone(),
+            events: log["events"].as_array().unwrap().clone(),
+        };
+        let failure = kokuin_controller::fold_controller_log(did, &typed).unwrap_err();
+        assert_eq!(
+            (failure.reason.as_str(), failure.index),
+            ("malformed log", 0)
+        );
+        let resolver = ControllerResolver::new(Box::new(move |_| Ok(Some(log.clone()))));
+        let error = resolver.deny_set(did).unwrap_err();
+        assert_eq!(error.name(), "Error");
+        assert_eq!(
+            error.message(),
+            format!("Controller resolver: invalid log for {did}: malformed log at event 0")
+        );
+    }
+}

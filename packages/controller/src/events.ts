@@ -310,6 +310,7 @@ export function isMemberEntry(value: unknown): value is MemberEntry {
     typeof entry.add === 'string' &&
     typeof entry.lease === 'number' &&
     Number.isSafeInteger(entry.lease) &&
+    !Object.is(entry.lease, -0) &&
     entry.lease >= 0
   )
 }

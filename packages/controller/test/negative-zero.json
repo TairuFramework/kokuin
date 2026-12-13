@@ -1,0 +1,127 @@
+[
+  {
+    "name": "icp.v",
+    "path": ["chain", 0, "event", "v"],
+    "type": "icp"
+  },
+  {
+    "name": "icp.g",
+    "path": ["chain", 0, "event", "g"],
+    "type": "icp"
+  },
+  {
+    "name": "icp.s",
+    "path": ["chain", 0, "event", "s"],
+    "type": "icp"
+  },
+  {
+    "name": "icp.kt",
+    "path": ["chain", 0, "event", "kt"],
+    "type": "icp"
+  },
+  {
+    "name": "icp.nt",
+    "path": ["chain", 0, "event", "nt"],
+    "type": "icp"
+  },
+  {
+    "name": "rot.v",
+    "path": ["chain", 1, "event", "v"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.g",
+    "path": ["chain", 1, "event", "g"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.s",
+    "path": ["chain", 1, "event", "s"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.kt",
+    "path": ["chain", 1, "event", "kt"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.nt",
+    "path": ["chain", 1, "event", "nt"],
+    "type": "rot"
+  },
+  {
+    "name": "add.v",
+    "path": ["events", 1, "event", "v"],
+    "type": "add"
+  },
+  {
+    "name": "add.g",
+    "path": ["events", 1, "event", "g"],
+    "type": "add"
+  },
+  {
+    "name": "add.lease",
+    "path": ["events", 1, "event", "lease"],
+    "type": "add"
+  },
+  {
+    "name": "ren.v",
+    "path": ["events", 1, "event", "v"],
+    "type": "ren"
+  },
+  {
+    "name": "ren.g",
+    "path": ["events", 1, "event", "g"],
+    "type": "ren"
+  },
+  {
+    "name": "ren.lease",
+    "path": ["events", 1, "event", "lease"],
+    "type": "ren"
+  },
+  {
+    "name": "rmv.v",
+    "path": ["events", 0, "event", "v"],
+    "type": "rmv"
+  },
+  {
+    "name": "rmv.g",
+    "path": ["events", 0, "event", "g"],
+    "type": "rmv"
+  },
+  {
+    "name": "rev.v",
+    "path": ["events", 0, "event", "v"],
+    "type": "rev"
+  },
+  {
+    "name": "rev.g",
+    "path": ["events", 0, "event", "g"],
+    "type": "rev"
+  },
+  {
+    "name": "nop.v",
+    "path": ["chain", 0, "event", "v"],
+    "type": "nop"
+  },
+  {
+    "name": "nop.g",
+    "path": ["chain", 0, "event", "g"],
+    "type": "nop"
+  },
+  {
+    "name": "nop.s",
+    "path": ["chain", 0, "event", "s"],
+    "type": "nop"
+  },
+  {
+    "name": "rot.m.lease",
+    "path": ["chain", 1, "event", "m", 0, "lease"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.u.lease",
+    "path": ["chain", 1, "event", "u", 0, "lease"],
+    "type": "rot"
+  }
+]

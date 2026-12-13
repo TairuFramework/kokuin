@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::canonical::{digest_of, is_canonicalizable, within_input_depth};
 use crate::epoch::{EpochLimits, fold_epoch_detailed};
+use crate::events::is_negative_zero;
 use crate::fold::{FoldFailure, Folded, KeyState};
 use crate::js::prop;
 
@@ -58,9 +59,11 @@ pub(crate) fn has_only_log_fields(value: &Value) -> bool {
 }
 
 fn only_fields(value: &Value, fields: &[&str]) -> bool {
-    value
-        .as_object()
-        .is_none_or(|object| object.keys().all(|key| fields.contains(&key.as_str())))
+    value.as_object().is_none_or(|object| {
+        object
+            .iter()
+            .all(|(key, value)| fields.contains(&key.as_str()) && !is_negative_zero(Some(value)))
+    })
 }
 
 pub(crate) fn has_only_wire_fields(value: &Value) -> bool {

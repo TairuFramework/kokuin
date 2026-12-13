@@ -56,10 +56,16 @@ pub struct MemberEntry {
     pub lease: f64,
 }
 
+pub(crate) fn is_negative_zero(value: Option<&Value>) -> bool {
+    value
+        .and_then(Value::as_f64)
+        .is_some_and(|number| number == 0.0 && number.is_sign_negative())
+}
+
 pub(crate) fn member_entry(value: &Value) -> Option<MemberEntry> {
     let entry = value.as_object()?;
     let lease = entry.get("lease");
-    if !is_safe_integer(lease) || lease.and_then(Value::as_f64)? < 0.0 {
+    if !is_safe_integer(lease) || is_negative_zero(lease) || lease.and_then(Value::as_f64)? < 0.0 {
         return None;
     }
     Some(MemberEntry {
@@ -251,4 +257,20 @@ pub(crate) fn verify_reset(
         &[revealed.to_owned()],
         CONTROLLER_SIGNING_ALGORITHMS,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::member_entry;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn member_lease_refuses_negative_zero() {
+        let mut member =
+            json!({"did": "did:key:zMember", "key": "zKey", "add": "zAdd", "lease": 0});
+        assert!(member_entry(&member).is_some());
+        member["lease"] = serde_json::from_str::<Value>("-0").unwrap();
+        assert!(member_entry(&member).is_none());
+        assert!(member["lease"].as_f64().unwrap().is_sign_negative());
+    }
 }
