@@ -1,6 +1,6 @@
 import { digestOf, isCanonicalizable } from './canonical.js'
 import { cloneData } from './clone-data.js'
-import { type ControllerLog, isControllerLog } from './log.js'
+import { type ControllerLog, isControllerLog } from './log-shape.js'
 
 export function snapshotEntries(entries: Array<unknown>): Array<unknown> {
   return entries.map((entry) => {
