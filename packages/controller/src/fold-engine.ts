@@ -1147,7 +1147,7 @@ export type ControllerFoldOptions = CryptoOptions & { foldScope?: ControllerFold
 
 type VerifiedChain = {
   did: string
-  log: FoldLogParams['input']
+  log: ControllerLog
   result: Extract<FoldResult, { ok: true }>
 }
 

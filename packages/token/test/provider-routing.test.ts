@@ -26,7 +26,7 @@ beforeEach(() => {
   memoSize = verifiedSignatureMemoSize()
 })
 
-function provider(verify?: CryptoProvider['verify']) {
+function provider(verify?: (params: VerifyItem) => Promise<boolean>) {
   const calls = { sign: 0, signBatch: 0, verify: 0, verifyBatch: 0, blake3: 0, blake3Batch: 0 }
   const inputs: Array<{
     alg: string

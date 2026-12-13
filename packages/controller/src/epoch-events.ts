@@ -9,8 +9,7 @@ import { MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES } from './limi
 import { MEMBER_PIN_ALGORITHMS } from './policy.js'
 
 export type EpochSignatureSigner = { rootKeys: Array<string> } | { memberKey: string }
-type BuildEventParams<TEvent extends EpochEvent> = {
-  t: TEvent['t']
+type BuildEventParams<TEvent extends EpochEvent> = Pick<TEvent, 't'> & {
   signer: EpochSigner
   options2: BuildBase
   fields: Body<TEvent>

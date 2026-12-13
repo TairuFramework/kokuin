@@ -145,7 +145,7 @@ async function fold(
 ): Promise<FoldResult> {
   return await foldLog({
     did,
-    input: { chain: presented, events: events as ControllerLog['events'] },
+    input: { chain: presented, events: events as Array<SignedEvent<EpochEvent>> },
   })
 }
 

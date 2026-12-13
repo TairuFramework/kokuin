@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import type { EventCommon } from '../src/events.js'
 import {
   createInception,
   createReset,
@@ -41,7 +42,7 @@ async function build() {
   return { did, icp, rot, denying }
 }
 
-async function settle(did: string, prior: SignedEvent['event'], deny: Array<string>) {
+async function settle(did: string, prior: EventCommon, deny: Array<string>) {
   return await createRotate({
     seed,
     profile: 0,

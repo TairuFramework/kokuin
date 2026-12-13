@@ -1,11 +1,16 @@
-import { nobleCrypto, type SignatureAlgorithms, signatureAlgorithms } from '@kokuin/crypto'
+import {
+  type CryptoProvider,
+  nobleCrypto,
+  type SignatureAlgorithms,
+  signatureAlgorithms,
+} from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
 import { assertType, isType } from '@sozai/schema'
 
-import type { DIDCache, DIDResolver } from './cache.js'
+import type { DIDCache, DIDCacheGet, DIDCacheSet, DIDResolver } from './cache.js'
 import { resolveIssuerWithDoc } from './did.js'
 import type { CryptoOptions, SigningIdentity, YieldOptions } from './identity.js'
 import type { DIDMethodResolver, MethodRegistry } from './method.js'
@@ -47,14 +52,14 @@ type MethodPolicy = Pick<DIDMethodResolver, 'method' | 'resolve' | 'resolveHisto
 
 type VerificationPolicy = {
   algorithms: SignatureAlgorithms | undefined
-  crypto: NonNullable<CryptoOptions['crypto']>
+  crypto: CryptoProvider
   verifiers: Verifiers
   resolver: DIDResolver | undefined
   cache: DIDCache | undefined
   methods: MethodRegistry | undefined
   methodPolicy: Array<MethodPolicy> | undefined
-  cacheGet: DIDCache['get'] | undefined
-  cacheSet: DIDCache['set'] | undefined
+  cacheGet: DIDCacheGet | undefined
+  cacheSet: DIDCacheSet | undefined
 }
 type Provenance = {
   policy: VerificationPolicy

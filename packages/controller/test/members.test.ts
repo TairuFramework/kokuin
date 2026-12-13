@@ -194,7 +194,7 @@ async function reasonsFor(events: Array<SignedEvent<EpochEvent>>): Promise<Map<s
 async function folded(events: Array<unknown>): Promise<Extract<FoldResult, { ok: true }>> {
   const result = await foldLog({
     did,
-    input: { chain, events: events as ControllerLog['events'] },
+    input: { chain, events: events as Array<SignedEvent<EpochEvent>> },
   })
   if (!result.ok) {
     throw new Error(`log does not fold: ${result.reason}`)

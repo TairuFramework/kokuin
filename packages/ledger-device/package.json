@@ -45,6 +45,7 @@
     "@sozai/otel": "catalog:"
   },
   "devDependencies": {
+    "@kokuin/crypto": "workspace:^",
     "@kokuin/deterministic": "workspace:^",
     "@noble/curves": "catalog:",
     "@scure/bip39": "catalog:"

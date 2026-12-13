@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
 import { agreementPath, authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
+import type { EventCommon } from '../src/events.js'
 import {
   createInception,
   createReset,
@@ -85,7 +86,7 @@ function peerDID(keys: Array<string>): string {
 const member = peerMember(edKey(7))
 
 async function rotate(
-  prior: SignedEvent['event'],
+  prior: EventCommon,
   snapshot: StateSnapshot,
 ): Promise<SignedEvent<RotateEvent>> {
   return await createRotate({ seed, profile, did, prior, snapshot })

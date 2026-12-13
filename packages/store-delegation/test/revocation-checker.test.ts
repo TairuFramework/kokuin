@@ -15,6 +15,7 @@ import {
   keyTarget,
   type SignedEvent,
 } from '@kokuin/controller'
+import type { CryptoProvider } from '@kokuin/crypto'
 import type { CryptoOptions, DIDString } from '@kokuin/token'
 import {
   randomIdentity as createIdentity,
@@ -623,7 +624,7 @@ test('tracked revocation dependencies retain crypto verification and sentinel er
     const sentinel = new Error('revocation provider failed')
     let calls = 0
     let resolutions = 0
-    const crypto: NonNullable<CryptoOptions['crypto']> = {
+    const crypto: CryptoProvider = {
       sign: async () => {
         throw new Error('Unexpected sign')
       },

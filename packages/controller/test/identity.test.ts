@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
 import { agreementPath, authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
-import { createRevoke } from '../src/epoch-events.js'
+import { createRevoke, type EpochEvent } from '../src/epoch-events.js'
 import {
   createInception,
   createReset,
@@ -145,7 +145,7 @@ describe('createControllerIdentity()', () => {
     const withEpoch = await createControllerIdentity({
       seed,
       profile: 0,
-      log: { chain: [inception], events: [revoke, {}] as ControllerLog['events'] },
+      log: { chain: [inception], events: [revoke, {}] as Array<SignedEvent<EpochEvent>> },
     })
     expect(withEpoch.publicKey).toEqual(bare.publicKey)
   })

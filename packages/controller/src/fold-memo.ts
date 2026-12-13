@@ -2,6 +2,7 @@ import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 
 import { digestOf } from './canonical.js'
 import type { EpochLimits } from './epoch.js'
+import type { FoldResult } from './fold.js'
 import {
   type AuthoritativeLog,
   type AuthoritativeLogParams,
@@ -17,7 +18,11 @@ type MemoizedAuthoritativeLogWithinParams = {
 
 export const FOLD_MEMO_SIZE = 256
 
-type MemoEntry = { log: ControllerLog; unchanged: boolean; result: AuthoritativeLog['result'] }
+type MemoEntry = {
+  log: ControllerLog
+  unchanged: boolean
+  result: Extract<FoldResult, { ok: true }>
+}
 
 const memo = new Map<string, MemoEntry>()
 const providerIDs = new WeakMap<CryptoProvider, number>()

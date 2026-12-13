@@ -398,7 +398,7 @@ export function signingKeysOf(
     if (method == null || method.publicKeyMultibase.length > algorithms.maxEncodedKey) {
       continue
     }
-    let info: [ResolvedSigningKey['alg'], Uint8Array] | null = null
+    let info: [SignatureAlgorithmName, Uint8Array] | null = null
     try {
       const split = algorithms.splitMulticodec(decodeMultibase(method.publicKeyMultibase))
       info =

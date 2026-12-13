@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import type { EventCommon } from '../src/events.js'
 import {
   createInception,
   createRotate,
@@ -21,7 +22,7 @@ import { memberDID } from './member-fixture.js'
 
 type SettleParams = {
   did: string
-  prior: SignedEvent['event']
+  prior: EventCommon
   deny: Array<string>
   members?: Array<MemberEntry>
 }

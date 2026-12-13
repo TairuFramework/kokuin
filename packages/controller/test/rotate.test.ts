@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { canonicalBytes, digestOf } from '../src/canonical.js'
 import * as derivation from '../src/derivation.js'
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
-import type { InceptionEvent, RotateEvent } from '../src/events.js'
+import type { EventCommon, InceptionEvent, RotateEvent } from '../src/events.js'
 import {
   createInception,
   createRotate,
@@ -141,7 +141,7 @@ describe('createRotate()', () => {
   test('a rotate chained onto a rotate reveals the key the log pre-committed, at its own `s`', async () => {
     const { inception, did } = await setup()
     const log: Array<SignedEvent> = [inception]
-    let prior: SignedEvent['event'] = inception.event
+    let prior: EventCommon = inception.event
     for (let i = 0; i < 4; i++) {
       const rot = await createRotate({
         seed,

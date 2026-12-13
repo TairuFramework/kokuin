@@ -11,6 +11,7 @@ import {
 import { describe, expect, test } from 'vitest'
 
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import type { EventCommon } from '../src/events.js'
 import {
   createInception,
   createReset,
@@ -248,7 +249,7 @@ describe('a kid naming a key this profile never published', () => {
   })
 })
 
-const settle = async (prior: SignedEvent['event'], deny: Array<string>) => {
+const settle = async (prior: EventCommon, deny: Array<string>) => {
   return await createRotate({ seed, profile: 0, did, prior, snapshot: { members: [], deny } })
 }
 const rot1 = await settle(inception.event, [])

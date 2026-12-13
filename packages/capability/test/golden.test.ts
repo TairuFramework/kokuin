@@ -15,6 +15,7 @@ import {
   digestOf,
   type EpochEvent,
   type EpochSigner,
+  type EventCommon,
   encodeKey,
   foldLog,
   type KeyState,
@@ -1952,7 +1953,7 @@ async function sharedProfile(fill: number) {
     profile: 0,
     log: { chain: [inception], events: [] },
   })
-  const settle = async (prior: SignedEvent['event'], deny: Array<string>): Promise<SignedEvent> => {
+  const settle = async (prior: EventCommon, deny: Array<string>): Promise<SignedEvent> => {
     return await createRotate({ seed, profile: 0, did, prior, snapshot: { members: [], deny } })
   }
   const revokeOf = async (target: string) => await settle(inception.event, [target])

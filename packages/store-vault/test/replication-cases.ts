@@ -4,6 +4,7 @@ import { createKEMRecipient, kemMethods } from './kem-fixture.js'
 
 type MemberIncarnation = { add: string; g: number }
 
+import type { VaultStoreAPI } from '../src/types.js'
 import type { VaultTestDB } from './cases.js'
 
 type RecordChain = {
@@ -68,7 +69,7 @@ import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
 import { createRuntime } from '@sozai/runtime'
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import type { VaultRecords, VaultRecordsParams } from '../src/index.js'
+import type { VaultRecords } from '../src/index.js'
 import {
   createVaultRecords,
   getVaultRecordsStore,
@@ -962,7 +963,7 @@ export function replicationCases(harness: StoreHarness): void {
     test('first-use applies never write the operation domain while a vault key lock is held', async () => {
       const source = await chain(owner)
       const next = await chain(owner, { version: 2 })
-      const create = (store: VaultRecordsParams['store']) => {
+      const create = (store: VaultStoreAPI) => {
         return createVaultRecords({
           methods: kemMethods,
           store,

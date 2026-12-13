@@ -3,13 +3,10 @@ import { nobleCrypto, signatureAlgorithms } from '@kokuin/crypto'
 import { cryptoConformance } from '@kokuin/crypto-conformance'
 import { expect, test } from 'vitest'
 
-import type { Crypto } from '../src/Crypto.nitro.js'
 import { providerFor } from '../src/provider.js'
 
-type Bridge = Pick<Crypto, 'abiVersion' | 'execute'>
-
 test('rejects native ABI mismatches and propagates worker failures', async () => {
-  const execute: Bridge['execute'] = async () => {
+  const execute = async (): Promise<Array<ArrayBuffer>> => {
     throw new Error('worker failed')
   }
   expect(() => providerFor({ abiVersion: 1, execute })).toThrow('ABI mismatch')

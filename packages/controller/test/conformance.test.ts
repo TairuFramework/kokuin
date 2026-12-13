@@ -90,7 +90,7 @@ async function createEpochEvent({
 
 const suite: ConformanceSuite = {
   describe,
-  expect: expect as unknown as ConformanceSuite['expect'],
+  expect,
   test,
 }
 

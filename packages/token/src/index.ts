@@ -1,4 +1,4 @@
-export type { DIDCacheSetParams } from './cache.js'
+export type { DIDCacheGet, DIDCacheSet, DIDCacheSetParams } from './cache.js'
 export {
   type CreateInMemoryDIDCacheOptions,
   createInMemoryDIDCache,
