@@ -38,7 +38,7 @@ async function skippedInception(prior: SignedEvent): Promise<SignedEvent> {
   const next = await rotate(prior)
   return {
     ...next,
-    event: { ...next.event, t: 'icp', crit: false },
+    event: { ...inception.event, i: did, s: next.event.s, p: next.event.p, crit: false },
     sigs: [],
   } as unknown as SignedEvent
 }

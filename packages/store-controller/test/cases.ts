@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Adapter } from '@hozon/adapter'
 import { HozonDB, type Kysely, type StoreProvider, sql, withKeyLock } from '@hozon/db'
 import {
@@ -725,6 +726,40 @@ export function controllerStoreCases(
     ).rejects.toBeInstanceOf(UnreadableControllerLogError)
     expect(called).toBe(false)
   }
+
+  test('unknown wire fields are unreadable on every stored-log read path', async () => {
+    const fixture: { log: ControllerLog; paths: Array<Array<string | number>> } = JSON.parse(
+      readFileSync(new URL('../../controller/test/unknown-fields.json', import.meta.url), 'utf8'),
+    )
+    for (const [index, path] of fixture.paths.entries()) {
+      const log = structuredClone(fixture.log)
+      let target: unknown = log
+      for (const key of path) target = (target as Record<string | number, unknown>)[key]
+      Object.assign(target as object, { unknown: true })
+      for (const legacy of [false, true]) {
+        if (legacy && (path.length === 0 || path[0] === 'events')) continue
+        const did = `did:kokuin:unknown-field-${index}-${legacy}`
+        await rows
+          .insertInto('controller_logs')
+          .values({
+            did,
+            log: adapter.encodeJSON(legacy ? log.chain : log) as ControllerLog,
+          })
+          .execute()
+        expect(await store.get(did)).toBeUndefined()
+        expect(await store.getForUpdate(did)).toBeUndefined()
+        await store.merge({
+          did,
+          update: async (current) => {
+            expect(current).toBeUndefined()
+            return log
+          },
+        })
+        protectControllerLog(db, did)
+        await expectRefusal(store, did)
+      }
+    }
+  })
 
   describe.each(['base', 'scope', 'transaction', 'savepoint'] as const)(
     'database protection registered through %s',

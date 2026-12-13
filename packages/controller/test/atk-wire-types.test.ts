@@ -44,7 +44,7 @@ describe('wire types the fold never checks', () => {
     expect(skipped).toEqual(['false'])
   })
 
-  test('ROW 3 (closed): a chain `rev`, with or without a `cap`, is an unknown critical event', async () => {
+  test('ROW 3 (closed): a chain `rev`, with or without a `cap`, is refused at log admission', async () => {
     const { icp, did, digest } = await build()
     const rev = { v: 1, t: 'rev', i: did, g: 0, s: 1, p: digest, crit: true, x: target }
     for (const event of [rev, { ...rev, cap: 'header.payload.signature' }]) {
@@ -58,8 +58,8 @@ describe('wire types the fold never checks', () => {
         }),
       ).toEqual({
         ok: false,
-        reason: 'unknown critical event type: rev',
-        index: 1,
+        reason: 'malformed log',
+        index: 0,
       })
     }
   })

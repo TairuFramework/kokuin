@@ -5,6 +5,7 @@ import type { MemberEntry, SignedEvent } from './events.js'
 import type { KeyState, MemberState } from './fold.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_EPOCH_EVENTS, MAX_FAILED_SIGNATURES } from './limits.js'
+import { MALFORMED_LOG } from './log.js'
 import { snapshotEntries } from './log-snapshot.js'
 import {
   createDenialMatcher,
@@ -15,6 +16,7 @@ import {
   namesRoot,
   type RootKeySet,
 } from './members.js'
+import { hasOnlyWireFields } from './wire-fields.js'
 
 type EvaluateParams = {
   candidate: Candidate
@@ -271,6 +273,12 @@ export async function foldEpochDetailed(
   params: FoldEpochParams,
   target = createKeyTarget(),
 ): Promise<FoldEpochDetail | FoldEpochRefusal> {
+  if (
+    !params.events.every(hasOnlyWireFields) ||
+    (params.trusted !== undefined && !params.trusted.every(hasOnlyWireFields))
+  ) {
+    return { ok: false, reason: MALFORMED_LOG }
+  }
   if (params.foldScope != null) return params.foldScope.epoch(params)
   const { did } = params
   const chainStates = cloneData(params.chainStates)

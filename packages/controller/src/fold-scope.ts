@@ -12,9 +12,10 @@ import {
 } from './epoch.js'
 import { type FoldLogParams, type FoldResult, foldLog, foldLogWithTarget } from './fold.js'
 import { MAX_LOG_EVENTS } from './limits.js'
-import { isControllerLog } from './log.js'
+import { isControllerLog, MALFORMED_LOG } from './log.js'
 import { snapshotEntries, snapshotLog } from './log-snapshot.js'
 import { createKeyTarget } from './members.js'
+import { hasOnlyWireFields } from './wire-fields.js'
 
 export type ControllerFoldOptions = CryptoOptions & { foldScope?: ControllerFoldScope }
 
@@ -142,6 +143,12 @@ export class ControllerFoldScope {
     crypto = nobleCrypto,
     ...input
   }: FoldEpochParams): Promise<FoldEpochDetail | FoldEpochRefusal> {
+    if (
+      !input.events.every(hasOnlyWireFields) ||
+      (input.trusted !== undefined && !input.trusted.every(hasOnlyWireFields))
+    ) {
+      return { ok: false, reason: MALFORMED_LOG }
+    }
     const params = {
       did: input.did,
       chainStates: structuredClone(input.chainStates),

@@ -20,13 +20,20 @@ pub struct ControllerLog {
 
 impl ControllerLog {
     pub fn from_value(value: &Value) -> Option<Self> {
-        if !within_input_depth(value) {
+        if !within_input_depth(value) || !has_only_log_fields(value) {
             return None;
         }
         Some(Self {
             chain: prop(value, "chain")?.as_array()?.clone(),
             events: prop(value, "events")?.as_array()?.clone(),
         })
+    }
+
+    pub(crate) fn has_only_wire_fields(&self) -> bool {
+        self.chain
+            .iter()
+            .chain(&self.events)
+            .all(has_only_wire_fields)
     }
 
     pub fn to_value(&self) -> Value {
@@ -39,6 +46,55 @@ impl ControllerLog {
             events: snapshot_entries(&self.events),
         }
     }
+}
+
+pub(crate) fn has_only_log_fields(value: &Value) -> bool {
+    only_fields(value, &["chain", "events"])
+        && ["chain", "events"].iter().all(|key| {
+            prop(value, key)
+                .and_then(Value::as_array)
+                .is_some_and(|entries| entries.iter().all(has_only_wire_fields))
+        })
+}
+
+fn only_fields(value: &Value, fields: &[&str]) -> bool {
+    value
+        .as_object()
+        .is_none_or(|object| object.keys().all(|key| fields.contains(&key.as_str())))
+}
+
+pub(crate) fn has_only_wire_fields(value: &Value) -> bool {
+    if !only_fields(value, &["event", "sigs", "recoveryKey"]) {
+        return false;
+    }
+    let Some(event) = prop(value, "event") else {
+        return true;
+    };
+    let fields: &[&str] = match prop(event, "t").and_then(Value::as_str) {
+        Some("icp") => &[
+            "v", "t", "i", "g", "s", "p", "crit", "k", "ka", "n", "kt", "nt", "r",
+        ],
+        Some("rot") => &[
+            "v", "t", "i", "g", "s", "p", "crit", "k", "ka", "n", "kt", "nt", "a", "m", "u", "d",
+        ],
+        Some("add") => &[
+            "v", "t", "i", "g", "e", "p", "crit", "by", "did", "key", "lease",
+        ],
+        Some("ren") => &["v", "t", "i", "g", "e", "p", "crit", "by", "add", "lease"],
+        Some("rmv") => &["v", "t", "i", "g", "e", "p", "crit", "by", "add"],
+        Some("rev") => &["v", "t", "i", "g", "e", "p", "crit", "by", "x"],
+        _ => &["v", "t", "i", "g", "s", "e", "p", "crit", "by"],
+    };
+    only_fields(event, fields)
+        && ["m", "u"].iter().all(|key| {
+            prop(event, key)
+                .and_then(Value::as_array)
+                .is_none_or(|members| {
+                    members
+                        .iter()
+                        .all(|member| only_fields(member, &["did", "key", "add", "lease"]))
+                })
+        })
 }
 
 pub(crate) fn snapshot_entries(entries: &[Value]) -> Vec<Value> {

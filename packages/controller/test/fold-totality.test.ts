@@ -116,7 +116,7 @@ const malformed: Array<[string, Array<unknown>, FoldResult]> = [
   [
     'a chain revoke carrying no `sigs`',
     [icp, { event: revoke.event }],
-    { ok: false, reason: 'malformed event', index: 1 },
+    { ok: false, reason: 'malformed log', index: 0 },
   ],
   [
     'a rotate whose `k` is absent',
@@ -218,12 +218,12 @@ const malformed: Array<[string, Array<unknown>, FoldResult]> = [
   [
     'an event whose `t` is an object',
     [icp, { event: { ...revoke.event, t: { evil: true } }, sigs: revoke.sigs }],
-    { ok: false, reason: 'unknown critical event type: [object Object]', index: 1 },
+    { ok: false, reason: 'malformed log', index: 0 },
   ],
   [
     'an event whose `t` is an array and `crit` is a truthy string',
     [icp, { event: { ...revoke.event, t: ['rev'], crit: 'no' }, sigs: revoke.sigs }],
-    { ok: false, reason: 'unknown critical event type: rev', index: 1 },
+    { ok: false, reason: 'malformed log', index: 0 },
   ],
 ]
 
@@ -384,7 +384,7 @@ describe('a malformed event its own author signed', async () => {
     [
       'a rotate whose recovery commitment is not a string',
       [icp, await signedRotate('r', 42)],
-      { ok: false, reason: 'invalid rotate', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a reset whose `k` is a string',
@@ -434,12 +434,12 @@ describe('a malformed event its own author signed', async () => {
     [
       'a rotate whose recovery commitment is an object',
       [icp, await signedRotate('r', { evil: true })],
-      { ok: false, reason: 'invalid rotate', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a reset whose recovery commitment is an object',
       [icp, await signedReset('r', { evil: true })],
-      { ok: false, reason: 'invalid reset', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a reset whose `ka` holds a nested array',
@@ -551,7 +551,7 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
   const deepestAccepted = MAX_CANONICAL_DEPTH - 2
   const shallowestRejected = MAX_CANONICAL_DEPTH - 1
 
-  test(`a body reaching exactly ${MAX_CANONICAL_DEPTH} levels folds`, async () => {
+  test(`an unknown field at exactly ${MAX_CANONICAL_DEPTH} levels is refused`, async () => {
     const result = await foldLog({
       did,
       input: {
@@ -559,9 +559,7 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
         events: [],
       },
     })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(at(result.states, 1).keys).toEqual(rot.event.k)
+    expect(result).toEqual({ ok: false, reason: 'malformed log', index: 0 })
   })
 
   test('one level further is rejected with a reason', async () => {
@@ -571,8 +569,8 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
     ] as Array<SignedEvent>
     expect(await foldLog({ did, input: { chain: log, events: [] } })).toEqual({
       ok: false,
-      reason: 'malformed event',
-      index: 1,
+      reason: 'malformed log',
+      index: 0,
     })
   })
 
@@ -581,12 +579,12 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
     [
       'an inception carrying an unread member 5000 levels deep',
       [{ ...icp, event: { ...icp.event, zz: abyss() } }] as unknown as Array<SignedEvent>,
-      { ok: false, reason: 'malformed event', index: 0 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a rotate carrying an unread member 5000 levels deep',
       [icp, { ...rot, event: { ...rot.event, zz: abyss() } }] as unknown as Array<SignedEvent>,
-      { ok: false, reason: 'malformed event', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a revoke carrying an unread member 5000 levels deep',
@@ -594,7 +592,7 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
         icp,
         { ...revoke, event: { ...revoke.event, zz: abyss() } },
       ] as unknown as Array<SignedEvent>,
-      { ok: false, reason: 'malformed event', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
   ]
 

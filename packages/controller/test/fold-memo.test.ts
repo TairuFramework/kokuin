@@ -131,12 +131,12 @@ describe('the fold memo', () => {
     expect(folds).toHaveBeenCalledTimes(2)
   })
 
-  test('a log carrying a capability-authorised event is never memoized', async () => {
+  test('a log carrying an unknown capability field is refused before memoization', async () => {
     const withCap = { ...revB, event: { ...revB.event, cap: 'a capability' } }
     const log = { chain, events: [revA, withCap] } as unknown as ControllerLog
     const resolver = createControllerResolver({ loadLog: async () => copy(log) })
-    await denied(resolver)
-    await denied(resolver)
+    await expect(denied(resolver)).rejects.toThrow('malformed log at event 0')
+    await expect(denied(resolver)).rejects.toThrow('malformed log at event 0')
     expect(folds).toHaveBeenCalledTimes(2)
   })
 
@@ -289,14 +289,14 @@ describe('the fold memo with a supplied digest', () => {
     expect(folds).toHaveBeenCalledTimes(1)
   })
 
-  test('a supplied digest is ignored for a log carrying a cap event', async () => {
+  test('a supplied digest cannot admit a log carrying an unknown cap field', async () => {
     const capped = { ...revB.event, cap: 'a capability' }
     const withCap: SignedEvent<EpochEvent> = { ...revB, event: capped }
     const log: ControllerLog = { chain, events: [revA, withCap] }
     const digested = digestControllerLog(log)
     const resolver = createControllerResolver({ loadLog: async () => digested })
-    await denied(resolver)
-    await denied(resolver)
+    await expect(denied(resolver)).rejects.toThrow('malformed log at event 0')
+    await expect(denied(resolver)).rejects.toThrow('malformed log at event 0')
     expect(folds).toHaveBeenCalledTimes(2)
   })
 

@@ -145,7 +145,7 @@ describe('createControllerIdentity()', () => {
     const withEpoch = await createControllerIdentity({
       seed,
       profile: 0,
-      log: { chain: [inception], events: [revoke, { not: 'an event' }] as ControllerLog['events'] },
+      log: { chain: [inception], events: [revoke, {}] as ControllerLog['events'] },
     })
     expect(withEpoch.publicKey).toEqual(bare.publicKey)
   })
@@ -215,7 +215,7 @@ describe('createControllerIdentity()', () => {
 
     await expect(async () => {
       return await createControllerIdentity({ seed, profile: 0, log: { chain: log, events: [] } })
-    }).rejects.toThrow(/unknown critical event type: rev/)
+    }).rejects.toThrow(/malformed log/)
   })
 })
 

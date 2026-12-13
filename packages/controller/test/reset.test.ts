@@ -213,8 +213,8 @@ describe('the recovery commitment is fixed at inception', () => {
     ).toBe(false)
     expect(await foldLog({ did, input: { chain: [inception, forged], events: [] } })).toEqual({
       ok: false,
-      reason: 'invalid rotate',
-      index: 1,
+      reason: 'malformed log',
+      index: 0,
     })
 
     const plain = { ...rot.event }

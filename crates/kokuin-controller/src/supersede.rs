@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::canonical::digest_of;
 use crate::fold::{KeyState, fold_chain};
 use crate::js::prop;
-use crate::log::{snapshot_entries, unchanged_entries};
+use crate::log::{has_only_wire_fields, snapshot_entries, unchanged_entries};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Duplicity {
@@ -143,7 +143,16 @@ fn resolve_contenders(mut group: Vec<FoldedBranch>) -> Result<FoldedBranch, Dupl
 }
 
 pub fn resolve_branches(did: &str, chains: &[Vec<Value>]) -> ResolveResult {
-    let snapshots: Vec<Vec<Value>> = chains.iter().map(|chain| snapshot_entries(chain)).collect();
+    let snapshots: Vec<Vec<Value>> = chains
+        .iter()
+        .map(|chain| {
+            if chain.iter().all(has_only_wire_fields) {
+                snapshot_entries(chain)
+            } else {
+                Vec::new()
+            }
+        })
+        .collect();
     let valid: Vec<FoldedBranch> = snapshots
         .iter()
         .enumerate()

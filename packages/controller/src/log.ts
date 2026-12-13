@@ -7,6 +7,7 @@ import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_EPOCH_EVENTS, MAX_EVENT_PARENTS, MAX_LOG_EVENTS } from './limits.js'
 import { snapshotLog } from './log-snapshot.js'
 import { resolveBranches } from './supersede.js'
+import { hasOnlyWireFields } from './wire-fields.js'
 
 type FoldHeldParams = {
   did: string
@@ -58,7 +59,13 @@ export function isControllerLog(value: unknown): value is ControllerLog {
     return false
   }
   const log = value as Partial<Record<keyof ControllerLog, unknown>>
-  return Array.isArray(log.chain) && Array.isArray(log.events)
+  return (
+    Object.keys(value).every((key) => key === 'chain' || key === 'events') &&
+    Array.isArray(log.chain) &&
+    Array.isArray(log.events) &&
+    log.chain.every(hasOnlyWireFields) &&
+    log.events.every(hasOnlyWireFields)
+  )
 }
 
 export const LOG_NOT_AUTHORITATIVE = 'the loaded log does not supersede the one already seen'
@@ -233,6 +240,9 @@ export async function mergeLogs({
   right,
   ...options
 }: MergeLogsParams): Promise<ControllerLog> {
+  if (!isControllerLog(left) || !isControllerLog(right)) {
+    throw new Error(`${MALFORMED_LOG}: ${did}`)
+  }
   if (left.events.length > MAX_HELD_EVENTS || right.events.length > MAX_HELD_EVENTS) {
     throw new Error(`${LOG_TOO_LARGE}: ${did}`)
   }

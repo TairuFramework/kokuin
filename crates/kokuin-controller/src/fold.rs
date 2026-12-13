@@ -7,7 +7,9 @@ use crate::epoch::{EpochLimits, fold_epoch_with_targets};
 use crate::events::{MemberEntry, key_list, verify_inception, verify_reset, verify_rotate};
 use crate::js::{is_safe_integer, js_string, prop, prop_is, strict_eq_number, to_number};
 use crate::limits::MAX_LOG_EVENTS;
-use crate::log::{ControllerLog, LOG_TOO_LARGE, MALFORMED_LOG, snapshot_entries};
+use crate::log::{
+    ControllerLog, LOG_TOO_LARGE, MALFORMED_LOG, has_only_wire_fields, snapshot_entries,
+};
 use crate::members::{
     KeyTargets, ROTATE_NEEDS_SNAPSHOT, RootKeySet, WireSnapshot, validate_snapshot,
 };
@@ -377,6 +379,9 @@ fn fold_chain_with_targets(
     events: &[Value],
     targets: &mut KeyTargets,
 ) -> Result<Vec<KeyState>, FoldFailure> {
+    if !events.iter().all(has_only_wire_fields) {
+        return Err(FoldFailure::new(MALFORMED_LOG, 0));
+    }
     let first = init_fold(did, events)?;
     let inception = prop(&events[0], "event").cloned().unwrap_or(Value::Null);
     let mut states = vec![first];
@@ -403,6 +408,9 @@ fn fold_chain_with_targets(
 }
 
 pub(crate) fn fold_chain_only(did: &str, chain: &[Value]) -> Result<Vec<KeyState>, FoldFailure> {
+    if !chain.iter().all(has_only_wire_fields) {
+        return Err(FoldFailure::new(MALFORMED_LOG, 0));
+    }
     fold_chain(did, &snapshot_entries(chain))
 }
 
@@ -414,6 +422,9 @@ pub fn fold_log(did: &str, input: &Value) -> FoldOutcome {
 }
 
 pub fn fold_controller_log(did: &str, log: &ControllerLog) -> FoldOutcome {
+    if !log.has_only_wire_fields() {
+        return Err(FoldFailure::new(MALFORMED_LOG, 0));
+    }
     if log.events.len() > MAX_LOG_EVENTS {
         return Err(FoldFailure::new(LOG_TOO_LARGE, -1));
     }

@@ -11,7 +11,7 @@ use crate::limits::{
     MAX_EPOCH_EVENTS, MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES,
     MAX_FAILED_SIGNATURES,
 };
-use crate::log::snapshot_entries;
+use crate::log::{MALFORMED_LOG, has_only_wire_fields, snapshot_entries};
 use crate::members::{KeyTargets, RootKeySet, is_root_key, member_carries_key};
 use crate::ordered::{OrderedMap, OrderedSet};
 use crate::policy::{CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS};
@@ -384,6 +384,13 @@ pub(crate) fn fold_epoch_with_targets(
     limits: EpochLimits,
     targets: &mut KeyTargets,
 ) -> Result<EpochDetail, String> {
+    if !events
+        .iter()
+        .chain(trusted.unwrap_or_default())
+        .all(has_only_wire_fields)
+    {
+        return Err(MALFORMED_LOG.into());
+    }
     let Some(anchor) = chain_states.last() else {
         return Err(INTERNAL_FOLD_INVARIANT.into());
     };

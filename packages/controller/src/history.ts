@@ -30,12 +30,14 @@ export function createMemoryLogStore(): LogStore {
   const tails = new Map<string, Promise<void>>()
   return {
     async get(did: string): Promise<ControllerLog | undefined> {
-      return logs.get(did)
+      const log = logs.get(did)
+      return isControllerLog(log) ? log : undefined
     },
     merge({ did, update }): Promise<ControllerLog> {
       const previous = tails.get(did) ?? Promise.resolve()
       const run = previous.then(async () => {
-        const current = logs.get(did)
+        const stored = logs.get(did)
+        const current = isControllerLog(stored) ? stored : undefined
         const next = await update(current)
         if (next !== current) logs.set(did, next)
         return next

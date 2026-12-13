@@ -59,7 +59,7 @@ function decodeLog(value: unknown): ControllerLog | undefined {
     }
   }
   if (Array.isArray(parsed)) {
-    return { chain: parsed as Array<SignedEvent>, events: [] }
+    parsed = { chain: parsed as Array<SignedEvent>, events: [] }
   }
   return isControllerLog(parsed) ? parsed : undefined
 }

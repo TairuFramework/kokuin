@@ -216,7 +216,7 @@ describe('authoritativeLog()', () => {
   })
 
   test('a forged event riding along with a valid one is dropped, the valid one kept', async () => {
-    const loaded = { chain, events: [unsignedRevoke(0), revA, { junk: true }] as Array<never> }
+    const loaded = { chain, events: [unsignedRevoke(0), revA, {}] as Array<never> }
     const { log } = await authoritativeLog({ did, loaded, seen: undefined, context })
     expect(log.events).toEqual([revA])
   })

@@ -64,7 +64,7 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
     const forgedRot = await resign({ event: mutated, seed: ownerSeed, keyGen: 0, keySeq: 1 })
 
     const folded = await foldLog({ did, input: { chain: [icp, forgedRot], events: [] } })
-    expect(folded).toEqual({ ok: false, reason: 'invalid rotate', index: 1 })
+    expect(folded).toEqual({ ok: false, reason: 'malformed log', index: 0 })
 
     const control = await resign({ event: { ...rot.event }, seed: ownerSeed, keyGen: 0, keySeq: 1 })
     const controlFold = await foldLog({ did, input: { chain: [icp, control], events: [] } })
@@ -131,7 +131,7 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
 
     const oldReset = await createReset({ seed: ownerSeed, profile: 0, gen: 1 })
     const r = await foldLog({ did, input: { chain: [icp, forgedRot, oldReset], events: [] } })
-    expect(r).toEqual({ ok: false, reason: 'invalid rotate', index: 1 })
+    expect(r).toEqual({ ok: false, reason: 'malformed log', index: 0 })
 
     const plainRot = await createRotate({
       seed: ownerSeed,

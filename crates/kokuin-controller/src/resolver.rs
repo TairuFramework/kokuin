@@ -72,6 +72,7 @@ impl ControllerResolver {
             && prop(log, "chain")
                 .and_then(Value::as_array)
                 .is_some_and(Vec::is_empty)
+            && crate::log::has_only_log_fields(log)
         {
             return Err(unknown());
         }
@@ -419,16 +420,17 @@ mod tests {
                     Ok(Some(empty_chain_with_deep(key)))
                 }));
                 let header = ResolveIssuerHeader::default();
+                let expected = if key == "extra" {
+                    "Controller resolver: invalid log for did:kokuin:zX: malformed log at event 0"
+                } else {
+                    "Unknown DID: did:kokuin:zX"
+                };
                 let error = resolver.signing_key("did:kokuin:zX", &header, false);
-                assert_eq!(
-                    error.unwrap_err().message(),
-                    "Unknown DID: did:kokuin:zX",
-                    "{key}"
-                );
+                assert_eq!(error.unwrap_err().message(), expected, "{key}");
                 let error = resolver
                     .frozen()
                     .signing_key("did:kokuin:zX", &header, true);
-                assert_eq!(error.unwrap_err().message(), "Unknown DID: did:kokuin:zX");
+                assert_eq!(error.unwrap_err().message(), expected);
             });
         }
         on_small_stack(|| {

@@ -72,8 +72,8 @@ describe('the root chain carries no revoke', () => {
       const signed = { event, sigs: ['AAAA'] } as unknown as SignedEvent
       expect(await foldLog({ did, input: { chain: [inception, signed], events: [] } })).toEqual({
         ok: false,
-        reason: 'unknown critical event type: rev',
-        index: 1,
+        reason: 'malformed log',
+        index: 0,
       })
     }
   })

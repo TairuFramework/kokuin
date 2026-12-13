@@ -336,3 +336,74 @@ fn deny_set_from_is_public() {
         .unwrap();
     assert!(denied.contains(revoked["event"]["x"].as_str().unwrap()));
 }
+
+#[test]
+fn unknown_fields_fail_at_log_admission() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/controller/test/unknown-fields.json"
+    ))
+    .unwrap();
+    let did = fixture["did"].as_str().unwrap();
+    assert!(fold_log(did, &fixture["log"]).is_ok());
+    for path in fixture["paths"].as_array().unwrap() {
+        let mut log = fixture["log"].clone();
+        let mut target = &mut log;
+        for key in path.as_array().unwrap() {
+            target = match key.as_str() {
+                Some(key) => &mut target[key],
+                None => &mut target[key.as_u64().unwrap() as usize],
+            };
+        }
+        target["unknown"] = json!(true);
+        let typed = ControllerLog {
+            chain: log["chain"].as_array().unwrap().clone(),
+            events: log["events"].as_array().unwrap().clone(),
+        };
+        if !path.as_array().unwrap().is_empty() {
+            let store = MemoryLogStore::default();
+            assert!(!store.put(did, typed.clone()), "{path}");
+            assert_eq!(
+                kokuin_controller::fold_controller_log(did, &typed)
+                    .unwrap_err()
+                    .reason,
+                "malformed log"
+            );
+        }
+        if path[0] == "chain" {
+            assert!(
+                matches!(
+                    kokuin_controller::resolve_branches(did, &[typed.chain.clone()]),
+                    kokuin_controller::ResolveResult::Failed { .. }
+                ),
+                "{path}"
+            );
+        }
+        if path[0] == "events" {
+            let chain = fold_log(did, &json!({ "chain": typed.chain, "events": [] })).unwrap();
+            for trusted in [false, true] {
+                let events: &[Value] = if trusted { &[] } else { &typed.events };
+                let held = trusted.then_some(typed.events.as_slice());
+                assert_eq!(
+                    fold_epoch_detailed(did, &chain.states, events, held, EpochLimits::default())
+                        .unwrap_err(),
+                    "malformed log",
+                    "{path}"
+                );
+            }
+        }
+        assert!(ControllerLog::from_value(&log).is_none(), "{path}");
+        let failure = fold_log(did, &log).unwrap_err();
+        assert_eq!(
+            (failure.reason.as_str(), failure.index),
+            ("malformed log", 0),
+            "{path}"
+        );
+        let resolver = ControllerResolver::new(Box::new(move |_| Ok(Some(log.clone()))));
+        let error = resolver.deny_set(did).unwrap_err();
+        assert_eq!(error.name(), "Error");
+        assert_eq!(
+            error.message(),
+            format!("Controller resolver: invalid log for {did}: malformed log at event 0")
+        );
+    }
+}

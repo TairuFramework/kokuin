@@ -50,7 +50,7 @@ describe('MAX_CANONICAL_DEPTH: both directions', () => {
     }
   })
 
-  test('ROW 2: a legitimate deeply-nested-but-valid event at exactly 64 still folds', async () => {
+  test('ROW 2: an unknown field is refused even at the canonical depth boundary', async () => {
     const base = (await createInception({ seed, profile: 0 })).event
     const event = { ...base, deep: nest(MAX_CANONICAL_DEPTH - 1) } as unknown as InceptionEvent
     const did = didFromInception(event)
@@ -59,7 +59,7 @@ describe('MAX_CANONICAL_DEPTH: both directions', () => {
       sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: authorityPrivateKey }]),
     }
     const r = await foldLog({ did, input: { chain: [signed], events: [] } })
-    expect(r.ok).toBe(true)
+    expect(r).toEqual({ ok: false, reason: 'malformed log', index: 0 })
   })
 
   test('ROW 3: the same event one level deeper is REJECTED with a reason, not a throw', async () => {
@@ -75,7 +75,7 @@ describe('MAX_CANONICAL_DEPTH: both directions', () => {
       thrown = error
     }
     expect(thrown).toBeUndefined()
-    expect(result).toEqual({ ok: false, reason: 'malformed event', index: 0 })
+    expect(result).toEqual({ ok: false, reason: 'malformed log', index: 0 })
   })
 
   test('ROW 4: 200k-deep wire input is a returned failure, not a RangeError', async () => {
@@ -89,7 +89,7 @@ describe('MAX_CANONICAL_DEPTH: both directions', () => {
       thrown = error
     }
     expect(thrown).toBeUndefined()
-    expect(result).toEqual({ ok: false, reason: 'malformed event', index: 0 })
+    expect(result).toEqual({ ok: false, reason: 'malformed log', index: 0 })
   })
 
   test('ROW 5: `verifyDigest` answers false rather than throwing on over-deep input', () => {

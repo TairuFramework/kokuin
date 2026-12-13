@@ -36,7 +36,9 @@ pub struct MemoryLogStore {
 impl MemoryLogStore {
     #[must_use]
     pub fn put(&self, did: &str, log: ControllerLog) -> bool {
-        if !log.chain.iter().chain(&log.events).all(within_input_depth) {
+        if !log.has_only_wire_fields()
+            || !log.chain.iter().chain(&log.events).all(within_input_depth)
+        {
             log.chain.into_iter().chain(log.events).for_each(dismantle);
             return false;
         }
@@ -53,7 +55,10 @@ impl MemoryLogStore {
 
 impl LogStore for MemoryLogStore {
     fn get(&self, did: &str) -> Option<ControllerLog> {
-        self.lock().get(did).cloned()
+        self.lock()
+            .get(did)
+            .filter(|log| log.has_only_wire_fields())
+            .cloned()
     }
 
     fn merge(
@@ -62,7 +67,7 @@ impl LogStore for MemoryLogStore {
         update: &mut LogUpdate<'_>,
     ) -> Result<ControllerLog, ControllerError> {
         let mut logs = self.lock();
-        let next = update(logs.get(did))?;
+        let next = update(logs.get(did).filter(|log| log.has_only_wire_fields()))?;
         if logs.get(did) != Some(&next) {
             logs.insert(did.to_owned(), next.clone());
         }
@@ -78,7 +83,7 @@ pub struct AuthoritativeLog {
 
 fn recall(did: &str, seen: Option<&ControllerLog>) -> Option<(ControllerLog, KeyState)> {
     let seen = seen?;
-    if seen.chain.is_empty() {
+    if seen.chain.is_empty() || !seen.has_only_wire_fields() {
         return None;
     }
     let states = fold_chain_only(did, &seen.chain).ok()?;
@@ -145,7 +150,9 @@ pub fn authoritative_log(
         return Err(invalid(FoldFailure::new(LOG_TOO_LARGE, -1)));
     }
     let loaded = loaded.snapshot();
-    let seen = seen.map(ControllerLog::snapshot);
+    let seen = seen
+        .filter(|log| log.has_only_wire_fields())
+        .map(ControllerLog::snapshot);
     let mut states = fold_chain(did, &loaded.chain).map_err(invalid)?;
     let Some(loaded_head) = states.last().map(|state| state.digest.clone()) else {
         return Err(invalid(FoldFailure::new("no state produced", 0)));
