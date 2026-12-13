@@ -1,5 +1,11 @@
 # @kokuin/controller
 
+## 0.9.2
+
+### Patch Changes
+
+- controller digests reuse a bounded cache of recently hashed canonical bodies.
+
 ## 0.9.1
 
 ### Patch Changes
