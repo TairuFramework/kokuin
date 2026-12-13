@@ -4,18 +4,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { runCargo } from './runCargo.ts'
+
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const targetDirectory = resolve(root, process.env.CARGO_TARGET_DIR || 'target')
 const directory = mkdtempSync(join(tmpdir(), 'kokuin-native-test-'))
 try {
-  execFileSync(
-    'pnpm',
-    ['exec', 'cargo', 'build', '-p', 'kokuin-crypto-ffi', '--locked', '--offline'],
-    {
-      cwd: root,
-      stdio: 'inherit',
-    },
-  )
+  runCargo({ root, args: ['build', '-p', 'kokuin-crypto-ffi', '--locked', '--offline'] })
   const binary = join(directory, 'ownership-test')
   execFileSync(
     'c++',

@@ -1,5 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs'
-import { TEST_BLAKE3_DESCRIPTOR, testBlake3Sign, testBlake3Verify } from '@kokuin/test-utils'
+import { readFileSync } from 'node:fs'
+import {
+  TEST_BLAKE3_DESCRIPTOR,
+  testBlake3Sign,
+  testBlake3Verify,
+  writeGoldenJSON,
+} from '@kokuin/test-utils'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { blake3 } from '@noble/hashes/blake3.js'
@@ -41,7 +46,7 @@ test('matches every field and row order in the golden algorithm file', () => {
     })),
   }
   if (process.env.UPDATE_GOLDEN === '1') {
-    writeFileSync(path, `${JSON.stringify(actual, null, 2)}\n`)
+    writeGoldenJSON(path, actual)
   }
   const golden: unknown = JSON.parse(readFileSync(path, 'utf8'))
   expect(actual).toEqual(golden)

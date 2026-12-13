@@ -22,7 +22,6 @@ fn ed25519_key(private_key: &[u8; 64]) -> SigningKey {
     SigningKey::from_bytes(private_key[32..].try_into().expect("fixed seed length"))
 }
 
-// Only portable *_mut key generation and signing let the expanded secret live in a zeroizing buffer.
 pub fn public_key(private_key: &[u8; 64]) -> [u8; 1984] {
     let mut secret = Zeroizing::new([0; 4032]);
     let mut output = [0; 1984];

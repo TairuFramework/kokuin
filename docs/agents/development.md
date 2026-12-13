@@ -10,5 +10,8 @@ Identity layer: token, capability, and per-environment keystores. The `KeyEntry`
 contracts live in `@kokuin/token`.
 
 `pnpm install --frozen-lockfile` installs Cargo dependencies and the pinned Rust toolchain, including mobile targets.
-Run Rust commands through `pnpm exec`.
+After installation completes, run `node scripts/repairVendoredCrates.ts` to repair
+case-clashing vendored filenames. Run Rust commands through
+`node scripts/runCargo.ts` so repair happens immediately before the pinned Cargo
+binary runs, without pnpm relinking the crates.
 Native build and benchmark instructions live in [the crypto spike reference](../reference/crypto-benchmark-spike.md).

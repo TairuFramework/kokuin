@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import { runCargo } from './runCargo.ts'
 
 const apache = new URL('../packages/crypto-native/third-party/Apache-2.0.txt', import.meta.url)
 const committedLicences = new Map([
@@ -54,11 +55,9 @@ export function buildDependencies(metadata) {
 
 export function generateNotices(root) {
   const metadata = JSON.parse(
-    execFileSync(
-      'pnpm',
-      [
-        'exec',
-        'cargo',
+    runCargo({
+      root,
+      args: [
         'metadata',
         '--format-version',
         '1',
@@ -72,12 +71,12 @@ export function generateNotices(root) {
           'x86_64-linux-android',
         ].flatMap((target) => ['--filter-platform', target]),
       ],
-      {
-        cwd: root,
+      options: {
+        stdio: 'pipe',
         encoding: 'utf8',
         maxBuffer: 8 * 1024 * 1024,
       },
-    ),
+    }),
   )
   const visited = buildDependencies(metadata)
   const packages = metadata.packages

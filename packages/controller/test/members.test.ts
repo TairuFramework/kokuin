@@ -564,8 +564,8 @@ describe('revoking', () => {
       for (const target of [
         ...head.keys.map(keyTarget),
         ...head.agreement.map(keyTarget),
-        ...head.next.map((digest) => '#' + digest),
-        '#' + head.recovery,
+        ...head.next.map((digest) => `#${digest}`),
+        `#${head.recovery}`,
       ]) {
         const refused = await revoke(signer, target)
         expect((await reasonsFor([refused])).get(digest(refused))).toBe(REVOKE_NAMES_ROOT_KEY)
@@ -574,7 +574,7 @@ describe('revoking', () => {
   })
 
   test('the owner rotates after a member tried to deny the next key', async () => {
-    const attempt = await revoke(signerA, '#' + at(head.next, 0))
+    const attempt = await revoke(signerA, `#${at(head.next, 0)}`)
     const after = await folded([attempt])
     expect(after.rejected).toBe(1)
     expect(after.head.deny.size).toBe(0)
@@ -606,7 +606,7 @@ describe('revoking', () => {
   })
 
   test('malformed hash denials throw on creation and are refused on receipt', async () => {
-    for (const target of ['#', '#zSomeRetiredKey', '#' + at(head.keys, 0)]) {
+    for (const target of ['#', '#zSomeRetiredKey', `#${at(head.keys, 0)}`]) {
       await expect(revoke(root, target)).rejects.toThrow()
       const valid = await revoke(root, keyTarget(d.key))
       const malformed = await signedBy(

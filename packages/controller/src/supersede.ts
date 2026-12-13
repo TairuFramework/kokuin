@@ -76,8 +76,7 @@ function commonSpine(a: FoldedBranch, b: FoldedBranch): number {
 }
 
 type Resolution =
-  | { ok: true; winner: FoldedBranch }
-  | { ok: false; failure: ResolveFailure; duplicity: Duplicity }
+  { ok: true; winner: FoldedBranch } | { ok: false; failure: ResolveFailure; duplicity: Duplicity }
 
 function resolveContenders(contenders: Array<FoldedBranch>): Resolution {
   let group = contenders

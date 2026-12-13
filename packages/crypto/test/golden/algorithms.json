@@ -5,10 +5,7 @@
       "multicodec": "8024",
       "private_key_length": 32,
       "did_key_length": 33,
-      "verify_key_lengths": [
-        33,
-        65
-      ],
+      "verify_key_lengths": [33, 65],
       "signature_length": 64,
       "max_encoded_key": 64,
       "abi_id": 2
@@ -18,9 +15,7 @@
       "multicodec": "ed01",
       "private_key_length": 32,
       "did_key_length": 32,
-      "verify_key_lengths": [
-        32
-      ],
+      "verify_key_lengths": [32],
       "signature_length": 64,
       "max_encoded_key": 64,
       "abi_id": 1
@@ -30,9 +25,7 @@
       "multicodec": "8280c001",
       "private_key_length": 64,
       "did_key_length": 1984,
-      "verify_key_lengths": [
-        1984
-      ],
+      "verify_key_lengths": [1984],
       "signature_length": 3373,
       "max_encoded_key": 2716,
       "abi_id": 3

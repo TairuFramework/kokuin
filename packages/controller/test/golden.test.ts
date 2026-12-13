@@ -1267,8 +1267,8 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   for (const [label, target] of [
     ['k', keyTarget(icp.event.k[0] as string)],
     ['ka', keyTarget(icp.event.ka[0] as string)],
-    ['n', '#' + icp.event.n[0]],
-    ['r', '#' + icp.event.r],
+    ['n', `#${icp.event.n[0]}`],
+    ['r', `#${icp.event.r}`],
   ]) {
     for (const [signerName, signer, parents, before] of [
       ['root', root, [epoch0], []],
@@ -1291,9 +1291,9 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   for (const [label, target] of [
     ['k', keyTarget(rot1.event.k[0] as string)],
     ['ka', keyTarget(rot1.event.ka[0] as string)],
-    ['n', '#' + rot1.event.n[0]],
-    ['r', '#' + icp.event.r],
-    ['malformed', '#' + icp.event.k[0]],
+    ['n', `#${rot1.event.n[0]}`],
+    ['r', `#${icp.event.r}`],
+    ['malformed', `#${icp.event.k[0]}`],
   ]) {
     cases.push(
       await foldCase(`chain: snapshot refuses denial of ${label}`, did, {
@@ -1302,7 +1302,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
       }),
     )
   }
-  for (const target of ['#', '#zSomeRetiredKey', '#' + icp.event.k[0]]) {
+  for (const target of ['#', '#zSomeRetiredKey', `#${icp.event.k[0]}`]) {
     const invalid = await signed(json({ ...revokeRootKey.event, x: target }), [
       rootKey(0, 0).privateKey,
     ])
@@ -1318,14 +1318,14 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     await resolveCase('resolve: refuses a kid carrying the full current key', {
       did,
       logs: { [did]: { chain: [icp], events: [] } },
-      call: { method: 'resolve', header: { kid: '#' + icp.event.k[0] } },
+      call: { method: 'resolve', header: { kid: `#${icp.event.k[0]}` } },
     }),
   )
   const deniedNextAttempt = await createRevoke({
     ...base,
     signer: asD1,
     parents: [a1],
-    target: '#' + icp.event.n[0],
+    target: `#${icp.event.n[0]}`,
   })
   const checkpoint = await createRotate({
     seed,

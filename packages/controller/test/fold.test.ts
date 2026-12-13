@@ -213,7 +213,7 @@ describe('foldLog() and a revoke naming a key', () => {
       alg: 'ML-DSA-65-Ed25519',
     })
     const committed = keyTarget(committedKey)
-    for (const target of [committed, '#' + icp.event.r]) {
+    for (const target of [committed, `#${icp.event.r}`]) {
       const denied = await settle(did, rot.event, [target])
       expect(await foldReasonOf(did, [icp, rot, denied])).toMatch(/rotate establishes a denied key/)
     }

@@ -29,7 +29,7 @@ describe('a key target', () => {
   test('a kid and a denial of the same key are the same string', async () => {
     const { inception } = await setup()
     for (const key of [...inception.event.k, ...inception.event.ka, stolen.slice(8)]) {
-      expect(keyTarget(key)).toBe('#' + digestOf(key))
+      expect(keyTarget(key)).toBe(`#${digestOf(key)}`)
       expect(keyTarget(key)).toHaveLength(48)
       expect(isKeyTarget(keyTarget(key))).toBe(true)
     }
@@ -41,10 +41,10 @@ describe('a key target', () => {
       '',
       '#',
       '#zSomeRetiredKey',
-      '#' + stolen.slice(8),
+      `#${stolen.slice(8)}`,
       stolen,
-      '#z' + '1'.repeat(46),
-      keyTarget(stolen) + 'x',
+      `#z${'1'.repeat(46)}`,
+      `${keyTarget(stolen)}x`,
     ]) {
       expect(isKeyTarget(target), target).toBe(false)
     }
@@ -53,7 +53,7 @@ describe('a key target', () => {
 
 test('creation refuses snapshots carrying malformed hash denials', async () => {
   const { inception, did } = await setup()
-  for (const target of ['#', '#zSomeRetiredKey', '#' + inception.event.k[0]]) {
+  for (const target of ['#', '#zSomeRetiredKey', `#${inception.event.k[0]}`]) {
     const snapshot = { members: [], deny: [target] }
     await expect(
       createRotate({ seed, profile: 0, did, prior: inception.event, snapshot }),

@@ -10,8 +10,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 test('cargo build args cover every mobile crate for the target', () => {
   assert.deepEqual(cargoBuildArgs('aarch64-apple-ios'), [
-    'exec',
-    'cargo',
     'build',
     '-p',
     'kokuin-crypto-ffi',

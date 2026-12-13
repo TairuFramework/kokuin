@@ -176,7 +176,7 @@ export type RunControllerConformanceParams = {
 }
 
 export function runControllerConformance({ impl, suite }: RunControllerConformanceParams): void {
-  const keyTarget = (key: string): string => '#' + impl.digestOf(key)
+  const keyTarget = (key: string): string => `#${impl.digestOf(key)}`
   const { describe, test, expect } = suite
 
   const seedA = new Uint8Array(32).fill(1)

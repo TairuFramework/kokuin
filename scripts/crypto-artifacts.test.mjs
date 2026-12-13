@@ -20,6 +20,8 @@ function fixture(t) {
     'rust-toolchain.toml',
     'crates/core/src/lib.rs',
     'scripts/build-crypto-native.mjs',
+    'scripts/runCargo.ts',
+    'scripts/repairVendoredCrates.ts',
     'scripts/crypto-artifacts.mjs',
   ])
     write(name, name)
@@ -37,7 +39,7 @@ test('reuses matching binaries but rejects changed Rust sources and build recipe
   assert.equal(artifactsCurrent(root, 'android'), false)
   stampArtifacts(root, 'android', sourceFingerprint(root))
   assert.equal(artifactsCurrent(root, 'android'), true)
-  write('scripts/build-crypto-native.mjs', 'changed compiler flags')
+  write('scripts/runCargo.ts', 'changed Cargo invocation')
   assert.equal(artifactsCurrent(root, 'android'), false)
 })
 

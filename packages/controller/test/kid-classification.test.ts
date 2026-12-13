@@ -67,7 +67,7 @@ describe('classification of a kid naming a key the issuer does not have', () => 
     })
     for (const resolve of [resolver.resolve, resolver.resolveHistoric]) {
       if (resolve === undefined) throw new Error('historic resolver missing')
-      const error = await thrownBy(resolve({ did, header: { kid: '#' + inception.event.k[0] } }))
+      const error = await thrownBy(resolve({ did, header: { kid: `#${inception.event.k[0]}` } }))
       expect(isIssuerKeyNotFoundError(error)).toBe(true)
     }
   })

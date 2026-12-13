@@ -122,8 +122,8 @@ export function namesRoot({
   return (
     state.keys.some((key) => keyTarget(key) === target) ||
     state.agreement.some((key) => keyTarget(key) === target) ||
-    state.next.some((digest) => '#' + digest === target) ||
-    '#' + state.recovery === target
+    state.next.some((digest) => `#${digest}` === target) ||
+    `#${state.recovery}` === target
   )
 }
 

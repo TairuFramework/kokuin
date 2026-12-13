@@ -381,7 +381,7 @@ fn unknown_fields_fail_at_log_admission() {
         if path[0] == "chain" {
             assert!(
                 matches!(
-                    kokuin_controller::resolve_branches(did, &[typed.chain.clone()]),
+                    kokuin_controller::resolve_branches(did, std::slice::from_ref(&typed.chain)),
                     kokuin_controller::ResolveResult::Failed { .. }
                 ),
                 "{path}"

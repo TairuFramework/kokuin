@@ -1,4 +1,4 @@
-export { checkGolden, type GoldenCase } from './golden.js'
+export { checkGolden, type GoldenCase, writeGoldenJSON } from './golden.js'
 export {
   TEST_BLAKE3_DESCRIPTOR,
   type TestBlake3SignParams,

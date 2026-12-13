@@ -44,7 +44,6 @@ export function hasOnlyWireFields(value: unknown): boolean {
     typeof body.t === 'string' && Object.hasOwn(EVENT_FIELDS, body.t)
       ? EVENT_FIELDS[body.t]
       : undefined
-  // Unknown event types retain the existing criticality handling for common fields.
   if (!onlyFields(body, fields ?? [...CHAIN_FIELDS, ...EPOCH_FIELDS])) return false
   return ['m', 'u'].every((key) => !Array.isArray(body[key]) || body[key].every(memberFields))
 }
