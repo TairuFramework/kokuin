@@ -26,7 +26,6 @@ import {
   type MemberEntry,
   type RotateEvent,
   type SignedEvent,
-  signEvent,
 } from '../src/events.js'
 import { type FoldResult, foldLog, type KeyState } from '../src/fold.js'
 import {
@@ -107,7 +106,7 @@ async function underLimit({
   limits,
   ...params
 }: AuthoritativeLogParams & { limits: Partial<EpochLimits> }) {
-  return await authoritativeLogWithin(params, limits)
+  return await authoritativeLogWithin({ params, limits })
 }
 
 const digest = (signed: SignedEvent<EpochEvent>): string => digestOf(signed.event)
@@ -217,7 +216,7 @@ describe('authoritativeLog()', () => {
   })
 
   test('a forged event riding along with a valid one is dropped, the valid one kept', async () => {
-    const loaded = { chain, events: [unsignedRevoke(0), revA, { junk: true }] as Array<never> }
+    const loaded = { chain, events: [unsignedRevoke(0), revA, {}] as Array<never> }
     const { log } = await authoritativeLog({ did, loaded, seen: undefined, context })
     expect(log.events).toEqual([revA])
   })
@@ -547,20 +546,10 @@ describe('mergeLogs()', () => {
 })
 
 describe('the copy the fold verifies', async () => {
-  const secondKey = new Uint8Array(32).fill(31)
-  const anchor = {
-    ...head,
-    keys: [...head.keys, encodeKey({ publicKey: ed25519.getPublicKey(secondKey), alg: 'EdDSA' })],
-  }
-  const once = await revoke({ target: 'did:key:zTwoKeys' })
-  const genuine = {
-    event: once.event,
-    sigs: [
-      ...once.sigs,
-      ...(await signEvent(once.event, [{ alg: 'EdDSA', privateKey: secondKey }])),
-    ],
-  }
-  const joined = { event: once.event, sigs: [genuine.sigs.join(',')] }
+  const anchor = head
+  const once = await revoke({ target: 'did:key:zOneKey' })
+  const genuine = once
+  const joined = { event: once.event, sigs: [`${once.sigs[0]},${once.sigs[0]}`] }
 
   test('a forgery spelling the genuine signatures as one string never shadows them', async () => {
     for (const events of [

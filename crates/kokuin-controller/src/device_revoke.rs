@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use crate::fold::fold_chain_only;
 use crate::js::{prop, prop_is};
-use crate::log::snapshot_entries;
+use crate::log::{has_only_wire_fields, snapshot_entries};
 use crate::ordered::OrderedSet;
 
 fn denies_subject(deny: &OrderedSet, subject: &str) -> bool {
@@ -12,6 +12,9 @@ fn denies_subject(deny: &OrderedSet, subject: &str) -> bool {
 }
 
 pub fn device_revoke_indices(did: &str, chain: &[Value], subject: &str) -> Vec<usize> {
+    if !chain.iter().all(has_only_wire_fields) {
+        return Vec::new();
+    }
     let chain = snapshot_entries(chain);
     let Ok(states) = fold_chain_only(did, &chain) else {
         return Vec::new();

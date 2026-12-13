@@ -4,15 +4,15 @@ use serde_json::Value;
 use sozai_json::compare_utf16;
 
 use crate::canonical::{canonical_text, digest_of};
-use crate::events::{MemberEntry, key_from_target, verify_signatures};
+use crate::events::{MemberEntry, is_key_target, verify_signatures};
 use crate::fold::{KeyState, MemberState};
 use crate::js::{is_safe_integer, prop, strict_eq_number};
 use crate::limits::{
     MAX_EPOCH_EVENTS, MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES,
     MAX_FAILED_SIGNATURES,
 };
-use crate::log::snapshot_entries;
-use crate::members::{RootKeySet, denial_targets_member, is_root_key, member_carries_key};
+use crate::log::{MALFORMED_LOG, has_only_wire_fields, snapshot_entries};
+use crate::members::{KeyTargets, RootKeySet, is_root_key, member_carries_key};
 use crate::ordered::{OrderedMap, OrderedSet};
 use crate::policy::{CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS};
 
@@ -75,7 +75,9 @@ fn has_type_fields(event: &Value) -> bool {
         }
         Some("ren") => is_string(field("add")) && is_seconds(field("lease")),
         Some("rmv") => is_string(field("add")),
-        Some("rev") => is_string(field("x")),
+        Some("rev") => field("x")
+            .and_then(Value::as_str)
+            .is_some_and(|target| !target.starts_with('#') || is_key_target(target)),
         _ => false,
     }
 }
@@ -135,7 +137,9 @@ fn verify_epoch_signature(signed: &Value, signer: &EpochSigner<'_>) -> bool {
     }
     match signer {
         EpochSigner::Root(keys) => {
-            prop(event, "by").is_none()
+            keys.len() == 1
+                && sigs.len() == 1
+                && prop(event, "by").is_none()
                 && verify_signatures(event, sigs, keys, CONTROLLER_SIGNING_ALGORITHMS)
         }
         EpochSigner::Member(key) => {
@@ -189,14 +193,13 @@ impl EpochState {
         state
     }
 
-    fn is_effective(&self, member: &MemberEntry) -> bool {
-        !self.removed.contains(&member.add) && !is_denied(&self.deny, member)
+    fn is_effective(&self, member: &MemberEntry, targets: &mut KeyTargets) -> bool {
+        !self.removed.contains(&member.add) && !is_denied(&self.deny, member, targets)
     }
 }
 
-fn is_denied(deny: &OrderedSet, member: &MemberEntry) -> bool {
-    deny.iter()
-        .any(|entry| denial_targets_member(entry, member))
+fn is_denied(deny: &OrderedSet, member: &MemberEntry, targets: &mut KeyTargets) -> bool {
+    deny.iter().any(|entry| targets.denies(entry, member))
 }
 
 struct Candidate {
@@ -249,6 +252,7 @@ fn evaluate(
     anchor: &KeyState,
     roots: &RootKeySet,
     failed: &mut usize,
+    targets: &mut KeyTargets,
 ) -> Result<EpochState, &'static str> {
     let event = &candidate.event;
     let mut authenticate = |signer: EpochSigner<'_>| {
@@ -275,7 +279,7 @@ fn evaluate(
             if causal.removed.contains(by) {
                 return Err("signer was removed in the causal state");
             }
-            if is_denied(&causal.deny, member) {
+            if is_denied(&causal.deny, member, targets) {
                 return Err("signer is denied in the causal state");
             }
             candidate.authentic = authenticate(EpochSigner::Member(&member.key));
@@ -295,13 +299,11 @@ fn evaluate(
                 && causal
                     .added
                     .values()
-                    .any(|member| denial_targets_member(target, member))
+                    .any(|member| targets.denies(target, member))
             {
                 return Err(MEMBER_REVOKES_MEMBER);
             }
-            if key_from_target(target).is_some_and(|key| {
-                anchor.keys.iter().any(|k| k == key) || anchor.agreement.iter().any(|k| k == key)
-            }) {
+            if targets.names_root(target, anchor) {
                 return Err(REVOKE_NAMES_ROOT_KEY);
             }
             effect.deny.insert(target);
@@ -323,13 +325,13 @@ fn evaluate(
             if is_root_key(&entry.key, roots) {
                 return Err(ADD_KEY_IS_ROOT);
             }
-            if is_denied(&causal.deny, &entry) {
+            if is_denied(&causal.deny, &entry, targets) {
                 return Err(ADD_KEY_DENIED);
             }
             if causal
                 .added
                 .values()
-                .any(|member| member.key == entry.key && causal.is_effective(member))
+                .any(|member| member.key == entry.key && causal.is_effective(member, targets))
             {
                 return Err(ADD_KEY_ALREADY_MEMBER);
             }
@@ -364,6 +366,31 @@ pub fn fold_epoch_detailed(
     trusted: Option<&[Value]>,
     limits: EpochLimits,
 ) -> Result<EpochDetail, String> {
+    fold_epoch_with_targets(
+        did,
+        chain_states,
+        events,
+        trusted,
+        limits,
+        &mut KeyTargets::default(),
+    )
+}
+
+pub(crate) fn fold_epoch_with_targets(
+    did: &str,
+    chain_states: &[KeyState],
+    events: &[Value],
+    trusted: Option<&[Value]>,
+    limits: EpochLimits,
+    targets: &mut KeyTargets,
+) -> Result<EpochDetail, String> {
+    if !events
+        .iter()
+        .chain(trusted.unwrap_or_default())
+        .all(has_only_wire_fields)
+    {
+        return Err(MALFORMED_LOG.into());
+    }
     let Some(anchor) = chain_states.last() else {
         return Err(INTERNAL_FOLD_INVARIANT.into());
     };
@@ -555,7 +582,7 @@ pub fn fold_epoch_detailed(
             }
         }
 
-        let outcome = evaluate(candidate, &causal, anchor, &roots, &mut failed);
+        let outcome = evaluate(candidate, &causal, anchor, &roots, &mut failed, targets);
         if failed > MAX_FAILED_SIGNATURES {
             return Err(TOO_MANY_FAILED_SIGNATURES.into());
         }
@@ -603,7 +630,7 @@ pub fn fold_epoch_detailed(
             .lease
             .max(union.leases.get(add).copied().unwrap_or(0.0));
         let removed = union.removed.contains(add);
-        let effective = !removed && !is_denied(&union.deny, entry);
+        let effective = !removed && !is_denied(&union.deny, entry, targets);
         members.insert(
             add.clone(),
             MemberState {

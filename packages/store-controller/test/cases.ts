@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import type { Adapter } from '@hozon/adapter'
-import { HozonDB, type Kysely, sql, withKeyLock } from '@hozon/db'
+import { HozonDB, type Kysely, type StoreProvider, sql, withKeyLock } from '@hozon/db'
 import {
   authoritativeLog,
   type ControllerLog,
@@ -23,6 +24,8 @@ import {
   type ControllerStoreTables,
   controllerStoreDefinition,
   getControllerStore,
+  protectControllerLog,
+  UnreadableControllerLogError,
 } from '../src/index.js'
 
 type BuildAddParams = { did: string; log: Array<SignedEvent>; logSeed: Uint8Array; name: string }
@@ -55,6 +58,7 @@ async function buildRotatedLog(logSeed: Uint8Array = seed) {
     did,
     log: [icp, rot] as Array<SignedEvent>,
     headKey: decodeKey(headKeyEncoded).publicKey,
+    kid: keyTarget(headKeyEncoded),
     inceptionKey: decodeKey(inceptionKeyEncoded).publicKey,
   }
 }
@@ -213,16 +217,19 @@ export function controllerStoreCases(
   })
 
   test('resolves the head signing key through the store', async () => {
-    const { did, log, headKey, inceptionKey } = await buildRotatedLog()
+    const { did, log, headKey, inceptionKey, kid } = await buildRotatedLog()
     await put(did, log)
 
     const resolver = createControllerResolver({
       loadLog: async (loadDID) => await store.get(loadDID),
       history: store,
     })
-    const resolved = await resolver.resolve({ did, header: {} })
+    const resolved = await resolver.resolve({
+      did,
+      header: { kid },
+    })
 
-    expect(resolved.alg).toBe('EdDSA')
+    expect(resolved.alg).toBe('ML-DSA-65-Ed25519')
     expect(resolved.publicKey).toEqual(headKey)
     expect(resolved.publicKey).not.toEqual(inceptionKey)
   })
@@ -643,14 +650,20 @@ export function controllerStoreCases(
   })
 
   test('a resolution that learns nothing new writes nothing', async () => {
-    const { did, log } = await buildRotatedLog(RESOLVED_SEED)
+    const { did, log, kid } = await buildRotatedLog(RESOLVED_SEED)
     await insertUnstamped(did, chainOnly(log))
     const resolver = createControllerResolver({
       loadLog: async () => chainOnly(log),
       history: store,
     })
-    await resolver.resolve({ did, header: {} })
-    await resolver.resolve({ did, header: {} })
+    await resolver.resolve({
+      did,
+      header: { kid },
+    })
+    await resolver.resolve({
+      did,
+      header: { kid },
+    })
     expect(await stampOf(did)).toBeNull()
   })
 
@@ -683,14 +696,244 @@ export function controllerStoreCases(
     expect(await store.get(did)).toBeUndefined()
   })
 
+  async function snapshot(did: string) {
+    return await rows
+      .selectFrom('controller_logs')
+      .selectAll()
+      .select(sql<string>`cast(log as text)`.as('bytes'))
+      .where('did', '=', did)
+      .executeTakeFirstOrThrow()
+  }
+
+  async function expectRefusal(logs: ControllerStoreAPI, did: string): Promise<void> {
+    for (const read of [() => logs.get(did), () => logs.getForUpdate(did)]) {
+      await expect(read()).rejects.toBeInstanceOf(UnreadableControllerLogError)
+      await expect(read()).rejects.toMatchObject({
+        did,
+        message: `Unreadable controller log for ${did}`,
+      })
+      await expect(read()).rejects.not.toHaveProperty('cause')
+    }
+    let called = false
+    await expect(
+      logs.merge({
+        did,
+        update: async () => {
+          called = true
+          return { chain: [], events: [] }
+        },
+      }),
+    ).rejects.toBeInstanceOf(UnreadableControllerLogError)
+    expect(called).toBe(false)
+  }
+
+  test('merge refuses unknown callback fields before inserting or replacing a log', async () => {
+    const fixture: { log: ControllerLog; paths: Array<Array<string | number>> } = JSON.parse(
+      readFileSync(new URL('../../controller/test/unknown-fields.json', import.meta.url), 'utf8'),
+    )
+    for (const [index, path] of fixture.paths.entries()) {
+      const did = `did:kokuin:invalid-merge-${index}`
+      const log = structuredClone(fixture.log)
+      let target: unknown = log
+      for (const key of path) target = (target as Record<string | number, unknown>)[key]
+      Object.assign(target as object, { unknown: true })
+      await expect(store.merge({ did, update: async () => log })).rejects.toThrow(/^malformed log$/)
+      expect(
+        await rows
+          .selectFrom('controller_logs')
+          .selectAll()
+          .where('did', '=', did)
+          .executeTakeFirst(),
+      ).toBeUndefined()
+      await store.merge({ did, update: async () => fixture.log })
+      const before = await snapshot(did)
+      await expect(store.merge({ did, update: async () => log })).rejects.toThrow(/^malformed log$/)
+      expect(await snapshot(did)).toEqual(before)
+      await expect(
+        store.merge({
+          did,
+          update: async (current) => {
+            if (current === undefined) throw new Error('expected stored log')
+            let target: unknown = current
+            for (const key of path) target = (target as Record<string | number, unknown>)[key]
+            Object.assign(target as object, { unknown: true })
+            return current
+          },
+        }),
+      ).rejects.toThrow(/^malformed log$/)
+      expect(await snapshot(did)).toEqual(before)
+    }
+  })
+
+  test('unknown wire fields are unreadable on every stored-log read path', async () => {
+    const fixture: { log: ControllerLog; paths: Array<Array<string | number>> } = JSON.parse(
+      readFileSync(new URL('../../controller/test/unknown-fields.json', import.meta.url), 'utf8'),
+    )
+    for (const [index, path] of fixture.paths.entries()) {
+      const log = structuredClone(fixture.log)
+      let target: unknown = log
+      for (const key of path) target = (target as Record<string | number, unknown>)[key]
+      Object.assign(target as object, { unknown: true })
+      for (const legacy of [false, true]) {
+        if (legacy && (path.length === 0 || path[0] === 'events')) continue
+        const did = `did:kokuin:unknown-field-${index}-${legacy}`
+        await rows
+          .insertInto('controller_logs')
+          .values({
+            did,
+            log: adapter.encodeJSON(legacy ? log.chain : log) as ControllerLog,
+          })
+          .execute()
+        expect(await store.get(did)).toBeUndefined()
+        expect(await store.getForUpdate(did)).toBeUndefined()
+        await expect(
+          store.merge({
+            did,
+            update: async (current) => {
+              expect(current).toBeUndefined()
+              return log
+            },
+          }),
+        ).rejects.toThrow(/^malformed log$/)
+        protectControllerLog(db, did)
+        await expectRefusal(store, did)
+      }
+    }
+  })
+
+  describe.each(['base', 'scope', 'transaction', 'savepoint'] as const)(
+    'database protection registered through %s',
+    (binding) => {
+      test.each(['not-json', 'not-log'] as const)(
+        'refuses an unreadable %s row in every store without changing it',
+        async (damage) => {
+          if (damage === 'not-json' && adapter.kind === 'postgres') return
+          const did = `did:kokuin:protected-${binding}-${damage}`
+          const value =
+            damage === 'not-json' ? '{"chain": [' : adapter.encodeJSON({ secret: 'damaged' })
+          await rows
+            .insertInto('controller_logs')
+            .values({ did, log: value as ControllerLog })
+            .execute()
+          const before = await snapshot(did)
+          expect(await store.get(did)).toBeUndefined()
+          const activate = async (provider: StoreProvider) => {
+            const openedBefore = await getControllerStore(provider)
+            expect(await openedBefore.get(did)).toBeUndefined()
+            protectControllerLog(provider, did)
+            protectControllerLog(provider, did)
+            await expectRefusal(openedBefore, did)
+            await expectRefusal(await getControllerStore(provider), did)
+          }
+          if (binding === 'base') await activate(db)
+          if (binding === 'scope') await db.withScope(activate)
+          if (binding === 'transaction') await db.withTransaction(activate)
+          if (binding === 'savepoint') {
+            await db.withTransaction(async (tx) => {
+              if (tx.withSavepoint == null) throw new Error('expected savepoint support')
+              await tx.withSavepoint(activate)
+              await expectRefusal(await getControllerStore(tx), did)
+            })
+          }
+          await expectRefusal(store, did)
+          await db.withScope(async (scope) => {
+            await expectRefusal(await getControllerStore(scope), did)
+          })
+          await db.withTransaction(async (tx) => {
+            await expectRefusal(await getControllerStore(tx), did)
+            if (tx.withSavepoint == null) throw new Error('expected savepoint support')
+            await tx.withSavepoint(async (savepoint) => {
+              await expectRefusal(await getControllerStore(savepoint), did)
+            })
+          })
+          expect(await snapshot(did)).toEqual(before)
+        },
+      )
+    },
+  )
+
+  test('protection leaves other DIDs and another database unchanged', async () => {
+    const did = 'did:kokuin:protected-isolated'
+    const otherDID = 'did:kokuin:unprotected-isolated'
+    await insertUnstamped(did, { secret: 'damaged' })
+    await insertUnstamped(otherDID, { secret: 'other-damage' })
+    protectControllerLog(db, did)
+    const before = await snapshot(did)
+    await expectRefusal(store, did)
+    for (const [logs, targetDID] of [
+      [store, otherDID],
+      [competingStore, did],
+    ] as const) {
+      expect(await logs.get(targetDID)).toBeUndefined()
+      expect(await logs.getForUpdate(targetDID)).toBeUndefined()
+      await logs.merge({
+        did: targetDID,
+        update: async (current) => {
+          expect(current).toBeUndefined()
+          return { chain: [], events: [] }
+        },
+      })
+      expect(await logs.get(targetDID)).toEqual({ chain: [], events: [] })
+    }
+    expect(await store.get(did)).toEqual({ chain: [], events: [] })
+    expect((await snapshot(did)).bytes).not.toEqual(before.bytes)
+  })
+
+  test('a protected missing row can be created and a healthy row can be read and merged', async () => {
+    const { did, log } = await buildRotatedLog(new Uint8Array(32).fill(35))
+    protectControllerLog(db, did)
+    expect(await store.get(did)).toBeUndefined()
+    expect(await store.getForUpdate(did)).toBeUndefined()
+    await store.merge({
+      did,
+      update: async (current) => {
+        expect(current).toBeUndefined()
+        return chainOnly(log.slice(0, 1))
+      },
+    })
+    expect(await store.get(did)).toEqual(chainOnly(log.slice(0, 1)))
+    expect(await store.getForUpdate(did)).toEqual(chainOnly(log.slice(0, 1)))
+    await store.merge({
+      did,
+      update: async (current) => {
+        expect(current).toEqual(chainOnly(log.slice(0, 1)))
+        return chainOnly(log)
+      },
+    })
+    expect(await store.get(did)).toEqual(chainOnly(log))
+  })
+
+  test('refusal is decided from the row inside merge after an earlier missing read', async () => {
+    const did = 'did:kokuin:damaged-after-read'
+    protectControllerLog(db, did)
+    expect(await store.get(did)).toBeUndefined()
+    await insertUnstamped(did, { damaged: true })
+    const before = await snapshot(did)
+    let called = false
+    await expect(
+      store.merge({
+        did,
+        update: async () => {
+          called = true
+          return { chain: [], events: [] }
+        },
+      }),
+    ).rejects.toBeInstanceOf(UnreadableControllerLogError)
+    expect(called).toBe(false)
+    expect(await snapshot(did)).toEqual(before)
+  })
+
   test('resolve rejects an unknown DID', async () => {
     const resolver = createControllerResolver({
       loadLog: async (loadDID) => await store.get(loadDID),
       history: store,
     })
-    await expect(resolver.resolve({ did: 'did:kokuin:unknown', header: {} })).rejects.toThrow(
-      /Unknown DID/,
-    )
+    await expect(
+      resolver.resolve({
+        did: 'did:kokuin:unknown',
+        header: {},
+      }),
+    ).rejects.toThrow(/Unknown DID/)
   })
 
   test('getObservedAt returns a Date after insert and after update', async () => {

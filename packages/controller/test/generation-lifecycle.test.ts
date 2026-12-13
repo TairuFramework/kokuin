@@ -1,3 +1,4 @@
+import { compositePublicKey } from '@kokuin/crypto'
 import {
   createUnsignedToken,
   type DIDMethodResolver,
@@ -7,15 +8,16 @@ import {
   signToken,
   verifyToken,
 } from '@kokuin/token'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import type { EventCommon } from '../src/events.js'
 import {
   createInception,
   createReset,
   createRotate,
   didFromInception,
+  keyTarget,
   type SignedEvent,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
@@ -74,7 +76,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
       historic: true,
     })
     expect(verified.payload.iss).toBe(did)
-    expect(token.header.kid).toBe(`#${inception.event.k[0]}`)
+    expect(token.header.kid).toBe(keyTarget(inception.event.k[0] as string))
     expect(rotate.event.k[0]).not.toBe(inception.event.k[0])
   })
 
@@ -121,12 +123,14 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
     ).resolves.toMatchObject({ payload: { iss: did } })
   })
 
-  test('the head key is still what a token carrying no kid resolves to', async () => {
+  test('current and historic resolution require kid', async () => {
     const resolver = resolverFor([inception, rotate])
-    const resolved = await resolver.resolve({ did, header: {} })
-    expect(encodeKey({ publicKey: resolved.publicKey, alg: 'EdDSA' })).toBe(rotate.event.k[0])
-    const historic = await historicOf(resolver)({ did, header: {} })
-    expect(encodeKey({ publicKey: historic.publicKey, alg: 'EdDSA' })).toBe(rotate.event.k[0])
+    await expect(resolver.resolve({ did, header: {} })).rejects.toMatchObject({
+      name: 'IssuerKeyNotFoundError',
+    })
+    await expect(historicOf(resolver)({ did, header: {} })).rejects.toMatchObject({
+      name: 'IssuerKeyNotFoundError',
+    })
   })
 })
 
@@ -225,17 +229,17 @@ describe('a reset discards the prior generation', () => {
 describe('a kid naming a key this profile never published', () => {
   test('is rejected by both members, never resolved to the head key', async () => {
     const stranger = encodeKey({
-      publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(9)),
-      alg: 'EdDSA',
+      publicKey: compositePublicKey(new Uint8Array(64).fill(9)),
+      alg: 'ML-DSA-65-Ed25519',
     })
     const resolver = resolverFor([inception, rotate])
 
-    await expect(resolver.resolve({ did, header: { kid: `#${stranger}` } })).rejects.toThrow(
+    await expect(resolver.resolve({ did, header: { kid: keyTarget(stranger) } })).rejects.toThrow(
       /kid names a key that is not current/,
     )
-    await expect(historicOf(resolver)({ did, header: { kid: `#${stranger}` } })).rejects.toThrow(
-      /kid names a key outside the current generation/,
-    )
+    await expect(
+      historicOf(resolver)({ did, header: { kid: keyTarget(stranger) } }),
+    ).rejects.toThrow(/kid names a key outside the current generation/)
   })
 
   test('a bare key without the leading `#` is still not a second spelling', async () => {
@@ -245,7 +249,7 @@ describe('a kid naming a key this profile never published', () => {
   })
 })
 
-const settle = async (prior: SignedEvent['event'], deny: Array<string>) => {
+const settle = async (prior: EventCommon, deny: Array<string>) => {
   return await createRotate({ seed, profile: 0, did, prior, snapshot: { members: [], deny } })
 }
 const rot1 = await settle(inception.event, [])
@@ -272,9 +276,9 @@ const keyAt = (gen: number, seq: number) => {
     publicKey: deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen, seq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     }).publicKey,
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
 }
 
@@ -320,14 +324,14 @@ describe('the accepted key set is exactly the current generation`s', () => {
 
   for (const key of currentGeneration) {
     test(`resolveHistoric resolves ${key.slice(0, 12)}… (current generation)`, async () => {
-      const resolved = await resolveHistoric({ did, header: { kid: `#${key}` } })
-      expect(encodeKey({ publicKey: resolved.publicKey, alg: 'EdDSA' })).toBe(key)
+      const resolved = await resolveHistoric({ did, header: { kid: keyTarget(key) } })
+      expect(encodeKey({ publicKey: resolved.publicKey, alg: 'ML-DSA-65-Ed25519' })).toBe(key)
     })
   }
 
   for (const key of supersededGeneration) {
     test(`resolveHistoric rejects ${key.slice(0, 12)}… (superseded generation)`, async () => {
-      const error = await resolveHistoric({ did, header: { kid: `#${key}` } }).then(
+      const error = await resolveHistoric({ did, header: { kid: keyTarget(key) } }).then(
         () => undefined,
         (cause: unknown) => cause,
       )
@@ -338,10 +342,12 @@ describe('the accepted key set is exactly the current generation`s', () => {
 
   for (const key of currentGeneration.slice(0, -1)) {
     test(`resolve rejects ${key.slice(0, 12)}… (rotated away, same generation)`, async () => {
-      const error = await interleavedResolver.resolve({ did, header: { kid: `#${key}` } }).then(
-        () => undefined,
-        (cause: unknown) => cause,
-      )
+      const error = await interleavedResolver
+        .resolve({ did, header: { kid: keyTarget(key) } })
+        .then(
+          () => undefined,
+          (cause: unknown) => cause,
+        )
       expect(isIssuerKeyNotFoundError(error)).toBe(true)
       expect((error as Error).message).toMatch(/not current/)
     })
@@ -350,23 +356,24 @@ describe('the accepted key set is exactly the current generation`s', () => {
   test('resolve accepts the head`s own key', async () => {
     const resolved = await interleavedResolver.resolve({
       did,
-      header: { kid: `#${keyAt(1, 2)}` },
+      header: { kid: keyTarget(keyAt(1, 2)) },
     })
-    expect(encodeKey({ publicKey: resolved.publicKey, alg: 'EdDSA' })).toBe(keyAt(1, 2))
+    expect(encodeKey({ publicKey: resolved.publicKey, alg: 'ML-DSA-65-Ed25519' })).toBe(keyAt(1, 2))
   })
 
   test('a key from the *next* derivation index (pre-committed, never published) is rejected', async () => {
-    await expect(resolveHistoric({ did, header: { kid: `#${keyAt(1, 3)}` } })).rejects.toThrow(
+    await expect(resolveHistoric({ did, header: { kid: keyTarget(keyAt(1, 3)) } })).rejects.toThrow(
       /outside the current generation/,
     )
     await expect(
-      interleavedResolver.resolve({ did, header: { kid: `#${keyAt(1, 3)}` } }),
+      interleavedResolver.resolve({ did, header: { kid: keyTarget(keyAt(1, 3)) } }),
     ).rejects.toThrow(/not current/)
   })
 
-  test('no kid still resolves to the head key only', async () => {
-    const resolved = await interleavedResolver.resolve({ did, header: {} })
-    expect(encodeKey({ publicKey: resolved.publicKey, alg: 'EdDSA' })).toBe(keyAt(1, 2))
+  test('refuses a missing kid after a reset', async () => {
+    await expect(interleavedResolver.resolve({ did, header: {} })).rejects.toMatchObject({
+      name: 'IssuerKeyNotFoundError',
+    })
   })
 })
 

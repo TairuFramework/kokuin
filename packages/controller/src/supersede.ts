@@ -1,8 +1,8 @@
-import type { CryptoOptions } from '@kokuin/token'
-
 import { digestOf } from './canonical.js'
 import type { SignedEvent } from './events.js'
 import { type FoldResult, foldLog, type KeyState } from './fold.js'
+import type { ControllerFoldOptions } from './fold-scope.js'
+import { isControllerLog } from './log.js'
 import { snapshotLog, unchangedEntries } from './log-snapshot.js'
 
 function required<TValue>(items: ReadonlyArray<TValue>, index: number, what: string): TValue {
@@ -122,7 +122,7 @@ function resolveContenders(contenders: Array<FoldedBranch>): Resolution {
 export type ResolveBranchesParams = {
   did: string
   chains: Array<Array<SignedEvent>>
-} & CryptoOptions
+} & ControllerFoldOptions
 
 export async function resolveBranches({
   chains,
@@ -144,7 +144,11 @@ export async function resolveBranches({
   const result = selectWinner(valid)
   if (result.ok) {
     const original = originals[snapshots.indexOf(result.winner)]
-    if (original !== undefined && unchangedEntries(result.winner, original)) {
+    if (
+      original !== undefined &&
+      isControllerLog({ chain: original, events: [] }) &&
+      unchangedEntries(result.winner, original)
+    ) {
       return { ...result, winner: original }
     }
   }

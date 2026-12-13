@@ -1,9 +1,8 @@
-import type { CryptoOptions } from '@kokuin/token'
-
 import { digestOf, isCanonicalizable } from './canonical.js'
 import type { EpochLimits } from './epoch.js'
 import type { SignedEvent } from './events.js'
 import { type FoldResult, foldLog, type KeyState } from './fold.js'
+import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import {
   appliedCopies,
@@ -19,6 +18,17 @@ import {
 import { snapshotLog } from './log-snapshot.js'
 import { resolveBranches } from './supersede.js'
 
+type RecallParams = {
+  did: string
+  seen: ControllerLog | undefined
+  options?: ControllerFoldOptions
+}
+
+type AuthoritativeLogWithinParams = {
+  params: AuthoritativeLogParams
+  limits?: Partial<EpochLimits>
+}
+
 export { LOG_FORKED, LOG_NOT_AUTHORITATIVE }
 
 export type LogStore = {
@@ -31,13 +41,16 @@ export function createMemoryLogStore(): LogStore {
   const tails = new Map<string, Promise<void>>()
   return {
     async get(did: string): Promise<ControllerLog | undefined> {
-      return logs.get(did)
+      const log = logs.get(did)
+      return isControllerLog(log) ? log : undefined
     },
     merge({ did, update }): Promise<ControllerLog> {
       const previous = tails.get(did) ?? Promise.resolve()
       const run = previous.then(async () => {
-        const current = logs.get(did)
+        const stored = logs.get(did)
+        const current = isControllerLog(stored) ? stored : undefined
         const next = await update(current)
+        if (!isControllerLog(next)) throw new Error(MALFORMED_LOG)
         if (next !== current) logs.set(did, next)
         return next
       })
@@ -56,11 +69,11 @@ export function createMemoryLogStore(): LogStore {
   }
 }
 
-async function recall(
-  did: string,
-  seen: ControllerLog | undefined,
-  options: CryptoOptions = {},
-): Promise<{ log: ControllerLog; head: KeyState } | undefined> {
+async function recall({
+  did,
+  seen,
+  options = {},
+}: RecallParams): Promise<{ log: ControllerLog; head: KeyState } | undefined> {
   if (seen == null || !isControllerLog(seen) || seen.chain.length === 0) {
     return undefined
   }
@@ -91,7 +104,7 @@ function sameLog(next: ControllerLog, seen: ControllerLog): boolean {
   })
 }
 
-export type AuthoritativeLogParams = CryptoOptions & {
+export type AuthoritativeLogParams = ControllerFoldOptions & {
   did: string
   loaded: ControllerLog
   seen: ControllerLog | undefined
@@ -101,13 +114,13 @@ export type AuthoritativeLogParams = CryptoOptions & {
 export type AuthoritativeLog = { log: ControllerLog; result: Extract<FoldResult, { ok: true }> }
 
 export async function authoritativeLog(params: AuthoritativeLogParams): Promise<AuthoritativeLog> {
-  return await authoritativeLogWithin(params)
+  return await authoritativeLogWithin({ params })
 }
 
-export async function authoritativeLogWithin(
-  { did, loaded, seen, context, crypto }: AuthoritativeLogParams,
-  limits?: Partial<EpochLimits>,
-): Promise<AuthoritativeLog> {
+export async function authoritativeLogWithin({
+  params: { did, loaded, seen, context, crypto, foldScope },
+  limits,
+}: AuthoritativeLogWithinParams): Promise<AuthoritativeLog> {
   const invalid = (reason: string, index: number) => {
     return new Error(`${context}: invalid log for ${did}: ${reason} at event ${index}`)
   }
@@ -124,6 +137,7 @@ export async function authoritativeLogWithin(
     did,
     input: { chain: loaded.chain, events: [] },
     crypto,
+    foldScope,
   })
   if (!loadedChain.ok) {
     throw invalid(loadedChain.reason, loadedChain.index)
@@ -135,12 +149,13 @@ export async function authoritativeLogWithin(
 
   let chain = loaded.chain
   let states = loadedChain.states
-  const memory = await recall(did, seen, { crypto })
+  const memory = await recall({ did, seen, options: { crypto, foldScope } })
   if (memory !== undefined && !states.some((state) => state.digest === memory.head.digest)) {
     const resolved = await resolveBranches({
       did,
       chains: [memory.log.chain, loaded.chain],
       crypto,
+      foldScope,
     })
     if (!resolved.ok) {
       throw new Error(
@@ -151,6 +166,7 @@ export async function authoritativeLogWithin(
       did,
       input: { chain: resolved.winner, events: [] },
       crypto,
+      foldScope,
     })
     const winnerHead = winner.ok ? winner.states[winner.states.length - 1] : undefined
     if (!winner.ok || winnerHead === undefined || winnerHead.digest !== loadedHead.digest) {
@@ -161,9 +177,9 @@ export async function authoritativeLogWithin(
   }
 
   if (memory !== undefined) {
-    chain = await retainChainHistory({ did, a: chain, b: memory.log.chain, crypto })
+    chain = await retainChainHistory({ did, a: chain, b: memory.log.chain, crypto, foldScope })
     if (chain !== loaded.chain) {
-      const retained = await foldLog({ did, input: { chain, events: [] }, crypto })
+      const retained = await foldLog({ did, input: { chain, events: [] }, crypto, foldScope })
       if (!retained.ok) throw invalid(retained.reason, retained.index)
       states = retained.states
     }
@@ -176,6 +192,7 @@ export async function authoritativeLogWithin(
     limits,
     trusted: memory?.log.events,
     crypto,
+    foldScope,
   })
   if (!('result' in held)) {
     throw invalid(held.reason, held.index)

@@ -11,12 +11,29 @@ pub const DID_PREFIX: &str = "did:kokuin:";
 
 pub const KEY_TARGET_PREFIX: &str = "#";
 
-pub fn key_target(key: &str) -> String {
-    format!("{KEY_TARGET_PREFIX}{key}")
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TARGET_WORK: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-pub fn key_from_target(target: &str) -> Option<&str> {
-    target.strip_prefix(KEY_TARGET_PREFIX)
+pub fn key_target(key: &str) -> String {
+    #[cfg(test)]
+    TARGET_WORK.with_borrow_mut(|work| work.push(key.to_owned()));
+    format!("{KEY_TARGET_PREFIX}{}", digest_of_str(key))
+}
+
+pub fn is_key_target(value: &str) -> bool {
+    if value.len() != 48 || !value.starts_with("#z") {
+        return false;
+    }
+    let digest = &value[1..];
+    let Ok(bytes) = kokuin_token::multibase::decode(digest) else {
+        return false;
+    };
+    bytes.len() == 34
+        && bytes[0] == 0x12
+        && bytes[1] == 0x20
+        && kokuin_token::multibase::encode(&bytes).ok().as_deref() == Some(digest)
 }
 
 pub fn did_from_inception(event: &Value) -> String {
@@ -39,10 +56,16 @@ pub struct MemberEntry {
     pub lease: f64,
 }
 
+pub(crate) fn is_negative_zero(value: Option<&Value>) -> bool {
+    value
+        .and_then(Value::as_f64)
+        .is_some_and(|number| number == 0.0 && number.is_sign_negative())
+}
+
 pub(crate) fn member_entry(value: &Value) -> Option<MemberEntry> {
     let entry = value.as_object()?;
     let lease = entry.get("lease");
-    if !is_safe_integer(lease) || lease.and_then(Value::as_f64)? < 0.0 {
+    if !is_safe_integer(lease) || is_negative_zero(lease) || lease.and_then(Value::as_f64)? < 0.0 {
         return None;
     }
     Some(MemberEntry {
@@ -54,7 +77,7 @@ pub(crate) fn member_entry(value: &Value) -> Option<MemberEntry> {
 }
 
 fn is_enforced_threshold(threshold: Option<&Value>, keys: &[String]) -> bool {
-    strict_eq_number(threshold, keys.len() as f64)
+    keys.len() == 1 && strict_eq_number(threshold, 1.0)
 }
 
 fn verify_agreement_keys(ka: Option<&Value>) -> bool {
@@ -83,7 +106,7 @@ pub fn verify_signatures(
     keys: &[String],
     signing: &[Algorithm],
 ) -> bool {
-    if sigs.len() != keys.len() || sigs.is_empty() {
+    if sigs.len() != 1 || keys.len() != 1 {
         return false;
     }
     let Some(text) = canonical_text(event) else {
@@ -115,6 +138,8 @@ fn is_published_rotate(event: &Value) -> Option<(Vec<String>, Vec<String>)> {
     };
     (is_enforced_threshold(prop(event, "kt"), &k)
         && is_enforced_threshold(prop(event, "nt"), &n)
+        && k.iter()
+            .all(|key| try_decode_key_in(key, CONTROLLER_SIGNING_ALGORITHMS, &[]).is_some())
         && seal_ok
         && prop(event, "r").is_none())
     .then_some((k, n))
@@ -232,4 +257,20 @@ pub(crate) fn verify_reset(
         &[revealed.to_owned()],
         CONTROLLER_SIGNING_ALGORITHMS,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::member_entry;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn member_lease_refuses_negative_zero() {
+        let mut member =
+            json!({"did": "did:key:zMember", "key": "zKey", "add": "zAdd", "lease": 0});
+        assert!(member_entry(&member).is_some());
+        member["lease"] = serde_json::from_str::<Value>("-0").unwrap();
+        assert!(member_entry(&member).is_none());
+        assert!(member["lease"].as_f64().unwrap().is_sign_negative());
+    }
 }

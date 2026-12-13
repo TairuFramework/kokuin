@@ -4,9 +4,12 @@ export type DIDResolver = (did: string) => DIDDoc | undefined | Promise<DIDDoc |
 
 export type DIDCacheSetParams = { shortForm: string; doc: DIDDoc }
 
+export type DIDCacheGet = (shortForm: string) => DIDDoc | undefined | Promise<DIDDoc | undefined>
+export type DIDCacheSet = (params: DIDCacheSetParams) => void | Promise<void>
+
 export type DIDCache = {
-  get(shortForm: string): DIDDoc | undefined | Promise<DIDDoc | undefined>
-  set(params: DIDCacheSetParams): void | Promise<void>
+  get: DIDCacheGet
+  set: DIDCacheSet
 }
 
 export type CreateInMemoryDIDCacheOptions = {

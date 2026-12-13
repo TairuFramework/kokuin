@@ -8,8 +8,9 @@ import {
 } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
+import { createInception, didFromInception, keyTarget } from '../src/events.js'
 import { createControllerResolver } from '../src/resolver.js'
-import { buildTwoKeyLog, strangerKey } from './two-key-log.js'
+import { strangerKey } from './two-key-log.js'
 
 const seed = new Uint8Array(32).fill(5)
 
@@ -32,10 +33,17 @@ function thrownBy(promise: Promise<unknown>): Promise<unknown> {
 
 describe('classification of a kid naming a key the issuer does not have', () => {
   test('matches did:peer:4 rather than reading as an unresolvable issuer', async () => {
-    const { did, log } = await buildTwoKeyLog(seed)
+    const { did, log } = await (async () => {
+      const inception = await createInception({ seed, profile: 0 })
+      return {
+        did: didFromInception(inception.event),
+        log: [inception],
+        controllerKey: inception.event.k[0] as string,
+      }
+    })()
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
     const kokuin = await thrownBy(
-      verifyToken({ token: forgeToken(did, `#${strangerKey()}`), methods: [resolver] }),
+      verifyToken({ token: forgeToken(did, keyTarget(strangerKey())), methods: [resolver] }),
     )
 
     const peer = await createIdentity({
@@ -51,8 +59,28 @@ describe('classification of a kid naming a key the issuer does not have', () => 
     expect(isIssuerKeyNotFoundError(kokuin)).toBe(true)
   })
 
+  test('refuses a kid that carries the full key', async () => {
+    const inception = await createInception({ seed, profile: 0 })
+    const did = didFromInception(inception.event)
+    const resolver = createControllerResolver({
+      loadLog: async () => ({ chain: [inception], events: [] }),
+    })
+    for (const resolve of [resolver.resolve, resolver.resolveHistoric]) {
+      if (resolve === undefined) throw new Error('historic resolver missing')
+      const error = await thrownBy(resolve({ did, header: { kid: `#${inception.event.k[0]}` } }))
+      expect(isIssuerKeyNotFoundError(error)).toBe(true)
+    }
+  })
+
   test('a non-fragment kid classifies the same way', async () => {
-    const { did, log, controllerKey } = await buildTwoKeyLog(seed)
+    const { did, log, controllerKey } = await (async () => {
+      const inception = await createInception({ seed, profile: 0 })
+      return {
+        did: didFromInception(inception.event),
+        log: [inception],
+        controllerKey: inception.event.k[0] as string,
+      }
+    })()
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
 
     const thrown = await thrownBy(
@@ -63,7 +91,14 @@ describe('classification of a kid naming a key the issuer does not have', () => 
   })
 
   test('the controller keeps its genuinely unresolvable failures unresolvable', async () => {
-    const { did, log } = await buildTwoKeyLog(seed)
+    const { did, log } = await (async () => {
+      const inception = await createInception({ seed, profile: 0 })
+      return {
+        did: didFromInception(inception.event),
+        log: [inception],
+        controllerKey: inception.event.k[0] as string,
+      }
+    })()
 
     const unknown = createControllerResolver({ loadLog: async () => undefined })
     expect(

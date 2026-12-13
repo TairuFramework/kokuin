@@ -1,6 +1,7 @@
 import type { CryptoAlgorithm, CryptoProvider } from '@kokuin/crypto'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 
+import composite from '../vectors/composite.json' with { type: 'json' }
 import data from '../vectors/external.json' with { type: 'json' }
 
 export type ExternalSource = {
@@ -60,6 +61,29 @@ function patternInput(length: number): Uint8Array {
 
 export function externalConformance(provider: CryptoProvider): Array<ExternalConformanceCase> {
   const cases: Array<ExternalConformanceCase> = [
+    {
+      name: 'external verify: RFC 10073 composite',
+      async run() {
+        const entries = composite.vectors.filter((entry) => !entry.deterministic)
+        const items = entries.map((entry) => ({
+          alg: 'ML-DSA-65-Ed25519',
+          signature: hexToBytes(entry.signature),
+          publicKey: hexToBytes(entry.publicKey),
+          message: hexToBytes(entry.message),
+        }))
+        const wrong: Array<string> = []
+        for (const [index, item] of items.entries()) {
+          if ((await provider.verify(item)) !== entries[index]?.valid)
+            wrong.push(entries[index]?.name ?? 'missing vector')
+        }
+        const batch = await provider.verifyBatch(items)
+        if (batch.length !== entries.length) wrong.push('batch length')
+        entries.forEach((entry, index) => {
+          if (batch[index] !== entry.valid) wrong.push(entry.name)
+        })
+        failures('RFC 10073 composite', wrong)
+      },
+    },
     {
       name: 'external sign: supercop-ed25519 (includes RFC 8032 TEST 1-3)',
       async run() {

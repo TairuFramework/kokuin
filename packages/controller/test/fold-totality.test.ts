@@ -60,11 +60,11 @@ const revoke = {
   event: revokeBody,
   sigs: await signEvent(revokeBody as unknown as EventCommon, [
     {
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
       privateKey: deriveKeyPair({
         seed,
         path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-        alg: 'EdDSA',
+        alg: 'ML-DSA-65-Ed25519',
       }).privateKey,
     },
   ]),
@@ -116,7 +116,7 @@ const malformed: Array<[string, Array<unknown>, FoldResult]> = [
   [
     'a chain revoke carrying no `sigs`',
     [icp, { event: revoke.event }],
-    { ok: false, reason: 'malformed event', index: 1 },
+    { ok: false, reason: 'malformed log', index: 0 },
   ],
   [
     'a rotate whose `k` is absent',
@@ -218,12 +218,12 @@ const malformed: Array<[string, Array<unknown>, FoldResult]> = [
   [
     'an event whose `t` is an object',
     [icp, { event: { ...revoke.event, t: { evil: true } }, sigs: revoke.sigs }],
-    { ok: false, reason: 'unknown critical event type: [object Object]', index: 1 },
+    { ok: false, reason: 'malformed log', index: 0 },
   ],
   [
     'an event whose `t` is an array and `crit` is a truthy string',
     [icp, { event: { ...revoke.event, t: ['rev'], crit: 'no' }, sigs: revoke.sigs }],
-    { ok: false, reason: 'unknown critical event type: rev', index: 1 },
+    { ok: false, reason: 'malformed log', index: 0 },
   ],
 ]
 
@@ -303,15 +303,17 @@ describe('a malformed event its own author signed', async () => {
     deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
-  const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+  const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
 
   async function signedRotate(member: string, value: unknown): Promise<SignedEvent<RotateEvent>> {
     const event = { ...rot.event, [member]: value } as RotateEvent
     return {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority(1).privateKey }]),
+      sigs: await signEvent(event, [
+        { alg: 'ML-DSA-65-Ed25519', privateKey: authority(1).privateKey },
+      ]),
     }
   }
 
@@ -319,8 +321,8 @@ describe('a malformed event its own author signed', async () => {
     const event = { ...reset.event, [member]: value } as RotateEvent
     return {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }]),
-      recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' }),
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey }]),
+      recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     }
   }
 
@@ -332,7 +334,7 @@ describe('a malformed event its own author signed', async () => {
     const signed = {
       event,
       sigs: await signEvent(event as EventCommon, [
-        { alg: 'EdDSA', privateKey: authority(0).privateKey },
+        { alg: 'ML-DSA-65-Ed25519', privateKey: authority(0).privateKey },
       ]),
     }
     return [didFromInception(event), signed]
@@ -382,7 +384,7 @@ describe('a malformed event its own author signed', async () => {
     [
       'a rotate whose recovery commitment is not a string',
       [icp, await signedRotate('r', 42)],
-      { ok: false, reason: 'invalid rotate', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a reset whose `k` is a string',
@@ -432,12 +434,12 @@ describe('a malformed event its own author signed', async () => {
     [
       'a rotate whose recovery commitment is an object',
       [icp, await signedRotate('r', { evil: true })],
-      { ok: false, reason: 'invalid rotate', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a reset whose recovery commitment is an object',
       [icp, await signedReset('r', { evil: true })],
-      { ok: false, reason: 'invalid reset', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a reset whose `ka` holds a nested array',
@@ -474,13 +476,16 @@ describe('a malformed event its own author signed', async () => {
 
   test('an inception whose `n` is null is rejected before the next event reads it', async () => {
     const [forgedDID, forged] = await signedInception('n', null)
-    const following = await createRotate({
+    const event = { ...rot.event, i: forgedDID, p: digestOf(forged.event) }
+    const key = deriveKeyPair({
       seed,
-      profile: 0,
-      did: forgedDID,
-      prior: forged.event,
-      snapshot: { members: [], deny: [] },
+      path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
+      alg: 'ML-DSA-65-Ed25519',
     })
+    const following = {
+      event,
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: key.privateKey }]),
+    }
     expect(
       await foldLog({ did: forgedDID, input: { chain: [forged, following], events: [] } }),
     ).toEqual({
@@ -512,7 +517,7 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
     deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
 
   function nest(levels: number): unknown {
@@ -536,7 +541,9 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
     return JSON.parse(
       JSON.stringify({
         event,
-        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authority(1).privateKey }]),
+        sigs: await signEvent(event, [
+          { alg: 'ML-DSA-65-Ed25519', privateKey: authority(1).privateKey },
+        ]),
       }),
     ) as SignedEvent<RotateEvent>
   }
@@ -544,7 +551,7 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
   const deepestAccepted = MAX_CANONICAL_DEPTH - 2
   const shallowestRejected = MAX_CANONICAL_DEPTH - 1
 
-  test(`a body reaching exactly ${MAX_CANONICAL_DEPTH} levels folds`, async () => {
+  test(`an unknown field at exactly ${MAX_CANONICAL_DEPTH} levels is refused`, async () => {
     const result = await foldLog({
       did,
       input: {
@@ -552,9 +559,7 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
         events: [],
       },
     })
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(at(result.states, 1).keys).toEqual(rot.event.k)
+    expect(result).toEqual({ ok: false, reason: 'malformed log', index: 0 })
   })
 
   test('one level further is rejected with a reason', async () => {
@@ -564,8 +569,8 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
     ] as Array<SignedEvent>
     expect(await foldLog({ did, input: { chain: log, events: [] } })).toEqual({
       ok: false,
-      reason: 'malformed event',
-      index: 1,
+      reason: 'malformed log',
+      index: 0,
     })
   })
 
@@ -574,12 +579,12 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
     [
       'an inception carrying an unread member 5000 levels deep',
       [{ ...icp, event: { ...icp.event, zz: abyss() } }] as unknown as Array<SignedEvent>,
-      { ok: false, reason: 'malformed event', index: 0 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a rotate carrying an unread member 5000 levels deep',
       [icp, { ...rot, event: { ...rot.event, zz: abyss() } }] as unknown as Array<SignedEvent>,
-      { ok: false, reason: 'malformed event', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
     [
       'a revoke carrying an unread member 5000 levels deep',
@@ -587,7 +592,7 @@ describe('an event body nested deeper than the canonicalizer will go', () => {
         icp,
         { ...revoke, event: { ...revoke.event, zz: abyss() } },
       ] as unknown as Array<SignedEvent>,
-      { ok: false, reason: 'malformed event', index: 1 },
+      { ok: false, reason: 'malformed log', index: 0 },
     ],
   ]
 

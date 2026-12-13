@@ -32,8 +32,8 @@ void operator delete[](void* ptr, size_t) noexcept {
 }
 
 OwnedRequest signingRequest(size_t seedSize) {
-  const uint8_t seed[32] = {42};
-  OwnedRequest request{1, 1, 0, OwnedBytes(seed, seedSize), OwnedBytes(nullptr, 0), OwnedBytes(nullptr, 0)};
+  const uint8_t seed[64] = {42};
+  OwnedRequest request{1, seedSize == 64 ? 3u : 1u, 0, OwnedBytes(seed, seedSize), OwnedBytes(nullptr, 0), OwnedBytes(nullptr, 0)};
   observations.push_back({request.key.data(), request.key.size()});
   return request;
 }
@@ -79,4 +79,13 @@ int main() {
     catch (const std::runtime_error&) { rejected = true; }
     assert(rejected && erased == 6);
   }
+  {
+    assert(kokuin_crypto_abi_version() == 2);
+    std::vector<OwnedRequest> requests;
+    requests.push_back(signingRequest(64));
+    auto outputs = dispatchCryptoRequests(std::move(requests), async).get();
+    assert(outputs.size() == 1 && outputs[0]->buffer.len == 3373);
+    assert(erased == 7);
+  }
+
 }

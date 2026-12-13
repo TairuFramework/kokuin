@@ -28,8 +28,11 @@ test('drives a controller identity end to end from a real deterministic store', 
   expect(isKEMIdentity(identity)).toBe(true)
   expect((await logStore.get(identity.id))?.chain).toHaveLength(1)
   expect(identity.publicKey).toEqual(
-    deriveKeyPair({ seed, path: authorityPath({ profile: 0, gen: 0, seq: 0 }), alg: 'EdDSA' })
-      .publicKey,
+    deriveKeyPair({
+      seed,
+      path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
+      alg: 'ML-DSA-65-Ed25519',
+    }).publicKey,
   )
   const again = await provideControllerIdentity({ entry: store.entry('2'), profile: 0, logStore })
   expect(again.id).toBe(identity.id)

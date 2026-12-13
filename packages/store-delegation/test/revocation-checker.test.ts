@@ -15,6 +15,7 @@ import {
   keyTarget,
   type SignedEvent,
 } from '@kokuin/controller'
+import type { CryptoProvider } from '@kokuin/crypto'
 import type { CryptoOptions, DIDString } from '@kokuin/token'
 import {
   randomIdentity as createIdentity,
@@ -26,6 +27,7 @@ import {
   stringifyToken,
   verifyToken,
 } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 
 import {
@@ -312,6 +314,8 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     })
     const jti = 'jti-fault-own-issuer'
     const fragmented = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(createIdentity().privateKey),
       id: `${did}#key-1` as DIDString,
       privateKey: createIdentity().privateKey,
     })
@@ -466,7 +470,12 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     const unpublished = (await createInception({ seed: new Uint8Array(32).fill(82), profile: 0 }))
       .event.k[0]
     if (unpublished === undefined) throw new Error('expected inception key')
-    const forger = createSigningIdentityForDID({ id: did, privateKey: createIdentity().privateKey })
+    const forger = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(createIdentity().privateKey),
+      id: did,
+      privateKey: createIdentity().privateKey,
+    })
     const jti = 'jti-unpublished-kid'
     const record = await forger.signToken({
       payload: { jti, rev: true, iat: nowSeconds() },
@@ -598,6 +607,8 @@ test('tracked revocation dependencies retain crypto verification and sentinel er
   const { db, store } = await openStore()
   try {
     const issuer = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(25)),
       id: 'did:test:tracked-provider',
       privateKey: new Uint8Array(32).fill(25),
     })
@@ -613,7 +624,7 @@ test('tracked revocation dependencies retain crypto verification and sentinel er
     const sentinel = new Error('revocation provider failed')
     let calls = 0
     let resolutions = 0
-    const crypto: NonNullable<CryptoOptions['crypto']> = {
+    const crypto: CryptoProvider = {
       sign: async () => {
         throw new Error('Unexpected sign')
       },

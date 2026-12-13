@@ -27,7 +27,8 @@ function algorithm(alg: SignatureAlgorithmName): number {
 }
 
 function signingRequest(descriptor: SignatureAlgorithmDescriptor, item: SignItem): CryptoRequest {
-  if (item.privateKey.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
+  if (item.privateKey.length !== descriptor.privateKeyLength)
+    throw new TypeError('Invalid private key length')
   return {
     operation: 1,
     algorithm: descriptor.abiID,
@@ -76,7 +77,7 @@ function verified(bytes: Uint8Array): boolean {
 }
 
 export function providerFor(bridge: Pick<Crypto, 'abiVersion' | 'execute'>): CryptoProvider {
-  if (bridge.abiVersion !== 1) throw new Error('Native crypto ABI mismatch')
+  if (bridge.abiVersion !== 2) throw new Error('Native crypto ABI mismatch')
   return {
     async sign({ alg, privateKey, message }: CryptoProviderSignParams): Promise<Uint8Array> {
       const descriptor = signatureAlgorithms.get(alg)

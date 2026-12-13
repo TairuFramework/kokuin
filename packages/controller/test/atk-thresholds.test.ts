@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { digestOf } from '../src/canonical.js'
 import { agreementPath, authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
 import {
+  createInception,
   didFromInception,
   type InceptionEvent,
   type SignedEvent,
@@ -18,29 +19,29 @@ async function twoKeyInception(kt: unknown, nt: unknown, signers: 'both' | 'firs
   const a = deriveKeyPair({
     seed: seedA,
     path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const aNext = deriveKeyPair({
     seed: seedA,
     path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const b = deriveKeyPair({
     seed: seedB,
     path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const bNext = deriveKeyPair({
     seed: seedB,
     path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   const agreement = deriveKeyPair({
     seed: seedA,
     path: agreementPath({ profile: 0, gen: 0, seq: 0 }),
     alg: 'X-Wing',
   })
-  const recovery = deriveKeyPair({ seed: seedA, path: recoveryPath(0), alg: 'EdDSA' })
+  const recovery = deriveKeyPair({ seed: seedA, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
 
   const event = {
     v: 1,
@@ -49,17 +50,17 @@ async function twoKeyInception(kt: unknown, nt: unknown, signers: 'both' | 'firs
     s: 0,
     crit: true,
     k: [
-      encodeKey({ publicKey: a.publicKey, alg: 'EdDSA' }),
-      encodeKey({ publicKey: b.publicKey, alg: 'EdDSA' }),
+      encodeKey({ publicKey: a.publicKey, alg: 'ML-DSA-65-Ed25519' }),
+      encodeKey({ publicKey: b.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     ],
     ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
     n: [
-      digestOf(encodeKey({ publicKey: aNext.publicKey, alg: 'EdDSA' })),
-      digestOf(encodeKey({ publicKey: bNext.publicKey, alg: 'EdDSA' })),
+      digestOf(encodeKey({ publicKey: aNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      digestOf(encodeKey({ publicKey: bNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     ],
     kt,
     nt,
-    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' })),
+    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
   } as unknown as InceptionEvent
 
   const keys = signers === 'both' ? [a.privateKey, b.privateKey] : [a.privateKey]
@@ -67,61 +68,86 @@ async function twoKeyInception(kt: unknown, nt: unknown, signers: 'both' | 'firs
     event,
     sigs: await signEvent(
       event,
-      keys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+      keys.map((privateKey) => ({ alg: 'ML-DSA-65-Ed25519', privateKey })),
     ),
   }
   return { signed, did: didFromInception(event) }
 }
 
 describe('ATTACK: are the published `kt` / `nt` thresholds enforced at all?', () => {
-  test('ROW 1: a 2-key set declaring `kt: 1` still demands BOTH signatures (fail-closed)', async () => {
+  test('a two-key controller is refused with one signature', async () => {
     const { signed, did } = await twoKeyInception(1, 1, 'first')
     const r = await foldLog({ did, input: { chain: [signed], events: [] } })
     expect(r.ok).toBe(false)
   })
 
-  test('ROW 2 (closed): both signatures are not enough — `kt: 1` over 2 keys is a lie', async () => {
+  test('a two-key controller is refused with both signatures and matching thresholds', async () => {
     const { signed, did } = await twoKeyInception(1, 1, 'both')
     const r = await foldLog({ did, input: { chain: [signed], events: [] } })
     expect(r).toEqual({ ok: false, reason: 'invalid inception', index: 0 })
 
     const truthful = await twoKeyInception(2, 2, 'both')
     const ok = await foldLog({ did: truthful.did, input: { chain: [truthful.signed], events: [] } })
-    expect(ok.ok).toBe(true)
-    if (!ok.ok) return
-    const state = ok.states[0]
-    if (state === undefined) throw new Error('expected an inception state')
-    expect(state.keys.length).toBe(2)
+    expect(ok).toEqual({ ok: false, reason: 'invalid inception', index: 0 })
   })
 
-  test('ROW 3 (closed): every impossible threshold is now a malformed event', async () => {
-    for (const [kt, nt] of [
-      [99, 99],
-      [0, 0],
-      [-5, -5],
-      ['banana', 'banana'],
-      [null, null],
-    ] as Array<[unknown, unknown]>) {
-      const { signed, did } = await twoKeyInception(kt, nt, 'both')
-      const r = await foldLog({ did, input: { chain: [signed], events: [] } })
-      expect(r).toEqual({ ok: false, reason: 'invalid inception', index: 0 })
+  test('every impossible threshold is a malformed event on a single-key controller', async () => {
+    const inception = await createInception({ seed: seedA, profile: 0 })
+    const authority = deriveKeyPair({
+      seed: seedA,
+      path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
+      alg: 'ML-DSA-65-Ed25519',
+    })
+    for (const field of ['kt', 'nt'] as const) {
+      for (const value of [99, 0, -5, 'banana', null, undefined, '2']) {
+        const event = { ...inception.event, [field]: value }
+        const signed = {
+          event,
+          sigs: await signEvent(event, [
+            { alg: 'ML-DSA-65-Ed25519', privateKey: authority.privateKey },
+          ]),
+        }
+        const r = await foldLog({
+          did: didFromInception(event),
+          input: { chain: [signed], events: [] },
+        })
+        expect(r).toEqual({ ok: false, reason: 'invalid inception', index: 0 })
+      }
     }
-    for (const kt of [undefined, '2'] as Array<unknown>) {
-      const { signed, did } = await twoKeyInception(kt, 2, 'both')
-      const r = await foldLog({ did, input: { chain: [signed], events: [] } })
-      expect(r.ok).toBe(false)
-    }
+    expect(
+      (
+        await foldLog({
+          did: didFromInception(inception.event),
+          input: { chain: [inception], events: [] },
+        })
+      ).ok,
+    ).toBe(true)
   })
 
-  test('ROW 4 (control: the fold DOES read `k`): a tampered key set is rejected', async () => {
-    const { signed, did } = await twoKeyInception(1, 1, 'both')
-    const firstKey = signed.event.k[0]
-    if (firstKey === undefined) throw new Error('expected a signing key')
-    const tampered: SignedEvent<InceptionEvent> = {
-      ...signed,
-      event: { ...signed.event, k: [firstKey] },
-    }
-    const r = await foldLog({ did, input: { chain: [tampered], events: [] } })
-    expect(r.ok).toBe(false)
+  test('a tampered single-key set is rejected with the DID recomputed', async () => {
+    const inception = await createInception({ seed: seedA, profile: 0 })
+    const other = await createInception({ seed: seedB, profile: 0 })
+    const event = { ...inception.event, k: other.event.k }
+    const r = await foldLog({
+      did: didFromInception(event),
+      input: { chain: [{ ...inception, event }], events: [] },
+    })
+    expect(r).toEqual({ ok: false, reason: 'invalid inception', index: 0 })
+    const authority = deriveKeyPair({
+      seed: seedB,
+      path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
+      alg: 'ML-DSA-65-Ed25519',
+    })
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: authority.privateKey },
+    ])
+    expect(
+      (
+        await foldLog({
+          did: didFromInception(event),
+          input: { chain: [{ event, sigs }], events: [] },
+        })
+      ).ok,
+    ).toBe(true)
   })
 })

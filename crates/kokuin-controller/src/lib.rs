@@ -30,7 +30,7 @@ pub use epoch::{
 };
 pub use error::ControllerError;
 pub use events::{
-    DID_PREFIX, KEY_TARGET_PREFIX, MemberEntry, did_from_inception, key_from_target, key_target,
+    DID_PREFIX, KEY_TARGET_PREFIX, MemberEntry, did_from_inception, is_key_target, key_target,
     verify_signatures,
 };
 pub use fold::{

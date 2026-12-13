@@ -3,7 +3,6 @@ import {
   SIGNATURE_ALGORITHM_DESCRIPTORS,
   type SignatureAlgorithmName,
   type SignatureAlgorithms,
-  signatureAlgorithms,
 } from '@kokuin/crypto'
 import { base58 } from '@scure/base'
 import { concatBytes } from '@sozai/bytes'
@@ -20,6 +19,7 @@ import {
   isPeer4,
   validatePeer4LongForm,
 } from './peer4.js'
+import { didSigningAlgorithms } from './policy.js'
 import type { DIDString } from './types.js'
 
 export type UnresolvableIssuerErrorParams = { message: string; options?: ErrorOptions }
@@ -34,7 +34,7 @@ const PREFIX = 'did:key:z'
 export function getAlgorithmAndPublicKey(
   bytes: Uint8Array,
 ): [SignatureAlgorithmName, Uint8Array] | null {
-  const split = signatureAlgorithms.splitMulticodec(bytes)
+  const split = didSigningAlgorithms.splitMulticodec(bytes)
   return split == null ? null : [split.descriptor.name, new Uint8Array(split.publicKey)]
 }
 
@@ -60,7 +60,7 @@ export type GetDIDForKeyParams = {
 export function getDIDForKey({
   alg,
   publicKey,
-  algorithms = signatureAlgorithms,
+  algorithms = didSigningAlgorithms,
 }: GetDIDForKeyParams): DIDString {
   const descriptor = algorithms.get(alg)
   if (descriptor == null) throw new Error('Unsupported DID signature codec')
@@ -71,7 +71,7 @@ export type ReadDIDKeyParams = { did: string; algorithms?: SignatureAlgorithms }
 
 export function readDIDKey({
   did,
-  algorithms = signatureAlgorithms,
+  algorithms = didSigningAlgorithms,
 }: ReadDIDKeyParams): ResolvedSigningKey {
   if (!did.startsWith(PREFIX)) throw new Error('Invalid DID format')
   const encoded = did.slice(PREFIX.length)
@@ -192,7 +192,7 @@ export async function resolveIssuerWithDoc({
   resolver,
   methods,
   historic = false,
-  algorithms = signatureAlgorithms,
+  algorithms = didSigningAlgorithms,
 }: ResolveIssuerParams): Promise<ResolveIssuerWithDocResult> {
   if (isPeer4(iss) && iss !== getPeer4ShortForm(iss)) {
     const { shortForm, doc } = validatePeer4LongForm(iss)
@@ -289,7 +289,7 @@ export async function resolveIssuer({
   resolver,
   methods,
   historic = false,
-  algorithms = signatureAlgorithms,
+  algorithms = didSigningAlgorithms,
 }: ResolveIssuerParams): Promise<[SignatureAlgorithmName, Uint8Array]> {
   const { alg, publicKey } = await resolveIssuerWithDoc({
     iss,
@@ -383,7 +383,7 @@ export type SigningKeysOfParams = { did: string; algorithms?: SignatureAlgorithm
 export function signingKeysOf(
   input: string | SigningKeysOfParams,
 ): Array<ResolvedSigningKey> | null {
-  const { did, algorithms = signatureAlgorithms } =
+  const { did, algorithms = didSigningAlgorithms } =
     typeof input === 'string' ? { did: input } : input
   if (did.startsWith('did:key:')) {
     return [readDIDKey({ did, algorithms })]
@@ -398,7 +398,7 @@ export function signingKeysOf(
     if (method == null || method.publicKeyMultibase.length > algorithms.maxEncodedKey) {
       continue
     }
-    let info: [ResolvedSigningKey['alg'], Uint8Array] | null = null
+    let info: [SignatureAlgorithmName, Uint8Array] | null = null
     try {
       const split = algorithms.splitMulticodec(decodeMultibase(method.publicKeyMultibase))
       info =

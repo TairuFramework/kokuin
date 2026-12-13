@@ -22,6 +22,7 @@ pub fn verify(algorithm: Algorithm, signature: &[u8], message: &[u8], public_key
         && descriptor.verify_key_lengths.contains(&public_key.len())
         && (descriptor.verify)(signature, message, public_key)
 }
+pub mod composite;
 pub mod xwing;
 
 mod algorithm;

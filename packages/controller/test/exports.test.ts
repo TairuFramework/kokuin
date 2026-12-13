@@ -22,7 +22,7 @@ describe('public surface', () => {
       'createRotate',
       'createReset',
       'keyTarget',
-      'keyFromTarget',
+      'isKeyTarget',
       'KEY_TARGET_PREFIX',
       'didFromInception',
       'DID_PREFIX',

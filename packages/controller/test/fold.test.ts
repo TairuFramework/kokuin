@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import type { EventCommon } from '../src/events.js'
 import {
   createInception,
   createReset,
@@ -24,7 +25,7 @@ const stolen = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 const authorityKey = deriveKeyPair({
   seed,
   path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-  alg: 'EdDSA',
+  alg: 'ML-DSA-65-Ed25519',
 })
 
 async function build() {
@@ -41,7 +42,7 @@ async function build() {
   return { did, icp, rot, denying }
 }
 
-async function settle(did: string, prior: SignedEvent['event'], deny: Array<string>) {
+async function settle(did: string, prior: EventCommon, deny: Array<string>) {
   return await createRotate({
     seed,
     profile: 0,
@@ -67,7 +68,9 @@ describe('foldLog()', () => {
     const forgedDID = didFromInception(event)
     const forged = {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: authorityKey.privateKey }]),
+      sigs: await signEvent(event, [
+        { alg: 'ML-DSA-65-Ed25519', privateKey: authorityKey.privateKey },
+      ]),
     }
 
     const result = await foldLog({ did: forgedDID, input: { chain: [forged], events: [] } })
@@ -79,7 +82,7 @@ describe('foldLog()', () => {
     if (!genuine.ok) return
     expect(at(genuine.states, 0).keySeq).toBe(0)
     expect(at(genuine.states, 0).keys).toEqual([
-      encodeKey({ publicKey: authorityKey.publicKey, alg: 'EdDSA' }),
+      encodeKey({ publicKey: authorityKey.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     ])
   })
 
@@ -199,39 +202,21 @@ describe('foldLog() and a revoke naming a key', () => {
     expect((await foldLog({ did, input: { chain: [icp, other], events: [] } })).ok).toBe(true)
   })
 
-  test('a denial of the committed next key leaves the generation no rotate that folds', async () => {
+  test('a rotation refuses a snapshot denying its next commitment or recovery key', async () => {
     const { did, icp, rot } = await build()
     const committedKey = encodeKey({
       publicKey: deriveKeyPair({
         seed,
         path: authorityPath({ profile: 0, gen: 0, seq: 3 }),
-        alg: 'EdDSA',
+        alg: 'ML-DSA-65-Ed25519',
       }).publicKey,
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const committed = keyTarget(committedKey)
-    const denied = await settle(did, rot.event, [committed])
-    expect((await foldLog({ did, input: { chain: [icp, rot, denied], events: [] } })).ok).toBe(true)
-
-    const keeping = await settle(did, denied.event, [committed])
-    expect(keeping.event.k).toEqual([committedKey])
-    expect(
-      await foldLog({ did, input: { chain: [icp, rot, denied, keeping], events: [] } }),
-    ).toMatchObject({
-      ok: false,
-      index: 3,
-    })
-    expect(await foldReasonOf(did, [icp, rot, denied, keeping])).toMatch(
-      /rotate establishes a denied key/,
-    )
-    const dropping = await settle(did, denied.event, [])
-    expect(
-      await foldLog({ did, input: { chain: [icp, rot, denied, dropping], events: [] } }),
-    ).toEqual({
-      ok: false,
-      index: 3,
-      reason: 'snapshot drops a retired key denial',
-    })
+    for (const target of [committed, `#${icp.event.r}`]) {
+      const denied = await settle(did, rot.event, [target])
+      expect(await foldReasonOf(did, [icp, rot, denied])).toMatch(/rotate establishes a denied key/)
+    }
 
     const other = await settle(did, rot.event, [stolen])
     expect(

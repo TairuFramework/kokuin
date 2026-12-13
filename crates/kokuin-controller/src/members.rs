@@ -1,10 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use kokuin_token::{SignatureAlgorithm, did_key, multibase, normalize_did, peer4};
 use serde_json::Value;
 
 use crate::canonical::digest_of_str;
-use crate::events::{MemberEntry, key_list, key_target, member_entry};
+use crate::events::{MemberEntry, is_key_target, key_list, key_target, member_entry};
 use crate::keys::{KeyAlgorithm, try_decode_key_in};
 use crate::policy::MEMBER_PIN_ALGORITHMS;
 
@@ -30,7 +30,7 @@ fn signing_keys_of(did: &str) -> Option<Vec<CarriedKey>> {
             continue;
         };
         if method.encode_utf16().count()
-            > did_key::max_encoded_key(kokuin_crypto::SIGNATURE_ALGORITHMS)
+            > did_key::max_encoded_key(kokuin_token::DID_SIGNING_ALGORITHMS)
         {
             continue;
         }
@@ -109,6 +109,12 @@ pub(crate) fn validate_snapshot(
     ) else {
         return Err(SNAPSHOT_MALFORMED);
     };
+    if deny
+        .iter()
+        .any(|target| target.starts_with('#') && !is_key_target(target))
+    {
+        return Err(SNAPSHOT_MALFORMED);
+    }
     let allowed_pin = |entry: &MemberEntry| {
         matches!(
             try_decode_key_in(&entry.key, MEMBER_PIN_ALGORITHMS, &[]),
@@ -164,4 +170,36 @@ pub(crate) fn validate_snapshot(
         removed: gone,
         deny,
     })
+}
+
+#[derive(Default)]
+pub(crate) struct KeyTargets(HashMap<String, String>);
+
+impl KeyTargets {
+    pub(crate) fn target(&mut self, key: &str) -> String {
+        self.0
+            .entry(key.to_owned())
+            .or_insert_with(|| key_target(key))
+            .clone()
+    }
+}
+
+impl KeyTargets {
+    pub(crate) fn denies(&mut self, entry: &str, member: &MemberEntry) -> bool {
+        entry == self.target(&member.key)
+            || (entry.starts_with("did:") && normalize_did(entry) == normalize_did(&member.did))
+    }
+
+    pub(crate) fn names_root(&mut self, target: &str, state: &crate::fold::KeyState) -> bool {
+        state
+            .keys
+            .iter()
+            .chain(&state.agreement)
+            .any(|key| self.target(key) == target)
+            || state
+                .next
+                .iter()
+                .any(|digest| format!("#{digest}") == target)
+            || format!("#{}", state.recovery) == target
+    }
 }

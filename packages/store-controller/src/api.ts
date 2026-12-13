@@ -1,20 +1,47 @@
 import type { Adapter } from '@hozon/adapter'
-import { type Kysely, type StoreContext, withKeyLock } from '@hozon/db'
+import { type Kysely, type StoreContext, type StoreProvider, withKeyLock } from '@hozon/db'
 import {
   type ControllerLog,
   isControllerLog,
   type LogStore,
   type LogStoreMergeParams,
+  MALFORMED_LOG,
   type SignedEvent,
 } from '@kokuin/controller'
 
 import type { ControllerStoreTables } from './tables.js'
 
-export type ControllerStoreAPI = Omit<LogStore, 'merge'> & {
+export type ControllerStoreAPI = LogStore & {
   merge(params: ControllerStoreMergeParams): Promise<ControllerLog>
   getForUpdate(did: string): Promise<ControllerLog | undefined>
   markObserved(params: ControllerStoreAPIMarkObservedParams): Promise<void>
   getObservedAt(did: string): Promise<Date | undefined>
+}
+
+const protectedControllerLogs = new WeakMap<StoreProvider, Set<string>>()
+
+export function protectControllerLog(provider: StoreProvider, did: string): void {
+  const root = provider.root ?? provider
+  let protectedDIDs = protectedControllerLogs.get(root)
+  if (protectedDIDs == null) {
+    protectedDIDs = new Set()
+    protectedControllerLogs.set(root, protectedDIDs)
+  }
+  protectedDIDs.add(did)
+}
+
+export class UnreadableControllerLogError extends Error {
+  #did: string
+
+  constructor(did: string) {
+    super(`Unreadable controller log for ${did}`)
+    this.name = 'UnreadableControllerLogError'
+    this.#did = did
+  }
+
+  get did(): string {
+    return this.#did
+  }
 }
 
 function now(): number {
@@ -33,7 +60,7 @@ function decodeLog(value: unknown): ControllerLog | undefined {
     }
   }
   if (Array.isArray(parsed)) {
-    return { chain: parsed as Array<SignedEvent>, events: [] }
+    parsed = { chain: parsed as Array<SignedEvent>, events: [] }
   }
   return isControllerLog(parsed) ? parsed : undefined
 }
@@ -49,6 +76,14 @@ export function createControllerStore({
   adapter,
   db,
 }: CreateControllerStoreParams): ControllerStoreAPI {
+  function readLog(did: string, value: unknown): ControllerLog | undefined {
+    const log = decodeLog(value)
+    if (log == null && protectedControllerLogs.get(context.root)?.has(did)) {
+      throw new UnreadableControllerLogError(did)
+    }
+    return log
+  }
+
   async function withLockedDatabase<Result>(
     did: string,
     fn: (trx: Kysely<ControllerStoreTables>) => Promise<Result>,
@@ -68,7 +103,7 @@ export function createControllerStore({
         .select('log')
         .where('did', '=', did)
         .executeTakeFirst()
-      return row == null ? undefined : decodeLog(row.log)
+      return row == null ? undefined : readLog(did, row.log)
     },
 
     async getForUpdate(did: string): Promise<ControllerLog | undefined> {
@@ -76,7 +111,7 @@ export function createControllerStore({
         let query = trx.selectFrom('controller_logs').select('log').where('did', '=', did)
         if (adapter.kind === 'postgres') query = query.forUpdate()
         const row = await query.executeTakeFirst()
-        return row == null ? undefined : decodeLog(row.log)
+        return row == null ? undefined : readLog(did, row.log)
       })
     },
 
@@ -134,13 +169,15 @@ export function createControllerStore({
         if (lock) query = query.forUpdate()
         const row = await query.executeTakeFirst()
         if (row != null || !lock) {
-          const current = row == null ? undefined : decodeLog(row.log)
+          const current = row == null ? undefined : readLog(did, row.log)
           const next = await update(current)
+          if (!isControllerLog(next)) throw new Error(MALFORMED_LOG)
           if (next !== current) await write(next)
           return next
         }
 
         const first = await update(undefined)
+        if (!isControllerLog(first)) throw new Error(MALFORMED_LOG)
         const inserted = await trx
           .insertInto('controller_logs')
           .values(values(first))
@@ -149,8 +186,9 @@ export function createControllerStore({
         if (Number(inserted.numInsertedOrUpdatedRows ?? 0) > 0) return first
 
         const raced = await query.executeTakeFirst()
-        const current = raced == null ? undefined : decodeLog(raced.log)
+        const current = raced == null ? undefined : readLog(did, raced.log)
         const next = await update(current)
+        if (!isControllerLog(next)) throw new Error(MALFORMED_LOG)
         if (next !== current) await write(next)
         return next
       })

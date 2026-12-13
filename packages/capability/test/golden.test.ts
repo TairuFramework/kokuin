@@ -15,8 +15,10 @@ import {
   digestOf,
   type EpochEvent,
   type EpochSigner,
+  type EventCommon,
   encodeKey,
   foldLog,
+  isControllerLog,
   type KeyState,
   keyTarget,
   type SignedEvent,
@@ -47,6 +49,7 @@ import {
   type SigningIdentity,
   stringifyToken,
 } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
 import {
@@ -966,7 +969,12 @@ async function memberCases(): Promise<Array<Case>> {
     }
     const long = peerDID(encoded)
     return {
-      signer: createSigningIdentityForDID({ id: long, privateKey }),
+      signer: createSigningIdentityForDID({
+        alg: 'EdDSA',
+        publicKey: ed25519.getPublicKey(privateKey),
+        id: long,
+        privateKey,
+      }),
       key: encoded,
       did: long,
     }
@@ -1030,7 +1038,12 @@ async function memberCases(): Promise<Array<Case>> {
   const attackerPrivate = await devices.entry('3').provideAsync()
   const forgery = await grant(
     { mbr: { add: peerAdd, g: 0 } },
-    createSigningIdentityForDID({ id: forged, privateKey: attackerPrivate }),
+    createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(attackerPrivate),
+      id: forged,
+      privateKey: attackerPrivate,
+    }),
   )
 
   return [
@@ -1246,6 +1259,8 @@ async function revocationCases(): Promise<Array<Case>> {
   const byOwner = filed(await revocation(owner, 'grant-1'), 'grant-1', did)
   const byThief = filed(await revocation(thief, 'grant-1'), 'grant-1', did)
   const impostor = createSigningIdentityForDID({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(125)),
     id: did,
     privateKey: new Uint8Array(32).fill(125),
   })
@@ -1939,7 +1954,7 @@ async function sharedProfile(fill: number) {
     profile: 0,
     log: { chain: [inception], events: [] },
   })
-  const settle = async (prior: SignedEvent['event'], deny: Array<string>): Promise<SignedEvent> => {
+  const settle = async (prior: EventCommon, deny: Array<string>): Promise<SignedEvent> => {
     return await createRotate({ seed, profile: 0, did, prior, snapshot: { members: [], deny } })
   }
   const revokeOf = async (target: string) => await settle(inception.event, [target])
@@ -1979,9 +1994,10 @@ async function unitDenyCases(): Promise<Array<Case>> {
     const priorState = folded.states[1]
     if (priorState == null) throw new Error('fixture')
     const forged = {
-      event: { v: 1, t: 'nop', i: did, g: 0, s: 99, p: priorState.digest, crit: false, d: [] },
+      event: { v: 1, t: 'nop', i: did, g: 0, s: 99, p: priorState.digest, crit: false },
       sigs: [],
     }
+    expect(isControllerLog({ chain: [inception, revoke, forged], events: [] })).toBe(true)
     const row3 = name(
       'ROW 3: a forged unsigned non-critical event appended after the revoke does NOT clear it',
     )
@@ -2435,7 +2451,12 @@ async function unitMemberCases(): Promise<Array<Case>> {
     }
     const long = peerDID(encoded)
     return {
-      signer: createSigningIdentityForDID({ id: long, privateKey }),
+      signer: createSigningIdentityForDID({
+        alg: 'EdDSA',
+        publicKey: ed25519.getPublicKey(privateKey),
+        id: long,
+        privateKey,
+      }),
       key: encoded,
       did: long,
     }
@@ -2643,15 +2664,27 @@ async function unitMemberCases(): Promise<Array<Case>> {
     )
     const forgery = await grant(
       { mbr },
-      createSigningIdentityForDID({ id: forged, privateKey: new Uint8Array(32).fill(64) }),
+      createSigningIdentityForDID({
+        alg: 'EdDSA',
+        publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(64)),
+        id: forged,
+        privateKey: new Uint8Array(32).fill(64),
+      }),
     )
     const short = asPeerDID(getPeer4ShortForm(peer.did))
     const shortGrant = await grant(
       { mbr },
-      createSigningIdentityForDID({ id: short, privateKey: new Uint8Array(32).fill(52) }),
+      createSigningIdentityForDID({
+        alg: 'EdDSA',
+        publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(52)),
+        id: short,
+        privateKey: new Uint8Array(32).fill(52),
+      }),
     )
     const cached = { ...base, cache: [peer.did] }
     const impostor = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(64)),
       id: m.signer.id,
       privateKey: new Uint8Array(32).fill(64),
     })
@@ -3025,6 +3058,8 @@ async function unitOwnCases(): Promise<Array<Case>> {
     )
     const grant3 = await grantBy(current, 'doc:C', 'grant-3')
     const impostor = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(45)),
       id: did,
       privateKey: new Uint8Array(32).fill(45),
     })
@@ -3268,7 +3303,12 @@ async function unitRevocationCases(): Promise<Array<Case>> {
     const hostile = `${header}.${b64(claims)}.AAAA`
     if (body == null) throw new Error('fixture')
     const targeted = await capOf(
-      createSigningIdentityForDID({ id: madeUp, privateKey: new Uint8Array(32).fill(188) }),
+      createSigningIdentityForDID({
+        alg: 'EdDSA',
+        publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(188)),
+        id: madeUp,
+        privateKey: new Uint8Array(32).fill(188),
+      }),
       'cap-unrelated',
     )
     const test = name(
@@ -3387,7 +3427,12 @@ async function unitRevocationCases(): Promise<Array<Case>> {
     const ownerB = await capOf(owner, 'jti-B')
     const ownerB2 = await capOf(owner, 'jti-B2')
     const grantDenied = await capOf(owner, 'grant-denied-key')
-    const neverPublished = createSigningIdentityForDID({ id: profileDID, privateKey: filled(196) })
+    const neverPublished = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(filled(196)),
+      id: profileDID,
+      privateKey: filled(196),
+    })
     const deniedKey = name('a record signed by a key the issuer has denied still revokes')
     cases.push(
       revocationCase(
@@ -3433,6 +3478,8 @@ async function unitRevocationCases(): Promise<Array<Case>> {
 
     const fakeDID = 'did:kokuin:zTestProfile'
     const fake = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(193)),
       id: fakeDID,
       privateKey: new Uint8Array(32).fill(193),
     })

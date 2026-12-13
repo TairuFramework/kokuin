@@ -17,6 +17,7 @@ import {
   stringifyToken,
   verifyToken,
 } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test, vi } from 'vitest'
 
 import {
@@ -1304,7 +1305,13 @@ describe('createCapability() - delegation validation (C-03)', () => {
 
   test('delegates from a did:kokuin: root when methods is provided, and fails without it', async () => {
     const profileDID = 'did:kokuin:zTestProfile' as DIDString
-    const root = createSigningIdentityForDID({ id: profileDID, privateKey: randomPrivateKey() })
+    const signingPrivateKey = randomPrivateKey()
+    const root = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(signingPrivateKey),
+      id: profileDID,
+      privateKey: signingPrivateKey,
+    })
     const resolver: DIDMethodResolver = {
       method: 'kokuin',
       resolve: async ({ did }: DIDMethodResolverResolveParams) => {

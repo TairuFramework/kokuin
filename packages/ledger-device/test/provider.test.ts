@@ -1,4 +1,4 @@
-import type { CryptoOptions } from '@kokuin/token'
+import type { CryptoProvider } from '@kokuin/crypto'
 import { isSigningIdentity, verifyToken } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test, vi } from 'vitest'
@@ -132,7 +132,7 @@ describe('createLedgerIdentityProvider()', () => {
 
 const providerSigning = vi.hoisted(() => ({ sign: vi.fn(), signBatch: vi.fn() }))
 vi.mock('@kokuin/crypto', async (importOriginal) => {
-  const actual = await importOriginal<{ nobleCrypto: NonNullable<CryptoOptions['crypto']> }>()
+  const actual = await importOriginal<{ nobleCrypto: CryptoProvider }>()
   return { ...actual, nobleCrypto: { ...actual.nobleCrypto, ...providerSigning } }
 })
 

@@ -1,38 +1,38 @@
-import type { CryptoOptions } from '@kokuin/token'
-
 import { digestOf } from './canonical.js'
 import { DEFAULT_EPOCH_LIMITS, type EpochLimits, foldEpochDetailed } from './epoch.js'
 import { type EpochEvent, isEpochEventShape } from './epoch-events.js'
 import type { SignedEvent } from './events.js'
 import { type FoldResult, foldLog, type KeyState } from './fold.js'
+import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_EPOCH_EVENTS, MAX_EVENT_PARENTS, MAX_LOG_EVENTS } from './limits.js'
+import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log-shape.js'
 import { snapshotLog } from './log-snapshot.js'
 import { resolveBranches } from './supersede.js'
+
+export { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log-shape.js'
 
 type FoldHeldParams = {
   did: string
   log: ControllerLog
   limits?: Partial<EpochLimits>
-} & CryptoOptions
+} & ControllerFoldOptions
 type WithEpochParams = {
   did: string
   states: Array<KeyState>
   events: Array<unknown>
   limits?: Partial<EpochLimits>
   trusted?: Array<unknown>
-} & CryptoOptions
+} & ControllerFoldOptions
 type SettledChainParams = {
   did: string
   a: Array<SignedEvent>
   b: Array<SignedEvent>
-} & CryptoOptions
+} & ControllerFoldOptions
 export type MergeLogsParams = {
   did: string
   left: ControllerLog
   right: ControllerLog
-} & CryptoOptions
-
-export type ControllerLog = { chain: Array<SignedEvent>; events: Array<SignedEvent<EpochEvent>> }
+} & ControllerFoldOptions
 
 export type DigestedControllerLog = { log: ControllerLog; digest: string }
 
@@ -48,19 +48,7 @@ export function isDigestedControllerLog(
   return typeof log === 'object' && log !== null && typeof digest === 'string'
 }
 
-export const LOG_TOO_LARGE = 'controller log exceeds request limits'
-
 const MAX_HELD_EVENTS = MAX_EPOCH_EVENTS + 1 + MAX_LOG_EVENTS
-
-export const MALFORMED_LOG = 'malformed log'
-
-export function isControllerLog(value: unknown): value is ControllerLog {
-  if (value == null || typeof value !== 'object') {
-    return false
-  }
-  const log = value as Partial<Record<keyof ControllerLog, unknown>>
-  return Array.isArray(log.chain) && Array.isArray(log.events)
-}
 
 export const LOG_NOT_AUTHORITATIVE = 'the loaded log does not supersede the one already seen'
 
@@ -132,7 +120,7 @@ export async function withEpoch({
   }
 }
 
-export type EpochHeadsParams = { did: string; log: ControllerLog } & CryptoOptions
+export type EpochHeadsParams = { did: string; log: ControllerLog } & ControllerFoldOptions
 
 export async function epochHeads({
   log,
@@ -234,6 +222,9 @@ export async function mergeLogs({
   right,
   ...options
 }: MergeLogsParams): Promise<ControllerLog> {
+  if (!isControllerLog(left) || !isControllerLog(right)) {
+    throw new Error(`${MALFORMED_LOG}: ${did}`)
+  }
   if (left.events.length > MAX_HELD_EVENTS || right.events.length > MAX_HELD_EVENTS) {
     throw new Error(`${LOG_TOO_LARGE}: ${did}`)
   }
@@ -257,7 +248,7 @@ export async function mergeLogs({
   return { chain, events }
 }
 
-export type PruneLogParams = { did: string; input: ControllerLog } & CryptoOptions
+export type PruneLogParams = { did: string; input: ControllerLog } & ControllerFoldOptions
 
 export async function pruneLog({ input, did, ...options }: PruneLogParams): Promise<ControllerLog> {
   const log = snapshotLog(input)

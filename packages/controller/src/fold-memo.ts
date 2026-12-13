@@ -2,6 +2,7 @@ import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 
 import { digestOf } from './canonical.js'
 import type { EpochLimits } from './epoch.js'
+import type { FoldResult } from './fold.js'
 import {
   type AuthoritativeLog,
   type AuthoritativeLogParams,
@@ -10,9 +11,18 @@ import {
 import { type ControllerLog, isControllerLog } from './log.js'
 import { snapshotLog } from './log-snapshot.js'
 
+type MemoizedAuthoritativeLogWithinParams = {
+  params: MemoizedAuthoritativeLogParams
+  limits?: Partial<EpochLimits>
+}
+
 export const FOLD_MEMO_SIZE = 256
 
-type MemoEntry = { log: ControllerLog; unchanged: boolean; result: AuthoritativeLog['result'] }
+type MemoEntry = {
+  log: ControllerLog
+  unchanged: boolean
+  result: Extract<FoldResult, { ok: true }>
+}
 
 const memo = new Map<string, MemoEntry>()
 const providerIDs = new WeakMap<CryptoProvider, number>()
@@ -67,13 +77,14 @@ function memoKey({ params, loadedDigest, limits }: MemoKeyParams): string | unde
   }
 }
 
-export async function memoizedAuthoritativeLog(
-  { loadedDigest, ...input }: MemoizedAuthoritativeLogParams,
-  limits?: Partial<EpochLimits>,
-): Promise<AuthoritativeLog> {
+export async function memoizedAuthoritativeLog({
+  params: { loadedDigest, ...input },
+  limits,
+}: MemoizedAuthoritativeLogWithinParams): Promise<AuthoritativeLog> {
   const owned =
     loadedDigest === undefined ? { ...input, loaded: snapshotLog(input.loaded) } : undefined
-  const key = memoKey({ params: owned ?? input, loadedDigest, limits })
+  const key =
+    input.foldScope == null ? memoKey({ params: owned ?? input, loadedDigest, limits }) : undefined
   const known = key === undefined ? undefined : memo.get(key)
   if (key !== undefined && known !== undefined) {
     memo.delete(key)
@@ -82,13 +93,17 @@ export async function memoizedAuthoritativeLog(
     return { log: known.unchanged && seen !== undefined ? seen : known.log, result: known.result }
   }
   const params = owned ?? { ...input, loaded: snapshotLog(input.loaded) }
-  if (key !== undefined && loadedDigest !== undefined && digestOf(params.loaded) !== loadedDigest) {
+  if (
+    (key !== undefined || input.foldScope != null) &&
+    loadedDigest !== undefined &&
+    digestOf(params.loaded) !== loadedDigest
+  ) {
     throw new Error(
       `${params.context}: supplied log digest does not match the log for ${params.did}; ` +
         'a DigestedControllerLog must carry digestOf(log) over that exact log',
     )
   }
-  const settled = await authoritativeLogWithin(params, limits)
+  const settled = await authoritativeLogWithin({ params, limits })
   if (key === undefined) {
     return settled
   }

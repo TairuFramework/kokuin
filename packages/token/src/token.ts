@@ -1,11 +1,16 @@
-import { nobleCrypto, type SignatureAlgorithms, signatureAlgorithms } from '@kokuin/crypto'
+import {
+  type CryptoProvider,
+  nobleCrypto,
+  type SignatureAlgorithms,
+  signatureAlgorithms,
+} from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
 import { assertType, isType } from '@sozai/schema'
 
-import type { DIDCache, DIDResolver } from './cache.js'
+import type { DIDCache, DIDCacheGet, DIDCacheSet, DIDResolver } from './cache.js'
 import { resolveIssuerWithDoc } from './did.js'
 import type { CryptoOptions, SigningIdentity, YieldOptions } from './identity.js'
 import type { DIDMethodResolver, MethodRegistry } from './method.js'
@@ -19,6 +24,8 @@ import {
 import { assertTimeClaimsValid, type TimeValidationOptions } from './time.js'
 import type { DIDString, SignedToken, Token, UnsignedToken, VerifiedToken } from './types.js'
 import { getVerifier, type Verifiers } from './verifier.js'
+
+type SamePolicyParams = { known: Provenance; policy: VerificationPolicy; iss: unknown }
 
 const tokenTracer = createTracer('token')
 
@@ -44,15 +51,15 @@ type MethodPolicy = Pick<DIDMethodResolver, 'method' | 'resolve' | 'resolveHisto
 }
 
 type VerificationPolicy = {
-  algorithms: SignatureAlgorithms
-  crypto: NonNullable<CryptoOptions['crypto']>
+  algorithms: SignatureAlgorithms | undefined
+  crypto: CryptoProvider
   verifiers: Verifiers
   resolver: DIDResolver | undefined
   cache: DIDCache | undefined
   methods: MethodRegistry | undefined
   methodPolicy: Array<MethodPolicy> | undefined
-  cacheGet: DIDCache['get'] | undefined
-  cacheSet: DIDCache['set'] | undefined
+  cacheGet: DIDCacheGet | undefined
+  cacheSet: DIDCacheSet | undefined
 }
 type Provenance = {
   policy: VerificationPolicy
@@ -64,7 +71,7 @@ const provenance = new WeakMap<object, Provenance>()
 
 function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
   return {
-    algorithms: options.algorithms ?? signatureAlgorithms,
+    algorithms: options.algorithms,
     crypto: options.crypto ?? nobleCrypto,
     verifiers: { ...options.verifiers },
     resolver: options.resolver,
@@ -83,10 +90,11 @@ function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
   }
 }
 
-function samePolicy(known: Provenance, policy: VerificationPolicy, iss: unknown): boolean {
+function samePolicy({ known, policy, iss }: SamePolicyParams): boolean {
   const prior = known.policy
   return (
-    prior.algorithms === policy.algorithms &&
+    prior.algorithms === undefined &&
+    policy.algorithms === undefined &&
     prior.crypto === policy.crypto &&
     prior.verifiers[known.alg] === policy.verifiers[known.alg] &&
     prior.resolver === policy.resolver &&
@@ -199,8 +207,11 @@ async function verifySignedPayloadWithPolicy<
     resolver: effectiveResolver,
     methods,
     historic,
-    algorithms,
+    algorithms: input.algorithms,
   })
+  if (header.alg !== alg) {
+    throw new Error('Invalid token: header algorithm does not match issuer key')
+  }
   const verify = getVerifier({ algorithm: alg, algorithms, verifiers, crypto, yield: input.yield })
   const key = new Uint8Array(publicKey)
   const verified = await verify({ signature, message, publicKey: key })
@@ -350,7 +361,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
   const policy = capturePolicy(options)
   const {
     crypto,
-    algorithms,
+    algorithms: suppliedAlgorithms,
     verifiers,
     resolver,
     cache,
@@ -364,6 +375,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     cacheSet: _cacheSet,
     ...timeOptions
   } = { ...options, ...policy }
+  const algorithms = suppliedAlgorithms ?? signatureAlgorithms
   const guards = createTokenGuards({ algorithms })
   const audience = Array.isArray(inputAudience) ? inputAudience.slice() : inputAudience
   if (typeof token !== 'string') {
@@ -378,11 +390,34 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     if (
       guards.isVerifiedToken(token) &&
       known !== undefined &&
-      samePolicy(known, policy, token.payload.iss) &&
+      samePolicy({ known, policy, iss: token.payload.iss }) &&
       known.signature === token.signature &&
       known.publicKey === toB64U(token.verifiedPublicKey) &&
       !(historic !== true && historicallyVerifiedTokens.has(token))
     ) {
+      if (token.payload.iss.startsWith('did:kokuin:')) {
+        const resolved = await resolveIssuerWithDoc({
+          iss: token.payload.iss,
+          header: token.header,
+          methods,
+          historic,
+          algorithms: suppliedAlgorithms,
+          resolver,
+        })
+        assertVerifiedDataUnchanged(token)
+        if (
+          known.signature !== token.signature ||
+          known.publicKey !== toB64U(token.verifiedPublicKey)
+        ) {
+          throw new Error('Invalid token: verified signature or key changed')
+        }
+        if (resolved.alg !== token.header.alg) {
+          throw new Error('Invalid token: header algorithm does not match issuer key')
+        }
+        if (resolved.alg !== known.alg || toB64U(resolved.publicKey) !== known.publicKey) {
+          throw new Error('Invalid token: issuer key changed')
+        }
+      }
       assertTimeClaimsValid({ payload: token.payload as Record<string, unknown>, ...timeOptions })
       assertAudienceValid(token.payload as Record<string, unknown>, audience)
       return token
@@ -403,7 +438,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
         header: snapshot.header as { alg?: string; kid?: string },
         data,
         crypto,
-        algorithms,
+        algorithms: suppliedAlgorithms,
         verifiers,
         resolver,
         cache,
@@ -467,7 +502,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       header: header as { alg?: string; kid?: string },
       data,
       crypto,
-      algorithms,
+      algorithms: suppliedAlgorithms,
       verifiers,
       resolver,
       cache,

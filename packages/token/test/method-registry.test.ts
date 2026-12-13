@@ -16,7 +16,12 @@ function buildProfile(): {
   resolver: DIDMethodResolver
 } {
   const privateKey = ed25519.utils.randomSecretKey()
-  const identity = createSigningIdentityForDID({ id: did, privateKey })
+  const identity = createSigningIdentityForDID({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(privateKey),
+    id: did,
+    privateKey,
+  })
   const resolver: DIDMethodResolver = {
     method: 'kokuin',
     resolve: async ({ did: requested }: DIDMethodResolverResolveParams) => {
@@ -95,8 +100,18 @@ describe('VerifyTokenOptions.historic', () => {
   function buildRotating() {
     const oldKey = ed25519.utils.randomSecretKey()
     const newKey = ed25519.utils.randomSecretKey()
-    const retired = createSigningIdentityForDID({ id: did, privateKey: oldKey })
-    const current = createSigningIdentityForDID({ id: did, privateKey: newKey })
+    const retired = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(oldKey),
+      id: did,
+      privateKey: oldKey,
+    })
+    const current = createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(newKey),
+      id: did,
+      privateKey: newKey,
+    })
     const resolver: DIDMethodResolver = {
       method: 'kokuin',
       resolve: async ({ did: requested }: DIDMethodResolverResolveParams) => {

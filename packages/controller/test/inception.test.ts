@@ -117,11 +117,11 @@ describe('verifyInception()', () => {
     const current = deriveKeyPair({
       seed: seedA,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     return {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey }]),
       did: didFromInception(event),
     }
   }
@@ -184,11 +184,11 @@ describe('the published thresholds mean what the fold enforces', () => {
     const current = deriveKeyPair({
       seed: seedA,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const signed = {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: current.privateKey }]),
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey }]),
     }
     return { signed, did: didFromInception(event) }
   }

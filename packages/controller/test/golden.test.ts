@@ -1,12 +1,13 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { compositeSign } from '@kokuin/crypto'
 import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
 import { type DIDDoc, encodePeer4, type MemberQuery, verifyToken } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
-import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import { authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
 import { createDeviceRevoke, deviceRevokeIndices } from '../src/device-revoke.js'
 import { foldEpochDetailed } from '../src/epoch.js'
 import { createAdd, createRemove, createRenew, createRevoke } from '../src/epoch-events.js'
@@ -20,6 +21,7 @@ import {
   signEvent,
 } from '../src/events.js'
 import { type FoldResult, foldLog, type KeyState } from '../src/fold.js'
+import { ControllerFoldScope } from '../src/fold-scope.js'
 import { authoritativeLogWithin, createMemoryLogStore } from '../src/history.js'
 import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
@@ -51,11 +53,15 @@ async function device(name: string): Promise<Device> {
 }
 
 function rootKey(gen: number, seq: number) {
-  return deriveKeyPair({ seed, path: authorityPath({ profile, gen, seq }), alg: 'EdDSA' })
+  return deriveKeyPair({
+    seed,
+    path: authorityPath({ profile, gen, seq }),
+    alg: 'ML-DSA-65-Ed25519',
+  })
 }
 
 function rootEncoded(gen: number, seq: number): string {
-  return encodeKey({ publicKey: rootKey(gen, seq).publicKey, alg: 'EdDSA' })
+  return encodeKey({ publicKey: rootKey(gen, seq).publicKey, alg: 'ML-DSA-65-Ed25519' })
 }
 
 function hex(bytes: Uint8Array): string {
@@ -115,10 +121,30 @@ function foldOf(result: FoldResult): Json {
 
 async function foldCase(name: string, did: string, log: ControllerLog): Promise<GoldenCase> {
   const input = json({ did, log })
+  const expected = await foldLog({ did: input.did, input: input.log })
+  const foldScope = new ControllerFoldScope()
+  const params = { did: input.did, input: input.log, foldScope }
+  expect(await foldLog(params)).toEqual(expected)
+  expect(await foldLog(params)).toEqual(expected)
+  if (Array.isArray(input.log?.chain)) {
+    const prefixScope = new ControllerFoldScope()
+    await foldLog({
+      did: input.did,
+      input: { chain: input.log.chain, events: [] },
+      foldScope: prefixScope,
+    })
+    for (let length = 0; length <= input.log.chain.length; length++) {
+      const prefix = {
+        did: input.did,
+        input: { chain: input.log.chain.slice(0, length), events: [] },
+      }
+      expect(await foldLog({ ...prefix, foldScope: prefixScope })).toEqual(await foldLog(prefix))
+    }
+  }
   return {
     name,
     input: { kind: 'fold', ...input },
-    expected: foldOf(await foldLog({ did: input.did, input: input.log })),
+    expected: foldOf(expected),
   }
 }
 
@@ -166,15 +192,15 @@ async function authoritativeCase(name: string, params: AuthoritativeInput): Prom
   const input = json(params)
   let expected: Json
   try {
-    const settled = await authoritativeLogWithin(
-      {
+    const settled = await authoritativeLogWithin({
+      params: {
         did: input.did,
         loaded: input.loaded as ControllerLog,
         seen: input.seen,
         context: CONTEXT,
       },
-      input.limits,
-    )
+      limits: input.limits,
+    })
     expected = { log: json(settled.log), result: foldOf(settled.result) }
   } catch (error) {
     expected = errorOf(error)
@@ -202,13 +228,13 @@ async function resolveCase(name: string, params: ResolveInput): Promise<GoldenCa
     const seen = input.seen
     await history.merge({ did: input.did, update: async () => seen })
   }
-  const resolver = createControllerResolverWithin(
-    {
+  const resolver = createControllerResolverWithin({
+    options: {
       loadLog: async (did) => input.logs[did] as ControllerLog | undefined,
       history,
     },
-    input.limits,
-  )
+    limits: input.limits,
+  })
   const { did, call } = input
   let expected: Json
   try {
@@ -268,8 +294,11 @@ async function resolveCase(name: string, params: ResolveInput): Promise<GoldenCa
 const b64u = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url')
 
 function signRaw(header: Record<string, unknown>, payload: unknown, privateKey: Uint8Array) {
-  const data = `${b64u({ typ: 'JWT', alg: 'EdDSA', ...header })}.${b64u(payload)}`
-  const signature = ed25519.sign(Buffer.from(data), privateKey)
+  const data = `${b64u({ typ: 'JWT', alg: privateKey.length === 64 ? 'ML-DSA-65-Ed25519' : 'EdDSA', ...header })}.${b64u(payload)}`
+  const signature =
+    privateKey.length === 64
+      ? compositeSign({ message: Buffer.from(data), privateKey })
+      : ed25519.sign(Buffer.from(data), privateKey)
   return `${data}.${Buffer.from(signature).toString('base64url')}`
 }
 
@@ -278,7 +307,9 @@ type TokenInput = { token: string; logs: Record<string, unknown>; historic: bool
 async function tokenCase(name: string, params: TokenInput): Promise<GoldenCase> {
   const input = json(params)
   const resolver = createControllerResolverWithin({
-    loadLog: async (did) => input.logs[did] as ControllerLog | undefined,
+    options: {
+      loadLog: async (did) => input.logs[did] as ControllerLog | undefined,
+    },
   })
   let expected: Json
   try {
@@ -303,7 +334,10 @@ async function signed(event: unknown, keys: Array<Uint8Array>): Promise<SignedEv
     event,
     sigs: await signEvent(
       event as never,
-      keys.map((privateKey) => ({ alg: 'EdDSA', privateKey })),
+      keys.map((privateKey) => ({
+        alg: privateKey.length === 64 ? 'ML-DSA-65-Ed25519' : 'EdDSA',
+        privateKey,
+      })),
     ),
   } as SignedEvent
 }
@@ -857,7 +891,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   )
 
   const rotated = { chain: [icp, rot1, rot2], events: [] }
-  const kid = (key: string) => ({ kid: `#${key}` })
+  const kid = (key: string) => ({ kid: keyTarget(key) })
   const resolveCalls: Array<[string, ControllerLog, ResolveCall]> = [
     ['resolve: head key without kid', rotated, { method: 'resolve', header: {} }],
     ['resolve: head key by kid', rotated, { method: 'resolve', header: kid(rootEncoded(0, 2)) }],
@@ -1230,6 +1264,187 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     }),
   )
 
+  for (const [label, target] of [
+    ['k', keyTarget(icp.event.k[0] as string)],
+    ['ka', keyTarget(icp.event.ka[0] as string)],
+    ['n', `#${icp.event.n[0]}`],
+    ['r', `#${icp.event.r}`],
+  ]) {
+    for (const [signerName, signer, parents, before] of [
+      ['root', root, [epoch0], []],
+      ['member', asD1, [a1], [add1]],
+    ] as const) {
+      const attempt = await createRevoke({
+        ...base,
+        signer,
+        parents: [...parents],
+        target: target as string,
+      })
+      const entry = await epochCase(`epoch: ${signerName} cannot deny current root ${label}`, {
+        did,
+        chain: [icp],
+        events: [...before, attempt],
+      })
+      cases.push(entry)
+    }
+  }
+  for (const [label, target] of [
+    ['k', keyTarget(rot1.event.k[0] as string)],
+    ['ka', keyTarget(rot1.event.ka[0] as string)],
+    ['n', `#${rot1.event.n[0]}`],
+    ['r', `#${icp.event.r}`],
+    ['malformed', `#${icp.event.k[0]}`],
+  ]) {
+    cases.push(
+      await foldCase(`chain: snapshot refuses denial of ${label}`, did, {
+        chain: [icp, await signed(json({ ...rot1.event, d: [target] }), [k01.privateKey])],
+        events: [],
+      }),
+    )
+  }
+  for (const target of ['#', '#zSomeRetiredKey', `#${icp.event.k[0]}`]) {
+    const invalid = await signed(json({ ...revokeRootKey.event, x: target }), [
+      rootKey(0, 0).privateKey,
+    ])
+    cases.push(
+      await epochCase(`epoch: malformed key denial ${target}`, {
+        did,
+        chain: [icp],
+        events: [invalid],
+      }),
+    )
+  }
+  cases.push(
+    await resolveCase('resolve: refuses a kid carrying the full current key', {
+      did,
+      logs: { [did]: { chain: [icp], events: [] } },
+      call: { method: 'resolve', header: { kid: `#${icp.event.k[0]}` } },
+    }),
+  )
+  const deniedNextAttempt = await createRevoke({
+    ...base,
+    signer: asD1,
+    parents: [a1],
+    target: `#${icp.event.n[0]}`,
+  })
+  const checkpoint = await createRotate({
+    seed,
+    profile,
+    did,
+    prior: icp.event,
+    snapshot: { members: [{ did: d1.did, key: d1.key, add: a1, lease: LEASE }], deny: [] },
+  })
+  const advanced = await foldLog({
+    did,
+    input: { chain: [icp, checkpoint], events: [add1, deniedNextAttempt] },
+  })
+  if (!advanced.ok) throw new Error(advanced.reason)
+  const removedAfterAttempt = await createRemove({
+    did,
+    head: advanced.head,
+    signer: root,
+    parents: [advanced.head.epoch],
+    add: a1,
+  })
+  cases.push(
+    await foldCase('fold: owner rotates and removes member after rejected next-key denial', did, {
+      chain: [icp, checkpoint],
+      events: [add1, deniedNextAttempt, removedAfterAttempt],
+    }),
+  )
+  const legacy = JSON.parse(
+    readFileSync(new URL('./fixtures/step-3-controller.json', import.meta.url), 'utf8'),
+  )
+  cases.push(
+    await foldCase('hybrid: refuses legacy Ed25519 controller log', legacy.did, legacy.log),
+  )
+  const rootPrivate = rootKey(0, 0).privateKey
+  for (const field of ['k', 'n', 'kt', 'nt', 'sigs'] as const) {
+    const event = { ...icp.event }
+    if (field === 'k' || field === 'n') event[field] = [...event[field], ...event[field]]
+    if (field === 'kt' || field === 'nt') event[field] = 2
+    const malformed = await signed(event, [rootPrivate])
+    if (field === 'sigs') malformed.sigs.push(...malformed.sigs)
+    cases.push(
+      await foldCase(`hybrid: refuses duplicate or threshold ${field}`, didFromInception(event), {
+        chain: [malformed],
+        events: [],
+      }),
+    )
+  }
+  const classicalPrivate = new Uint8Array(32).fill(73)
+  const classicalKey = encodeKey({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(classicalPrivate),
+  })
+  const classicalInception = { ...icp.event, k: [classicalKey] }
+  cases.push(
+    await foldCase('hybrid: refuses Ed25519 current key', didFromInception(classicalInception), {
+      chain: [await signed(classicalInception, [classicalPrivate])],
+      events: [],
+    }),
+  )
+  const committedClassical = {
+    ...icp.event,
+    n: [digestOf(classicalKey)],
+    r: digestOf(classicalKey),
+  }
+  const classicalDID = didFromInception(committedClassical)
+  const committedSigned = await signed(committedClassical, [rootPrivate])
+  const next = await createRotate({ seed, profile, did, prior: icp.event, snapshot: empty })
+  const classicalRotate = {
+    ...next.event,
+    i: classicalDID,
+    p: digestOf(committedClassical),
+    k: [classicalKey],
+  }
+  cases.push(
+    await foldCase('hybrid: refuses revealed Ed25519 next key', classicalDID, {
+      chain: [committedSigned, await signed(classicalRotate, [classicalPrivate])],
+      events: [],
+    }),
+  )
+  const freshReset = await createReset({ seed, profile, gen: 1 })
+  const classicalResetEvent = {
+    ...freshReset.event,
+    i: classicalDID,
+    p: digestOf(committedClassical),
+  }
+  const classicalReset = {
+    ...(await signed(classicalResetEvent, [classicalPrivate])),
+    recoveryKey: classicalKey,
+  }
+  cases.push(
+    await foldCase('hybrid: refuses revealed Ed25519 recovery key', classicalDID, {
+      chain: [committedSigned, classicalReset],
+      events: [],
+    }),
+  )
+  const resetWithClassicalCurrent = { ...freshReset.event, k: [classicalKey] }
+  const recoveryPrivate = deriveKeyPair({
+    seed,
+    path: recoveryPath(profile),
+    alg: 'ML-DSA-65-Ed25519',
+  }).privateKey
+  cases.push(
+    await foldCase('hybrid: refuses Ed25519 current key on a composite recovery reset', did, {
+      chain: [
+        icp,
+        {
+          ...(await signed(resetWithClassicalCurrent, [recoveryPrivate])),
+          recoveryKey: freshReset.recoveryKey,
+        },
+      ],
+      events: [],
+    }),
+  )
+  const duplicatedEpoch = { ...add1, sigs: [...add1.sigs, ...add1.sigs] }
+  cases.push(
+    await foldCase('hybrid: refuses duplicate root epoch signatures', did, {
+      chain: [icp],
+      events: [duplicatedEpoch],
+    }),
+  )
   expect(cases.length).toBeGreaterThan(60)
   return cases
 }

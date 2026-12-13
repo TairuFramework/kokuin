@@ -9,7 +9,6 @@ import {
   ADD_DID_MISMATCH,
   ADD_KEY_ALREADY_MEMBER,
   ADD_KEY_DENIED,
-  ADD_KEY_IS_ROOT,
   ADD_NOT_ROOT,
   type FoldEpochDetail,
   type FoldEpochParams,
@@ -37,7 +36,7 @@ import {
   type SignedEvent,
   signEvent,
 } from '../src/events.js'
-import { type FoldResult, foldLog } from '../src/fold.js'
+import { type FoldResult, foldLog, snapshotOf } from '../src/fold.js'
 import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createDenialMatcher, denialTargetsMember } from '../src/members.js'
@@ -78,9 +77,9 @@ function rootKeyAt(gen: number, seq: number): string {
     publicKey: deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen, seq }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     }).publicKey,
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
 }
 
@@ -173,7 +172,9 @@ async function signedBy(
 ): Promise<SignedEvent<EpochEvent>> {
   return {
     event,
-    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: privateKey }]),
+    sigs: await signEvent(event, [
+      { alg: privateKey.length === 64 ? 'ML-DSA-65-Ed25519' : 'EdDSA', privateKey },
+    ]),
   }
 }
 
@@ -193,7 +194,7 @@ async function reasonsFor(events: Array<SignedEvent<EpochEvent>>): Promise<Map<s
 async function folded(events: Array<unknown>): Promise<Extract<FoldResult, { ok: true }>> {
   const result = await foldLog({
     did,
-    input: { chain, events: events as ControllerLog['events'] },
+    input: { chain, events: events as Array<SignedEvent<EpochEvent>> },
   })
   if (!result.ok) {
     throw new Error(`log does not fold: ${result.reason}`)
@@ -282,8 +283,9 @@ describe('adding a member', () => {
 
   test('an add pinning a root key, a committed next key or the recovery key is refused', async () => {
     const recovery = encodeKey({
-      publicKey: deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'EdDSA' }).publicKey,
-      alg: 'EdDSA',
+      publicKey: deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
+        .publicKey,
+      alg: 'ML-DSA-65-Ed25519',
     })
     const cases: Array<[string, string]> = [
       ['the head key', rootKeyAt(0, 1)],
@@ -296,7 +298,7 @@ describe('adding a member', () => {
     expect(head.recovery).toBe(digestOf(recovery))
     for (const [label, key] of cases) {
       const refused = await add({ did: memberDID(key), key })
-      expect((await reasonsFor([refused])).get(digest(refused)), label).toBe(ADD_KEY_IS_ROOT)
+      expect((await reasonsFor([refused])).get(digest(refused)), label).toBe(ADD_DID_MISMATCH)
     }
   })
 
@@ -336,11 +338,11 @@ describe('adding a member', () => {
         event,
         sigs: await signEvent(event, [
           {
-            alg: 'EdDSA',
+            alg: 'ML-DSA-65-Ed25519',
             privateKey: deriveKeyPair({
               seed,
               path: authorityPath({ profile, gen: 0, seq: 1 }),
-              alg: 'EdDSA',
+              alg: 'ML-DSA-65-Ed25519',
             }).privateKey,
           },
         ]),
@@ -559,10 +561,63 @@ describe('revoking', () => {
 
   test('no signer may revoke a key the chain head publishes', async () => {
     for (const signer of [root, signerA]) {
-      for (const key of [...head.keys, ...head.agreement]) {
-        const refused = await revoke(signer, keyTarget(key))
+      for (const target of [
+        ...head.keys.map(keyTarget),
+        ...head.agreement.map(keyTarget),
+        ...head.next.map((digest) => `#${digest}`),
+        `#${head.recovery}`,
+      ]) {
+        const refused = await revoke(signer, target)
         expect((await reasonsFor([refused])).get(digest(refused))).toBe(REVOKE_NAMES_ROOT_KEY)
       }
+    }
+  })
+
+  test('the owner rotates after a member tried to deny the next key', async () => {
+    const attempt = await revoke(signerA, `#${at(head.next, 0)}`)
+    const after = await folded([attempt])
+    expect(after.rejected).toBe(1)
+    expect(after.head.deny.size).toBe(0)
+    const rotation = await createRotate({
+      seed,
+      profile,
+      did,
+      prior: rot.event,
+      snapshot: snapshotOf({ state: after.head }),
+    })
+    const rotated = await foldLog({
+      did,
+      input: { chain: [...chain, rotation], events: [attempt] },
+    })
+    if (!rotated.ok) throw new Error(rotated.reason)
+    const removal = await createRemove({
+      signer: root,
+      did,
+      head: rotated.head,
+      parents: [rotated.head.epoch],
+      add: memberA.add,
+    })
+    const result = await foldLog({
+      did,
+      input: { chain: [...chain, rotation], events: [attempt, removal] },
+    })
+    if (!result.ok) throw new Error(result.reason)
+    expect(result.head.members.get(memberA.add)?.removed).toBe(true)
+  })
+
+  test('malformed hash denials throw on creation and are refused on receipt', async () => {
+    for (const target of ['#', '#zSomeRetiredKey', `#${at(head.keys, 0)}`]) {
+      await expect(revoke(root, target)).rejects.toThrow()
+      const valid = await revoke(root, keyTarget(d.key))
+      const malformed = await signedBy(
+        { ...valid.event, x: target } as EpochEvent,
+        deriveKeyPair({
+          seed,
+          path: authorityPath({ profile, gen: head.keyGen, seq: head.keySeq }),
+          alg: 'ML-DSA-65-Ed25519',
+        }).privateKey,
+      )
+      expect((await folded([malformed])).rejected).toBe(1)
     }
   })
 

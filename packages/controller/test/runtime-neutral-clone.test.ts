@@ -231,11 +231,11 @@ describe.each(['available', 'removed'])('structuredClone %s', (runtime) => {
     const privateKey = deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     }).privateKey
     const signed = {
       event,
-      sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: privateKey }]),
+      sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey }]),
     }
     const owned = snapshotEntries([signed])[0] as typeof signed
     expect(Object.hasOwn(owned.event.extra, 'optional')).toBe(true)
@@ -257,10 +257,10 @@ describe.each(['available', 'removed'])('structuredClone %s', (runtime) => {
         did: didFromInception(owned.event),
         input: { chain: [owned], events: [] },
       }),
-    ).toMatchObject({ ok: true })
+    ).toEqual({ ok: false, reason: 'malformed log', index: 0 })
   })
 
-  test('refuses malformed and non-canonicalizable entries with the existing fold results', async () => {
+  test('refuses unknown fields before malformed and non-canonicalizable event checks', async () => {
     const inception = await createInception({ seed, profile })
     const did = didFromInception(inception.event)
     const cycle: Record<string, unknown> = {}
@@ -292,17 +292,26 @@ describe.each(['available', 'removed'])('structuredClone %s', (runtime) => {
       })),
     ]
     for (const entry of entries) {
+      const unknownField =
+        entry !== null &&
+        typeof entry === 'object' &&
+        'event' in entry &&
+        Object.hasOwn(entry.event as object, 'extra')
       expect(await foldLog({ did, input: { chain: [entry as SignedEvent], events: [] } })).toEqual({
         ok: false,
-        reason: 'malformed event',
+        reason: unknownField ? 'malformed log' : 'malformed event',
         index: 0,
       })
       expect(
         await foldLog({ did, input: { chain: [inception, entry as SignedEvent], events: [] } }),
-      ).toEqual({ ok: false, reason: 'malformed event', index: 1 })
+      ).toEqual({
+        ok: false,
+        reason: unknownField ? 'malformed log' : 'malformed event',
+        index: unknownField ? 0 : 1,
+      })
     }
-    expect(
-      await foldLog({ did, input: { chain: [inception], events: entries as never } }),
-    ).toMatchObject({ ok: true, rejected: entries.length, pending: 0, applied: [] })
+    expect(await foldLog({ did, input: { chain: [inception], events: entries as never } })).toEqual(
+      { ok: false, reason: 'malformed log', index: 0 },
+    )
   })
 })

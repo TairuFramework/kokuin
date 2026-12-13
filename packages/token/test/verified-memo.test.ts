@@ -1,14 +1,18 @@
+import { compositePublicKey, compositeSign, nobleCrypto } from '@kokuin/crypto'
 import type * as ed25519Module from '@noble/curves/ed25519.js'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import type * as nistModule from '@noble/curves/nist.js'
 import { p256 } from '@noble/curves/nist.js'
+import { fromUTF } from '@sozai/codec'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { randomIdentity } from '../src/identity.js'
+import { IssuerKeyNotFoundError } from '../src/did.js'
+import { createSigningIdentityForDID, randomIdentity } from '../src/identity.js'
 import { verifyToken } from '../src/token.js'
 import {
   memoizeVerifier,
   VERIFIED_MEMO_MAX_MESSAGE_BYTES,
+  VERIFIED_MEMO_MAX_TOTAL_BYTES,
   VERIFIED_MEMO_SIZE,
   verifiedSignatureMemoSize,
 } from '../src/verified-memo.js'
@@ -335,3 +339,115 @@ test('the memo is bounded and evicts the least recently used entry', () => {
   verify({ signature: sig(1), message, publicKey })
   expect(underlying).toHaveBeenCalledTimes(1)
 })
+
+test('resolves a did:kokuin issuer again for a verified token object', async () => {
+  const privateKey = new Uint8Array(32).fill(11)
+  const publicKey = ed25519.getPublicKey(privateKey)
+  const identity = createSigningIdentityForDID({
+    id: 'did:kokuin:test',
+    privateKey,
+    alg: 'EdDSA',
+    publicKey,
+  })
+  let denied = false
+  const error = new IssuerKeyNotFoundError({ message: 'Key denied' })
+  const methods = [
+    {
+      method: 'kokuin',
+      async resolve() {
+        if (denied) throw error
+        return { alg: 'EdDSA', publicKey }
+      },
+    },
+  ]
+  const verify = vi.fn(nobleCrypto.verify)
+  const crypto = { ...nobleCrypto, verify }
+  const token = await verifyToken({
+    token: await identity.signToken({ payload: {} }),
+    methods,
+    crypto,
+  })
+  expect(await verifyToken({ token, methods, crypto })).toBe(token)
+  denied = true
+  await expect(verifyToken({ token, methods, crypto })).rejects.toBe(error)
+  expect(verify).toHaveBeenCalledTimes(1)
+})
+
+test('a memo entry has a fixed size', () => {
+  const privateKey = new Uint8Array(64).fill(12)
+  const publicKey = compositePublicKey(privateKey)
+  const message = fromUTF('composite memo')
+  const signature = compositeSign({ privateKey, message })
+  const input = { publicKey, signature, message }
+  let allowed = true
+  const underlying = () => allowed
+  const verify = memoizeVerifier('ML-DSA-65-Ed25519', underlying)
+  const largeEntryCount =
+    Math.floor(VERIFIED_MEMO_MAX_TOTAL_BYTES / VERIFIED_MEMO_MAX_MESSAGE_BYTES) + 1
+  const entry = (index: number) => {
+    const message = new Uint8Array(index < largeEntryCount ? VERIFIED_MEMO_MAX_MESSAGE_BYTES : 4)
+    new DataView(message.buffer).setUint32(0, index + 1)
+    return { ...input, message }
+  }
+  for (let index = 0; index < VERIFIED_MEMO_SIZE; index++) {
+    verify(entry(index))
+  }
+  expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
+  allowed = false
+  for (const index of [0, VERIFIED_MEMO_SIZE / 2, VERIFIED_MEMO_SIZE - 1]) {
+    expect(verify(entry(index))).toBe(true)
+  }
+  allowed = true
+  const atLimit = { ...input, message: new Uint8Array(VERIFIED_MEMO_MAX_MESSAGE_BYTES) }
+  expect(verify(atLimit)).toBe(true)
+  expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
+  allowed = false
+  expect(verify(atLimit)).toBe(true)
+  expect(verify(entry(0))).toBe(true)
+  expect(verify(entry(1))).toBe(false)
+  allowed = true
+  expect(verify(input)).toBe(true)
+  allowed = false
+  expect(verify(input)).toBe(true)
+  expect(memoizeVerifier('ES256', underlying)(input)).toBe(false)
+  expect(memoizeVerifier('ML-DSA-65-Ed25519', () => false)(input)).toBe(false)
+  for (const field of ['publicKey', 'signature', 'message'] as const) {
+    const changed = { ...input, [field]: new Uint8Array(input[field]) }
+    changed[field][0] = (changed[field][0] ?? 0) ^ 1
+    expect(verify(changed)).toBe(false)
+  }
+})
+
+test.each(['payload', 'signature', 'publicKey'] as const)(
+  'refuses a verified token whose %s changes while its issuer resolves',
+  async (field) => {
+    const privateKey = new Uint8Array(32).fill(15)
+    const publicKey = ed25519.getPublicKey(privateKey)
+    const identity = createSigningIdentityForDID({
+      id: 'did:kokuin:test',
+      alg: 'EdDSA',
+      publicKey,
+      privateKey,
+    })
+    let mutate: (() => void) | undefined
+    const methods = [
+      {
+        method: 'kokuin',
+        async resolve() {
+          mutate?.()
+          return { alg: 'EdDSA', publicKey }
+        },
+      },
+    ]
+    const token = await verifyToken({
+      token: await identity.signToken({ payload: { value: 'original' } }),
+      methods,
+    })
+    mutate = () => {
+      if (field === 'payload') token.payload.value = 'changed'
+      else if (field === 'signature') token.signature = 'changed'
+      else token.verifiedPublicKey.fill(0)
+    }
+    await expect(verifyToken({ token, methods })).rejects.toThrow('Invalid token')
+  },
+)

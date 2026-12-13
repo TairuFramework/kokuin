@@ -127,19 +127,23 @@ export function isOwnIdentity(identity: Identity): identity is OwnIdentity {
 
 export type CreateSigningIdentityForDIDParams = {
   id: DIDString
+  alg: SignatureAlgorithmName
+  publicKey: Uint8Array
   privateKey: Uint8Array
 } & CryptoOptions
 
 export function createSigningIdentityForDID({
   privateKey,
+  publicKey,
+  alg,
   id,
   ...options
 }: CreateSigningIdentityForDIDParams): SigningIdentity {
   return buildSigningIdentity({
-    alg: 'EdDSA',
+    alg,
     id,
     privateKey,
-    publicKey: ed25519.getPublicKey(privateKey),
+    publicKey,
     crypto: options.crypto ?? nobleCrypto,
   })
 }

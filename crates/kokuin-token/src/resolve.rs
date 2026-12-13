@@ -1,4 +1,4 @@
-use kokuin_crypto::SIGNATURE_ALGORITHMS;
+use crate::DID_SIGNING_ALGORITHMS;
 
 use serde_json::Value;
 
@@ -39,7 +39,7 @@ pub fn resolve_issuer(
     header: &ResolveIssuerHeader,
     params: &ResolveIssuerParams<'_>,
 ) -> Result<ResolvedIssuer, TokenError> {
-    let table = params.algorithms.unwrap_or(SIGNATURE_ALGORITHMS);
+    let table = params.algorithms.unwrap_or(DID_SIGNING_ALGORITHMS);
     if peer4::is_peer4(iss) && iss != peer4::short_form(iss)? {
         let (short_form, doc) = peer4::validate_long_form(iss)?;
         let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref())?;

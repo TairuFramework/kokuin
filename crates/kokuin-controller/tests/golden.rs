@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use kokuin_controller::{
     ControllerError, ControllerLog, ControllerResolver, EpochLimits, FoldOutcome, KeyState,
-    MemoryLogStore, authoritative_log, deny_set_from, device_revoke_indices, fold_epoch_detailed,
-    fold_log,
+    LogStore, MemoryLogStore, authoritative_log, deny_set_from, device_revoke_indices,
+    fold_epoch_detailed, fold_log,
 };
 use kokuin_token::{
     DIDMethodResolver, MemberQuery, ResolveIssuerHeader, TokenError, VerifyOptions, verify_token,
@@ -291,7 +291,7 @@ fn same(actual: &Value, expected: &Value) -> bool {
 #[test]
 fn golden_controller() {
     let cases = load();
-    assert_eq!(cases.len(), 97, "case count");
+    assert_eq!(cases.len(), 126, "case count");
     let failures: Vec<String> = cases
         .iter()
         .filter_map(|case| match run(case) {
@@ -321,7 +321,7 @@ fn deny_set_from_is_public() {
     let folded =
         fold_log(case.input["did"].as_str().expect("did"), &case.input["log"]).expect("folds");
     let denied = deny_set_from(&folded.head);
-    assert!(denied.contains("#zSomeRetiredKey"));
+    assert!(denied.contains(&kokuin_controller::key_target("zSomeRetiredKey")));
     let epoch = &case.input["log"]["events"];
     let revoked = epoch
         .as_array()
@@ -335,4 +335,170 @@ fn deny_set_from_is_public() {
         })
         .unwrap();
     assert!(denied.contains(revoked["event"]["x"].as_str().unwrap()));
+}
+
+#[test]
+fn unknown_fields_fail_at_log_admission() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/controller/test/unknown-fields.json"
+    ))
+    .unwrap();
+    let did = fixture["did"].as_str().unwrap();
+    assert!(fold_log(did, &fixture["log"]).is_ok());
+    for path in fixture["paths"].as_array().unwrap() {
+        let mut log = fixture["log"].clone();
+        let mut target = &mut log;
+        for key in path.as_array().unwrap() {
+            target = match key.as_str() {
+                Some(key) => &mut target[key],
+                None => &mut target[key.as_u64().unwrap() as usize],
+            };
+        }
+        target["unknown"] = json!(true);
+        let typed = ControllerLog {
+            chain: log["chain"].as_array().unwrap().clone(),
+            events: log["events"].as_array().unwrap().clone(),
+        };
+        if !path.as_array().unwrap().is_empty() {
+            let store = MemoryLogStore::default();
+            assert!(!store.put(did, typed.clone()), "{path}");
+            let error = store.merge(did, &mut |_| Ok(typed.clone())).unwrap_err();
+            assert_eq!(error.name(), "Error", "{path}");
+            assert_eq!(error.message(), "malformed log", "{path}");
+            assert_eq!(store.get(did), None);
+            let valid = ControllerLog::from_value(&fixture["log"]).unwrap();
+            assert!(store.put(did, valid.clone()));
+            let error = store.merge(did, &mut |_| Ok(typed.clone())).unwrap_err();
+            assert_eq!(error.message(), "malformed log", "{path}");
+            assert_eq!(store.get(did), Some(valid));
+            assert_eq!(
+                kokuin_controller::fold_controller_log(did, &typed)
+                    .unwrap_err()
+                    .reason,
+                "malformed log"
+            );
+        }
+        if path[0] == "chain" {
+            assert!(
+                matches!(
+                    kokuin_controller::resolve_branches(did, std::slice::from_ref(&typed.chain)),
+                    kokuin_controller::ResolveResult::Failed { .. }
+                ),
+                "{path}"
+            );
+        }
+        if path[0] == "events" {
+            let chain = fold_log(did, &json!({ "chain": typed.chain, "events": [] })).unwrap();
+            for trusted in [false, true] {
+                let events: &[Value] = if trusted { &[] } else { &typed.events };
+                let held = trusted.then_some(typed.events.as_slice());
+                assert_eq!(
+                    fold_epoch_detailed(did, &chain.states, events, held, EpochLimits::default())
+                        .unwrap_err(),
+                    "malformed log",
+                    "{path}"
+                );
+            }
+        }
+        assert!(ControllerLog::from_value(&log).is_none(), "{path}");
+        let failure = fold_log(did, &log).unwrap_err();
+        assert_eq!(
+            (failure.reason.as_str(), failure.index),
+            ("malformed log", 0),
+            "{path}"
+        );
+        let resolver = ControllerResolver::new(Box::new(move |_| Ok(Some(log.clone()))));
+        let error = resolver.deny_set(did).unwrap_err();
+        assert_eq!(error.name(), "Error");
+        assert_eq!(
+            error.message(),
+            format!("Controller resolver: invalid log for {did}: malformed log at event 0")
+        );
+    }
+}
+
+#[test]
+fn negative_zero_fails_at_log_admission() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/controller/test/unknown-fields.json"
+    ))
+    .unwrap();
+    let cases: Value = serde_json::from_str(include_str!(
+        "../../../packages/controller/test/negative-zero.json"
+    ))
+    .unwrap();
+    let did = fixture["did"].as_str().unwrap();
+    assert!(ControllerLog::from_value(&fixture["log"]).is_some());
+    assert!(fold_log(did, &fixture["log"]).is_ok());
+    for case in cases.as_array().unwrap() {
+        let path = case["path"].as_array().unwrap();
+        let mut log = fixture["log"].clone();
+        let entry = &mut log[path[0].as_str().unwrap()][path[1].as_u64().unwrap() as usize];
+        entry["event"]["t"] = case["type"].clone();
+        let event = entry["event"].as_object_mut().unwrap();
+        match case["type"].as_str().unwrap() {
+            "nop" => {
+                for key in ["k", "ka", "n", "kt", "nt", "r"] {
+                    event.remove(key);
+                }
+            }
+            "ren" => {
+                event.remove("did");
+                event.remove("key");
+                event.insert("add".into(), json!("zAdd"));
+            }
+            "rmv" => {
+                event.remove("x");
+                event.insert("add".into(), json!("zAdd"));
+            }
+            _ => {}
+        }
+        if path.iter().any(|key| key == "u") {
+            entry["event"]["u"] = entry["event"]["m"].clone();
+        }
+        assert!(
+            ControllerLog::from_value(&log).is_some(),
+            "{}",
+            case["name"]
+        );
+        let mut target = &mut log;
+        for key in path {
+            target = match key.as_str() {
+                Some(key) => &mut target[key],
+                None => &mut target[key.as_u64().unwrap() as usize],
+            };
+        }
+        *target = case
+            .get("value")
+            .cloned()
+            .unwrap_or_else(|| serde_json::from_str("-0").unwrap());
+        assert!(
+            ControllerLog::from_value(&log).is_none(),
+            "{}",
+            case["name"]
+        );
+        let failure = fold_log(did, &log).unwrap_err();
+        assert_eq!(
+            (failure.reason.as_str(), failure.index),
+            ("malformed log", 0),
+            "{}",
+            case["name"]
+        );
+        let typed = ControllerLog {
+            chain: log["chain"].as_array().unwrap().clone(),
+            events: log["events"].as_array().unwrap().clone(),
+        };
+        let failure = kokuin_controller::fold_controller_log(did, &typed).unwrap_err();
+        assert_eq!(
+            (failure.reason.as_str(), failure.index),
+            ("malformed log", 0)
+        );
+        let resolver = ControllerResolver::new(Box::new(move |_| Ok(Some(log.clone()))));
+        let error = resolver.deny_set(did).unwrap_err();
+        assert_eq!(error.name(), "Error");
+        assert_eq!(
+            error.message(),
+            format!("Controller resolver: invalid log for {did}: malformed log at event 0")
+        );
+    }
 }

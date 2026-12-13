@@ -1,4 +1,4 @@
-import { createIdentity, encodePeer4 } from '@kokuin/token'
+import { createIdentity, decodeMultibase, encodePeer4 } from '@kokuin/token'
 
 import { encodeKey } from '../src/keys.js'
 
@@ -11,6 +11,7 @@ const template = await createIdentity({
 })
 
 export function memberDID(key: string): string {
+  if (decodeMultibase(key).length > 35) return template.longForm
   return encodePeer4({
     ...template.doc,
     verificationMethod: template.doc.verificationMethod?.map((method, index) =>

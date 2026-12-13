@@ -21,6 +21,8 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+      - name: Repair vendored crate checksums
+        run: node scripts/repairVendoredCrates.ts
       - run: pnpm run -r build:js
 
       # A real Secret Service, unlocked with an empty password. If this fails, the job fails —

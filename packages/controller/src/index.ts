@@ -76,9 +76,9 @@ export {
   type EventCommon,
   type EventType,
   type InceptionEvent,
+  isKeyTarget,
   isMemberEntry,
   KEY_TARGET_PREFIX,
-  keyFromTarget,
   keyTarget,
   type MemberEntry,
   type RotateEvent,
@@ -106,6 +106,7 @@ export {
   snapshotOf,
   TOO_MANY_UNKNOWN_EVENTS,
 } from './fold.js'
+export { type ControllerFoldOptions, ControllerFoldScope } from './fold-scope.js'
 export type { LogStoreMergeParams } from './history.js'
 export {
   type AuthoritativeLog,

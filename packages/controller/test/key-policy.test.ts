@@ -18,6 +18,7 @@ import {
   createInception,
   didFromInception,
   type EventCommon,
+  keyTarget,
   signEvent,
   verifySignatures,
 } from '../src/events.js'
@@ -101,7 +102,7 @@ test('bounds the encoded key against the role policy before decoding', () => {
 })
 
 test('refuses keys outside the role policy', async () => {
-  expect(CONTROLLER_SIGNING_ALGORITHMS).toEqual(['EdDSA'])
+  expect(CONTROLLER_SIGNING_ALGORITHMS).toEqual(['ML-DSA-65-Ed25519'])
   expect(CONTROLLER_AGREEMENT_ALGORITHMS).toEqual(['X-Wing'])
   expect(MEMBER_PIN_ALGORITHMS).toEqual(['EdDSA'])
   expect(MEMBER_PIN_ALGORITHMS).toBe(token.MEMBER_PIN_ALGORITHMS)
@@ -122,7 +123,7 @@ test('signs an event with each key under its own algorithm', async () => {
   ])
 })
 
-test('verifies an event whose k holds keys of two algorithms', async () => {
+test('refuses an event whose k holds keys of two algorithms', async () => {
   const keys = [
     encodeKey({ alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) }),
     testKey,
@@ -147,7 +148,7 @@ test('verifies an event whose k holds keys of two algorithms', async () => {
     base64urlnopad.encode(testBlake3Sign({ seed: testSeed, message: canonicalBytes(event) })),
   )
   const params = { event, keys, signing, crypto, algorithms }
-  expect(await verifySignatures({ ...params, sigs })).toBe(true)
+  expect(await verifySignatures({ ...params, sigs })).toBe(false)
   expect(await verifySignatures({ ...params, sigs: sigs.slice(1) })).toBe(false)
   expect(
     await verifySignatures({
@@ -212,7 +213,9 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
   expect(memberCarriesKey(`did:key:${key}`, es256)).toBe(false)
   for (const encoded of [es256, testKey, agreement]) {
     head.keys = [encoded]
-    expect(() => signingKeyFrom({ did, view: { ...folded, head }, header: {} })).toThrow(
+    expect(() =>
+      signingKeyFrom({ did, view: { ...folded, head }, header: { kid: keyTarget(encoded) } }),
+    ).toThrow(
       encoded === agreement
         ? `Controller ${did} signing key is not a signature algorithm: X-Wing`
         : `Unrecognised key encoding: ${encoded}`,

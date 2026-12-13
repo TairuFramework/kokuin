@@ -50,7 +50,7 @@ describe('ATTACK: a non-finite number reaches `canonicalBytes` and breaks fold t
       thrown = error
     }
     expect(thrown).toBeUndefined()
-    expect(returned).toEqual({ ok: false, reason: 'malformed event', index: 0 })
+    expect(returned).toEqual({ ok: false, reason: 'malformed log', index: 0 })
   })
 
   test('ROW 2 (control): the identical event with a FINITE `junk` returns a FoldResult', async () => {
@@ -67,7 +67,7 @@ describe('ATTACK: a non-finite number reaches `canonicalBytes` and breaks fold t
       thrown = error
     }
     expect(thrown).toBeUndefined()
-    expect(returned).toEqual({ ok: false, reason: 'invalid inception', index: 0 })
+    expect(returned).toEqual({ ok: false, reason: 'malformed log', index: 0 })
   })
 
   test('ROW 3 (closed): the same trick past the inception — answered at any log position', async () => {
@@ -89,11 +89,11 @@ describe('ATTACK: a non-finite number reaches `canonicalBytes` and breaks fold t
       thrown = error
     }
     expect(thrown).toBeUndefined()
-    expect(hostileResult).toEqual({ ok: false, reason: 'malformed event', index: 1 })
+    expect(hostileResult).toEqual({ ok: false, reason: 'malformed log', index: 0 })
 
     const tame = fromWire(raw.replace('JUNK', '1')) as SignedEvent
     const control = await foldLog({ did, input: { chain: [icp, tame], events: [] } })
-    expect(control).toEqual({ ok: false, reason: 'unknown critical event type: rev', index: 1 })
+    expect(control).toEqual({ ok: false, reason: 'malformed log', index: 0 })
     expect(honest.length).toBe(2)
   })
 
@@ -132,7 +132,7 @@ describe('ATTACK: a non-finite number reaches `canonicalBytes` and breaks fold t
     expect(await verifySignatures({ event: tame, sigs: ['AAAA'], keys: ['zAbc'] })).toBe(false)
   })
 
-  test('ROW 7 (the other spellings): NaN and -Infinity are refused, `-0` and 2^53+1 are not', async () => {
+  test('ROW 7 (the other spellings): unknown fields are refused for finite and non-finite values', async () => {
     const { did } = await build()
     const body = (junk: string) => {
       return fromWire(
@@ -145,12 +145,12 @@ describe('ATTACK: a non-finite number reaches `canonicalBytes` and breaks fold t
       ['NaN', { event: { ...(body('1').event as object), junk: Number.NaN }, sigs: [] }],
     ] as Array<[string, SignedEvent]>) {
       const result = await foldLog({ did, input: { chain: [event], events: [] } })
-      expect(result).toEqual({ ok: false, reason: 'malformed event', index: 0 })
+      expect(result).toEqual({ ok: false, reason: 'malformed log', index: 0 })
     }
 
     for (const junk of ['-0', '9007199254740993', '1e21']) {
       const result = await foldLog({ did, input: { chain: [body(junk)], events: [] } })
-      expect(result).toEqual({ ok: false, reason: 'invalid inception', index: 0 })
+      expect(result).toEqual({ ok: false, reason: 'malformed log', index: 0 })
     }
   })
 })

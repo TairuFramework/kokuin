@@ -1,30 +1,28 @@
 import { runInNewContext } from 'node:vm'
-import { signatureAlgorithms } from '@kokuin/crypto'
+import { nobleCrypto, signatureAlgorithms } from '@kokuin/crypto'
+import { cryptoConformance } from '@kokuin/crypto-conformance'
 import { expect, test } from 'vitest'
 
-import type { Crypto } from '../src/Crypto.nitro.js'
 import { providerFor } from '../src/provider.js'
 
-type Bridge = Pick<Crypto, 'abiVersion' | 'execute'>
-
 test('rejects native ABI mismatches and propagates worker failures', async () => {
-  const execute: Bridge['execute'] = async () => {
+  const execute = async (): Promise<Array<ArrayBuffer>> => {
     throw new Error('worker failed')
   }
-  expect(() => providerFor({ abiVersion: 2, execute })).toThrow('ABI mismatch')
-  const provider = providerFor({ abiVersion: 1, execute })
+  expect(() => providerFor({ abiVersion: 1, execute })).toThrow('ABI mismatch')
+  const provider = providerFor({ abiVersion: 2, execute })
   await expect(provider.blake3({ input: new Uint8Array(), dkLen: 32 })).rejects.toThrow(
     'worker failed',
   )
 })
 
 test('rejects missing batch outputs and malformed verification responses', async () => {
-  const empty = providerFor({ abiVersion: 1, execute: async () => [] })
+  const empty = providerFor({ abiVersion: 2, execute: async () => [] })
   await expect(empty.blake3Batch({ inputs: [new Uint8Array()], dkLen: 32 })).rejects.toThrow(
     'response',
   )
   const malformed = providerFor({
-    abiVersion: 1,
+    abiVersion: 2,
     execute: async () => [new Uint8Array([2]).buffer],
   })
   await expect(
@@ -39,7 +37,7 @@ test('rejects missing batch outputs and malformed verification responses', async
 
 test('validates every signing item before dispatching any seed', async () => {
   const provider = providerFor({
-    abiVersion: 1,
+    abiVersion: 2,
     execute: async () => {
       throw new Error('dispatched')
     },
@@ -57,7 +55,7 @@ test('validates every signing item before dispatching any seed', async () => {
 
 test('signing batch membership is fixed before native dispatch', async () => {
   const provider = providerFor({
-    abiVersion: 1,
+    abiVersion: 2,
     execute: async () => [new Uint8Array(64).fill(1).buffer, new Uint8Array(64).fill(2).buffer],
   })
   const items = [
@@ -71,7 +69,7 @@ test('signing batch membership is fixed before native dispatch', async () => {
 
 test('verification batch membership ignores later caller additions', async () => {
   const provider = providerFor({
-    abiVersion: 1,
+    abiVersion: 2,
     execute: async () => [new Uint8Array([1]).buffer],
   })
   const item = {
@@ -88,7 +86,7 @@ test('verification batch membership ignores later caller additions', async () =>
 
 test('hash batch membership ignores later caller removals', async () => {
   const provider = providerFor({
-    abiVersion: 1,
+    abiVersion: 2,
     execute: async () => [new Uint8Array(32).fill(3).buffer],
   })
   const inputs = [new Uint8Array()]
@@ -99,7 +97,7 @@ test('hash batch membership ignores later caller removals', async () => {
 
 function echoProvider() {
   return providerFor({
-    abiVersion: 1,
+    abiVersion: 2,
     execute: async (requests) =>
       requests.map(({ message }) => {
         return new Uint8Array(message.buffer, message.offset, message.length).slice().buffer
@@ -128,7 +126,7 @@ test('rejects shared byte inputs from any realm', async () => {
 
 test('refuses unshipped verification and unsupported signing before dispatch', async () => {
   const provider = providerFor({
-    abiVersion: 1,
+    abiVersion: 2,
     execute: async () => {
       throw new Error('unexpected native dispatch')
     },
@@ -160,7 +158,7 @@ test('refuses unshipped verification and unsupported signing before dispatch', a
 test('dispatches signature descriptor ABI IDs and decodes signing lengths', async () => {
   const algorithms: Array<number> = []
   const provider = providerFor({
-    abiVersion: 1,
+    abiVersion: 2,
     execute: async (requests) =>
       requests.map((request) => {
         algorithms.push(request.algorithm)
@@ -184,4 +182,48 @@ test('dispatches signature descriptor ABI IDs and decodes signing lengths', asyn
     signatureAlgorithms.get('EdDSA')?.abiID,
     signatureAlgorithms.get('ES256')?.abiID,
   ])
+})
+
+test('ABI 2 request encoding passes the complete provider contract', async () => {
+  const provider = providerFor({
+    abiVersion: 2,
+    async execute(requests) {
+      const bytes = (view: { buffer: ArrayBuffer; offset: number; length: number }) =>
+        new Uint8Array(view.buffer, view.offset, view.length)
+      return Promise.all(
+        requests.map(async (request) => {
+          const descriptor = signatureAlgorithms.descriptors.find(
+            (entry) => entry.abiID === request.algorithm,
+          )
+          const message = bytes(request.message)
+          let output: Uint8Array
+          if (request.operation === 3) {
+            output = await nobleCrypto.blake3({ input: message, dkLen: request.outputLength })
+          } else {
+            if (!descriptor) throw new Error('unknown algorithm ID')
+            if (request.operation === 1) {
+              output = await nobleCrypto.sign({
+                alg: descriptor.name,
+                privateKey: bytes(request.key),
+                message,
+              })
+            } else {
+              output = Uint8Array.of(
+                Number(
+                  await nobleCrypto.verify({
+                    alg: descriptor.name,
+                    publicKey: bytes(request.key),
+                    signature: bytes(request.signature),
+                    message,
+                  }),
+                ),
+              )
+            }
+          }
+          return output.slice().buffer
+        }),
+      )
+    },
+  })
+  for (const entry of cryptoConformance(provider)) await entry.run()
 })

@@ -13,7 +13,7 @@ pub struct CryptoBuffer {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn kokuin_crypto_abi_version() -> u32 {
-    1
+    2
 }
 
 /// # Safety
@@ -43,9 +43,10 @@ pub unsafe extern "C" fn kokuin_crypto_execute(
         let message = unsafe { checked_slice(message)? };
         let signature = unsafe { checked_slice(signature)? };
         match operation {
-            1 if algorithm == 1 => sign_ed25519(key, message)
-                .map(|value| value.to_vec())
-                .map_err(|_| 2),
+            1 => {
+                let algorithm = from_abi_id(SIGNATURE_ALGORITHMS, algorithm).ok_or(1)?;
+                sign(algorithm, key, message).map_err(|_| 2)
+            }
             2 => {
                 let algorithm = from_abi_id(SIGNATURE_ALGORITHMS, algorithm).ok_or(1)?;
                 Ok(vec![u8::from(verify(algorithm, signature, message, key))])
@@ -92,4 +93,4 @@ pub unsafe extern "C" fn kokuin_crypto_free(buffer: CryptoBuffer) {
 }
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use kokuin_crypto::{SIGNATURE_ALGORITHMS, from_abi_id, hash_blake3, sign_ed25519, verify};
+use kokuin_crypto::{SIGNATURE_ALGORITHMS, from_abi_id, hash_blake3, sign, verify};

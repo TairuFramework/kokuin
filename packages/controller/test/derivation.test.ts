@@ -151,3 +151,22 @@ test('X-Wing ka seed is HKDF-SHA256 of the agreement node with info did:kokuin/v
   expect(pair.publicKey).toEqual(xwing.keygen(expected).publicKey)
   expect(pair.publicKey).toHaveLength(1216)
 })
+
+test('derives 64 bytes with info did:kokuin/v1|ML-DSA-65-Ed25519', () => {
+  const path = authorityPath({ profile: 0, gen: 0, seq: 0 })
+  const node = HDKey.fromMasterSeed(seed).derive(path)
+  const expected = hkdf(
+    sha256,
+    node.privateKey,
+    undefined,
+    new TextEncoder().encode('did:kokuin/v1|ML-DSA-65-Ed25519'),
+    64,
+  )
+  const pair = deriveKeyPair({ seed, path, alg: 'ML-DSA-65-Ed25519' })
+  expect(pair.privateKey).toEqual(expected)
+  expect(Buffer.from(expected).toString('hex')).toBe(
+    'cc284df8ef3325fd7eb8de35f6e0eaeaf140116662c6ce829a13212eb16b73aba158e7a48b4e6e90e403bad2c0c9423c715d4513c6c720caacc552cad1302312',
+  )
+  expect(pair.privateKey).toHaveLength(64)
+  expect(pair.publicKey).toHaveLength(1984)
+})

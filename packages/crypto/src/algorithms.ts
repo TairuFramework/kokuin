@@ -4,6 +4,7 @@ export type AgreementAlgorithmName = string
 export type SignatureAlgorithmDescriptor = {
   name: SignatureAlgorithmName
   multicodec: Uint8Array
+  privateKeyLength: number
   didKeyLength: number
   verifyKeyLengths: ReadonlyArray<number>
   signatureLength: number
@@ -108,6 +109,7 @@ export const SIGNATURE_ALGORITHM_DESCRIPTORS: ReadonlyArray<SignatureAlgorithmDe
     Object.freeze({
       name: 'ES256',
       multicodec: new Uint8Array([0x80, 0x24]),
+      privateKeyLength: 32,
       didKeyLength: 33,
       verifyKeyLengths: Object.freeze([33, 65]),
       signatureLength: 64,
@@ -118,11 +120,23 @@ export const SIGNATURE_ALGORITHM_DESCRIPTORS: ReadonlyArray<SignatureAlgorithmDe
     Object.freeze({
       name: 'EdDSA',
       multicodec: new Uint8Array([0xed, 0x01]),
+      privateKeyLength: 32,
       didKeyLength: 32,
       verifyKeyLengths: Object.freeze([32]),
       signatureLength: 64,
       maxEncodedKey: 64,
       abiID: 1,
+      signs: true,
+    }),
+    Object.freeze({
+      name: 'ML-DSA-65-Ed25519',
+      multicodec: new Uint8Array([0x82, 0x80, 0xc0, 0x01]),
+      privateKeyLength: 64,
+      didKeyLength: 1984,
+      verifyKeyLengths: Object.freeze([1984]),
+      signatureLength: 3373,
+      maxEncodedKey: Math.ceil((1988 * Math.log(256)) / Math.log(58)) + 1,
+      abiID: 3,
       signs: true,
     }),
   ])
@@ -138,6 +152,8 @@ export const AGREEMENT_ALGORITHM_DESCRIPTORS: ReadonlyArray<AgreementAlgorithmDe
       maxEncodedKey: 1668,
     }),
   ])
+
+descriptorMap([...SIGNATURE_ALGORITHM_DESCRIPTORS, ...AGREEMENT_ALGORITHM_DESCRIPTORS])
 
 export const signatureAlgorithms = createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS)
 export const agreementAlgorithms = createAgreementAlgorithms(AGREEMENT_ALGORITHM_DESCRIPTORS)

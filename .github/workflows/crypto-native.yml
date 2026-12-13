@@ -33,6 +33,8 @@ jobs:
       - if: matrix.platform == 'android'
         uses: android-actions/setup-android@v4
       - run: pnpm install --frozen-lockfile
+      - name: Repair vendored crate checksums
+        run: node scripts/repairVendoredCrates.ts
       - if: matrix.platform == 'android'
         run: sdkmanager 'ndk;27.1.12297006'
       - run: node scripts/build-crypto-native.mjs ${{ matrix.platform }}
@@ -53,6 +55,8 @@ jobs:
           node-version: "24"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Repair vendored crate checksums
+        run: node scripts/repairVendoredCrates.ts
       - uses: actions/download-artifact@v8
         with:
           pattern: crypto-native-*

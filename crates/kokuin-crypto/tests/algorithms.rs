@@ -15,6 +15,7 @@ fn test_verify(signature: &[u8], message: &[u8], public_key: &[u8]) -> bool {
 static TEST_BLAKE3: SignatureDescriptor = SignatureDescriptor {
     jose: "X-TEST-BLAKE3",
     multicodec: &[0x80, 0x80, 0xc0, 0x01],
+    private_key_length: 32,
     did_key_length: 48,
     verify_key_lengths: &[48],
     signature_length: 96,
@@ -36,7 +37,7 @@ fn shipped_tables_match_the_golden_file() {
             let d = algorithm.descriptor();
             json!({
                 "jose": d.jose, "multicodec": hex::encode(d.multicodec),
-                "did_key_length": d.did_key_length, "verify_key_lengths": d.verify_key_lengths,
+                "private_key_length": d.private_key_length, "did_key_length": d.did_key_length, "verify_key_lengths": d.verify_key_lengths,
                 "signature_length": d.signature_length, "max_encoded_key": d.max_encoded_key,
                 "abi_id": d.abi_id
             })
@@ -131,7 +132,12 @@ fn rejects_lengths_the_descriptor_does_not_list() {
 #[test]
 fn registers_an_algorithm_from_a_test_descriptor() {
     let test = Algorithm::new(&TEST_BLAKE3);
-    let table = [Algorithm::Es256, Algorithm::Ed25519, test];
+    let table = [
+        Algorithm::Es256,
+        Algorithm::Ed25519,
+        Algorithm::Composite,
+        test,
+    ];
     let key = hash_blake3(b"test seed", 48).unwrap();
     let message = b"test message";
     let signature = hash_blake3(&[key.as_slice(), message].concat(), 96).unwrap();
@@ -147,15 +153,21 @@ fn registers_an_algorithm_from_a_test_descriptor() {
     let short_key = &key[..47];
     let short_key_signature = hash_blake3(&[short_key, message].concat(), 96).unwrap();
     assert!(!verify(test, &short_key_signature, message, short_key));
-    assert_eq!(max_encoded_key(&table), 80);
-    assert_eq!(max_encoded_key(SIGNATURE_ALGORITHMS), 64);
+    assert_eq!(
+        max_encoded_key(&table),
+        max_encoded_key(SIGNATURE_ALGORITHMS)
+    );
+    assert_eq!(max_encoded_key(SIGNATURE_ALGORITHMS), 2716);
     assert_eq!(max_encoded_key(&[]), 0);
     assert_eq!(
         from_abi_id(SIGNATURE_ALGORITHMS, 1),
         Some(Algorithm::Ed25519)
     );
     assert_eq!(from_abi_id(SIGNATURE_ALGORITHMS, 2), Some(Algorithm::Es256));
-    assert_eq!(from_abi_id(SIGNATURE_ALGORITHMS, 3), None);
+    assert_eq!(
+        from_abi_id(SIGNATURE_ALGORITHMS, 3),
+        Some(Algorithm::Composite)
+    );
     assert_eq!(from_abi_id(&table, 0x7f00), Some(test));
     assert_eq!(parse_jose(&table, "X-TEST-BLAKE3"), Some(test));
     assert_eq!(parse_jose(SIGNATURE_ALGORITHMS, "X-TEST-BLAKE3"), None);
@@ -242,4 +254,12 @@ fn rejects_former_x25519_agreement_multicodec() {
             .is_some_and(|key| key.len() == descriptor.public_key_length)
     }));
     assert_eq!(split_multicodec(SIGNATURE_ALGORITHMS, &encoded), None);
+}
+
+#[test]
+fn composite_is_registered_with_abi_three() {
+    let algorithm = parse_jose(SIGNATURE_ALGORITHMS, "ML-DSA-65-Ed25519").unwrap();
+    assert_eq!(algorithm.descriptor().abi_id, 3);
+    assert_eq!(algorithm.descriptor().did_key_length, 1984);
+    assert_eq!(algorithm.descriptor().signature_length, 3373);
 }

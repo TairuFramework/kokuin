@@ -44,6 +44,7 @@
   "devDependencies": {
     "@hozon/node-sqlite": "catalog:",
     "@kokuin/controller": "workspace:^",
+    "@kokuin/crypto": "workspace:^",
     "@types/node": "catalog:",
     "kysely": "catalog:"
   },

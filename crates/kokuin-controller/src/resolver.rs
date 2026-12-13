@@ -15,10 +15,11 @@ use crate::epoch::EpochLimits;
 use crate::events::DID_PREFIX;
 use crate::history::{LogStore, authoritative_log};
 use crate::js::prop;
+use crate::keys::{KeyAlgorithm, decode_key};
 use crate::log::MALFORMED_LOG;
 use crate::state_resolver::{
     DID_METHOD, EPOCH_SATURATED, FoldedView, agreement_keys_from, deny_set_from,
-    historic_member_from, member_from, signing_key_from,
+    historic_member_from, member_from, signing_key_from_using,
 };
 
 const CONTEXT: &str = "Controller resolver";
@@ -71,6 +72,7 @@ impl ControllerResolver {
             && prop(log, "chain")
                 .and_then(Value::as_array)
                 .is_some_and(Vec::is_empty)
+            && crate::log::has_only_log_fields(log)
         {
             return Err(unknown());
         }
@@ -113,15 +115,40 @@ impl Drop for Dismantled {
 
 pub struct FrozenResolver<'a> {
     parent: &'a ControllerResolver,
-    views: RefCell<HashMap<String, Rc<FoldedView>>>,
+    views: RefCell<HashMap<String, Rc<ResolverView>>>,
+}
+
+struct ResolverView {
+    folded: FoldedView,
+    signing_keys: RefCell<HashMap<String, (KeyAlgorithm, Vec<u8>)>>,
+}
+
+impl ResolverView {
+    fn new(folded: FoldedView) -> Self {
+        Self {
+            folded,
+            signing_keys: RefCell::new(HashMap::new()),
+        }
+    }
+
+    fn decode_signing_key(&self, encoded: &str) -> Result<(KeyAlgorithm, Vec<u8>), String> {
+        if let Some(key) = self.signing_keys.borrow().get(encoded) {
+            return Ok(key.clone());
+        }
+        let key = decode_key(encoded)?;
+        self.signing_keys
+            .borrow_mut()
+            .insert(encoded.to_owned(), key.clone());
+        Ok(key)
+    }
 }
 
 trait Views {
-    fn view(&self, did: &str) -> Result<Rc<FoldedView>, ControllerError>;
+    fn view(&self, did: &str) -> Result<Rc<ResolverView>, ControllerError>;
 
-    fn live(&self, did: &str) -> Result<Rc<FoldedView>, ControllerError> {
+    fn live(&self, did: &str) -> Result<Rc<ResolverView>, ControllerError> {
         let view = self.view(did)?;
-        if view.head.saturated {
+        if view.folded.head.saturated {
             return Err(ControllerError::plain(format!("{EPOCH_SATURATED}: {did}")));
         }
         Ok(view)
@@ -129,17 +156,17 @@ trait Views {
 }
 
 impl Views for ControllerResolver {
-    fn view(&self, did: &str) -> Result<Rc<FoldedView>, ControllerError> {
-        self.compute_view(did).map(Rc::new)
+    fn view(&self, did: &str) -> Result<Rc<ResolverView>, ControllerError> {
+        self.compute_view(did).map(ResolverView::new).map(Rc::new)
     }
 }
 
 impl Views for FrozenResolver<'_> {
-    fn view(&self, did: &str) -> Result<Rc<FoldedView>, ControllerError> {
+    fn view(&self, did: &str) -> Result<Rc<ResolverView>, ControllerError> {
         if let Some(view) = self.views.borrow().get(did) {
             return Ok(Rc::clone(view));
         }
-        let view = Rc::new(self.parent.compute_view(did)?);
+        let view = Rc::new(ResolverView::new(self.parent.compute_view(did)?));
         self.views
             .borrow_mut()
             .insert(did.to_owned(), Rc::clone(&view));
@@ -156,7 +183,7 @@ macro_rules! answers {
                 at: f64,
             ) -> Result<Vec<crate::state_resolver::EffectiveMember>, ControllerError> {
                 Ok(crate::state_resolver::list_members(
-                    &self.live(did)?.head,
+                    &self.live(did)?.folded.head,
                     at,
                 ))
             }
@@ -167,18 +194,21 @@ macro_rules! answers {
                 header: &ResolveIssuerHeader,
                 historic: bool,
             ) -> Result<ResolvedSigningKey, ControllerError> {
-                signing_key_from(did, &*self.live(did)?, header, historic)
+                let view = self.live(did)?;
+                signing_key_from_using(did, &view.folded, header, historic, |encoded| {
+                    view.decode_signing_key(encoded)
+                })
             }
 
             pub fn deny_set(&self, did: &str) -> Result<BTreeSet<String>, ControllerError> {
-                Ok(deny_set_from(&self.live(did)?.head))
+                Ok(deny_set_from(&self.live(did)?.folded.head))
             }
 
             pub fn agreement_keys(
                 &self,
                 did: &str,
             ) -> Result<Vec<ResolvedAgreementKey>, ControllerError> {
-                agreement_keys_from(did, &self.live(did)?.head)
+                agreement_keys_from(did, &self.live(did)?.folded.head)
             }
 
             pub fn member(
@@ -186,7 +216,7 @@ macro_rules! answers {
                 subject: &str,
                 query: &MemberQuery,
             ) -> Result<ResolvedMember, ControllerError> {
-                member_from(subject, &self.live(subject)?.head, query)
+                member_from(subject, &self.live(subject)?.folded.head, query)
             }
 
             pub fn member_historic(
@@ -194,7 +224,7 @@ macro_rules! answers {
                 subject: &str,
                 query: &MemberQuery,
             ) -> Result<ResolvedHistoricMember, ControllerError> {
-                historic_member_from(subject, &*self.live(subject)?, query)
+                historic_member_from(subject, &self.live(subject)?.folded, query)
             }
         }
 
@@ -267,6 +297,64 @@ mod tests {
     use crate::canonical::MAX_INPUT_DEPTH;
     use crate::fold::fold_log;
 
+    #[test]
+    fn decodes_each_selected_signing_key_once_in_a_frozen_fold() {
+        use crate::keys::{DECODE_CALLS, KeyAlgorithm, encode_key};
+        use kokuin_crypto::{AgreementAlgorithm, Algorithm, composite};
+        use sozai_codec::base64url;
+        use sozai_json::canonical;
+
+        let key = encode_key(
+            KeyAlgorithm::Signature(Algorithm::Composite),
+            &composite::public_key(&[7; 64]),
+        );
+        let next = encode_key(
+            KeyAlgorithm::Signature(Algorithm::Composite),
+            &composite::public_key(&[8; 64]),
+        );
+        let agreement = encode_key(
+            KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING),
+            &[3; 1216],
+        );
+        let inception = json!({"v":1,"t":"icp","g":0,"s":0,"crit":true,
+            "k":[key],"ka":[agreement],"n":[crate::canonical::digest_of(&json!(next))],
+            "kt":1,"nt":1,"r":"recovery"});
+        let did = crate::did_from_inception(&inception);
+        let rotation = json!({"v":1,"t":"rot","i":did,"g":0,"s":1,"crit":true,
+            "p":crate::canonical::digest_of(&inception),"k":[next],"ka":[agreement],
+            "n":[crate::canonical::digest_of(&json!(key))],"kt":1,"nt":1,"m":[],"d":[]});
+        let sig0 = base64url::encode(&composite::sign(
+            &[7; 64],
+            canonical::stringify(&inception).unwrap().as_bytes(),
+        ));
+        let sig1 = base64url::encode(&composite::sign(
+            &[8; 64],
+            canonical::stringify(&rotation).unwrap().as_bytes(),
+        ));
+        let log = json!({"chain":[{"event":inception,"sigs":[sig0]},{"event":rotation,"sigs":[sig1]}],"events":[]});
+        let resolver = ControllerResolver::new(Box::new(move |_| Ok(Some(log.clone()))));
+        let frozen = resolver.frozen();
+        let header = ResolveIssuerHeader {
+            kid: Some(json!(crate::key_target(&next))),
+        };
+        let mut first = frozen.resolve(&did, &header).unwrap();
+        let expected = first.public_key.clone();
+        first.public_key.fill(0);
+        DECODE_CALLS.set(0);
+        assert_eq!(frozen.resolve(&did, &header).unwrap().public_key, expected);
+        assert_eq!(DECODE_CALLS.get(), 0);
+        let old = ResolveIssuerHeader {
+            kid: Some(json!(crate::key_target(&key))),
+        };
+        assert!(frozen.resolve_historic(&did, &old).unwrap().is_ok());
+        assert_eq!(DECODE_CALLS.get(), 1);
+        DECODE_CALLS.set(0);
+        assert!(frozen.resolve_historic(&did, &old).unwrap().is_ok());
+        assert_eq!(DECODE_CALLS.get(), 0);
+        assert!(resolver.frozen().resolve(&did, &header).is_ok());
+        assert_eq!(DECODE_CALLS.get(), 1);
+    }
+
     fn deep_log(depth: usize) -> Value {
         let mut inner = json!(0);
         for _ in 0..depth {
@@ -332,16 +420,17 @@ mod tests {
                     Ok(Some(empty_chain_with_deep(key)))
                 }));
                 let header = ResolveIssuerHeader::default();
+                let expected = if key == "extra" {
+                    "Controller resolver: invalid log for did:kokuin:zX: malformed log at event 0"
+                } else {
+                    "Unknown DID: did:kokuin:zX"
+                };
                 let error = resolver.signing_key("did:kokuin:zX", &header, false);
-                assert_eq!(
-                    error.unwrap_err().message(),
-                    "Unknown DID: did:kokuin:zX",
-                    "{key}"
-                );
+                assert_eq!(error.unwrap_err().message(), expected, "{key}");
                 let error = resolver
                     .frozen()
                     .signing_key("did:kokuin:zX", &header, true);
-                assert_eq!(error.unwrap_err().message(), "Unknown DID: did:kokuin:zX");
+                assert_eq!(error.unwrap_err().message(), expected);
             });
         }
         on_small_stack(|| {

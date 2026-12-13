@@ -26,6 +26,12 @@ import {
   MEMBER_PIN_ALGORITHMS,
 } from './policy.js'
 
+type TargetFromKidParams = { did: string; kid: string | undefined }
+
+type HeadSigningKeyParams = { did: string; head: KeyState; kid?: string }
+
+type HistoricSigningKeyParams = { did: string; view: FoldedView; kid?: string }
+
 export const DID_METHOD = DID_PREFIX.slice('did:'.length, -1)
 
 export type FoldedView = { states: Array<KeyState>; head: KeyState }
@@ -36,7 +42,7 @@ export const MEMBER_NOT_EFFECTIVE = 'not an effective management member'
 
 export const MEMBER_NOT_HISTORIC = 'not a historic management member'
 
-function keyFromKid(did: string, kid: string | undefined): string | null {
+function targetFromKid({ did, kid }: TargetFromKidParams): string | null {
   if (kid == null) {
     return null
   }
@@ -45,48 +51,48 @@ function keyFromKid(did: string, kid: string | undefined): string | null {
       message: `Controller ${did} kid is not a key fragment: ${kid}`,
     })
   }
-  return kid.slice(1)
+  return kid
 }
 
-function headSigningKey(did: string, head: KeyState, kid?: string): string {
-  const key = keyFromKid(did, kid)
+function headSigningKey({ did, head, kid }: HeadSigningKeyParams): string {
+  const key = targetFromKid({ did, kid })
   if (key == null) {
-    const first = head.keys[0]
-    if (first === undefined) {
-      throw new IssuerKeyNotFoundError({ message: `Controller ${did} has no signing key` })
-    }
-    return first
+    throw new IssuerKeyNotFoundError({ message: `Controller ${did} requires kid` })
   }
-  if (!head.keys.includes(key)) {
+  const selected = head.keys.find((value) => keyTarget(value) === key)
+  if (selected === undefined) {
     throw new IssuerKeyNotFoundError({
       message: `Controller ${did} kid names a key that is not current: ${kid}`,
     })
   }
-  return key
+  return selected
 }
 
-function historicSigningKey(did: string, { states, head }: FoldedView, kid?: string): string {
-  const key = keyFromKid(did, kid)
+function historicSigningKey({
+  did,
+  view: { states, head },
+  kid,
+}: HistoricSigningKeyParams): string {
+  const key = targetFromKid({ did, kid })
   if (key == null) {
-    const first = head.keys[0]
-    if (first === undefined) {
-      throw new IssuerKeyNotFoundError({ message: `Controller ${did} has no signing key` })
-    }
-    return first
+    throw new IssuerKeyNotFoundError({ message: `Controller ${did} requires kid` })
   }
   for (let i = states.length - 1; i >= 0; i--) {
     const state = states[i]
     if (state === undefined || state.gen !== head.gen) {
       break
     }
-    if (state.keys.includes(key)) {
-      return key
+    const selected = state.keys.find((value) => keyTarget(value) === key)
+    if (selected !== undefined) {
+      return selected
     }
   }
   throw new IssuerKeyNotFoundError({
     message: `Controller ${did} kid names a key outside the current generation: ${kid}`,
   })
 }
+
+const signingKeys = new WeakMap<KeyState, Map<string, ResolvedSigningKey>>()
 
 export const KEY_REVOKED = 'kid names a key the controller has revoked'
 
@@ -106,18 +112,28 @@ export function signingKeyFrom({
     throw new Error(`Controller ${did} has no signing key`)
   }
   const selected = historic
-    ? historicSigningKey(did, view, header.kid)
-    : headSigningKey(did, head, header.kid)
+    ? historicSigningKey({ did, view, kid: header.kid })
+    : headSigningKey({ did, head, kid: header.kid })
   if (head.deny.has(keyTarget(selected))) {
     throw new IssuerKeyNotFoundError({
       message: `Controller ${did} ${KEY_REVOKED}: ${keyTarget(selected)}`,
     })
   }
+  let decoded = signingKeys.get(head)
+  const cached = decoded?.get(selected)
+  if (cached !== undefined) {
+    return { alg: cached.alg, publicKey: cached.publicKey.slice() }
+  }
   const key = decodeKey(selected)
   if (!CONTROLLER_SIGNING_ALGORITHMS.includes(key.alg)) {
     throw new Error(`Controller ${did} signing key is not a signature algorithm: ${key.alg}`)
   }
-  return { alg: key.alg, publicKey: key.publicKey }
+  if (decoded === undefined) {
+    decoded = new Map()
+    signingKeys.set(head, decoded)
+  }
+  decoded.set(selected, { alg: key.alg, publicKey: key.publicKey })
+  return { alg: key.alg, publicKey: key.publicKey.slice() }
 }
 
 export function agreementKeysFrom(did: string, head: KeyState): Array<ResolvedAgreementKey> {

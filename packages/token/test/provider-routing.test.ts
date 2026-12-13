@@ -26,7 +26,7 @@ beforeEach(() => {
   memoSize = verifiedSignatureMemoSize()
 })
 
-function provider(verify?: CryptoProvider['verify']) {
+function provider(verify?: (params: VerifyItem) => Promise<boolean>) {
   const calls = { sign: 0, signBatch: 0, verify: 0, verifyBatch: 0, blake3: 0, blake3Batch: 0 }
   const inputs: Array<{
     alg: string
@@ -77,7 +77,13 @@ test('identity helpers capture the provider and sign exact raw JWS bytes', async
   const identities = [
     createSigningIdentity({ privateKey: seed, ...options }),
     randomIdentity(options),
-    createSigningIdentityForDID({ id: 'did:kokuin:test', privateKey: seed, ...options }),
+    createSigningIdentityForDID({
+      alg: 'EdDSA',
+      publicKey: ed25519.getPublicKey(seed),
+      id: 'did:kokuin:test',
+      privateKey: seed,
+      ...options,
+    }),
     await createIdentity({
       keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey: seed }],
       crypto: routed.crypto,
@@ -188,6 +194,8 @@ test('algorithm overrides suppress only their selected provider operation', asyn
 
 test('verified objects re-resolve changed method and resolver policy', async () => {
   const identity = createSigningIdentityForDID({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(3)),
     id: 'did:kokuin:test',
     privateKey: new Uint8Array(32).fill(3),
   })
@@ -219,6 +227,8 @@ test('signature and claimed public key mutations cannot reuse object provenance'
 
 test('verification snapshots caller bytes and override policy before resolving', async () => {
   const identity = createSigningIdentityForDID({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(5)),
     id: 'did:kokuin:test',
     privateKey: new Uint8Array(32).fill(5),
   })
@@ -327,6 +337,8 @@ test('cache context and resolver identity cannot reuse peer document provenance'
 
 test('resolver instances retain their method receiver', async () => {
   const identity = createSigningIdentityForDID({
+    alg: 'EdDSA',
+    publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(11)),
     id: 'did:kokuin:test',
     privateKey: new Uint8Array(32).fill(11),
   })

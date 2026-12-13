@@ -13,11 +13,13 @@ const signature = await crypto.sign({ alg: 'EdDSA', privateKey: seed, message })
 
 | Call | Route |
 | --- | --- |
-| Ed25519 `sign`, Ed25519 `verify`, `blake3` | Native, on the calling thread |
+| Ed25519 and composite `sign` and `verify`, `blake3` | Native, on the calling thread |
 | ES256 `verify` and ES256 items of `verifyBatch` | `nodeCrypto` (OpenSSL), about three times faster than the Rust P-256 verifier |
-| `verifyBatch` with two or more Ed25519 items | Native on the libuv thread pool; inputs are copied before the Promise returns |
+| `verifyBatch` with two or more items of one native algorithm | Native on the libuv thread pool; inputs are copied before the Promise returns |
 | One-item `verifyBatch`, `signBatch` up to 32 items, `blake3Batch` up to 1 MiB | Native, on the calling thread, where the pool hop costs more than it saves |
 | Larger `signBatch` and `blake3Batch` | Native on the libuv thread pool |
+
+Verification batches group items by algorithm and restore the input order. Composite signing requires a 64-byte private key; Ed25519 requires 32 bytes.
 
 The routes come from the [Node crypto benchmark gate](../../docs/reference/crypto-node-benchmark.md).
 
@@ -48,14 +50,14 @@ and define `import.meta.url` when its output is CommonJS. `crypto.failure` repor
 
 | Export | Named params type | Fields |
 | --- | --- | --- |
-| `NapiBinding.sign` | `NapiBindingSignParams` | `seed, message` |
-| `NapiBinding.signBatch` | `Array<NapiBindingSignParams>` | `seeds, messages` |
+| `NapiBinding.sign` | `NapiBindingSignParams` | `algorithm, privateKey, message` |
+| `NapiBinding.signBatch` | `Array<NapiBindingSignParams>` | `algorithm, privateKey, message` per item |
 | `NapiBinding.blake3` | `NapiBindingBlake3Params` | `input, length` |
 | `NapiBinding.blake3Batch` | `NapiBindingBlake3BatchParams` | `inputs, length` |
-| `NapiBinding.verify` | `NapiVerifyParams` | `es256, signature, message, publicKey` |
-| `NapiBinding.verifyBatch` | `Array<NapiVerifyParams>` | `es256, signatures, messages, publicKeys` |
+| `NapiBinding.verify` | `NapiVerifyParams` | `algorithm, signature, message, publicKey` |
+| `NapiBinding.verifyBatch` | `Array<NapiVerifyParams>` | `algorithm, signature, message, publicKey` per item |
 
-`NapiBinding` accepts named signing, hashing and verification objects. The loader adapts them to the unchanged positional native ABI.
+`NapiBinding` accepts named signing, hashing and verification objects. The loader adapts them to native ABI 2: algorithm IDs are EdDSA 1, ES256 2 and ML-DSA-65-Ed25519 3. Unknown IDs throw. ABI 1 addons select the Node fallback.
 
 These signature and typing changes preserve cryptographic results, error causes, ordering and storage behaviour.
 

@@ -1,30 +1,30 @@
-use kokuin_crypto::{Algorithm, hash_blake3, sign_ed25519, verify};
+use kokuin_crypto::{Algorithm, SIGNATURE_ALGORITHMS, hash_blake3, sign as crypto_sign, verify};
 use napi::bindgen_prelude::{AsyncTask, Uint8Array};
 use napi::{Env, Error, Result, Task};
 use napi_derive::napi;
 use zeroize::Zeroizing;
 
 #[napi]
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
-fn algorithm(es256: bool) -> Algorithm {
-    if es256 {
-        Algorithm::Es256
-    } else {
-        Algorithm::Ed25519
-    }
+fn algorithm(id: f64) -> Result<Algorithm> {
+    SIGNATURE_ALGORITHMS
+        .iter()
+        .copied()
+        .find(|algorithm| f64::from(algorithm.descriptor().abi_id) == id)
+        .ok_or_else(|| Error::from_reason("unsupported algorithm ID"))
 }
 
 #[napi]
-pub fn sign(seed: &[u8], message: &[u8]) -> Result<Uint8Array> {
-    sign_ed25519(seed, message)
-        .map(|signature| Uint8Array::from(signature.to_vec()))
-        .map_err(|_| Error::from_reason("invalid Ed25519 seed"))
+pub fn sign(id: f64, private_key: &[u8], message: &[u8]) -> Result<Uint8Array> {
+    crypto_sign(algorithm(id)?, private_key, message)
+        .map(Uint8Array::from)
+        .map_err(|_| Error::from_reason("invalid signing request"))
 }
 
 #[napi(js_name = "verify")]
-pub fn verify_one(es256: bool, signature: &[u8], message: &[u8], public_key: &[u8]) -> bool {
-    verify(algorithm(es256), signature, message, public_key)
+pub fn verify_one(id: f64, signature: &[u8], message: &[u8], public_key: &[u8]) -> Result<bool> {
+    Ok(verify(algorithm(id)?, signature, message, public_key))
 }
 
 #[napi]
@@ -35,7 +35,7 @@ pub fn blake3(input: &[u8], length: u32) -> Result<Uint8Array> {
 }
 
 pub struct SignBatch {
-    items: Vec<(Zeroizing<Vec<u8>>, Vec<u8>)>,
+    items: Vec<(Algorithm, Zeroizing<Vec<u8>>, Vec<u8>)>,
 }
 
 impl Task for SignBatch {
@@ -45,10 +45,9 @@ impl Task for SignBatch {
     fn compute(&mut self) -> Result<Self::Output> {
         self.items
             .iter()
-            .map(|(seed, message)| {
-                sign_ed25519(seed, message)
-                    .map(|signature| signature.to_vec())
-                    .map_err(|_| Error::from_reason("invalid Ed25519 seed"))
+            .map(|(algorithm, seed, message)| {
+                crypto_sign(*algorithm, seed, message)
+                    .map_err(|_| Error::from_reason("invalid signing request"))
             })
             .collect()
     }
@@ -60,22 +59,29 @@ impl Task for SignBatch {
 
 #[napi]
 pub fn sign_batch(
+    algorithms: Vec<f64>,
     seeds: Vec<Uint8Array>,
     messages: Vec<Uint8Array>,
 ) -> Result<AsyncTask<SignBatch>> {
-    if seeds.len() != messages.len() {
+    if seeds.len() != messages.len() || algorithms.len() != seeds.len() {
         return Err(Error::from_reason("seed and message counts differ"));
     }
-    let items = seeds
+    let items = algorithms
         .iter()
-        .zip(messages.iter())
-        .map(|(seed, message)| (Zeroizing::new(seed.to_vec()), message.to_vec()))
-        .collect();
+        .zip(seeds.iter().zip(messages.iter()))
+        .map(|(id, (seed, message))| {
+            Ok((
+                algorithm(*id)?,
+                Zeroizing::new(seed.to_vec()),
+                message.to_vec(),
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
     Ok(AsyncTask::new(SignBatch { items }))
 }
 
 struct VerifyItem {
-    es256: bool,
+    algorithm: Algorithm,
     signature: Vec<u8>,
     message: Vec<u8>,
     public_key: Vec<u8>,
@@ -95,7 +101,7 @@ impl Task for VerifyBatch {
             .iter()
             .map(|item| {
                 verify(
-                    algorithm(item.es256),
+                    item.algorithm,
                     &item.signature,
                     &item.message,
                     &item.public_key,
@@ -111,23 +117,25 @@ impl Task for VerifyBatch {
 
 #[napi]
 pub fn verify_batch(
-    es256: Vec<bool>,
+    algorithms: Vec<f64>,
     signatures: Vec<Uint8Array>,
     messages: Vec<Uint8Array>,
     public_keys: Vec<Uint8Array>,
 ) -> Result<AsyncTask<VerifyBatch>> {
-    let count = es256.len();
+    let count = algorithms.len();
     if signatures.len() != count || messages.len() != count || public_keys.len() != count {
         return Err(Error::from_reason("verification field counts differ"));
     }
     let items = (0..count)
-        .map(|index| VerifyItem {
-            es256: es256[index],
-            signature: signatures[index].to_vec(),
-            message: messages[index].to_vec(),
-            public_key: public_keys[index].to_vec(),
+        .map(|index| {
+            Ok(VerifyItem {
+                algorithm: algorithm(algorithms[index])?,
+                signature: signatures[index].to_vec(),
+                message: messages[index].to_vec(),
+                public_key: public_keys[index].to_vec(),
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>>>()?;
     Ok(AsyncTask::new(VerifyBatch { items }))
 }
 

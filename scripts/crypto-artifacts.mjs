@@ -17,6 +17,8 @@ export function sourceFingerprint(root) {
     'Cargo.lock',
     'rust-toolchain.toml',
     'scripts/build-crypto-native.mjs',
+    'scripts/runCargo.ts',
+    'scripts/repairVendoredCrates.ts',
     'scripts/crypto-artifacts.mjs',
   ].map((path) => join(root, path))
   sources.push(...files(join(root, 'crates')).filter((path) => /\.(rs|toml)$/.test(path)))

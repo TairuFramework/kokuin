@@ -36,8 +36,8 @@ After Rust or build-recipe changes, the preparation helper requires the Rust too
 ## Correctness checks
 
 ```sh
-pnpm exec cargo test --workspace --locked --offline
-pnpm exec cargo clippy --workspace --all-targets --locked --offline -- -D warnings
+node scripts/runCargo.ts test --workspace --locked --offline
+node scripts/runCargo.ts clippy --workspace --all-targets --locked --offline -- -D warnings
 pnpm --filter @kokuin/crypto-native test:native
 pnpm test
 ```

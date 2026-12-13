@@ -14,6 +14,7 @@ fi
 command -v pnpm >/dev/null || corepack enable
 
 pnpm install --frozen-lockfile --ignore-scripts
+node scripts/repairVendoredCrates.ts
 pnpm --filter "@kokuin/crypto-napi..." build
 pnpm --filter @kokuin/crypto-napi run build:native
 pnpm --filter @kokuin/crypto-napi run test:native

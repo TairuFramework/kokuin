@@ -3,9 +3,11 @@ import { describe, expect, test } from 'vitest'
 import { digestOf } from '../src/canonical.js'
 import {
   createInception,
+  createReset,
+  createRotate,
   didFromInception,
+  isKeyTarget,
   KEY_TARGET_PREFIX,
-  keyFromTarget,
   keyTarget,
   type SignedEvent,
 } from '../src/events.js'
@@ -24,18 +26,42 @@ async function setup() {
 }
 
 describe('a key target', () => {
-  test('is spelled exactly the way a kid names a key', () => {
-    const key = 'z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
-    expect(keyTarget(key)).toBe(`#${key}`)
+  test('a kid and a denial of the same key are the same string', async () => {
+    const { inception } = await setup()
+    for (const key of [...inception.event.k, ...inception.event.ka, stolen.slice(8)]) {
+      expect(keyTarget(key)).toBe(`#${digestOf(key)}`)
+      expect(keyTarget(key)).toHaveLength(48)
+      expect(isKeyTarget(keyTarget(key))).toBe(true)
+    }
     expect(KEY_TARGET_PREFIX).toBe('#')
   })
 
-  test('round-trips, and reads a DID target back as no key at all', () => {
-    const key = 'z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
-    expect(keyFromTarget(keyTarget(key))).toBe(key)
-    expect(keyFromTarget(stolen)).toBeNull()
-    expect(keyFromTarget('')).toBeNull()
+  test('refuses a # denial that is not a key digest', () => {
+    for (const target of [
+      '',
+      '#',
+      '#zSomeRetiredKey',
+      `#${stolen.slice(8)}`,
+      stolen,
+      `#z${'1'.repeat(46)}`,
+      `${keyTarget(stolen)}x`,
+    ]) {
+      expect(isKeyTarget(target), target).toBe(false)
+    }
   })
+})
+
+test('creation refuses snapshots carrying malformed hash denials', async () => {
+  const { inception, did } = await setup()
+  for (const target of ['#', '#zSomeRetiredKey', `#${inception.event.k[0]}`]) {
+    const snapshot = { members: [], deny: [target] }
+    await expect(
+      createRotate({ seed, profile: 0, did, prior: inception.event, snapshot }),
+    ).rejects.toThrow('malformed key denial')
+    await expect(createReset({ seed, profile: 0, gen: 1, snapshot })).rejects.toThrow(
+      'malformed key denial',
+    )
+  }
 })
 
 describe('the root chain carries no revoke', () => {
@@ -46,8 +72,8 @@ describe('the root chain carries no revoke', () => {
       const signed = { event, sigs: ['AAAA'] } as unknown as SignedEvent
       expect(await foldLog({ did, input: { chain: [inception, signed], events: [] } })).toEqual({
         ok: false,
-        reason: 'unknown critical event type: rev',
-        index: 1,
+        reason: 'malformed log',
+        index: 0,
       })
     }
   })

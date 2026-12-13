@@ -208,7 +208,7 @@ fn run(case: &Case) -> Result<Value, String> {
 #[test]
 fn golden_tokens() {
     let cases = load();
-    assert_eq!(cases.len(), 34, "case count");
+    assert_eq!(cases.len(), 38, "case count");
     let failures: Vec<String> = cases
         .iter()
         .filter_map(|case| match run(case) {

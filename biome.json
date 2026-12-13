@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "extends": ["@kigu/dev/biome.json"],
+  "files": { "maxSize": 8388608 },
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true }
 }

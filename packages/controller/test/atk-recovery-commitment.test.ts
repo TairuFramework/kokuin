@@ -21,7 +21,7 @@ const ownerSeed = new Uint8Array(32).fill(1)
 const newRootSeed = new Uint8Array(32).fill(77)
 
 function recoveryKeyOf(seed: Uint8Array) {
-  return deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+  return deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
 }
 
 async function resign({
@@ -33,11 +33,11 @@ async function resign({
   const key = deriveKeyPair({
     seed,
     path: authorityPath({ profile: 0, gen: keyGen, seq: keySeq }),
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
   })
   return {
     event,
-    sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
+    sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: key.privateKey }]),
   }
 }
 
@@ -59,12 +59,12 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
 
     const mutated: RotateWithRecovery = {
       ...rot.event,
-      r: digestOf(encodeKey({ publicKey: newRecovery.publicKey, alg: 'EdDSA' })),
+      r: digestOf(encodeKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     }
     const forgedRot = await resign({ event: mutated, seed: ownerSeed, keyGen: 0, keySeq: 1 })
 
     const folded = await foldLog({ did, input: { chain: [icp, forgedRot], events: [] } })
-    expect(folded).toEqual({ ok: false, reason: 'invalid rotate', index: 1 })
+    expect(folded).toEqual({ ok: false, reason: 'malformed log', index: 0 })
 
     const control = await resign({ event: { ...rot.event }, seed: ownerSeed, keyGen: 0, keySeq: 1 })
     const controlFold = await foldLog({ did, input: { chain: [icp, control], events: [] } })
@@ -88,7 +88,7 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
     const newRecovery = recoveryKeyOf(newRootSeed)
     const mutated: RotateWithRecovery = {
       ...rot.event,
-      r: digestOf(encodeKey({ publicKey: newRecovery.publicKey, alg: 'EdDSA' })),
+      r: digestOf(encodeKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     }
     const forgedRot = await resign({ event: mutated, seed: ownerSeed, keyGen: 0, keySeq: 1 })
 
@@ -96,8 +96,10 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
     const body: RotateEvent = { ...newRootReset.event, i: did, p: digestOf(icp.event) }
     const signedByNewRoot: SignedEvent<RotateEvent> = {
       event: body,
-      sigs: await signEvent(body, [{ alg: 'EdDSA', privateKey: newRecovery.privateKey }]),
-      recoveryKey: encodeKey({ publicKey: newRecovery.publicKey, alg: 'EdDSA' }),
+      sigs: await signEvent(body, [
+        { alg: 'ML-DSA-65-Ed25519', privateKey: newRecovery.privateKey },
+      ]),
+      recoveryKey: encodeKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     }
     expect(await verifyReset({ signed: signedByNewRoot, inception: icp.event })).toBe(false)
     const r = await foldLog({
@@ -123,13 +125,13 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
     const newRecovery = recoveryKeyOf(newRootSeed)
     const mutated: RotateWithRecovery = {
       ...rot.event,
-      r: digestOf(encodeKey({ publicKey: newRecovery.publicKey, alg: 'EdDSA' })),
+      r: digestOf(encodeKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     }
     const forgedRot = await resign({ event: mutated, seed: ownerSeed, keyGen: 0, keySeq: 1 })
 
     const oldReset = await createReset({ seed: ownerSeed, profile: 0, gen: 1 })
     const r = await foldLog({ did, input: { chain: [icp, forgedRot, oldReset], events: [] } })
-    expect(r).toEqual({ ok: false, reason: 'invalid rotate', index: 1 })
+    expect(r).toEqual({ ok: false, reason: 'malformed log', index: 0 })
 
     const plainRot = await createRotate({
       seed: ownerSeed,

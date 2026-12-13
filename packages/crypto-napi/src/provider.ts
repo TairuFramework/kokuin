@@ -1,8 +1,20 @@
-import type { CryptoProvider, SignatureAlgorithmName, VerifyItem } from '@kokuin/crypto'
+import type {
+  CryptoProvider,
+  SignatureAlgorithmDescriptor,
+  SignatureAlgorithmName,
+  VerifyItem,
+} from '@kokuin/crypto'
 import { assertUnsharedBytes, nobleCrypto, signatureAlgorithms } from '@kokuin/crypto'
 import { nodeCrypto } from '@kokuin/crypto-node'
 
-import { loadNapiBinding, type NapiBinding, type NapiLoadFailure } from './binding.js'
+import {
+  loadNapiBinding,
+  NAPI_ABI_VERSION,
+  type NapiBinding,
+  type NapiLoadFailure,
+} from './binding.js'
+
+type AssertSigningParams = { alg: SignatureAlgorithmName; seed: Uint8Array; message: Uint8Array }
 
 type AssertVerifyingParams = {
   alg: SignatureAlgorithmName
@@ -20,16 +32,25 @@ export type NapiCryptoOptions = {
   binding?: NapiBinding | null
 }
 
-function assertSigning(alg: SignatureAlgorithmName, seed: Uint8Array, message: Uint8Array): void {
-  if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
+function assertSigning({ alg, seed, message }: AssertSigningParams): SignatureAlgorithmDescriptor {
+  const descriptor = signatureAlgorithms.get(alg)
+  if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
   assertUnsharedBytes(seed)
   assertUnsharedBytes(message)
-  if (seed.length !== 32) throw new TypeError('Expected a 32-byte Ed25519 seed')
+  if (seed.length !== descriptor.privateKeyLength) throw new TypeError('Invalid private key length')
+  return descriptor
 }
 
-function assertVerifying({ alg, signature, message, publicKey }: AssertVerifyingParams): void {
-  if (!signatureAlgorithms.get(alg)) throw new TypeError('Unsupported verification algorithm')
+function assertVerifying({
+  alg,
+  signature,
+  message,
+  publicKey,
+}: AssertVerifyingParams): SignatureAlgorithmDescriptor {
+  const descriptor = signatureAlgorithms.get(alg)
+  if (!descriptor) throw new TypeError('Unsupported verification algorithm')
   for (const bytes of [signature, message, publicKey]) assertUnsharedBytes(bytes)
+  return descriptor
 }
 
 function assertOutputLength(dkLen: number): void {
@@ -49,87 +70,79 @@ function assertResultCount<TResult>(results: Array<TResult>, count: number): Arr
 function napiProvider(binding: NapiBinding): CryptoProvider {
   return {
     async sign({ alg, privateKey: seed, message }) {
-      assertSigning(alg, seed, message)
-      return binding.sign({ seed, message })
+      const descriptor = assertSigning({ alg, seed, message })
+      return binding.sign({
+        algorithm: descriptor.abiID,
+        privateKey: seed,
+        message,
+      })
     },
     async signBatch({ alg, items }) {
-      if (!signatureAlgorithms.get(alg)?.signs) throw new TypeError('Unsupported signing algorithm')
-      for (const item of items) assertSigning(alg, item.privateKey, item.message)
+      const descriptor = signatureAlgorithms.get(alg)
+      if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')
+      for (const item of items) assertSigning({ alg, seed: item.privateKey, message: item.message })
       if (items.length === 0) return []
       if (items.length <= SIGN_SYNC_BATCH_ITEMS) {
-        return items.map((item) => binding.sign({ seed: item.privateKey, message: item.message }))
+        return items.map((item) =>
+          binding.sign({
+            algorithm: descriptor.abiID,
+            privateKey: item.privateKey,
+            message: item.message,
+          }),
+        )
       }
       const count = items.length
       const results = await binding.signBatch(
-        items.map((item) => ({ seed: item.privateKey, message: item.message })),
+        items.map((item) => ({
+          algorithm: descriptor.abiID,
+          privateKey: item.privateKey,
+          message: item.message,
+        })),
       )
       return assertResultCount(results, count)
     },
     async verify({ alg, signature, message, publicKey }: VerifyItem) {
-      assertVerifying({ alg, signature, message, publicKey })
-      if (alg === 'ES256')
-        return await nodeCrypto.verify({
-          alg,
-          signature,
-          message,
-          publicKey,
-        })
+      const descriptor = assertVerifying({ alg, signature, message, publicKey })
+      if (alg === 'ES256') return nodeCrypto.verify({ alg, signature, message, publicKey })
       return binding.verify({
-        es256: false,
+        algorithm: descriptor.abiID,
         signature,
         message,
         publicKey,
       })
     },
     async verifyBatch(items) {
-      for (const item of items) {
-        assertVerifying({
-          alg: item.alg,
-          signature: item.signature,
-          message: item.message,
-          publicKey: item.publicKey,
-        })
+      const groups = new Map<number, Array<{ index: number; item: VerifyItem }>>()
+      for (const [index, item] of items.entries()) {
+        const algorithm = assertVerifying(item).abiID
+        const group = groups.get(algorithm) ?? []
+        group.push({ index, item })
+        groups.set(algorithm, group)
       }
-      const algs = items.map((item) => item.alg)
-      const ed25519 = items.filter((item) => item.alg === 'EdDSA')
-      const es256 = items
-        .filter((item) => item.alg === 'ES256')
-        .map((item) => {
-          return nodeCrypto.verify({
-            alg: 'ES256',
+      const results = new Array<boolean>(items.length)
+      await Promise.all(
+        [...groups].map(async ([algorithm, group]) => {
+          const requests = group.map(({ item }) => ({
+            algorithm,
             signature: item.signature,
             message: item.message,
             publicKey: item.publicKey,
+          }))
+          const [first] = requests
+          const values =
+            algorithm === 2
+              ? await Promise.all(group.map(({ item }) => nodeCrypto.verify(item)))
+              : requests.length === 1 && first
+                ? [binding.verify(first)]
+                : assertResultCount(await binding.verifyBatch(requests), group.length)
+          group.forEach(({ index }, offset) => {
+            const value = values[offset]
+            if (value === undefined) throw new Error('Invalid native crypto response count')
+            results[index] = value
           })
-        })
-      const native =
-        ed25519.length === 0
-          ? Promise.resolve([])
-          : ed25519.length === 1
-            ? Promise.resolve([
-                binding.verify({
-                  es256: false,
-                  signature: (ed25519[0] as VerifyItem).signature,
-                  message: (ed25519[0] as VerifyItem).message,
-                  publicKey: (ed25519[0] as VerifyItem).publicKey,
-                }),
-              ])
-            : binding
-                .verifyBatch(
-                  ed25519.map((item) => ({
-                    es256: false,
-                    signature: item.signature,
-                    message: item.message,
-                    publicKey: item.publicKey,
-                  })),
-                )
-                .then((results) => assertResultCount(results, ed25519.length))
-      const [edResults, esResults] = await Promise.all([native, Promise.all(es256)])
-      let ed = 0
-      let es = 0
-      return algs.map((alg) => {
-        return alg === 'EdDSA' ? (edResults[ed++] as boolean) : (esResults[es++] as boolean)
-      })
+        }),
+      )
+      return results
     },
     async blake3({ input, dkLen }) {
       assertUnsharedBytes(input)
@@ -156,6 +169,9 @@ export function createNapiCrypto(options: NapiCryptoOptions = {}): NapiCrypto {
     xwingDecapsulate: nobleCrypto.xwingDecapsulate,
   }
   const loaded = options.binding !== undefined ? { binding: options.binding } : loadNapiBinding()
+  if (loaded.binding != null && loaded.binding.ABI_VERSION !== NAPI_ABI_VERSION) {
+    return { ...nodeCrypto, ...xwing, backend: 'node', failure: { reason: 'abi' } }
+  }
   if (loaded.binding == null) {
     const failure = 'failure' in loaded ? loaded.failure : undefined
     return { ...nodeCrypto, ...xwing, backend: 'node', ...(failure ? { failure } : {}) }

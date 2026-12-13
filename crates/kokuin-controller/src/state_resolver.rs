@@ -28,11 +28,11 @@ pub struct FoldedView {
     pub head: KeyState,
 }
 
-fn key_from_kid(did: &str, kid: Option<&Value>) -> Result<Option<String>, ControllerError> {
+fn target_from_kid(did: &str, kid: Option<&Value>) -> Result<Option<String>, ControllerError> {
     match kid {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(kid)) => match kid.strip_prefix('#') {
-            Some(key) => Ok(Some(key.to_owned())),
+            Some(_) => Ok(Some(kid.to_owned())),
             None => Err(ControllerError::key_not_found(format!(
                 "Controller {did} kid is not a key fragment: {kid}"
             ))),
@@ -43,26 +43,25 @@ fn key_from_kid(did: &str, kid: Option<&Value>) -> Result<Option<String>, Contro
     }
 }
 
-fn first_key(did: &str, head: &KeyState) -> Result<String, ControllerError> {
-    head.keys.first().cloned().ok_or_else(|| {
-        ControllerError::key_not_found(format!("Controller {did} has no signing key"))
-    })
-}
-
 fn head_signing_key(
     did: &str,
     head: &KeyState,
     kid: Option<&Value>,
 ) -> Result<String, ControllerError> {
-    let Some(key) = key_from_kid(did, kid)? else {
-        return first_key(did, head);
-    };
-    if !head.keys.contains(&key) {
+    let Some(key) = target_from_kid(did, kid)? else {
         return Err(ControllerError::key_not_found(format!(
-            "Controller {did} kid names a key that is not current: #{key}"
+            "Controller {did} requires kid"
         )));
-    }
-    Ok(key)
+    };
+    head.keys
+        .iter()
+        .find(|value| key_target(value) == key)
+        .cloned()
+        .ok_or_else(|| {
+            ControllerError::key_not_found(format!(
+                "Controller {did} kid names a key that is not current: {key}"
+            ))
+        })
 }
 
 fn historic_signing_key(
@@ -70,19 +69,21 @@ fn historic_signing_key(
     view: &FoldedView,
     kid: Option<&Value>,
 ) -> Result<String, ControllerError> {
-    let Some(key) = key_from_kid(did, kid)? else {
-        return first_key(did, &view.head);
+    let Some(key) = target_from_kid(did, kid)? else {
+        return Err(ControllerError::key_not_found(format!(
+            "Controller {did} requires kid"
+        )));
     };
     for state in view.states.iter().rev() {
         if state.generation != view.head.generation {
             break;
         }
-        if state.keys.contains(&key) {
-            return Ok(key);
+        if let Some(selected) = state.keys.iter().find(|value| key_target(value) == key) {
+            return Ok(selected.clone());
         }
     }
     Err(ControllerError::key_not_found(format!(
-        "Controller {did} kid names a key outside the current generation: #{key}"
+        "Controller {did} kid names a key outside the current generation: {key}"
     )))
 }
 
@@ -91,6 +92,16 @@ pub fn signing_key_from(
     view: &FoldedView,
     header: &ResolveIssuerHeader,
     historic: bool,
+) -> Result<ResolvedSigningKey, ControllerError> {
+    signing_key_from_using(did, view, header, historic, decode_key)
+}
+
+pub(crate) fn signing_key_from_using(
+    did: &str,
+    view: &FoldedView,
+    header: &ResolveIssuerHeader,
+    historic: bool,
+    decode: impl FnOnce(&str) -> Result<(KeyAlgorithm, Vec<u8>), String>,
 ) -> Result<ResolvedSigningKey, ControllerError> {
     let head = &view.head;
     if head.keys.is_empty() {
@@ -110,7 +121,7 @@ pub fn signing_key_from(
             "Controller {did} {KEY_REVOKED}: {target}"
         )));
     }
-    match decode_key(&selected).map_err(ControllerError::plain)? {
+    match decode(&selected).map_err(ControllerError::plain)? {
         (KeyAlgorithm::Signature(alg), public_key)
             if CONTROLLER_SIGNING_ALGORITHMS.contains(&alg) =>
         {

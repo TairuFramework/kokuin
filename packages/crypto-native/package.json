@@ -51,6 +51,7 @@
     "@kokuin/crypto": "workspace:^"
   },
   "devDependencies": {
+    "@kokuin/crypto-conformance": "workspace:^",
     "nitrogen": "catalog:",
     "react-native-nitro-modules": "catalog:"
   },

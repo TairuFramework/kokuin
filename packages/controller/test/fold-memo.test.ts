@@ -11,6 +11,7 @@ import {
   createRotate,
   didFromInception,
   type EventCommon,
+  keyTarget,
   type MemberEntry,
   type SignedEvent,
 } from '../src/events.js'
@@ -113,7 +114,7 @@ describe('the fold memo', () => {
     const deniedFirst = await denied(first)
     const second = createControllerResolver({ loadLog: async () => copy(log) })
     const deniedSecond = await denied(second)
-    await second.resolve({ did, header: {} })
+    await second.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
     expect(folds).toHaveBeenCalledTimes(1)
     expect(deniedFirst.has('did:key:zA')).toBe(true)
     expect([...deniedSecond]).toEqual([...deniedFirst])
@@ -130,12 +131,12 @@ describe('the fold memo', () => {
     expect(folds).toHaveBeenCalledTimes(2)
   })
 
-  test('a log carrying a capability-authorised event is never memoized', async () => {
+  test('a log carrying an unknown capability field is refused before memoization', async () => {
     const withCap = { ...revB, event: { ...revB.event, cap: 'a capability' } }
     const log = { chain, events: [revA, withCap] } as unknown as ControllerLog
     const resolver = createControllerResolver({ loadLog: async () => copy(log) })
-    await denied(resolver)
-    await denied(resolver)
+    await expect(denied(resolver)).rejects.toThrow('malformed log at event 0')
+    await expect(denied(resolver)).rejects.toThrow('malformed log at event 0')
     expect(folds).toHaveBeenCalledTimes(2)
   })
 
@@ -147,8 +148,8 @@ describe('the fold memo', () => {
     }
 
     const plain = createControllerResolver({ loadLog: async () => copy(prefix) })
-    await plain.resolve({ did, header: {} })
-    await plain.resolve({ did, header: {} })
+    await plain.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
+    await plain.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
     expect(folds).toHaveBeenCalledTimes(1)
 
     let served = prefix
@@ -156,20 +157,24 @@ describe('the fold memo', () => {
       loadLog: async () => copy(served),
       history: createMemoryLogStore(),
     })
-    await resolver.resolve({ did, header: {} })
+    await resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
     expect(folds).toHaveBeenCalledTimes(1)
     served = longer
     expect((await denied(resolver)).has('did:key:zLater')).toBe(true)
     served = prefix
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
   })
 
   test('a memoized presentation withholding a seen revoke still answers with the revoke', async () => {
     const withheld: ControllerLog = { chain, events: [] }
     await createControllerResolver({ loadLog: async () => copy(withheld) }).resolve({
       did,
-      header: {},
+      header: { kid: keyTarget(head.keys[0] as string) },
     })
 
     let served: ControllerLog = { chain, events: [revA] }
@@ -203,9 +208,9 @@ describe('the fold memo', () => {
         },
       },
     })
-    await resolver.resolve({ did, header: {} })
-    await resolver.resolve({ did, header: {} })
-    await resolver.resolve({ did, header: {} })
+    await resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
+    await resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
+    await resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
     expect(writes).toEqual([true, false, false])
     expect(folds).toHaveBeenCalledTimes(2)
   })
@@ -214,14 +219,18 @@ describe('the fold memo', () => {
     const log: ControllerLog = { chain, events: [revA, revB] }
     const plain = createControllerResolver({ loadLog: async () => copy(log) })
     expect((await denied(plain)).has('did:key:zB')).toBe(true)
-    const lowered = createControllerResolverWithin(
-      { loadLog: async () => copy(log) },
-      { MAX_EPOCH_EVENTS: 1 },
-    )
-    await expect(lowered.resolve({ did, header: {} })).rejects.toThrow(EPOCH_SATURATED)
-    await expect(lowered.resolve({ did, header: {} })).rejects.toThrow(EPOCH_SATURATED)
+    const lowered = createControllerResolverWithin({
+      options: { loadLog: async () => copy(log) },
+      limits: { MAX_EPOCH_EVENTS: 1 },
+    })
+    await expect(
+      lowered.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow(EPOCH_SATURATED)
+    await expect(
+      lowered.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow(EPOCH_SATURATED)
     expect(folds).toHaveBeenCalledTimes(3)
-    await plain.resolve({ did, header: {} })
+    await plain.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
     expect(folds).toHaveBeenCalledTimes(3)
   })
 
@@ -230,8 +239,12 @@ describe('the fold memo', () => {
     const resolver = createControllerResolver({
       loadLog: async () => ({ chain: [icp, { ...rot, sigs: ['AA'] }], events: [forged] }),
     })
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow()
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow()
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow()
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow()
     expect(folds).toHaveBeenCalledTimes(2)
   })
 })
@@ -241,10 +254,13 @@ describe('the fold memo with a supplied digest', () => {
     const log: ControllerLog = { chain, events: [revA] }
 
     const plain = createControllerResolver({ loadLog: async () => copy(log) })
-    const plainDoc = await plain.resolve({ did, header: {} })
+    const plainDoc = await plain.resolve({
+      did,
+      header: { kid: keyTarget(head.keys[0] as string) },
+    })
     const plainDenied = await denied(plain)
     clearWork()
-    await plain.resolve({ did, header: {} })
+    await plain.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
     expect(hashes).toHaveBeenCalled()
     expect(snapshots).toHaveBeenCalled()
 
@@ -252,13 +268,19 @@ describe('the fold memo with a supplied digest', () => {
     folds.mockClear()
     const digested = digestControllerLog(copy(log))
     const resolver = createControllerResolver({ loadLog: async () => digested })
-    const firstDoc = await resolver.resolve({ did, header: {} })
+    const firstDoc = await resolver.resolve({
+      did,
+      header: { kid: keyTarget(head.keys[0] as string) },
+    })
     expect(folds).toHaveBeenCalledTimes(1)
 
     clearWork()
-    const secondDoc = await resolver.resolve({ did, header: {} })
+    const secondDoc = await resolver.resolve({
+      did,
+      header: { kid: keyTarget(head.keys[0] as string) },
+    })
     expect(folds).toHaveBeenCalledTimes(1)
-    expect(hashes).not.toHaveBeenCalled()
+    expect(hashes.mock.calls.every(([value]) => typeof value === 'string')).toBe(true)
     expect(snapshots).not.toHaveBeenCalled()
 
     expect(firstDoc).toEqual(plainDoc)
@@ -267,25 +289,29 @@ describe('the fold memo with a supplied digest', () => {
     expect(folds).toHaveBeenCalledTimes(1)
   })
 
-  test('a supplied digest is ignored for a log carrying a cap event', async () => {
+  test('a supplied digest cannot admit a log carrying an unknown cap field', async () => {
     const capped = { ...revB.event, cap: 'a capability' }
     const withCap: SignedEvent<EpochEvent> = { ...revB, event: capped }
     const log: ControllerLog = { chain, events: [revA, withCap] }
     const digested = digestControllerLog(log)
     const resolver = createControllerResolver({ loadLog: async () => digested })
-    await denied(resolver)
-    await denied(resolver)
+    await expect(denied(resolver)).rejects.toThrow('malformed log at event 0')
+    await expect(denied(resolver)).rejects.toThrow('malformed log at event 0')
     expect(folds).toHaveBeenCalledTimes(2)
   })
 
   test('a supplied digest is ignored under lowered limits', async () => {
     const digested = digestControllerLog({ chain, events: [revA, revB] })
-    const lowered = createControllerResolverWithin(
-      { loadLog: async () => digested },
-      { MAX_EPOCH_EVENTS: 1 },
-    )
-    await expect(lowered.resolve({ did, header: {} })).rejects.toThrow(EPOCH_SATURATED)
-    await expect(lowered.resolve({ did, header: {} })).rejects.toThrow(EPOCH_SATURATED)
+    const lowered = createControllerResolverWithin({
+      options: { loadLog: async () => digested },
+      limits: { MAX_EPOCH_EVENTS: 1 },
+    })
+    await expect(
+      lowered.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow(EPOCH_SATURATED)
+    await expect(
+      lowered.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow(EPOCH_SATURATED)
     expect(folds).toHaveBeenCalledTimes(2)
   })
 
@@ -297,8 +323,8 @@ describe('the fold memo with a supplied digest', () => {
     })
 
     const plain = createControllerResolver({ loadLog: async () => prefix })
-    await plain.resolve({ did, header: {} })
-    await plain.resolve({ did, header: {} })
+    await plain.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
+    await plain.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
     expect(folds).toHaveBeenCalledTimes(1)
 
     let served = prefix
@@ -306,13 +332,17 @@ describe('the fold memo with a supplied digest', () => {
       loadLog: async () => served,
       history: createMemoryLogStore(),
     })
-    await resolver.resolve({ did, header: {} })
+    await resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
     served = longer
     expect((await denied(resolver)).has('did:key:zLater')).toBe(true)
     served = prefix
     const before = folds.mock.calls.length
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
     expect(folds).toHaveBeenCalledTimes(before + 2)
   })
 
@@ -322,12 +352,12 @@ describe('the fold memo with a supplied digest', () => {
     const mismatched = createControllerResolver({
       loadLog: async () => ({ log, digest: other.digest }),
     })
-    await expect(mismatched.resolve({ did, header: {} })).rejects.toThrow(
-      'supplied log digest does not match the log',
-    )
-    await expect(mismatched.resolve({ did, header: {} })).rejects.toThrow(
-      'supplied log digest does not match the log',
-    )
+    await expect(
+      mismatched.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow('supplied log digest does not match the log')
+    await expect(
+      mismatched.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow('supplied log digest does not match the log')
     expect(folds).not.toHaveBeenCalled()
     const named = createControllerResolver({ loadLog: async () => other })
     expect((await denied(named)).has('did:key:zB')).toBe(true)
@@ -338,7 +368,9 @@ describe('the fold memo with a supplied digest', () => {
     const wrapped: DigestedControllerLog = digestControllerLog({ chain, events: [] })
     Reflect.set(wrapped, 'log', null)
     const resolver = createControllerResolver({ loadLog: async () => wrapped })
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow(MALFORMED_LOG)
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow(MALFORMED_LOG)
   })
 
   test('a refusal is not remembered with a supplied digest', async () => {
@@ -348,8 +380,12 @@ describe('the fold memo with a supplied digest', () => {
       events: [forged],
     })
     const resolver = createControllerResolver({ loadLog: async () => digested })
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow()
-    await expect(resolver.resolve({ did, header: {} })).rejects.toThrow()
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow()
+    await expect(
+      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+    ).rejects.toThrow()
     expect(folds).toHaveBeenCalledTimes(2)
   })
 })

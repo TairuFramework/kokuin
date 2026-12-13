@@ -81,9 +81,11 @@ describe('verifyReset()', () => {
   test('rejects a reset publishing no key agreement key', async () => {
     const { inception } = await setup()
     const signed = await createReset({ seed, profile: 0, gen: 1 })
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
     const event = { ...signed.event, ka: [] }
-    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey },
+    ])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -95,11 +97,13 @@ describe('verifyReset()', () => {
   test('rejects a reset whose ka holds a key that is not X-Wing-tagged', async () => {
     const { inception } = await setup()
     const signed = await createReset({ seed, profile: 0, gen: 1 })
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
     const signingKey = signed.event.k[0]
     if (signingKey === undefined) throw new Error('expected a signing key')
     const event = { ...signed.event, ka: [signingKey] }
-    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey },
+    ])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -111,9 +115,11 @@ describe('verifyReset()', () => {
   test('rejects a reset carrying a deny set but no member list', async () => {
     const { inception } = await setup()
     const signed = await createReset({ seed, profile: 0, gen: 1 })
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
     const event = { ...signed.event, d: ['did:key:zStillDenied'] }
-    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey },
+    ])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -130,10 +136,12 @@ describe('verifyReset()', () => {
       gen: 1,
       snapshot: { members: [], deny: ['did:key:zStillDenied'] },
     })
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
     const { d: _d, ...event } = signed.event
     expect(event.m).toEqual([])
-    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey },
+    ])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -158,9 +166,11 @@ describe('verifyReset()', () => {
   test('rejects a reset carrying a seal', async () => {
     const { inception } = await setup()
     const signed = await createReset({ seed, profile: 0, gen: 1 })
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
     const event = { ...signed.event, a: digestOf('an anchored grant') }
-    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey },
+    ])
     expect(
       await verifyReset({
         signed: { event, sigs, recoveryKey: signed.recoveryKey },
@@ -186,11 +196,13 @@ describe('the recovery commitment is fixed at inception', () => {
     const key = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     const forged = {
       event: withRecovery,
-      sigs: await signEvent(withRecovery, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
+      sigs: await signEvent(withRecovery, [
+        { alg: 'ML-DSA-65-Ed25519', privateKey: key.privateKey },
+      ]),
     }
 
     expect(
@@ -201,14 +213,14 @@ describe('the recovery commitment is fixed at inception', () => {
     ).toBe(false)
     expect(await foldLog({ did, input: { chain: [inception, forged], events: [] } })).toEqual({
       ok: false,
-      reason: 'invalid rotate',
-      index: 1,
+      reason: 'malformed log',
+      index: 0,
     })
 
     const plain = { ...rot.event }
     const control = {
       event: plain,
-      sigs: await signEvent(plain, [{ alg: 'EdDSA', privateKey: key.privateKey }]),
+      sigs: await signEvent(plain, [{ alg: 'ML-DSA-65-Ed25519', privateKey: key.privateKey }]),
     }
     expect(
       await verifyRotate({
@@ -224,9 +236,11 @@ describe('the recovery commitment is fixed at inception', () => {
   test('a reset carrying `r` is refused too — it is a rotate body and shares the check', async () => {
     const { inception, did } = await setup()
     const signed = await createReset({ seed, profile: 0, gen: 1 })
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
     const event = { ...signed.event, r: digestOf('anything at all') }
-    const sigs = await signEvent(event, [{ alg: 'EdDSA', privateKey: recovery.privateKey }])
+    const sigs = await signEvent(event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey },
+    ])
 
     expect(
       await verifyReset({
@@ -277,9 +291,9 @@ describe('the recovery commitment is fixed at inception', () => {
     expect(result.states.map((state) => state.recovery)).toEqual(
       result.states.map(() => inception.event.r),
     )
-    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'EdDSA' })
+    const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
     expect(inception.event.r).toBe(
-      digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'EdDSA' })),
+      digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     )
   })
 })

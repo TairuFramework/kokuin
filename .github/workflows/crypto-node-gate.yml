@@ -11,6 +11,9 @@ on:
       - "packages/crypto/**"
       - "packages/crypto-node/**"
       - "packages/crypto-napi/**"
+      - "scripts/build-crypto-napi*.ts"
+      - "scripts/runCargo*.ts"
+      - "scripts/repairVendoredCrates*.ts"
       - "scripts/bench-crypto-node.mjs"
       - ".github/workflows/crypto-node-gate.yml"
 
@@ -33,6 +36,8 @@ jobs:
           cache: pnpm
       - name: Install dependencies and pinned Rust toolchain
         run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Repair vendored crate checksums
+        run: node scripts/repairVendoredCrates.ts
       - name: Build the providers and the Node-API binding
         run: |
           pnpm --filter @kokuin/crypto-napi... build

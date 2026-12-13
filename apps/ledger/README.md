@@ -1,5 +1,7 @@
 # Kokuin Ledger App
 
+These signers support Ed25519 only and cannot act as a controller.
+
 BOLOS application for Ledger Nano S+ providing Ed25519 signing and consent-controlled X-Wing seed export for Kokuin identity.
 
 ## APDU Protocol
@@ -155,3 +157,5 @@ The cleanup also runs on cryptographic errors and caught SDK exceptions.
 | `cx_eddsa_sign_no_throw`                                           | Ed25519 signing                           |
 | `cx_hmac_sha256_init_no_throw`                                     | HKDF-SHA256 HMAC initialisation           |
 | `cx_hmac_no_throw`                                                 | HKDF extract and expand                   |
+
+These signers are Ed25519 only and cannot act as a controller.

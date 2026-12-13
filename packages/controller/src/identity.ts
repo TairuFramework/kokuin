@@ -1,3 +1,4 @@
+import { compositePublicKey } from '@kokuin/crypto'
 import type { CryptoOptions, SigningIdentitySignTokenParams } from '@kokuin/token'
 import {
   createSigningIdentityForDID,
@@ -6,11 +7,10 @@ import {
   KEMKeyNotHeldError,
   type SigningIdentity,
 } from '@kokuin/token'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 
-import { agreementPath, authorityPath, deriveKeyPair } from './derivation.js'
-import { didFromInception, type InceptionEvent, type SignedEvent } from './events.js'
+import { agreementPath, authorityPath, type DerivedKeyPair, deriveKeyPair } from './derivation.js'
+import { didFromInception, type InceptionEvent, keyTarget, type SignedEvent } from './events.js'
 import type { KeyState } from './fold.js'
 import { encodeKey } from './keys.js'
 import { type ControllerLog, isControllerLog, MALFORMED_LOG } from './log.js'
@@ -75,31 +75,46 @@ function identityForKey({
     throw new Error(`Controller ${did} has no signing key`)
   }
 
-  const key = encodeKey({ publicKey, alg: 'EdDSA' })
+  const key = encodeKey({ publicKey, alg: 'ML-DSA-65-Ed25519' })
   if (!state.keys.includes(key)) {
     throw new Error(`${CONTEXT}: ${mismatch} of ${did}`)
   }
 
-  return withKid(createSigningIdentityForDID({ id: did, privateKey, crypto }), `#${key}`)
+  return withKid(
+    createSigningIdentityForDID({
+      id: did,
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey,
+      privateKey,
+      crypto,
+    }),
+    keyTarget(key),
+  )
 }
 
-function identityForState({
+export type IdentityForStateParams = CryptoOptions & {
+  seed: Uint8Array
+  profile: number
+  did: DIDString
+  state: KeyState
+  keys?: { authority: DerivedKeyPair; agreement?: DerivedKeyPair }
+}
+
+export function identityForState({
+  keys: suppliedKeys,
   seed,
   profile,
   did,
   state,
   crypto,
-}: {
-  seed: Uint8Array
-  profile: number
-  did: DIDString
-  state: KeyState
-} & CryptoOptions): ControllerIdentity {
-  const authority = deriveKeyPair({
-    seed,
-    path: authorityPath({ profile, gen: state.keyGen, seq: state.keySeq }),
-    alg: 'EdDSA',
-  })
+}: IdentityForStateParams): ControllerIdentity {
+  const authority =
+    suppliedKeys?.authority ??
+    deriveKeyPair({
+      seed,
+      path: authorityPath({ profile, gen: state.keyGen, seq: state.keySeq }),
+      alg: 'ML-DSA-65-Ed25519',
+    })
   const signing = identityForKey({
     privateKey: authority.privateKey,
     publicKey: authority.publicKey,
@@ -108,11 +123,13 @@ function identityForState({
     crypto,
     mismatch: 'derived key is not one of the current authority keys',
   })
-  const agreement = deriveKeyPair({
-    seed,
-    path: agreementPath({ profile, gen: state.keyGen, seq: state.keySeq }),
-    alg: 'X-Wing',
-  })
+  const agreement =
+    suppliedKeys?.agreement ??
+    deriveKeyPair({
+      seed,
+      path: agreementPath({ profile, gen: state.keyGen, seq: state.keySeq }),
+      alg: 'X-Wing',
+    })
   const encoded = encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })
   if (!state.agreement.includes(encoded)) {
     throw new Error(
@@ -184,7 +201,7 @@ export async function createControllerIdentityWithKey({
   const did = didFromLog(log)
   return identityForKey({
     privateKey,
-    publicKey: ed25519.getPublicKey(privateKey),
+    publicKey: compositePublicKey(privateKey),
     did,
     state: await currentState({ did, log, context: CONTEXT, crypto }),
     crypto,

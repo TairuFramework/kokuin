@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
+import type { EventCommon } from '../src/events.js'
 import {
   createInception,
   createRotate,
@@ -21,7 +22,7 @@ import { memberDID } from './member-fixture.js'
 
 type SettleParams = {
   did: string
-  prior: SignedEvent['event']
+  prior: EventCommon
   deny: Array<string>
   members?: Array<MemberEntry>
 }
@@ -258,7 +259,7 @@ describe('signing as the profile without the root seed', () => {
     const current = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 1 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
 
     const identity = await createControllerIdentityWithKey({
@@ -274,7 +275,7 @@ describe('signing as the profile without the root seed', () => {
     const retired = deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
     })
     await expect(async () => {
       return await createControllerIdentityWithKey({

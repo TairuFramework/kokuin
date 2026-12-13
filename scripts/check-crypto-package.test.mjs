@@ -21,6 +21,8 @@ function fixture(t) {
     'rust-toolchain.toml',
     'crates/core/src/lib.rs',
     'scripts/build-crypto-native.mjs',
+    'scripts/runCargo.ts',
+    'scripts/repairVendoredCrates.ts',
     'scripts/crypto-artifacts.mjs',
   ])
     write(name)

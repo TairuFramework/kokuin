@@ -39,6 +39,7 @@ fn rejects_bad_descriptors_algorithms_and_output_lengths() {
     for (op, alg, input, len) in [
         (3, 0, invalid, 32),
         (2, 99, empty(), 0),
+        (1, 99, empty(), 0),
         (3, 0, empty(), 0),
         (99, 0, empty(), 32),
     ] {
@@ -63,4 +64,68 @@ fn malformed_signatures_are_false_rather_than_request_errors() {
     );
     assert_eq!(unsafe { *output.data }, 0);
     unsafe { kokuin_crypto_free(output) };
+}
+
+#[test]
+fn composite_round_trips_through_abi_two() {
+    assert_eq!(kokuin_crypto_ffi::kokuin_crypto_abi_version(), 2);
+    let seed = [7; 64];
+    let message = b"composite FFI";
+    let key = kokuin_crypto::composite::public_key(&seed);
+    let mut output = CryptoBuffer {
+        data: std::ptr::null_mut(),
+        len: 0,
+    };
+    assert_eq!(
+        unsafe {
+            kokuin_crypto_execute(1, 3, slice(&seed), slice(message), empty(), 0, &mut output)
+        },
+        0
+    );
+    let mut signature = unsafe { std::slice::from_raw_parts(output.data, output.len) }.to_vec();
+    unsafe { kokuin_crypto_free(output) };
+    let mut output;
+    for valid in [true, false] {
+        output = CryptoBuffer {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        if !valid {
+            signature[0] ^= 1;
+        }
+        assert_eq!(
+            unsafe {
+                kokuin_crypto_execute(
+                    2,
+                    3,
+                    slice(&key),
+                    slice(message),
+                    slice(&signature),
+                    0,
+                    &mut output,
+                )
+            },
+            0
+        );
+        assert_eq!(unsafe { *output.data }, u8::from(valid));
+        unsafe { kokuin_crypto_free(output) };
+    }
+    output = CryptoBuffer {
+        data: std::ptr::null_mut(),
+        len: 0,
+    };
+    assert_ne!(
+        unsafe {
+            kokuin_crypto_execute(
+                1,
+                3,
+                slice(&seed[..32]),
+                slice(message),
+                empty(),
+                0,
+                &mut output,
+            )
+        },
+        0
+    );
 }

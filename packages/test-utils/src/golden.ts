@@ -1,14 +1,32 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export type GoldenCase = { name: string; input: unknown; expected: unknown }
+
+export function writeGoldenJSON(path: string | URL, value: unknown): void {
+  const require = createRequire(new URL('../../../package.json', import.meta.url))
+  const biome = createRequire(require.resolve('@kigu/dev/biome.json')).resolve(
+    '@biomejs/biome/bin/biome',
+  )
+  const filename = typeof path === 'string' ? path : fileURLToPath(path)
+  const content = execFileSync(process.execPath, [biome, 'format', '--stdin-file-path', filename], {
+    cwd: fileURLToPath(new URL('../../../', import.meta.url)),
+    input: JSON.stringify(value, null, 2),
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  })
+  mkdirSync(dirname(filename), { recursive: true })
+  writeFileSync(filename, content)
+}
 
 export function checkGolden(path: string, cases: Array<GoldenCase>): void {
   assert.equal(new Set(cases.map(({ name }) => name)).size, cases.length, 'Duplicate case names')
   if (process.env.UPDATE_GOLDEN === '1') {
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, `${JSON.stringify({ version: 1, cases }, null, 2)}\n`)
+    writeGoldenJSON(path, { version: 1, cases })
     return
   }
   const golden = JSON.parse(readFileSync(path, 'utf8')) as {

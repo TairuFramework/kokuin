@@ -1,0 +1,253 @@
+[
+  {
+    "name": "icp.v",
+    "path": ["chain", 0, "event", "v"],
+    "type": "icp"
+  },
+  {
+    "name": "icp.g",
+    "path": ["chain", 0, "event", "g"],
+    "type": "icp"
+  },
+  {
+    "name": "icp.s",
+    "path": ["chain", 0, "event", "s"],
+    "type": "icp"
+  },
+  {
+    "name": "icp.kt",
+    "path": ["chain", 0, "event", "kt"],
+    "type": "icp"
+  },
+  {
+    "name": "icp.nt",
+    "path": ["chain", 0, "event", "nt"],
+    "type": "icp"
+  },
+  {
+    "name": "rot.v",
+    "path": ["chain", 1, "event", "v"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.g",
+    "path": ["chain", 1, "event", "g"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.s",
+    "path": ["chain", 1, "event", "s"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.kt",
+    "path": ["chain", 1, "event", "kt"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.nt",
+    "path": ["chain", 1, "event", "nt"],
+    "type": "rot"
+  },
+  {
+    "name": "add.v",
+    "path": ["events", 1, "event", "v"],
+    "type": "add"
+  },
+  {
+    "name": "add.g",
+    "path": ["events", 1, "event", "g"],
+    "type": "add"
+  },
+  {
+    "name": "add.lease",
+    "path": ["events", 1, "event", "lease"],
+    "type": "add"
+  },
+  {
+    "name": "ren.v",
+    "path": ["events", 1, "event", "v"],
+    "type": "ren"
+  },
+  {
+    "name": "ren.g",
+    "path": ["events", 1, "event", "g"],
+    "type": "ren"
+  },
+  {
+    "name": "ren.lease",
+    "path": ["events", 1, "event", "lease"],
+    "type": "ren"
+  },
+  {
+    "name": "rmv.v",
+    "path": ["events", 0, "event", "v"],
+    "type": "rmv"
+  },
+  {
+    "name": "rmv.g",
+    "path": ["events", 0, "event", "g"],
+    "type": "rmv"
+  },
+  {
+    "name": "rev.v",
+    "path": ["events", 0, "event", "v"],
+    "type": "rev"
+  },
+  {
+    "name": "rev.g",
+    "path": ["events", 0, "event", "g"],
+    "type": "rev"
+  },
+  {
+    "name": "nop.v",
+    "path": ["chain", 0, "event", "v"],
+    "type": "nop"
+  },
+  {
+    "name": "nop.g",
+    "path": ["chain", 0, "event", "g"],
+    "type": "nop"
+  },
+  {
+    "name": "nop.s",
+    "path": ["chain", 0, "event", "s"],
+    "type": "nop"
+  },
+  {
+    "name": "rot.m.lease",
+    "path": ["chain", 1, "event", "m", 0, "lease"],
+    "type": "rot"
+  },
+  {
+    "name": "rot.u.lease",
+    "path": ["chain", 1, "event", "u", 0, "lease"],
+    "type": "rot"
+  },
+  {
+    "name": "epoch.payload.array",
+    "path": ["events", 0, "event", "p"],
+    "type": "rev",
+    "value": [-0]
+  },
+  {
+    "name": "epoch.payload.object",
+    "path": ["events", 0, "event", "p"],
+    "type": "rev",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "epoch.payload.mixed",
+    "path": ["events", 0, "event", "p"],
+    "type": "rev",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "epoch.sigs.array",
+    "path": ["events", 0, "sigs"],
+    "type": "rev",
+    "value": [-0]
+  },
+  {
+    "name": "epoch.sigs.object",
+    "path": ["events", 0, "sigs"],
+    "type": "rev",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "epoch.sigs.mixed",
+    "path": ["events", 0, "sigs"],
+    "type": "rev",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "snapshot.member.array",
+    "path": ["chain", 1, "event", "m", 0, "key"],
+    "type": "rot",
+    "value": [-0]
+  },
+  {
+    "name": "snapshot.member.object",
+    "path": ["chain", 1, "event", "m", 0, "key"],
+    "type": "rot",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "snapshot.member.mixed",
+    "path": ["chain", 1, "event", "m", 0, "key"],
+    "type": "rot",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "snapshot.tombstone.array",
+    "path": ["chain", 1, "event", "u", 0, "lease"],
+    "type": "rot",
+    "value": [-0]
+  },
+  {
+    "name": "snapshot.tombstone.object",
+    "path": ["chain", 1, "event", "u", 0, "lease"],
+    "type": "rot",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "snapshot.tombstone.mixed",
+    "path": ["chain", 1, "event", "u", 0, "lease"],
+    "type": "rot",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "chain.payload.array",
+    "path": ["chain", 0, "event", "p"],
+    "type": "icp",
+    "value": [-0]
+  },
+  {
+    "name": "chain.payload.object",
+    "path": ["chain", 0, "event", "p"],
+    "type": "icp",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "chain.payload.mixed",
+    "path": ["chain", 0, "event", "p"],
+    "type": "icp",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "chain.sigs.array",
+    "path": ["chain", 0, "sigs"],
+    "type": "icp",
+    "value": [-0]
+  },
+  {
+    "name": "chain.sigs.object",
+    "path": ["chain", 0, "sigs"],
+    "type": "icp",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "chain.sigs.mixed",
+    "path": ["chain", 0, "sigs"],
+    "type": "icp",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  },
+  {
+    "name": "wrapper.recoveryKey.array",
+    "path": ["chain", 0, "recoveryKey"],
+    "type": "icp",
+    "value": [-0]
+  },
+  {
+    "name": "wrapper.recoveryKey.object",
+    "path": ["chain", 0, "recoveryKey"],
+    "type": "icp",
+    "value": { "nested": -0 }
+  },
+  {
+    "name": "wrapper.recoveryKey.mixed",
+    "path": ["chain", 0, "recoveryKey"],
+    "type": "icp",
+    "value": [{ "nested": [0, { "value": -0 }] }]
+  }
+]
