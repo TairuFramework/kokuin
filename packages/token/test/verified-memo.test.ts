@@ -12,6 +12,7 @@ import { verifyToken } from '../src/token.js'
 import {
   memoizeVerifier,
   VERIFIED_MEMO_MAX_MESSAGE_BYTES,
+  VERIFIED_MEMO_MAX_TOTAL_BYTES,
   VERIFIED_MEMO_SIZE,
   verifiedSignatureMemoSize,
 } from '../src/verified-memo.js'
@@ -381,18 +382,29 @@ test('a memo entry has a fixed size', () => {
   let allowed = true
   const underlying = () => allowed
   const verify = memoizeVerifier('ML-DSA-65-Ed25519', underlying)
+  const largeEntryCount =
+    Math.floor(VERIFIED_MEMO_MAX_TOTAL_BYTES / VERIFIED_MEMO_MAX_MESSAGE_BYTES) + 1
+  const entry = (index: number) => {
+    const message = new Uint8Array(index < largeEntryCount ? VERIFIED_MEMO_MAX_MESSAGE_BYTES : 4)
+    new DataView(message.buffer).setUint32(0, index + 1)
+    return { ...input, message }
+  }
   for (let index = 0; index < VERIFIED_MEMO_SIZE; index++) {
-    const entry = { ...input, message: new Uint8Array(VERIFIED_MEMO_MAX_MESSAGE_BYTES) }
-    new DataView(entry.message.buffer).setUint32(0, index)
-    expect(verify(entry)).toBe(true)
+    verify(entry(index))
   }
   expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
   allowed = false
-  for (let index = 0; index < VERIFIED_MEMO_SIZE; index++) {
-    const entry = { ...input, message: new Uint8Array(VERIFIED_MEMO_MAX_MESSAGE_BYTES) }
-    new DataView(entry.message.buffer).setUint32(0, index)
-    expect(verify(entry)).toBe(true)
+  for (const index of [0, VERIFIED_MEMO_SIZE / 2, VERIFIED_MEMO_SIZE - 1]) {
+    expect(verify(entry(index))).toBe(true)
   }
+  allowed = true
+  const atLimit = { ...input, message: new Uint8Array(VERIFIED_MEMO_MAX_MESSAGE_BYTES) }
+  expect(verify(atLimit)).toBe(true)
+  expect(verifiedSignatureMemoSize()).toBe(VERIFIED_MEMO_SIZE)
+  allowed = false
+  expect(verify(atLimit)).toBe(true)
+  expect(verify(entry(0))).toBe(true)
+  expect(verify(entry(1))).toBe(false)
   allowed = true
   expect(verify(input)).toBe(true)
   allowed = false
