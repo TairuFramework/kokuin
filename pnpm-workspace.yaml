@@ -56,6 +56,7 @@ catalog:
   '@opentelemetry/sdk-trace': ^3.1.2
   '@sozai/async': ^0.4.6
   '@sozai/bytes': ^0.1.0
+  '@sozai/cache': ^0.1.0
   '@sozai/codec': ^0.5.1
   '@sozai/hlc': ^0.1.2
   '@sozai/http-util': ^0.1.0
