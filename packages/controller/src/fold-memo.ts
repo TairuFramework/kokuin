@@ -1,4 +1,5 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
+import { LRUCache } from '@sozai/cache'
 
 import { digestOf } from './canonical.js'
 import type { EpochLimits } from './epoch.js'
@@ -24,7 +25,7 @@ type MemoEntry = {
   result: Extract<FoldResult, { ok: true }>
 }
 
-const memo = new Map<string, MemoEntry>()
+const memo = new LRUCache<string, MemoEntry>({ maxEntries: FOLD_MEMO_SIZE })
 const providerIDs = new WeakMap<CryptoProvider, number>()
 let nextProviderID = 0
 
@@ -87,8 +88,6 @@ export async function memoizedAuthoritativeLog({
     input.foldScope == null ? memoKey({ params: owned ?? input, loadedDigest, limits }) : undefined
   const known = key === undefined ? undefined : memo.get(key)
   if (key !== undefined && known !== undefined) {
-    memo.delete(key)
-    memo.set(key, known)
     const { seen } = input
     return { log: known.unchanged && seen !== undefined ? seen : known.log, result: known.result }
   }
@@ -112,10 +111,6 @@ export async function memoizedAuthoritativeLog({
     unchanged: settled.log === params.seen,
     result: settled.result,
   })
-  if (memo.size > FOLD_MEMO_SIZE) {
-    const oldest = memo.keys().next().value
-    if (oldest !== undefined) memo.delete(oldest)
-  }
   return settled
 }
 

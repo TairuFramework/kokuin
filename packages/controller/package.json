@@ -42,6 +42,7 @@
     "@noble/post-quantum": "catalog:",
     "@scure/base": "catalog:",
     "@sozai/bytes": "catalog:",
+    "@sozai/cache": "catalog:",
     "@sozai/json": "catalog:",
     "micro-key-producer": "catalog:"
   },

@@ -1,4 +1,5 @@
 import { concatBytes } from '@sozai/bytes'
+import { LRUCache } from '@sozai/cache'
 import { fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { b64uToJSON, canonicalStringify } from '@sozai/json'
 import { createValidator, type FromSchema, isType, type Schema } from '@sozai/schema'
@@ -66,16 +67,12 @@ type Peer4DecodeMemoEntry = {
   shortForm: string
 }
 
-const peer4DecodeMemo = new Map<string, Peer4DecodeMemoEntry>()
+const peer4DecodeMemo = new LRUCache<string, Peer4DecodeMemoEntry>({
+  maxEntries: PEER4_DECODE_MEMO_SIZE,
+})
 
 function rememberPeer4Decode(longForm: string, entry: Peer4DecodeMemoEntry): void {
-  peer4DecodeMemo.delete(longForm)
   peer4DecodeMemo.set(longForm, entry)
-  while (peer4DecodeMemo.size > PEER4_DECODE_MEMO_SIZE) {
-    const oldest = peer4DecodeMemo.keys().next().value
-    if (oldest === undefined) break
-    peer4DecodeMemo.delete(oldest)
-  }
 }
 
 export type DecodePeer4Options = {
@@ -143,8 +140,6 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
     if (known.docByteSize > maxSize) {
       throw new Error(`did:peer:4 doc too large: ${known.docByteSize} > ${maxSize}`)
     }
-    peer4DecodeMemo.delete(longForm)
-    peer4DecodeMemo.set(longForm, known)
     return { longForm, shortForm: known.shortForm, doc: JSON.parse(known.docJSON) as DIDDoc }
   }
 

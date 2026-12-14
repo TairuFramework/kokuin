@@ -1,5 +1,6 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { LRUCache } from '@sozai/cache'
 
 function strictPoint(bytes: Uint8Array): boolean {
   const point = ed25519.Point.fromBytes(bytes, false)
@@ -7,7 +8,7 @@ function strictPoint(bytes: Uint8Array): boolean {
 }
 
 const PUBLIC_KEY_CACHE_LIMIT = 256
-const publicKeyValidation = new Map<string, boolean>()
+const publicKeyValidation = new LRUCache<string, boolean>({ maxEntries: PUBLIC_KEY_CACHE_LIMIT })
 
 export function strictPublicKey(bytes: Uint8Array): boolean {
   const key = bytesToHex(bytes)
@@ -17,10 +18,6 @@ export function strictPublicKey(bytes: Uint8Array): boolean {
   try {
     valid = strictPoint(bytes)
   } catch {}
-  if (publicKeyValidation.size === PUBLIC_KEY_CACHE_LIMIT) {
-    const oldest = publicKeyValidation.keys().next().value
-    if (oldest !== undefined) publicKeyValidation.delete(oldest)
-  }
   publicKeyValidation.set(key, valid)
   return valid
 }

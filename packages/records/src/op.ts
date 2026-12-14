@@ -14,6 +14,7 @@ import {
   type YieldOptions,
 } from '@kokuin/token'
 import { equalBytes } from '@sozai/bytes'
+import { LRUCache } from '@sozai/cache'
 import { fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
 
 import {
@@ -68,7 +69,7 @@ export const RECORD_OP_MEMO_SIZE = 1024
 
 type OpMemoEntry = { iss: string; op: VerifiedRecordOp }
 
-const opMemo = new Map<string, OpMemoEntry>()
+const opMemo = new LRUCache<string, OpMemoEntry>({ maxEntries: RECORD_OP_MEMO_SIZE })
 
 function selfCertifying(iss: string, methods?: MethodRegistry): boolean {
   if (iss.startsWith('did:peer:4')) return true
@@ -236,8 +237,6 @@ export async function verifyRecordOp({
   const memoKey = JSON.stringify([providerID(providerSource(crypto)), opKind, opHash])
   const known = opMemo.get(memoKey)
   if (known !== undefined && selfCertifying(known.iss, capturedMethods)) {
-    opMemo.delete(memoKey)
-    opMemo.set(memoKey, known)
     return copyOp(known.op)
   }
   let verified: VerifiedToken<Record<string, unknown>>
@@ -268,10 +267,6 @@ export async function verifyRecordOp({
   const op = copyOp({ issuer: normalizeDID(iss), claim: decoded, opHash, contentDigest })
   if (selfCertifying(iss, capturedMethods)) {
     opMemo.set(memoKey, { iss, op: copyOp(op) })
-    if (opMemo.size > RECORD_OP_MEMO_SIZE) {
-      const oldest = opMemo.keys().next().value
-      if (oldest !== undefined) opMemo.delete(oldest)
-    }
   }
   return op
 }

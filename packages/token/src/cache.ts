@@ -1,3 +1,5 @@
+import { LRUCache } from '@sozai/cache'
+
 import { assertDocWithinMaxSize, type DIDDoc, encodePeer4, isPeer4 } from './peer4.js'
 
 export type DIDResolver = (did: string) => DIDDoc | undefined | Promise<DIDDoc | undefined>
@@ -23,20 +25,11 @@ export function createInMemoryDIDCache(options: CreateInMemoryDIDCacheOptions = 
   if (maxEntries < 1) {
     throw new Error('DIDCache: maxEntries must be at least 1')
   }
-  const docs = new Map<string, DIDDoc>()
-
-  function touch(shortForm: string, doc: DIDDoc): void {
-    docs.delete(shortForm)
-    docs.set(shortForm, doc)
-  }
+  const docs = new LRUCache<string, DIDDoc>({ maxEntries })
 
   return {
     get(shortForm) {
-      const doc = docs.get(shortForm)
-      if (doc != null) {
-        touch(shortForm, doc)
-      }
-      return doc
+      return docs.get(shortForm)
     },
     set({ shortForm, doc }) {
       if (!isPeer4(shortForm)) {
@@ -51,12 +44,7 @@ export function createInMemoryDIDCache(options: CreateInMemoryDIDCacheOptions = 
       if (expected !== shortForm) {
         return Promise.reject(new Error('DIDCache: short form/doc hash mismatch'))
       }
-      touch(shortForm, doc)
-      while (docs.size > maxEntries) {
-        const oldest = docs.keys().next().value
-        if (oldest == null) break
-        docs.delete(oldest)
-      }
+      docs.set(shortForm, doc)
       return Promise.resolve()
     },
   }
