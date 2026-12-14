@@ -167,7 +167,11 @@ describe('self-contained peer:4 capability grants', () => {
     const second = await createCapability(options)
 
     for (const grant of [first, second]) {
-      const verified = await verifyToken({ token: stringifyToken(grant), atTime: 150 })
+      const verified = await verifyToken({
+        payloadType: 'leaf-cap',
+        token: stringifyToken(grant),
+        atTime: 150,
+      })
 
       expect(verified.payload.iss).toBe(member.longForm)
       expect(verified.payload.mbr).toEqual(options.member)

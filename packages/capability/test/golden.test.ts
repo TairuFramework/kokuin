@@ -66,6 +66,8 @@ import {
   type RevocationBackend,
   type RevocationClaims,
 } from '../src/index.js'
+import type { CapabilitySigner } from '../src/signer.js'
+import { authorityIdentity } from './authority-fixture.js'
 import { deviceDocument } from './device-fixture.js'
 import { tokenObject } from './token-object.js'
 
@@ -240,7 +242,7 @@ function filled(byte: number): Uint8Array {
 }
 
 function key(byte: number): SigningIdentity {
-  return createSigningIdentity({ privateKey: filled(byte) })
+  return authorityIdentity({ privateKey: filled(byte) })
 }
 
 async function peer4(byte: number): Promise<MultiKeyIdentity> {
@@ -258,13 +260,11 @@ async function peer4(byte: number): Promise<MultiKeyIdentity> {
   })
 }
 
-async function jwt(
-  signer: Pick<SigningIdentity, 'id' | 'signToken'>,
-  payload: Fields,
-  header?: Fields,
-): Promise<string> {
+async function jwt(signer: CapabilitySigner, payload: Fields, header?: Fields): Promise<string> {
   const defined = Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== undefined))
-  return stringifyToken(await signer.signToken({ payload: defined, header }))
+  return stringifyToken(
+    await (signer.signAuthorityToken ?? signer.signToken)({ payload: defined, header }),
+  )
 }
 
 function payloadOf(token: string): Fields {
@@ -284,10 +284,7 @@ function logsOf(did: string, chain: Array<SignedEvent>, events: Array<Json> = []
   return { [did]: { chain, events } }
 }
 
-async function revocation(
-  signer: Pick<SigningIdentity, 'id' | 'signToken'>,
-  jti: string,
-): Promise<string> {
+async function revocation(signer: CapabilitySigner, jti: string): Promise<string> {
   return stringifyToken(await createRevocationRecord({ signer, jti, atTime: T }))
 }
 
@@ -954,7 +951,7 @@ async function denyCases(): Promise<Array<Case>> {
   ]
 }
 
-type Member = { signer: Pick<SigningIdentity, 'id' | 'signToken'>; key: string; did: string }
+type Member = { signer: CapabilitySigner; key: string; did: string }
 
 async function memberCases(): Promise<Array<Case>> {
   const seed = new Uint8Array(32).fill(72)
@@ -971,17 +968,8 @@ async function memberCases(): Promise<Array<Case>> {
     if (form === 'key') {
       return { signer: plain, key: encoded, did: plain.id }
     }
-    const long = peerDID(encoded)
-    return {
-      signer: createSigningIdentityForDID({
-        alg: 'EdDSA',
-        publicKey: ed25519.getPublicKey(privateKey),
-        id: long,
-        privateKey,
-      }),
-      key: encoded,
-      did: long,
-    }
+    const signer = authorityIdentity({ privateKey })
+    return { signer, key: encoded, did: signer.id }
   }
   const addOf = async (member: Member): Promise<SignedEvent<EpochEvent>> => {
     return await createAdd({
@@ -1149,7 +1137,7 @@ async function peer4Cases(): Promise<Array<Case>> {
     payload: Fields,
     embedLongForm: boolean,
   ): Promise<string> => {
-    return stringifyToken(await signer.signToken({ payload, embedLongForm }))
+    return stringifyToken(await signer.signAuthorityToken({ payload, embedLongForm }))
   }
   const grant = { act: 'foo', res: alice.id }
   const permission = { act: 'foo', res: alice.id }
@@ -2333,7 +2321,7 @@ async function unitPeer4Cases(): Promise<Array<Case>> {
   const name = (test: string) => `unit: delegation-peer4: Gate 2 — peer4 delegation matrix ${test}`
   const cases: Array<Case> = []
   const signed = async (signer: MultiKeyIdentity, payload: Fields, embedLongForm: boolean) => {
-    return stringifyToken(await signer.signToken({ payload, embedLongForm }))
+    return stringifyToken(await signer.signAuthorityToken({ payload, embedLongForm }))
   }
   {
     const [alice, bob] = [await peer4(150), await peer4(151)]
@@ -2453,17 +2441,8 @@ async function unitMemberCases(): Promise<Array<Case>> {
     if (form === 'key') {
       return { signer: plain, key: encoded, did: plain.id }
     }
-    const long = peerDID(encoded)
-    return {
-      signer: createSigningIdentityForDID({
-        alg: 'EdDSA',
-        publicKey: ed25519.getPublicKey(privateKey),
-        id: long,
-        privateKey,
-      }),
-      key: encoded,
-      did: long,
-    }
+    const signer = authorityIdentity({ privateKey })
+    return { signer, key: encoded, did: signer.id }
   }
   const addOf = async (member: Member): Promise<SignedEvent<EpochEvent>> => {
     return await createAdd({
@@ -2797,7 +2776,7 @@ async function unitOwnCases(): Promise<Array<Case>> {
       log: { chain: rotated, events: [] },
     })
     const holder = key(61)
-    const mint = async (signer: Pick<SigningIdentity, 'id' | 'signToken'>, jti?: string) => {
+    const mint = async (signer: CapabilitySigner, jti?: string) => {
       return await jwt(signer, {
         sub: did,
         aud: holder.id,
@@ -3011,11 +2990,7 @@ async function unitOwnCases(): Promise<Array<Case>> {
     )
 
     const holder = key(44)
-    const grantBy = async (
-      signer: Pick<SigningIdentity, 'id' | 'signToken'>,
-      res: string,
-      jti: string,
-    ) => {
+    const grantBy = async (signer: CapabilitySigner, res: string, jti: string) => {
       return await jwt(signer, { sub: did, aud: holder.id, act: 'read', res, exp: T + HOUR, jti })
     }
     const second = name('what denying a key does to the revocation records it had already signed')
@@ -3131,7 +3106,7 @@ async function unitRevocationCases(): Promise<Array<Case>> {
   const name = (test: string) => `unit: revocation: revocation ${test}`
   const cases: Array<Case> = []
   const capOf = async (
-    signer: Pick<SigningIdentity, 'id' | 'signToken'>,
+    signer: CapabilitySigner,
     jti: string,
     aud = 'did:key:bob',
   ): Promise<string> => {
@@ -3232,7 +3207,10 @@ async function unitRevocationCases(): Promise<Array<Case>> {
   }
   const shortFormRecord = async (signer: MultiKeyIdentity, jti: string): Promise<Revocation> => {
     const record = stringifyToken(
-      await signer.signToken({ payload: { jti, rev: true, iat: T }, embedLongForm: false }),
+      await signer.signAuthorityToken({
+        payload: { jti, rev: true, iat: T },
+        embedLongForm: false,
+      }),
     )
     return filed(record, jti, signer.id)
   }

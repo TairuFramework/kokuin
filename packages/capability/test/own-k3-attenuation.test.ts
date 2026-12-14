@@ -1,7 +1,8 @@
-import { randomIdentity, stringifyToken } from '@kokuin/token'
+import { stringifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { checkCapability, createCapability } from '../src/index.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 describe('attenuation at the last hop (independent reproduction)', () => {
   test('a narrowed sub-capability cannot wield the parent wildcard grant', async () => {

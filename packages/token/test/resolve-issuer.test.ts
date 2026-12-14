@@ -23,7 +23,7 @@ describe('resolveIssuer', () => {
     const priv = ed25519.utils.randomSecretKey()
     const pub = ed25519.getPublicKey(priv)
     const did = getDID({ codec: CODECS.EdDSA, publicKey: pub })
-    const [alg, key] = await resolveIssuer({ iss: did })
+    const [alg, key] = await resolveIssuer({ payloadType: 'mutation', iss: did })
     expect(alg).toBe('EdDSA')
     expect(key).toEqual(pub)
   })
@@ -46,7 +46,12 @@ describe('resolveIssuer', () => {
     const cache = createInMemoryDIDCache()
     await cache.set({ shortForm, doc })
     const resolver = (did: string) => cache.get(did)
-    const [alg, key] = await resolveIssuer({ iss: shortForm, header: { kid: '#key-0' }, resolver })
+    const [alg, key] = await resolveIssuer({
+      payloadType: 'mutation',
+      iss: shortForm,
+      header: { kid: '#key-0' },
+      resolver,
+    })
     expect(alg).toBe('EdDSA')
     expect(key).toEqual(pub)
   })
@@ -54,6 +59,7 @@ describe('resolveIssuer', () => {
   it('identifies a missing peer:4 short-form document', async () => {
     await expect(
       resolveIssuer({
+        payloadType: 'mutation',
         iss: 'did:peer:4zAAAAA',
         header: { kid: '#key-0' },
         resolver: () => undefined,
@@ -77,7 +83,12 @@ describe('resolveIssuer', () => {
       }),
     )
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
-    const [alg, key] = await resolveIssuer({ iss: shortForm, header: {}, resolver })
+    const [alg, key] = await resolveIssuer({
+      payloadType: 'mutation',
+      iss: shortForm,
+      header: {},
+      resolver,
+    })
     expect(alg).toBe('EdDSA')
     expect(key).toEqual(pub)
   })
@@ -99,7 +110,12 @@ describe('resolveIssuer', () => {
     )
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     await expect(
-      resolveIssuer({ iss: shortForm, header: { kid: '#missing' }, resolver }),
+      resolveIssuer({
+        payloadType: 'mutation',
+        iss: shortForm,
+        header: { kid: '#missing' },
+        resolver,
+      }),
     ).rejects.toThrow(/KidNotFound/)
   })
 
@@ -107,9 +123,19 @@ describe('resolveIssuer', () => {
     const { shortForm, doc } = encodePeer4(deviceDocument())
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     await expect(
-      resolveIssuer({ iss: shortForm, header: { kid: '#key-2' }, resolver }),
+      resolveIssuer({
+        payloadType: 'mutation',
+        iss: shortForm,
+        header: { kid: '#key-2' },
+        resolver,
+      }),
     ).rejects.toThrow(/not an authentication method/)
-    const [alg] = await resolveIssuer({ iss: shortForm, header: { kid: '#key-0' }, resolver })
+    const [alg] = await resolveIssuer({
+      payloadType: 'mutation',
+      iss: shortForm,
+      header: { kid: '#key-0' },
+      resolver,
+    })
     expect(alg).toBe('EdDSA')
   })
 
@@ -133,7 +159,12 @@ describe('resolveIssuer', () => {
       resolverCalled = true
       return undefined
     }
-    const [alg, key] = await resolveIssuer({ iss: longForm, header: { kid: '#key-0' }, resolver })
+    const [alg, key] = await resolveIssuer({
+      payloadType: 'mutation',
+      iss: longForm,
+      header: { kid: '#key-0' },
+      resolver,
+    })
     expect(resolverCalled).toBe(false)
     expect(alg).toBe('EdDSA')
     expect(key).toEqual(pub)
@@ -154,7 +185,11 @@ describe('resolveIssuer', () => {
         authentication: ['#key-0'],
       }),
     )
-    const [alg, key] = await resolveIssuer({ iss: longForm, header: { kid: '#key-0' } })
+    const [alg, key] = await resolveIssuer({
+      payloadType: 'mutation',
+      iss: longForm,
+      header: { kid: '#key-0' },
+    })
     expect(alg).toBe('EdDSA')
     expect(key).toEqual(pub)
   })
@@ -176,7 +211,11 @@ describe('resolveIssuerWithDoc', () => {
         authentication: ['#key-0'],
       }),
     )
-    const result = await resolveIssuerWithDoc({ iss: longForm, header: { kid: '#key-0' } })
+    const result = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
+      iss: longForm,
+      header: { kid: '#key-0' },
+    })
     expect(result.alg).toBe('EdDSA')
     expect(result.publicKey).toEqual(pub)
     expect(result.peer4Doc).toEqual({ shortForm, doc })
@@ -199,6 +238,7 @@ describe('resolveIssuerWithDoc', () => {
     )
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     const result = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: shortForm,
       header: { kid: '#key-0' },
       resolver,
@@ -223,12 +263,18 @@ describe('resolveIssuerWithDoc', () => {
       })
     }
     await expect(
-      resolveIssuerWithDoc({ iss: fakeShortForm, header: { kid: '#key-0' }, resolver }),
+      resolveIssuerWithDoc({
+        payloadType: 'mutation',
+        iss: fakeShortForm,
+        header: { kid: '#key-0' },
+        resolver,
+      }),
     ).rejects.toThrow(/hash mismatch/i)
   })
 
   it('classifies a resolver that throws exactly like one that returns nothing', async () => {
     const thrown = await resolveIssuer({
+      payloadType: 'mutation',
       iss: 'did:peer:4zAAAAA',
       header: { kid: '#key-0' },
       resolver: () => {
@@ -239,6 +285,7 @@ describe('resolveIssuerWithDoc', () => {
     expect((thrown as UnresolvableIssuerError).cause).toBeInstanceOf(Error)
 
     const empty = await resolveIssuer({
+      payloadType: 'mutation',
       iss: 'did:peer:4zAAAAA',
       header: { kid: '#key-0' },
       resolver: () => undefined,
@@ -263,6 +310,7 @@ describe('resolveIssuerWithDoc', () => {
       })
     }
     const thrown = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: 'did:peer:4zAAAAAAAAAAAAAAAAAAAAAA',
       header: { kid: '#key-0' },
       resolver,
@@ -300,6 +348,7 @@ describe('resolveIssuerWithDoc', () => {
       }
     }
     const thrown = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: shortForm,
       header: { kid: '#key-0' },
       resolver,
@@ -311,6 +360,7 @@ describe('resolveIssuerWithDoc', () => {
   it('types a resolver doc that fails the document schema as unresolvable', async () => {
     const resolver = () => ({ verificationMethod: [] }) as unknown as DIDDoc
     const thrown = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: 'did:peer:4zAAAAAAAAAAAAAAAAAAAAAA',
       header: { kid: '#key-0' },
       resolver,
@@ -328,6 +378,7 @@ describe('resolveIssuerWithDoc', () => {
       })
     }
     const thrown = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: 'did:peer:4zAAAAAAAAAAAAAAAAAAAAAA',
       header: { kid: '#key-0' },
       resolver,
@@ -351,6 +402,7 @@ describe('resolveIssuerWithDoc', () => {
     ]
 
     const keyNotFound = await resolveIssuer({
+      payloadType: 'mutation',
       iss: did,
       header: { kid: '#nope' },
       resolver: undefined,
@@ -361,6 +413,7 @@ describe('resolveIssuerWithDoc', () => {
     expect((keyNotFound as Error).message).toBe('no such key: #nope')
 
     const unresolvable = await resolveIssuer({
+      payloadType: 'mutation',
       iss: did,
       header: {},
       resolver: undefined,
@@ -378,9 +431,10 @@ describe('resolveIssuerWithDoc', () => {
   })
 
   it('brands the error so a duplicated copy of this package still matches', async () => {
-    const thrown = await resolveIssuer({ iss: 'did:example:nobody' }).catch(
-      (error: unknown) => error,
-    )
+    const thrown = await resolveIssuer({
+      payloadType: 'mutation',
+      iss: 'did:example:nobody',
+    }).catch((error: unknown) => error)
     expect(isUnresolvableIssuerError(thrown)).toBe(true)
     expect((thrown as UnresolvableIssuerError).brand).toBe(UnresolvableIssuerError.brand)
     expect(isUnresolvableIssuerError(new Error('Invalid signature'))).toBe(false)

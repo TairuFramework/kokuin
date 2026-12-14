@@ -1,7 +1,8 @@
-import { randomIdentity, stringifyToken, verifyToken } from '@kokuin/token'
+import { stringifyToken, verifyToken } from '@kokuin/token'
 import { expect, test } from 'vitest'
 
 import { createCapability } from '../src/index.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 const atTime = 1_700_000_000
 
@@ -38,6 +39,10 @@ test('subdelegation uses atTime for parent checks and defaults to ambient time',
   }
   await expect(createCapability(params)).rejects.toThrow('Token expired')
   const child = await createCapability({ ...params, atTime })
-  const verified = await verifyToken({ token: stringifyToken(child), atTime })
+  const verified = await verifyToken({
+    payloadType: 'leaf-cap',
+    token: stringifyToken(child),
+    atTime,
+  })
   expect(verified.payload).toMatchObject(params.payload)
 })

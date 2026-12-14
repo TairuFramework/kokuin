@@ -21,7 +21,7 @@ test('create a signed token and verify it', async () => {
   const token = await identity.signToken({ payload: { test: true } })
   expect(isSignedToken(token)).toBe(true)
   expect(token.payload.iss).toBe(identity.id)
-  const verified = await verifyToken({ token })
+  const verified = await verifyToken({ payloadType: 'mutation', token })
   expect(isVerifiedToken(verified)).toBe(true)
   const publicKey = ed25519.getPublicKey(identity.privateKey)
   expect(equals((verified as VerifiedToken<{ test: true }>).verifiedPublicKey, publicKey)).toBe(
@@ -30,12 +30,22 @@ test('create a signed token and verify it', async () => {
 })
 
 test('verifyToken rejects malformed JWT strings', async () => {
-  await expect(verifyToken({ token: 'header.payload' })).rejects.toThrow('Invalid token format')
-  await expect(verifyToken({ token: 'header' })).rejects.toThrow('Invalid token format')
-  await expect(verifyToken({ token: '' })).rejects.toThrow('Invalid token format')
+  await expect(verifyToken({ payloadType: 'mutation', token: 'header.payload' })).rejects.toThrow(
+    'Invalid token format',
+  )
+  await expect(verifyToken({ payloadType: 'mutation', token: 'header' })).rejects.toThrow(
+    'Invalid token format',
+  )
+  await expect(verifyToken({ payloadType: 'mutation', token: '' })).rejects.toThrow(
+    'Invalid token format',
+  )
 
-  await expect(verifyToken({ token: 'a.b.c.d' })).rejects.toThrow('Invalid token format')
-  await expect(verifyToken({ token: 'a.b.c.d.e' })).rejects.toThrow('Invalid token format')
+  await expect(verifyToken({ payloadType: 'mutation', token: 'a.b.c.d' })).rejects.toThrow(
+    'Invalid token format',
+  )
+  await expect(verifyToken({ payloadType: 'mutation', token: 'a.b.c.d.e' })).rejects.toThrow(
+    'Invalid token format',
+  )
 })
 
 test('create an unsigned token, sign and stringify it', async () => {
@@ -45,7 +55,7 @@ test('create an unsigned token, sign and stringify it', async () => {
   const signed = await signToken({ signer: identity, token: unsigned })
   expect(isSignedToken(signed)).toBe(true)
   const stringified = stringifyToken(signed)
-  const verified = await verifyToken({ token: stringified })
+  const verified = await verifyToken({ payloadType: 'mutation', token: stringified })
   expect(isVerifiedToken(verified)).toBe(true)
 })
 
@@ -61,7 +71,9 @@ describe('verifyToken with time validation', () => {
       },
     })
 
-    await expect(verifyToken({ token, atTime: fixedTime })).rejects.toThrow('Token expired')
+    await expect(
+      verifyToken({ payloadType: 'mutation', token, atTime: fixedTime }),
+    ).rejects.toThrow('Token expired')
   })
 
   test('rejects token not yet valid (nbf in future)', async () => {
@@ -73,7 +85,9 @@ describe('verifyToken with time validation', () => {
       },
     })
 
-    await expect(verifyToken({ token, atTime: fixedTime })).rejects.toThrow('Token not yet valid')
+    await expect(
+      verifyToken({ payloadType: 'mutation', token, atTime: fixedTime }),
+    ).rejects.toThrow('Token not yet valid')
   })
 
   test('accepts token within valid time window', async () => {
@@ -86,7 +100,7 @@ describe('verifyToken with time validation', () => {
       },
     })
 
-    const result = await verifyToken({ token, atTime: fixedTime })
+    const result = await verifyToken({ payloadType: 'mutation', token, atTime: fixedTime })
     expect(result.payload.test).toBe(true)
   })
 
@@ -94,7 +108,7 @@ describe('verifyToken with time validation', () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { test: true } })
 
-    const result = await verifyToken({ token, atTime: fixedTime })
+    const result = await verifyToken({ payloadType: 'mutation', token, atTime: fixedTime })
     expect(result.payload.test).toBe(true)
   })
 
@@ -107,9 +121,16 @@ describe('verifyToken with time validation', () => {
       },
     })
 
-    await expect(verifyToken({ token, atTime: fixedTime })).rejects.toThrow('Token expired')
+    await expect(
+      verifyToken({ payloadType: 'mutation', token, atTime: fixedTime }),
+    ).rejects.toThrow('Token expired')
 
-    const result = await verifyToken({ token, atTime: fixedTime, clockTolerance: 10 })
+    const result = await verifyToken({
+      payloadType: 'mutation',
+      token,
+      atTime: fixedTime,
+      clockTolerance: 10,
+    })
     expect(result.payload.test).toBe(true)
   })
 
@@ -123,9 +144,9 @@ describe('verifyToken with time validation', () => {
     })
     const tokenString = stringifyToken(token)
 
-    await expect(verifyToken({ token: tokenString, atTime: fixedTime })).rejects.toThrow(
-      'Token expired',
-    )
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: tokenString, atTime: fixedTime }),
+    ).rejects.toThrow('Token expired')
   })
 })
 
@@ -135,9 +156,9 @@ test('verifyToken uses generic error for invalid header type', async () => {
   const str = stringifyToken(token)
   const [, payload, sig] = str.split('.')
   const badHeader = b64uFromJSON({ typ: 'NOT_JWT', alg: 'EdDSA' })
-  await expect(verifyToken({ token: `${badHeader}.${payload}.${sig}` })).rejects.toThrow(
-    'Invalid token header type',
-  )
+  await expect(
+    verifyToken({ payloadType: 'mutation', token: `${badHeader}.${payload}.${sig}` }),
+  ).rejects.toThrow('Invalid token header type')
 })
 
 test('verifyToken uses generic error for unsupported algorithm', async () => {
@@ -146,9 +167,9 @@ test('verifyToken uses generic error for unsupported algorithm', async () => {
   const str = stringifyToken(token)
   const [, payload, sig] = str.split('.')
   const badHeader = b64uFromJSON({ typ: 'JWT', alg: 'RS256' })
-  await expect(verifyToken({ token: `${badHeader}.${payload}.${sig}` })).rejects.toThrow(
-    'Unsupported signature algorithm',
-  )
+  await expect(
+    verifyToken({ payloadType: 'mutation', token: `${badHeader}.${payload}.${sig}` }),
+  ).rejects.toThrow('Unsupported signature algorithm')
 })
 
 describe('object token signature/payload binding', () => {
@@ -162,14 +183,16 @@ describe('object token signature/payload binding', () => {
       signature: original.signature,
       data: original.data,
     }
-    await expect(verifyToken({ token: forged })).rejects.toThrow('data does not match')
+    await expect(verifyToken({ payloadType: 'mutation', token: forged })).rejects.toThrow(
+      'data does not match',
+    )
   })
 
   test('verifies object tokens after JSON round-trip', async () => {
     const identity = randomIdentity()
     const signed = await identity.signToken({ payload: { test: 1, nested: { b: 2, a: 1 } } })
     const wire = JSON.parse(JSON.stringify(signed))
-    const verified = await verifyToken({ token: wire })
+    const verified = await verifyToken({ payloadType: 'mutation', token: wire })
     expect(isVerifiedToken(verified)).toBe(true)
   })
 
@@ -177,7 +200,10 @@ describe('object token signature/payload binding', () => {
     const identity = randomIdentity()
     const signed = await identity.signToken({ payload: { test: true } })
     const { data: _data, ...withoutData } = signed
-    const verified = await verifyToken({ token: withoutData as SignedToken<{ test: boolean }> })
+    const verified = await verifyToken({
+      payloadType: 'mutation',
+      token: withoutData as SignedToken<{ test: boolean }>,
+    })
     expect(isVerifiedToken(verified)).toBe(true)
   })
 
@@ -188,7 +214,7 @@ describe('object token signature/payload binding', () => {
     const data = `${b64uFromJSON(header, false)}.${b64uFromJSON(payload, false)}`
     const signature = toB64U(ed25519.sign(fromUTF(data), identity.privateKey))
     const token = { header, payload, signature, data }
-    const verified = await verifyToken({ token: token as string | Token })
+    const verified = await verifyToken({ payloadType: 'mutation', token: token as string | Token })
     expect(isVerifiedToken(verified)).toBe(true)
   })
 
@@ -196,9 +222,9 @@ describe('object token signature/payload binding', () => {
     const identity = randomIdentity()
     const signed = await identity.signToken({ payload: { test: true } })
     const forged = { ...signed, data: { malicious: true } }
-    await expect(verifyToken({ token: forged as unknown as string | Token })).rejects.toThrow(
-      'data does not match',
-    )
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: forged as unknown as string | Token }),
+    ).rejects.toThrow('data does not match')
   })
 })
 
@@ -206,7 +232,7 @@ describe('verified token branding', () => {
   test('isVerifiedToken rejects deserialized tokens carrying verifiedPublicKey', async () => {
     const identity = randomIdentity()
     const signed = await identity.signToken({ payload: { test: true } })
-    const verified = await verifyToken({ token: signed })
+    const verified = await verifyToken({ payloadType: 'mutation', token: signed })
     expect(isVerifiedToken(verified)).toBe(true)
     const wire = JSON.parse(JSON.stringify(verified))
     expect(isVerifiedToken(wire)).toBe(false)
@@ -222,16 +248,17 @@ describe('verified token branding', () => {
       data: signed.data,
       verifiedPublicKey: new Uint8Array(32),
     }
-    await expect(verifyToken({ token: forged })).rejects.toThrow()
+    await expect(verifyToken({ payloadType: 'mutation', token: forged })).rejects.toThrow()
   })
 
   test('deserialized token with verifiedPublicKey still verifies when genuine', async () => {
     const identity = randomIdentity()
     const verified = await verifyToken({
+      payloadType: 'mutation',
       token: await identity.signToken({ payload: { test: true } }),
     })
     const wire = JSON.parse(JSON.stringify(verified))
-    const reverified = await verifyToken({ token: wire })
+    const reverified = await verifyToken({ payloadType: 'mutation', token: wire })
     expect(isVerifiedToken(reverified)).toBe(true)
   })
 })
@@ -265,7 +292,7 @@ describe('verifyToken with cache', () => {
     const data = `${b64uJSON(header)}.${b64uJSON(payload)}`
     const signature = tb64u(ed.sign(fUTF(data), key.privateKey))
     const token = { header, payload, signature, data }
-    await verifyToken({ token, cache })
+    await verifyToken({ payloadType: 'mutation', token, cache })
     const { shortForm } = encodePeer4(identity.doc)
     expect(await cache.get(shortForm)).toEqual(identity.doc)
   })
@@ -301,7 +328,9 @@ describe('verifyToken with cache', () => {
     const tamperedBytes = new Uint8Array(64)
     tamperedBytes[0] = 1
     const bad = { header, payload, signature: tb64u(tamperedBytes), data }
-    await expect(verifyToken({ token: bad, cache })).rejects.toThrow(/Invalid signature/)
+    await expect(verifyToken({ payloadType: 'mutation', token: bad, cache })).rejects.toThrow(
+      /Invalid signature/,
+    )
     const { shortForm } = encodePeer4(identity.doc)
     expect(await cache.get(shortForm)).toBeUndefined()
   })
@@ -325,7 +354,7 @@ describe('verifyToken with cache', () => {
     const { shortForm } = encodePeer4(identity.doc)
     await cache.set({ shortForm, doc: identity.doc })
     const token = await identity.signToken({ payload: { sub: identity.id, aud: 'someone' } })
-    await expect(verifyToken({ token, cache })).resolves.toBeDefined()
+    await expect(verifyToken({ payloadType: 'mutation', token, cache })).resolves.toBeDefined()
   })
 
   it('falls through to resolver on cache miss', async () => {
@@ -354,13 +383,13 @@ describe('verifyToken with cache', () => {
       payload: { sub: identity.id, aud: 'someone' },
       embedLongForm: false,
     })
-    await verifyToken({ token, cache, resolver })
+    await verifyToken({ payloadType: 'mutation', token, cache, resolver })
     expect(resolverHits).toBe(1)
     const token2 = await identity.signToken({
       payload: { sub: identity.id, aud: 'someone-else' },
       embedLongForm: false,
     })
-    await verifyToken({ token: token2, cache, resolver })
+    await verifyToken({ payloadType: 'mutation', token: token2, cache, resolver })
     expect(resolverHits).toBe(1)
   })
 })
@@ -391,14 +420,16 @@ describe('verifyToken rejects alg:none by default', () => {
   }
 
   it('rejects an alg:none token string', async () => {
-    await expect(verifyToken({ token: unsignedString({ test: true }) })).rejects.toThrow(
-      /unsigned tokens rejected/,
-    )
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: unsignedString({ test: true }) }),
+    ).rejects.toThrow(/unsigned tokens rejected/)
   })
 
   it('rejects an unsigned token object', async () => {
     const unsigned = createUnsignedToken({ payload: { test: true } })
-    await expect(verifyToken({ token: unsigned })).rejects.toThrow(/unsigned tokens rejected/)
+    await expect(verifyToken({ payloadType: 'mutation', token: unsigned })).rejects.toThrow(
+      /unsigned tokens rejected/,
+    )
   })
 
   it('rejects an unsigned object carrying a forged signature and verifiedPublicKey', async () => {
@@ -408,13 +439,14 @@ describe('verifyToken rejects alg:none by default', () => {
       signature: 'Zm9yZ2Vk',
       verifiedPublicKey: new Uint8Array(32),
     }
-    await expect(verifyToken({ token: forged as never })).rejects.toThrow(
+    await expect(verifyToken({ payloadType: 'mutation', token: forged as never })).rejects.toThrow(
       /unsigned tokens rejected/,
     )
   })
 
   it('accepts an alg:none token string with allowUnsigned', async () => {
     const token = await verifyToken({
+      payloadType: 'mutation',
       token: unsignedString({ test: true }),
       allowUnsigned: true,
     })
@@ -424,35 +456,40 @@ describe('verifyToken rejects alg:none by default', () => {
 
   it('accepts an unsigned token object with allowUnsigned', async () => {
     const unsigned = createUnsignedToken({ payload: { test: true } })
-    const token = await verifyToken({ token: unsigned, allowUnsigned: true })
+    const token = await verifyToken({
+      payloadType: 'mutation',
+      token: unsigned,
+      allowUnsigned: true,
+    })
     expect(token).toBe(unsigned)
   })
 
   it('rejects a malformed unsigned header even with allowUnsigned', async () => {
     const bad = unsignedString({ test: true }, { typ: 'NOTJWT', alg: 'none' })
-    await expect(verifyToken({ token: bad, allowUnsigned: true })).rejects.toThrow(
-      'Invalid token header type',
-    )
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: bad, allowUnsigned: true }),
+    ).rejects.toThrow('Invalid token header type')
   })
 
   it('rejects an expired unsigned token with allowUnsigned', async () => {
     const token = unsignedString({ test: true, exp: fixedTime - 100 })
-    await expect(verifyToken({ token, allowUnsigned: true, atTime: fixedTime })).rejects.toThrow(
-      'Token expired',
-    )
+    await expect(
+      verifyToken({ payloadType: 'mutation', token, allowUnsigned: true, atTime: fixedTime }),
+    ).rejects.toThrow('Token expired')
   })
 
   it('rejects a not-yet-valid unsigned token with allowUnsigned', async () => {
     const token = unsignedString({ test: true, nbf: fixedTime + 100 })
-    await expect(verifyToken({ token, allowUnsigned: true, atTime: fixedTime })).rejects.toThrow(
-      'Token not yet valid',
-    )
+    await expect(
+      verifyToken({ payloadType: 'mutation', token, allowUnsigned: true, atTime: fixedTime }),
+    ).rejects.toThrow('Token not yet valid')
   })
 
   it('honours clockTolerance for an expired unsigned token', async () => {
     const token = unsignedString({ test: true, exp: fixedTime - 100 })
     await expect(
       verifyToken({
+        payloadType: 'mutation',
         token,
         allowUnsigned: true,
         atTime: fixedTime,
@@ -464,14 +501,19 @@ describe('verifyToken rejects alg:none by default', () => {
   it('rejects an unsigned token when an audience is expected, even with allowUnsigned', async () => {
     const token = unsignedString({ test: true, aud: 'did:key:service-a' })
     await expect(
-      verifyToken({ token, allowUnsigned: true, audience: 'did:key:service-a' }),
+      verifyToken({
+        payloadType: 'mutation',
+        token,
+        allowUnsigned: true,
+        audience: 'did:key:service-a',
+      }),
     ).rejects.toThrow(/requires a signed token/)
   })
 
   it('still verifies a signed token with no options', async () => {
     const identity = randomIdentity()
     const signed = await identity.signToken({ payload: { test: true } })
-    const verified = await verifyToken({ token: stringifyToken(signed) })
+    const verified = await verifyToken({ payloadType: 'mutation', token: stringifyToken(signed) })
     expect(isVerifiedToken(verified)).toBe(true)
   })
 })
@@ -480,10 +522,10 @@ describe('verified-token re-submission', () => {
   it('rejects a verified token whose payload was mutated in place', async () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { sub: 'alice', role: 'user' } })
-    const verified = await verifyToken({ token })
+    const verified = await verifyToken({ payloadType: 'mutation', token })
     expect(isVerifiedToken(verified)).toBe(true)
     ;(verified.payload as Record<string, unknown>).role = 'admin'
-    await expect(verifyToken({ token: verified })).rejects.toThrow(
+    await expect(verifyToken({ payloadType: 'mutation', token: verified })).rejects.toThrow(
       'Invalid token: data does not match header and payload',
     )
   })
@@ -491,7 +533,7 @@ describe('verified-token re-submission', () => {
   it('rejects a verified token whose payload was mutated and whose data was recomputed', async () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { sub: 'alice', role: 'user' } })
-    const verified = await verifyToken({ token })
+    const verified = await verifyToken({ payloadType: 'mutation', token })
     const mutable = verified as unknown as {
       header: Record<string, unknown>
       payload: Record<string, unknown>
@@ -499,7 +541,7 @@ describe('verified-token re-submission', () => {
     }
     mutable.payload.role = 'admin'
     mutable.data = `${b64uFromJSON(mutable.header)}.${b64uFromJSON(mutable.payload)}`
-    await expect(verifyToken({ token: verified })).rejects.toThrow(
+    await expect(verifyToken({ payloadType: 'mutation', token: verified })).rejects.toThrow(
       'Invalid token: data does not match header and payload',
     )
   })
@@ -507,10 +549,10 @@ describe('verified-token re-submission', () => {
   it('rejects a verified token whose data was removed', async () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { sub: 'alice' } })
-    const verified = await verifyToken({ token })
+    const verified = await verifyToken({ payloadType: 'mutation', token })
     ;(verified as unknown as { data: string | undefined }).data = undefined
     ;(verified.payload as Record<string, unknown>).role = 'admin'
-    await expect(verifyToken({ token: verified })).rejects.toThrow(
+    await expect(verifyToken({ payloadType: 'mutation', token: verified })).rejects.toThrow(
       'Invalid token: data does not match header and payload',
     )
   })
@@ -518,7 +560,7 @@ describe('verified-token re-submission', () => {
   it('still accepts an untouched verified token and returns the same object', async () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { sub: 'alice' } })
-    const verified = await verifyToken({ token })
-    await expect(verifyToken({ token: verified })).resolves.toBe(verified)
+    const verified = await verifyToken({ payloadType: 'mutation', token })
+    await expect(verifyToken({ payloadType: 'mutation', token: verified })).resolves.toBe(verified)
   })
 })

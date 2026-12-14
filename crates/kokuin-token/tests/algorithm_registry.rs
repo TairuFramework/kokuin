@@ -56,6 +56,7 @@ fn verifies_a_token_from_an_algorithm_in_the_test_table() {
     let table = table();
     let verified = verify_token(
         &token,
+        kokuin_token::PayloadType::Mutation,
         &VerifyOptions {
             algorithms: Some(&table),
             methods: &[&signer],
@@ -73,9 +74,13 @@ fn refuses_the_test_algorithm_under_the_shipped_table() {
     let signed = sign_token(&signer, Map::new(), Map::new()).unwrap();
     let token = stringify_token(&signed).unwrap();
     assert_eq!(
-        verify_token(&token, &VerifyOptions::default())
-            .unwrap_err()
-            .to_string(),
+        verify_token(
+            &token,
+            kokuin_token::PayloadType::Mutation,
+            &VerifyOptions::default()
+        )
+        .unwrap_err()
+        .to_string(),
         "Unsupported signature algorithm"
     );
 }
@@ -114,15 +119,25 @@ fn caps_encoded_keys_at_the_table_maximum() {
         ..ResolveIssuerParams::default()
     };
     assert_eq!(
-        resolve_issuer(&forms.long_form, &header, &params)
-            .unwrap_err()
-            .to_string(),
+        resolve_issuer(
+            &forms.long_form,
+            kokuin_token::PayloadType::Mutation,
+            &header,
+            &params
+        )
+        .unwrap_err()
+        .to_string(),
         "unknown-codec"
     );
     assert_eq!(
-        resolve_issuer(&forms.long_form, &header, &ResolveIssuerParams::default())
-            .unwrap_err()
-            .to_string(),
+        resolve_issuer(
+            &forms.long_form,
+            kokuin_token::PayloadType::Mutation,
+            &header,
+            &ResolveIssuerParams::default()
+        )
+        .unwrap_err()
+        .to_string(),
         "unknown-codec"
     );
 }
@@ -171,6 +186,7 @@ fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
         let methods: &[&dyn kokuin_token::DIDMethodResolver] = &[&resolver];
         let error = verify_token(
             &token,
+            kokuin_token::PayloadType::Mutation,
             &VerifyOptions {
                 methods,
                 ..Default::default()
@@ -213,6 +229,7 @@ fn refuses_a_did_peer4_that_carries_a_composite_key() {
         assert_eq!(
             resolve_issuer(
                 &forms.long_form,
+                kokuin_token::PayloadType::Mutation,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams {
                     algorithms,
@@ -329,6 +346,7 @@ fn enforces_each_codec_cap_in_a_mixed_registry() {
     assert_eq!(
         resolve_issuer(
             &forms.long_form,
+            kokuin_token::PayloadType::Mutation,
             &ResolveIssuerHeader::default(),
             &ResolveIssuerParams {
                 algorithms: Some(&algorithms),
@@ -362,6 +380,7 @@ fn rejects_composite_did_key_in_every_verification_entry_point() {
                 "signed" => stringify_token(&signed).unwrap(),
                 "verified" => {
                     let verified = kokuin_token::VerifiedToken {
+                        verified_for: kokuin_token::PayloadType::Mutation,
                         data: signed.data.clone(),
                         header: signed.header.clone(),
                         payload: signed.payload.clone(),
@@ -381,6 +400,7 @@ fn rejects_composite_did_key_in_every_verification_entry_point() {
             assert_eq!(
                 verify_token(
                     &token,
+                    kokuin_token::PayloadType::Mutation,
                     &VerifyOptions {
                         algorithms: Some(table),
                         ..Default::default()
@@ -395,6 +415,7 @@ fn rejects_composite_did_key_in_every_verification_entry_point() {
         assert!(
             resolve_issuer(
                 iss,
+                kokuin_token::PayloadType::Mutation,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams {
                     algorithms: Some(table),
@@ -431,6 +452,7 @@ fn keeps_full_table_support_for_valid_peer_documents() {
         assert_eq!(
             resolve_issuer(
                 &did,
+                kokuin_token::PayloadType::Mutation,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams {
                     algorithms: Some(table),

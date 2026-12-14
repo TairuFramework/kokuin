@@ -29,7 +29,7 @@ afterAll(async () => {
 test('token sign + verify emit kokuin-prefixed spans with auth attrs', async () => {
   const identity = randomIdentity()
   const signed = await identity.signToken({ payload: { aud: 'someone' } })
-  await verifyToken({ token: signed })
+  await verifyToken({ payloadType: 'mutation', token: signed })
 
   await provider.forceFlush()
   const spans = exporter.getFinishedSpans()
@@ -57,6 +57,7 @@ test('verification spans include auth attributes for registry-only algorithms', 
   const data = `${b64uFromJSON({ typ: 'JWT', alg: 'X-TEST-BLAKE3' })}.${b64uFromJSON({ iss })}`
   const token = `${data}.${toB64U(testBlake3Sign({ seed, message: fromUTF(data) }))}`
   await verifyToken({
+    payloadType: 'mutation',
     token,
     algorithms,
     methods: [

@@ -43,7 +43,7 @@ export default function App() {
       <Button
         title="Verify token"
         onPress={() => {
-          verifyToken({ token: signedToken }).then(setVerifiedToken)
+          verifyToken({ payloadType: 'mutation', token: signedToken }).then(setVerifiedToken)
         }}
       />
     )

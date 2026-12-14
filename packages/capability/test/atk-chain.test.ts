@@ -1,4 +1,4 @@
-import { randomIdentity, type SigningIdentity, stringifyToken } from '@kokuin/token'
+import { type SigningIdentity, stringifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -10,6 +10,7 @@ import {
   hasPermission,
   now,
 } from '../src/index.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]

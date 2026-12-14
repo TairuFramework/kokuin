@@ -13,11 +13,12 @@ export function writeGoldenJSON(path: string | URL, value: unknown): void {
     '@biomejs/biome/bin/biome',
   )
   const filename = typeof path === 'string' ? path : fileURLToPath(path)
+  const input = JSON.stringify(value, null, 2)
   const content = execFileSync(process.execPath, [biome, 'format', '--stdin-file-path', filename], {
     cwd: fileURLToPath(new URL('../../../', import.meta.url)),
-    input: JSON.stringify(value, null, 2),
+    input,
     encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer: Math.max(16 * 1024 * 1024, Buffer.byteLength(input) * 2),
   })
   mkdirSync(dirname(filename), { recursive: true })
   writeFileSync(filename, content)

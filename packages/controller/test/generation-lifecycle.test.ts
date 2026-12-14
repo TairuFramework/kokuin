@@ -71,6 +71,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
     const token = await tokenFrom([inception])
 
     const verified = await verifyToken({
+      payloadType: 'controller',
       token,
       methods: [resolverFor([inception, rotate])],
       historic: true,
@@ -85,6 +86,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
 
     await expect(
       verifyToken({
+        payloadType: 'controller',
         token,
         methods: [resolverFor([inception, rotate, rotateAgain])],
         historic: true,
@@ -97,6 +99,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
 
     await expect(
       verifyToken({
+        payloadType: 'controller',
         token,
         methods: [resolverFor([inception, rotate, rotateAgain])],
         historic: true,
@@ -116,6 +119,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
 
     await expect(
       verifyToken({
+        payloadType: 'controller',
         token,
         methods: [resolverFor([inception, rotate, revoke])],
         historic: true,
@@ -139,13 +143,18 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
     const token = await tokenFrom([inception])
 
     await expect(
-      verifyToken({ token, methods: [resolverFor([inception, rotate])] }),
+      verifyToken({
+        payloadType: 'controller',
+        token,
+        methods: [resolverFor([inception, rotate])],
+      }),
     ).rejects.toThrow(/kid names a key that is not current/)
   })
 
   test('the rejection is an IssuerKeyNotFoundError, like every other bad `kid`', async () => {
     const token = await tokenFrom([inception])
     const error = await verifyToken({
+      payloadType: 'controller',
       token,
       methods: [resolverFor([inception, rotate])],
     }).then(
@@ -160,7 +169,7 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
     const token = await tokenFrom([inception])
 
     await expect(
-      verifyToken({ token, methods: [resolverFor([inception])] }),
+      verifyToken({ payloadType: 'controller', token, methods: [resolverFor([inception])] }),
     ).resolves.toMatchObject({ payload: { iss: did } })
   })
 
@@ -169,10 +178,12 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
     const stripped = { method: complete.method, resolve: complete.resolve }
     const token = await tokenFrom([inception])
 
-    await expect(verifyToken({ token, methods: [stripped], historic: true })).rejects.toThrow(
-      /cannot resolve historic keys/,
-    )
-    await expect(verifyToken({ token, methods: [stripped] })).resolves.toMatchObject({
+    await expect(
+      verifyToken({ payloadType: 'controller', token, methods: [stripped], historic: true }),
+    ).rejects.toThrow(/cannot resolve historic keys/)
+    await expect(
+      verifyToken({ payloadType: 'controller', token, methods: [stripped] }),
+    ).resolves.toMatchObject({
       payload: { iss: did },
     })
   })
@@ -184,6 +195,7 @@ describe('a reset discards the prior generation', () => {
 
     await expect(
       verifyToken({
+        payloadType: 'controller',
         token,
         methods: [resolverFor([inception, reset])],
         historic: true,
@@ -194,6 +206,7 @@ describe('a reset discards the prior generation', () => {
   test('the rejection is an IssuerKeyNotFoundError, not an unresolvable issuer', async () => {
     const token = await tokenFrom([inception])
     const error = await verifyToken({
+      payloadType: 'controller',
       token,
       methods: [resolverFor([inception, reset])],
       historic: true,
@@ -209,6 +222,7 @@ describe('a reset discards the prior generation', () => {
 
     await expect(
       verifyToken({
+        payloadType: 'controller',
         token,
         methods: [resolverFor([inception, rotate, reset])],
         historic: true,
@@ -220,7 +234,9 @@ describe('a reset discards the prior generation', () => {
     const log = [inception, reset]
     const token = await tokenFrom(log)
 
-    await expect(verifyToken({ token, methods: [resolverFor(log)] })).resolves.toMatchObject({
+    await expect(
+      verifyToken({ payloadType: 'controller', token, methods: [resolverFor(log)] }),
+    ).resolves.toMatchObject({
       payload: { iss: did },
     })
   })
@@ -382,6 +398,7 @@ describe('real tokens across the boundary', () => {
     for (const cut of [1, 2, 3, 4]) {
       const token = await tokenFrom(interleaved.slice(0, cut))
       const error = await verifyToken({
+        payloadType: 'controller',
         token,
         methods: [interleavedResolver],
         historic: true,
@@ -398,7 +415,12 @@ describe('real tokens across the boundary', () => {
     for (const cut of [5, 6, 7]) {
       const token = await tokenFrom(interleaved.slice(0, cut))
       await expect(
-        verifyToken({ token, methods: [interleavedResolver], historic: true }),
+        verifyToken({
+          payloadType: 'controller',
+          token,
+          methods: [interleavedResolver],
+          historic: true,
+        }),
         `cut ${cut}`,
       ).resolves.toMatchObject({ payload: { iss: did } })
     }
@@ -407,7 +429,11 @@ describe('real tokens across the boundary', () => {
   test('by default only the head`s own position verifies', async () => {
     for (const cut of [5, 6]) {
       const token = await tokenFrom(interleaved.slice(0, cut))
-      const error = await verifyToken({ token, methods: [interleavedResolver] }).then(
+      const error = await verifyToken({
+        payloadType: 'controller',
+        token,
+        methods: [interleavedResolver],
+      }).then(
         () => undefined,
         (cause: unknown) => cause,
       )
@@ -415,7 +441,7 @@ describe('real tokens across the boundary', () => {
     }
     const head = await tokenFrom(interleaved)
     await expect(
-      verifyToken({ token: head, methods: [interleavedResolver] }),
+      verifyToken({ payloadType: 'controller', token: head, methods: [interleavedResolver] }),
     ).resolves.toMatchObject({
       payload: { iss: did },
     })

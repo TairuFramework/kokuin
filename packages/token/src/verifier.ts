@@ -9,6 +9,7 @@ import {
 import { maybeYield } from '@sozai/async'
 
 import type { CryptoOptions, YieldOptions } from './identity.js'
+import { type PayloadType, signerKind } from './payload-type.js'
 import { memoizeVerifier } from './verified-memo.js'
 
 /** @internal */
@@ -75,6 +76,7 @@ function providerVerifiers(crypto: CryptoProvider, shouldYield = true): Verifier
 export const defaultVerifiers: Verifiers = providerVerifiers(nobleCrypto)
 
 export type GetVerifierParams = {
+  payloadType: PayloadType
   algorithm: SignatureAlgorithmName
   algorithms?: SignatureAlgorithms
   verifiers?: Verifiers
@@ -82,11 +84,17 @@ export type GetVerifierParams = {
   YieldOptions
 
 export function getVerifier({
+  payloadType,
   verifiers = {},
   algorithm,
   algorithms = signatureAlgorithms,
   ...options
 }: GetVerifierParams): Verifier {
+  const kind = signerKind(payloadType)
+  if (kind === 'write' && algorithm === 'ML-DSA-65-Ed25519')
+    throw new Error('Write payload requires a classical signature')
+  if (kind === 'authority' && algorithm !== 'ML-DSA-65-Ed25519')
+    throw new Error('Authority payload requires a composite signature')
   if (algorithms.get(algorithm) == null) throw new Error('Unsupported signature algorithm')
   const verifier =
     verifiers[algorithm] ??

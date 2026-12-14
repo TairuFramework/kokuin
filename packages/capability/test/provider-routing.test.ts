@@ -1,5 +1,5 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
-import { CODECS, createSigningIdentity, getDID, stringifyToken } from '@kokuin/token'
+import { CODECS, getDID, stringifyToken } from '@kokuin/token'
 import { toB64U } from '@sozai/codec'
 import { b64uFromJSON } from '@sozai/json'
 import { expect, test } from 'vitest'
@@ -11,6 +11,7 @@ import {
   createRevocationRecord,
 } from '../src/revocation.js'
 import type { CapabilityPayload } from '../src/types.js'
+import { authorityIdentity as createSigningIdentity } from './authority-fixture.js'
 
 function provider(result: boolean | Error = true) {
   let calls = 0
@@ -176,13 +177,13 @@ test('ZIP-215-only capabilities and revocations fail strict default verification
   const raw = `${b64uFromJSON(header)}.${b64uFromJSON(payload)}.${toB64U(signature)}`
   await expect(
     checkDelegationChain({ payload: { ...payload, iss: delegate.id }, capabilities: [raw] }),
-  ).rejects.toThrow('Invalid signature')
+  ).rejects.toThrow('Authority payload requires a device or controller issuer')
   await expect(
     checkCapability({
       permission: { act: 'read', res: '*' },
       payload: { iss: delegate.id, sub: did, cap: raw },
     }),
-  ).rejects.toThrow('Invalid signature')
+  ).rejects.toThrow('Authority payload requires a device or controller issuer')
   const record = {
     header,
     payload: { iss: did, rev: true as const, jti: 'forged', iat: 1 },
@@ -191,7 +192,7 @@ test('ZIP-215-only capabilities and revocations fail strict default verification
   const recordData = `${b64uFromJSON(header)}.${b64uFromJSON(record.payload)}`
   const signedRecord = { ...record, data: recordData }
   await expect(createMemoryRevocationBackend().add(signedRecord)).rejects.toThrow(
-    'Invalid signature',
+    'Authority payload requires a device or controller issuer',
   )
   const backend = {
     async add() {},

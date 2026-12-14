@@ -12,7 +12,6 @@ import {
   type DIDResolver,
   type DIDString,
   decodePeer4,
-  randomIdentity,
   randomPrivateKey,
   stringifyToken,
   verifyToken,
@@ -35,6 +34,7 @@ import {
   isCapabilityToken,
   now,
 } from '../src/index.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
@@ -756,7 +756,7 @@ describe('checkCapability()', () => {
       checkCapability({
         permission,
         payload: bobToken.payload,
-        verifiers: { EdDSA },
+        verifiers: { 'ML-DSA-65-Ed25519': EdDSA },
       }),
     ).rejects.toThrow()
     expect(EdDSA).toHaveBeenCalled()
@@ -959,7 +959,7 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
         res: 'foo',
       } as Record<string, unknown>,
     })
-    const branded = await verifyToken({ token: signed })
+    const branded = await verifyToken({ payloadType: 'leaf-cap', token: signed })
     Object.assign(branded.payload, payload)
     return branded
   }
@@ -1397,7 +1397,7 @@ describe('createCapability() - delegation validation (C-03)', () => {
     })
     const carol = randomIdentity()
 
-    const rootCap = await alice.signToken({
+    const rootCap = await alice.signAuthorityToken({
       payload: { sub: alice.id, aud: bob.id, act: '*', res: 'foo/*' },
       embedLongForm: false,
     })
@@ -1440,7 +1440,7 @@ describe('createCapability() - delegation validation (C-03)', () => {
     const bob = randomIdentity()
     const carol = randomIdentity()
 
-    const rootCap = await alice.signToken({
+    const rootCap = await alice.signAuthorityToken({
       payload: { sub: alice.id, aud: bob.id, act: '*', res: 'foo/*' },
       embedLongForm: false,
     })

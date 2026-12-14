@@ -314,6 +314,7 @@ async function tokenCase(name: string, params: TokenInput): Promise<GoldenCase> 
   let expected: Json
   try {
     const verified = await verifyToken({
+      payloadType: 'controller',
       token: input.token,
       methods: [resolver],
       historic: input.historic,

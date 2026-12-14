@@ -28,7 +28,7 @@ describe('Gate 2 — peer4 delegation matrix', () => {
   it('2a: root long-form, leaf short-form, single hop verifies', async () => {
     const alice = await makePeer4()
     const bob = await makePeer4()
-    const aToB = await alice.signToken({
+    const aToB = await alice.signAuthorityToken({
       payload: { sub: alice.id, aud: bob.id, act: 'foo', res: alice.id },
       embedLongForm: true,
     })
@@ -53,7 +53,7 @@ describe('Gate 2 — peer4 delegation matrix', () => {
   it('2b: root short-form (pre-cached), leaf long-form, single hop verifies', async () => {
     const alice = await makePeer4()
     const bob = await makePeer4()
-    const aToB = await alice.signToken({
+    const aToB = await alice.signAuthorityToken({
       payload: { sub: alice.id, aud: bob.id, act: 'foo', res: alice.id },
       embedLongForm: false,
     })
@@ -79,11 +79,11 @@ describe('Gate 2 — peer4 delegation matrix', () => {
     const alice = await makePeer4()
     const bob = await makePeer4()
     const carol = await makePeer4()
-    const aToB = await alice.signToken({
+    const aToB = await alice.signAuthorityToken({
       payload: { sub: alice.id, aud: bob.id, act: 'foo', res: alice.id },
       embedLongForm: true,
     })
-    const bToC = await bob.signToken({
+    const bToC = await bob.signAuthorityToken({
       payload: { sub: alice.id, aud: carol.id, act: 'foo', res: alice.id },
       embedLongForm: true,
     })
@@ -107,7 +107,7 @@ describe('Gate 2 — peer4 delegation matrix', () => {
     expect(await cache.get(bob.id)).toBeDefined()
   })
 
-  it('2e: did:key delegation still works (regression)', async () => {
+  it('2e: did:key authority delegation is refused', async () => {
     const alice = await createIdentity({
       keys: [{ purpose: 'write', alg: 'EdDSA' }],
       didMethod: 'key',
@@ -133,7 +133,7 @@ describe('Gate 2 — peer4 delegation matrix', () => {
     })
     await expect(
       checkCapability({ permission: { act: 'foo', res: alice.id }, payload: leaf.payload }),
-    ).resolves.toBeUndefined()
+    ).rejects.toThrow('Authority payload requires a device or controller issuer')
   })
 
   it('2f: capability token with iss=long, sub=short of same peer4 identity short-circuits self-issued', async () => {

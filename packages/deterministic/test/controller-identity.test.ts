@@ -39,6 +39,7 @@ test('drives a controller identity end to end from a real deterministic store', 
   const token = await identity.signToken({ payload: { value: 'controller' } })
   expect(token.payload.iss).toBe(identity.id)
   const verified = await verifyToken({
+    payloadType: 'controller',
     token: `${token.data}.${token.signature}`,
     methods: [createControllerResolver({ loadLog: async (did) => logStore.get(did) })],
   })

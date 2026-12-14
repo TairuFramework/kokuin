@@ -9,7 +9,6 @@ import {
 import {
   createSigningIdentityForDID,
   type MethodRegistry,
-  randomIdentity,
   randomPrivateKey,
   stringifyToken,
 } from '@kokuin/token'
@@ -24,6 +23,7 @@ import {
   createRevocationRecord,
   now,
 } from '../src/index.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 const seed = new Uint8Array(32).fill(41)
 const inception = await createInception({ seed, profile: 0 })

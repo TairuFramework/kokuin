@@ -42,7 +42,7 @@ describe('createSigningIdentity', () => {
     expect(isSigningIdentity(identity)).toBe(true)
     const token = await identity.signToken({ payload: { test: true } })
     expect(token.payload.iss).toBe(identity.id)
-    const verified = await verifyToken({ token })
+    const verified = await verifyToken({ payloadType: 'mutation', token })
     expect(verified).toBeDefined()
   })
 
@@ -195,7 +195,7 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
       ],
     })
     const t = await identity.signToken({ payload: { sub: identity.id } })
-    await expect(verifyToken({ token: t })).resolves.toBeDefined()
+    await expect(verifyToken({ payloadType: 'mutation', token: t })).resolves.toBeDefined()
   })
 
   it('embedLongForm:true forces long form even on repeat aud', async () => {

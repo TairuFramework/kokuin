@@ -694,7 +694,9 @@ test('refuses a record op whose header names an algorithm outside the record op 
   )
   const data = `${header}.${payload}`
   const opJWT = `${data}.${toB64U(p256.sign(fromUTF(data), privateKey))}`
-  expect(await verifyToken({ token: opJWT })).toHaveProperty('verifiedPublicKey')
+  expect(await verifyToken({ payloadType: 'mutation', token: opJWT })).toHaveProperty(
+    'verifiedPublicKey',
+  )
   expect(await verifyRecordOp({ opJWT, opKind: TEST_OP_KIND })).toBeNull()
 })
 

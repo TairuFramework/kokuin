@@ -66,10 +66,6 @@ impl DIDDoc {
         self.strings("authentication")
     }
 
-    pub(crate) fn has_authentication(&self) -> bool {
-        self.0.get("authentication").is_some()
-    }
-
     pub fn key_agreement(&self) -> impl Iterator<Item = &str> {
         self.strings("keyAgreement")
     }
@@ -275,6 +271,7 @@ mod tests {
         let forms = encode(&value).unwrap();
         let resolved = resolve_issuer(
             &forms.long_form,
+            crate::PayloadType::Mutation,
             &ResolveIssuerHeader::default(),
             &ResolveIssuerParams::default(),
         )
@@ -339,6 +336,7 @@ mod tests {
         for historic in [false, true] {
             let resolved = resolve_issuer(
                 vector["longForm"].as_str().unwrap(),
+                crate::PayloadType::Mutation,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams {
                     methods: &methods,
@@ -369,6 +367,7 @@ mod tests {
         let short = encode(&doc()).unwrap().short_form;
         let error = resolve_issuer(
             &short,
+            crate::PayloadType::Mutation,
             &ResolveIssuerHeader::default(),
             &ResolveIssuerParams {
                 resolver: Some(&MissingResolver),
@@ -383,6 +382,7 @@ mod tests {
         assert!(matches!(
             resolve_issuer(
                 &short,
+                crate::PayloadType::Mutation,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams::default()
             ),

@@ -250,14 +250,20 @@ fn token_case(input: &Value) -> Result<Value, String> {
         historic: input["historic"].as_bool().unwrap_or(false),
         ..VerifyOptions::default()
     };
-    Ok(match verify_token(str_of(input, "token")?, &options) {
-        Ok(verified) => json!({
-            "verified": true,
-            "publicKey": hex::encode(&verified.public_key),
-            "payload": verified.payload,
-        }),
-        Err(error) => token_error(&error),
-    })
+    Ok(
+        match verify_token(
+            str_of(input, "token")?,
+            kokuin_token::PayloadType::Controller,
+            &options,
+        ) {
+            Ok(verified) => json!({
+                "verified": true,
+                "publicKey": hex::encode(&verified.public_key),
+                "payload": verified.payload,
+            }),
+            Err(error) => token_error(&error),
+        },
+    )
 }
 
 fn device_revoke_case(input: &Value) -> Result<Value, String> {

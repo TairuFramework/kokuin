@@ -303,11 +303,18 @@ export async function unwrapEnvelope({
     if (options.decrypter == null) throw new Error('Decrypter required for JWE message')
     const decrypted = await decryptToken({ decrypter: options.decrypter, jwe: message })
     const jwsString = new TextDecoder().decode(decrypted)
-    const token = await verifyToken({ token: jwsString, crypto, verifiers, yield: options.yield })
+    const token = await verifyToken({
+      payloadType: 'jwe-wrapper',
+      token: jwsString,
+      crypto,
+      verifiers,
+      yield: options.yield,
+    })
     return { payload: token.payload as Record<string, unknown>, mode: 'jws-in-jwe' }
   }
   if (parts.length === 3) {
     const token = await verifyToken({
+      payloadType: 'jwe-wrapper',
       token: message,
       crypto,
       verifiers,

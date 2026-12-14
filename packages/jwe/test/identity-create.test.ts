@@ -59,6 +59,7 @@ describe('createIdentity', () => {
     expect(signed.header.kid).toBeDefined()
     expect(signed.payload.iss).toBe(identity.longForm)
     const verified = await verifyToken({
+      payloadType: 'mutation',
       token: signed,
       resolver: (did) => cache.get(did),
     })

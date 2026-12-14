@@ -11,16 +11,16 @@ import {
 } from '@kokuin/controller'
 import {
   createIdentity,
-  createSigningIdentity,
   createUnsignedToken,
   type DIDMethodResolver,
   encodePeer4,
   type MethodRegistry,
-  randomIdentity,
+  normalizeDID,
   type SigningIdentity,
   signToken,
   stringifyToken,
   verifyToken,
+  createSigningIdentity as writeIdentity,
 } from '@kokuin/token'
 import { beforeEach, describe, expect, test } from 'vitest'
 
@@ -32,6 +32,10 @@ import {
   DENY_SET_UNAVAILABLE,
   now,
 } from '../src/index.js'
+import {
+  authorityIdentity as createSigningIdentity,
+  authorityIdentity as randomIdentity,
+} from './authority-fixture.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
@@ -469,7 +473,7 @@ describe('accepted limits, pinned so that changing them has to be deliberate', (
   })
 
   test('a revoked device`s own plain token still verifies', async () => {
-    const device = randomIdentity()
+    const device = writeIdentity({ privateKey: new Uint8Array(32).fill(98) })
     log = [inception, await revokeOf(device.id)]
     expect((await at(methods, 0).resolveDenySet?.(did))?.has(device.id)).toBe(true)
 
@@ -477,7 +481,9 @@ describe('accepted limits, pinned so that changing them has to be deliberate', (
       signer: device,
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
-    await expect(verifyToken({ token: stringifyToken(token), methods })).resolves.toMatchObject({
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: stringifyToken(token), methods }),
+    ).resolves.toMatchObject({
       payload: { iss: device.id },
     })
   })
@@ -491,7 +497,7 @@ describe('the deny set the resolver exposes', () => {
 
     const denied = await at(methods, 0).resolveDenySet?.(did)
     expect(denied).toBeDefined()
-    expect([...(denied ?? [])]).toEqual([bystander.id])
+    expect([...(denied ?? [])]).toEqual([bystander.id, normalizeDID(bystander.id)])
   })
 
   test('is empty for a log that revokes nothing', async () => {

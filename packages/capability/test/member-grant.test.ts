@@ -49,6 +49,7 @@ import {
   MEMBER_GRANT_PAST_LEASE,
   MEMBER_GRANT_TOO_LONG,
 } from '../src/index.js'
+import { authorityIdentity } from './authority-fixture.js'
 import { deviceDocument } from './device-fixture.js'
 
 const seed = new Uint8Array(32).fill(71)
@@ -91,17 +92,8 @@ function memberOf(fill: number): Member {
   const privateKey = new Uint8Array(32).fill(fill)
   const plain = createSigningIdentity({ privateKey })
   const key = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
-  const long = peerDID(key)
-  return {
-    signer: createSigningIdentityForDID({
-      alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(privateKey),
-      id: asDID(long),
-      privateKey,
-    }),
-    key,
-    did: long,
-  }
+  const signer = authorityIdentity({ privateKey })
+  return { signer, key, did: signer.id }
 }
 
 const digest = (signed: SignedEvent<EpochEvent>): string => digestOf(signed.event)
@@ -125,8 +117,8 @@ const peerAdded = await addOf(peer)
 const peerAdd = digest(peerAdded)
 const base: ControllerLog = { chain: [icp], events: [added, peerAdded] }
 
-const edge = createSigningIdentity({ privateKey: new Uint8Array(32).fill(61) })
-const third = createSigningIdentity({ privateKey: new Uint8Array(32).fill(62) })
+const edge = authorityIdentity({ privateKey: new Uint8Array(32).fill(61) })
+const third = authorityIdentity({ privateKey: new Uint8Array(32).fill(62) })
 const stranger = memberOf(63)
 
 function serving(log: ControllerLog): { options: DelegationChainOptions; loads: () => number } {
@@ -170,7 +162,9 @@ const grant = async (overrides: Claims = {}, signer = m.signer) => {
 }
 
 async function payloadOf(raw: string): Promise<CapabilityPayload> {
-  return (await verifyToken<CapabilityPayload>({ token: raw, atTime: T })).payload
+  return (
+    await verifyToken<CapabilityPayload>({ payloadType: 'member-grant', token: raw, atTime: T })
+  ).payload
 }
 
 function rawPayloadOf(raw: string): CapabilityPayload {
@@ -467,12 +461,13 @@ describe('member-issued grants', () => {
     ).rejects.toThrow('did:peer:4 hash mismatch')
 
     const short = getPeer4ShortForm(peer.did)
+    const peerAuthority = authorityIdentity({ privateKey: new Uint8Array(32).fill(52) })
     const shortGrant = await grantOf(
       createSigningIdentityForDID({
-        alg: 'EdDSA',
-        publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(52)),
+        alg: peerAuthority.alg,
+        publicKey: peerAuthority.publicKey,
         id: asDID(short),
-        privateKey: new Uint8Array(32).fill(52),
+        privateKey: peerAuthority.privateKey,
       }),
       claims({ mbr }),
     )
@@ -515,7 +510,7 @@ describe('member-issued grants', () => {
         payload: await invocation([await grant({}, impostor)]),
         ...options(),
       }),
-    ).rejects.toThrow('Invalid signature')
+    ).rejects.toThrow('header algorithm does not match issuer key')
     for (const check of await bothPaths(await grant({}, stranger.signer))) {
       await expect(check).rejects.toThrow(MEMBER_GRANT_NOT_MEMBER)
     }

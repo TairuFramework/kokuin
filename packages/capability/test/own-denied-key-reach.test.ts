@@ -8,7 +8,6 @@ import {
   type SignedEvent,
 } from '@kokuin/controller'
 import {
-  createSigningIdentity,
   type MethodRegistry,
   type SigningIdentity,
   stringifyToken,
@@ -24,6 +23,7 @@ import {
   createRevocationRecord,
   now,
 } from '../src/index.js'
+import { authorityIdentity as createSigningIdentity } from './authority-fixture.js'
 
 const seed = new Uint8Array(32).fill(53)
 const inception = await createInception({ seed, profile: 0 })
@@ -98,8 +98,12 @@ async function outcome(run: () => Promise<unknown>): Promise<string> {
 describe('a key the profile has revoked', () => {
   test('ROW 1 — verifyToken, head-only: refused, and refused as "not current"', async () => {
     const token = await mint(thief, holder.id)
-    const before = await outcome(() => verifyToken({ token, methods: registry(rotated) }))
-    const after = await outcome(() => verifyToken({ token, methods: registry(revoked) }))
+    const before = await outcome(() =>
+      verifyToken({ payloadType: 'controller', token, methods: registry(rotated) }),
+    )
+    const after = await outcome(() =>
+      verifyToken({ payloadType: 'controller', token, methods: registry(revoked) }),
+    )
     expect(before).toMatch(/not current/)
     expect(after).toMatch(/not current/)
   })
@@ -107,10 +111,20 @@ describe('a key the profile has revoked', () => {
   test('ROW 2 — verifyToken, historic: refused, where the rotate alone accepted', async () => {
     const token = await mint(thief, holder.id)
     const before = await outcome(() => {
-      return verifyToken({ token, methods: registry(rotated), historic: true })
+      return verifyToken({
+        payloadType: 'controller',
+        token,
+        methods: registry(rotated),
+        historic: true,
+      })
     })
     const after = await outcome(() => {
-      return verifyToken({ token, methods: registry(revoked), historic: true })
+      return verifyToken({
+        payloadType: 'controller',
+        token,
+        methods: registry(revoked),
+        historic: true,
+      })
     })
     expect(before).toBe('ACCEPTED')
     expect(after).toMatch(/has revoked/)

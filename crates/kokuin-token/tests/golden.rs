@@ -106,7 +106,11 @@ fn verify(input: &Value, with_header: bool) -> Value {
             .map(|resolver| resolver as &dyn DIDResolver),
         ..VerifyOptions::default()
     };
-    match verify_token(input["token"].as_str().expect("token"), &options) {
+    match verify_token(
+        input["token"].as_str().expect("token"),
+        kokuin_token::PayloadType::Mutation,
+        &options,
+    ) {
         Ok(verified) => {
             let mut out = json!({
                 "verified": true,

@@ -38,6 +38,7 @@ describe('verifyToken with did:peer:4', () => {
     const cache = createInMemoryDIDCache()
     await cache.set({ shortForm, doc })
     const verified = await verifyToken({
+      payloadType: 'mutation',
       token,
       resolver: (did) => cache.get(did),
     })
@@ -49,9 +50,9 @@ describe('verifyToken with did:peer:4', () => {
   it('identifies a missing peer:4 document from the resolver', async () => {
     const priv = ed25519.utils.randomSecretKey()
     const { token } = buildPeer4Token(priv)
-    await expect(verifyToken({ token, resolver: () => undefined })).rejects.toThrow(
-      DIDDocumentMissingError,
-    )
+    await expect(
+      verifyToken({ payloadType: 'mutation', token, resolver: () => undefined }),
+    ).rejects.toThrow(DIDDocumentMissingError)
   })
 
   it('verifies an audience-less token cold, then a short-form one from the populated cache', async () => {
@@ -71,14 +72,20 @@ describe('verifyToken with did:peer:4', () => {
     const cache = createInMemoryDIDCache()
     const first = await identity.signToken({ payload: { sub: 'note-1' } })
     expect(first.payload.iss).toBe(identity.longForm)
-    await expect(verifyToken({ token: first, cache })).resolves.toBeDefined()
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: first, cache }),
+    ).resolves.toBeDefined()
     const second = await identity.signToken({
       payload: { sub: 'note-2' },
       embedLongForm: false,
     })
     expect(second.payload.iss).toBe(identity.id)
-    await expect(verifyToken({ token: second, cache })).resolves.toBeDefined()
-    await expect(verifyToken({ token: second })).rejects.toThrow(/Unknown DID/)
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: second, cache }),
+    ).resolves.toBeDefined()
+    await expect(verifyToken({ payloadType: 'mutation', token: second })).rejects.toThrow(
+      /Unknown DID/,
+    )
   })
 
   it('still verifies a did:key token without a resolver', async () => {
@@ -86,7 +93,7 @@ describe('verifyToken with did:peer:4', () => {
     const priv = ed25519.utils.randomSecretKey()
     const id = createSigningIdentity({ privateKey: priv })
     const signed = await id.signToken({ payload: { iss: id.id } })
-    const verified = await verifyToken({ token: signed })
+    const verified = await verifyToken({ payloadType: 'mutation', token: signed })
     expect((verified as { verifiedPublicKey: Uint8Array }).verifiedPublicKey).toEqual(id.publicKey)
   })
 })

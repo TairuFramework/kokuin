@@ -4,7 +4,6 @@ import type {
   DIDResolver,
   MethodRegistry,
   SignedToken,
-  SigningIdentity,
   VerifyTokenOptions,
   YieldOptions,
 } from '@kokuin/token'
@@ -16,6 +15,7 @@ import {
   verifyToken,
 } from '@kokuin/token'
 
+import { type CapabilitySigner, signAuthorityPayload } from './signer.js'
 import { now } from './time.js'
 import type { VerifyTokenHook } from './types.js'
 
@@ -112,6 +112,7 @@ export function createMemoryRevocationBackend(options?: RevocationOptions): Revo
   return {
     async add(record: RevocationRecord): Promise<void> {
       const verified = await verifyToken<RevocationClaims>({
+        payloadType: record.payload.iss.startsWith('did:kokuin:') ? 'controller' : 'cap-revocation',
         ...verifyOptions(captured),
         token: record,
       }).catch((error: unknown) => {
@@ -181,6 +182,7 @@ export function createRevocationChecker({
     let verified: RevocationRecord
     try {
       verified = await verifyToken<RevocationClaims>({
+        payloadType: record.payload.iss.startsWith('did:kokuin:') ? 'controller' : 'cap-revocation',
         ...verifyOptions(captured),
         yield: yieldPolicy ?? captured.yield,
         token: record,
@@ -218,7 +220,7 @@ export function createRevocationChecker({
 }
 
 export type CreateRevocationRecordParams = YieldOptions & {
-  signer: Pick<SigningIdentity, 'id' | 'signToken'>
+  signer: CapabilitySigner
   jti: string
   atTime?: number
 }
@@ -229,7 +231,8 @@ export async function createRevocationRecord({
   atTime,
   ...options
 }: CreateRevocationRecordParams): Promise<RevocationRecord> {
-  return (await signer.signToken({
+  return (await signAuthorityPayload({
+    signer,
     payload: { jti, rev: true, iat: atTime ?? now() },
     yield: options.yield,
   })) as RevocationRecord

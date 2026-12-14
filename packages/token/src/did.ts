@@ -2,6 +2,7 @@ import {
   SIGNATURE_ALGORITHM_DESCRIPTORS,
   type SignatureAlgorithmName,
   type SignatureAlgorithms,
+  signatureAlgorithms,
 } from '@kokuin/crypto'
 import { base58 } from '@scure/base'
 import { concatBytes } from '@sozai/bytes'
@@ -9,6 +10,7 @@ import { concatBytes } from '@sozai/bytes'
 import type { DIDResolver } from './cache.js'
 import { findMethodResolver, type MethodRegistry, type ResolvedSigningKey } from './method.js'
 import { decodeMultibase } from './multibase.js'
+import { type PayloadType, signerKind } from './payload-type.js'
 import type { DIDDoc, VerificationMethod } from './peer4.js'
 import {
   assertDocWithinMaxSize,
@@ -172,7 +174,7 @@ export function isIssuerKeyNotFoundError(value: unknown): value is IssuerKeyNotF
   )
 }
 
-export type ResolveIssuerHeader = { kid?: string }
+export type ResolveIssuerHeader = { kid?: string; alg?: string; payloadType?: PayloadType }
 
 export type ResolveIssuerWithDocResult = {
   alg: SignatureAlgorithmName
@@ -184,6 +186,7 @@ export type ResolveIssuerMode = { historic?: boolean }
 
 export type ResolveIssuerParams = {
   iss: string
+  payloadType: PayloadType
   algorithms?: SignatureAlgorithms
   header?: ResolveIssuerHeader
   resolver?: DIDResolver
@@ -193,19 +196,33 @@ export type ResolveIssuerParams = {
 
 export async function resolveIssuerWithDoc({
   iss,
+  payloadType,
   header = {},
   resolver,
   methods,
   historic = false,
-  algorithms = didSigningAlgorithms,
+  algorithms = signatureAlgorithms,
 }: ResolveIssuerParams): Promise<ResolveIssuerWithDocResult> {
+  const kind = signerKind(payloadType)
+  header = { ...header, payloadType }
+  if (kind === 'controller' && !iss.startsWith('did:kokuin:'))
+    throw new Error('Controller payload requires a controller issuer')
   if (isPeer4(iss) && iss !== getPeer4ShortForm(iss)) {
     const { shortForm, doc } = validatePeer4LongForm(iss)
-    const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, algorithms)
+    const [alg, publicKey] = resolveKidOrAuth(doc, {
+      kid: header.kid,
+      alg: header.alg,
+      payloadType,
+      algorithms,
+    })
     return { alg, publicKey, peer4Doc: { shortForm, doc } }
   }
 
-  if (iss.startsWith('did:key:')) return readDIDKey({ did: iss, algorithms })
+  if (iss.startsWith('did:key:')) {
+    if (kind !== 'write')
+      throw new Error('Authority payload requires a device or controller issuer')
+    return readDIDKey({ did: iss, algorithms })
+  }
 
   if (methods != null) {
     const methodResolver = findMethodResolver({ registry: methods, did: iss })
@@ -276,7 +293,12 @@ export async function resolveIssuerWithDoc({
     if (expected !== shortForm) {
       throw new UnresolvableIssuerError({ message: 'DIDResolver: short form/doc hash mismatch' })
     }
-    const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, algorithms)
+    const [alg, publicKey] = resolveKidOrAuth(doc, {
+      kid: header.kid,
+      alg: header.alg,
+      payloadType,
+      algorithms,
+    })
     return { alg, publicKey, peer4Doc: { shortForm, doc } }
   }
 
@@ -285,14 +307,16 @@ export async function resolveIssuerWithDoc({
 
 export async function resolveIssuer({
   iss,
+  payloadType,
   header = {},
   resolver,
   methods,
   historic = false,
-  algorithms = didSigningAlgorithms,
+  algorithms = signatureAlgorithms,
 }: ResolveIssuerParams): Promise<[SignatureAlgorithmName, Uint8Array]> {
   const { alg, publicKey } = await resolveIssuerWithDoc({
     iss,
+    payloadType,
     header,
     resolver,
     methods,
@@ -302,30 +326,32 @@ export async function resolveIssuer({
   return [alg, publicKey]
 }
 
+export type ResolveKidOrAuthParams = {
+  kid?: string
+  payloadType: PayloadType
+  alg?: string
+  algorithms?: SignatureAlgorithms
+}
+
 export function resolveKidOrAuth(
   doc: DIDDoc,
-  kid: string | undefined,
-  algorithms: SignatureAlgorithms,
+  { kid, payloadType, alg: headerAlg, algorithms = signatureAlgorithms }: ResolveKidOrAuthParams,
 ): [SignatureAlgorithmName, Uint8Array] {
   validateDeviceDocument(doc)
-  if (kid == null) {
-    const firstAuth = doc.authentication?.[0]
-    if (firstAuth == null) {
-      throw new Error(
-        'resolveIssuer: did:peer:4 token missing kid and doc has no authentication entries',
-      )
-    }
-    return resolveKidFromDoc(doc, firstAuth, algorithms)
-  }
-  const method = (doc.verificationMethod as Array<VerificationMethod>).find((m) => m.id === kid)
-  if (method == null) {
+  const kind = signerKind(payloadType)
+  if (kind === 'controller') throw new Error('Controller payload requires a controller issuer')
+  const relationship = kind === 'write' ? 'authentication' : 'assertionMethod'
+  if (kid != null && !doc.verificationMethod.some((method) => method.id === kid))
     throw new Error(`KidNotFound: ${kid}`)
+  const fragment = kid ?? doc[relationship]?.[0]
+  if (fragment == null || !doc[relationship]?.includes(fragment)) {
+    throw new Error(`resolveIssuer: kid ${fragment} is not an ${relationship} method`)
   }
-  const auth = doc.authentication
-  if (auth == null || !auth.includes(kid)) {
-    throw new Error(`resolveIssuer: kid ${kid} is not an authentication method`)
+  const resolved = resolveKidFromDoc(doc, fragment, algorithms)
+  if (headerAlg != null && headerAlg !== resolved[0]) {
+    throw new Error('Invalid token: header algorithm does not match issuer key')
   }
-  return resolveKidFromDoc(doc, kid, algorithms)
+  return resolved
 }
 
 function resolveKidFromDoc(

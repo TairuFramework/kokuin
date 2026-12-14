@@ -71,7 +71,11 @@ describe('device documents', () => {
     const longForm = uncheckedLongForm(malformed.doc)
     const shortForm = longForm.slice(0, longForm.indexOf(':', 10))
     await expect(
-      resolveIssuer({ iss: shortForm, resolver: async () => malformed.doc }),
+      resolveIssuer({
+        payloadType: 'mutation',
+        iss: shortForm,
+        resolver: async () => malformed.doc,
+      }),
     ).rejects.toThrow('unknown-codec')
   })
 

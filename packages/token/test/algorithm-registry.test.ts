@@ -90,6 +90,7 @@ it('verifies a token from an algorithm registered only in the test registry', as
   expect(
     (
       await verifyToken({
+        payloadType: 'mutation',
         methods: registryMethods,
         token: await testToken(),
         algorithms,
@@ -102,6 +103,7 @@ it('verifies a token from an algorithm registered only in the test registry', as
 it('refuses the test algorithm under the shipped registry', async () => {
   await expect(
     verifyToken({
+      payloadType: 'mutation',
       methods: registryMethods,
       token: await testToken(),
       verifiers: { 'X-TEST-BLAKE3': testBlake3Verify },
@@ -111,7 +113,12 @@ it('refuses the test algorithm under the shipped registry', async () => {
 
 it('refuses the test algorithm when no verifier is registered for it', async () => {
   await expect(
-    verifyToken({ methods: registryMethods, token: await testToken(), algorithms }),
+    verifyToken({
+      payloadType: 'mutation',
+      methods: registryMethods,
+      token: await testToken(),
+      algorithms,
+    }),
   ).rejects.toThrow('Unsupported signature algorithm')
 })
 
@@ -126,8 +133,10 @@ it('caps encoded keys at the table maximum', async () => {
     'Unsupported DID signature codec',
   )
   const iss = peerDID(publicKey)
-  await expect(resolveIssuer({ iss, algorithms })).rejects.toThrow('unknown-codec')
-  await expect(resolveIssuer({ iss })).rejects.toThrow('unknown-codec')
+  await expect(resolveIssuer({ payloadType: 'mutation', iss, algorithms })).rejects.toThrow(
+    'unknown-codec',
+  )
+  await expect(resolveIssuer({ payloadType: 'mutation', iss })).rejects.toThrow('unknown-codec')
   expect(() => signingKeysOf({ did: iss, relationship: 'authentication' })).toThrow('unknown-codec')
 })
 
@@ -162,7 +171,7 @@ it.each(['key', 'peer:4', 'kokuin'])(
         },
       },
     ]
-    const error = await verifyToken({ token, methods }).then(
+    const error = await verifyToken({ payloadType: 'mutation', token, methods }).then(
       () => undefined,
       (error: unknown) => error,
     )
@@ -195,10 +204,12 @@ it('refuses a composite authentication key even with a full algorithm table', as
   doc.authentication = ['#key-2']
   doc.assertionMethod = ['#key-0']
   const { longForm } = encodePeer4(doc)
-  await expect(resolveIssuer({ iss: longForm, algorithms: signatureAlgorithms })).rejects.toThrow(
+  await expect(
+    resolveIssuer({ payloadType: 'mutation', iss: longForm, algorithms: signatureAlgorithms }),
+  ).rejects.toThrow('authentication')
+  await expect(resolveIssuer({ payloadType: 'mutation', iss: longForm })).rejects.toThrow(
     'authentication',
   )
-  await expect(resolveIssuer({ iss: longForm })).rejects.toThrow('authentication')
 })
 
 it('keeps the did:key length cap', () => {
@@ -233,6 +244,7 @@ it('keeps the @scure/base base58 bounds at 2048 bytes and 4096 characters', () =
 
 it('does not reuse verification under a different algorithm registry', async () => {
   const verified = await verifyToken({
+    payloadType: 'mutation',
     methods: registryMethods,
     token: await testToken(),
     algorithms,
@@ -240,6 +252,7 @@ it('does not reuse verification under a different algorithm registry', async () 
   })
   await expect(
     verifyToken({
+      payloadType: 'mutation',
       methods: registryMethods,
       token: verified,
       algorithms: createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS),
@@ -253,6 +266,7 @@ it('uses the injected registry for signed payloads', async () => {
   const data = fromUTF('payload')
   expect(
     await verifySignedPayload({
+      payloadType: 'mutation',
       methods: registryMethods,
       payload,
       header: { alg: 'X-TEST-BLAKE3' },
@@ -267,14 +281,22 @@ it('uses the injected registry for signed payloads', async () => {
 it('uses the injected registry for signed token objects', async () => {
   const verifiers = { 'X-TEST-BLAKE3': testBlake3Verify }
   const verified = await verifyToken({
+    payloadType: 'mutation',
     methods: registryMethods,
     token: await testToken(),
     algorithms,
     verifiers,
   })
   expect(
-    (await verifyToken({ methods: registryMethods, token: { ...verified }, algorithms, verifiers }))
-      .verifiedPublicKey,
+    (
+      await verifyToken({
+        payloadType: 'mutation',
+        methods: registryMethods,
+        token: { ...verified },
+        algorithms,
+        verifiers,
+      })
+    ).verifiedPublicKey,
   ).toEqual(publicKey)
 })
 
@@ -296,6 +318,7 @@ it('checks did:key lengths per algorithm', () => {
 it('passes through a registry-only signed token without signing it again', async () => {
   const verifiers = { 'X-TEST-BLAKE3': testBlake3Verify }
   const token = await verifyToken({
+    payloadType: 'mutation',
     methods: registryMethods,
     token: await testToken(),
     algorithms,
@@ -311,10 +334,15 @@ it('passes through a registry-only signed token without signing it again', async
 it('keeps token predicates safe as array callbacks', async () => {
   const identity = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
   const signed = await identity.signToken({ payload: {} })
-  const verified = await verifyToken({ methods: registryMethods, token: signed })
+  const verified = await verifyToken({
+    payloadType: 'mutation',
+    methods: registryMethods,
+    token: signed,
+  })
   expect([null, signed, verified].filter(isSignedToken)).toEqual([signed, verified])
   expect([null, signed, verified].filter(isVerifiedToken)).toEqual([verified])
   const custom = await verifyToken({
+    payloadType: 'mutation',
     methods: registryMethods,
     token: await testToken(),
     algorithms,
@@ -344,7 +372,9 @@ it('signs with the supplied composite algorithm and public key for a custom DID'
       },
     },
   ]
-  expect((await verifyToken({ token, methods })).verifiedPublicKey).toEqual(publicKey)
+  expect(
+    (await verifyToken({ payloadType: 'controller', token, methods })).verifiedPublicKey,
+  ).toEqual(publicKey)
 })
 
 it.each(policyFixture.cases)(
@@ -356,6 +386,7 @@ it.each(policyFixture.cases)(
     }
     const signer = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
     const cached = await verifyToken({
+      payloadType: 'mutation',
       token: await signer.signToken({ payload: {} }),
       algorithms: signatureAlgorithms,
     })
@@ -367,7 +398,12 @@ it.each(policyFixture.cases)(
       createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS),
     ]) {
       await expect(
-        verifyToken({ methods: registryMethods, token, algorithms: table }),
+        verifyToken({
+          payloadType: 'mutation',
+          methods: registryMethods,
+          token,
+          algorithms: table,
+        }),
       ).rejects.toThrow(
         kind === 'verified'
           ? 'Invalid token: data does not match header and payload'
@@ -385,14 +421,15 @@ it('rejects composite did:key decoding, resolution and creation with full tables
     expect(() => readDIDKey({ did: policyFixture.issuer, algorithms: table })).toThrow(
       policyFixture.error,
     )
-    await expect(resolveIssuer({ iss: policyFixture.issuer, algorithms: table })).rejects.toThrow(
-      policyFixture.error,
-    )
+    await expect(
+      resolveIssuer({ payloadType: 'mutation', iss: policyFixture.issuer, algorithms: table }),
+    ).rejects.toThrow(policyFixture.error)
     expect(() =>
       getDIDForKey({ alg: 'ML-DSA-65-Ed25519', publicKey: compositeKey, algorithms: table }),
     ).toThrow('Unsupported DID signature codec')
     await expect(
       verifySignedPayload({
+        payloadType: 'mutation',
         methods: registryMethods,
         ...policyFixture.signed,
         signature: fromB64U(policyFixture.signed.signature),
@@ -410,6 +447,8 @@ it('keeps full-table support for valid peer documents', async () => {
     signatureAlgorithms,
     createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS),
   ]) {
-    expect((await resolveIssuer({ iss: did, algorithms: table }))[0]).toBe('EdDSA')
+    expect((await resolveIssuer({ payloadType: 'mutation', iss: did, algorithms: table }))[0]).toBe(
+      'EdDSA',
+    )
   }
 })

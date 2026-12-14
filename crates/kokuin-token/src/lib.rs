@@ -7,8 +7,10 @@ mod error;
 mod json;
 mod method;
 pub mod multibase;
+pub mod payload_type;
 pub mod peer4;
 mod resolve;
+pub use payload_type::{PayloadType, SignerKind};
 mod schema;
 mod token;
 

@@ -269,7 +269,7 @@ describe('signing as the profile without the root seed', () => {
     expect(identity.id).toBe(did)
     const token = stringifyToken(await identity.signToken({ payload: { hello: 'world' } }))
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
-    const verified = await verifyToken({ token, methods: [resolver] })
+    const verified = await verifyToken({ payloadType: 'controller', token, methods: [resolver] })
     expect(verified.payload.iss).toBe(did)
 
     const retired = deriveKeyPair({

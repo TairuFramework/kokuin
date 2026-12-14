@@ -1,4 +1,5 @@
-use crate::DID_SIGNING_ALGORITHMS;
+use crate::{PayloadType, SignerKind};
+use kokuin_crypto::SIGNATURE_ALGORITHMS;
 
 use serde_json::Value;
 
@@ -36,13 +37,20 @@ fn from_method(error: MethodError) -> TokenError {
 
 pub fn resolve_issuer(
     iss: &str,
+    payload_type: PayloadType,
     header: &ResolveIssuerHeader,
     params: &ResolveIssuerParams<'_>,
 ) -> Result<ResolvedIssuer, TokenError> {
-    let table = params.algorithms.unwrap_or(DID_SIGNING_ALGORITHMS);
+    let table = params.algorithms.unwrap_or(SIGNATURE_ALGORITHMS);
+    if payload_type.signer() == SignerKind::Controller && !iss.starts_with("did:kokuin:") {
+        return Err(TokenError::invalid(
+            "Controller payload requires a controller issuer",
+        ));
+    }
     if peer4::is_peer4(iss) && iss != peer4::short_form(iss)? {
         let (short_form, doc) = peer4::validate_long_form(iss)?;
-        let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref())?;
+        let (alg, public_key) =
+            resolve_kid_or_auth(table, &doc, header.kid.as_ref(), payload_type)?;
         return Ok(ResolvedIssuer {
             alg,
             public_key,
@@ -50,6 +58,11 @@ pub fn resolve_issuer(
         });
     }
     if iss.starts_with("did:key:") {
+        if payload_type.signer() != SignerKind::Write {
+            return Err(TokenError::invalid(
+                "Authority payload requires a device or controller issuer",
+            ));
+        }
         let (alg, public_key) = did_key::decode_in(table, iss)?;
         return Ok(ResolvedIssuer {
             alg,
@@ -98,7 +111,8 @@ pub fn resolve_issuer(
             ));
         }
         let doc = DIDDoc::new(doc).map_err(unusable)?;
-        let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref())?;
+        let (alg, public_key) =
+            resolve_kid_or_auth(table, &doc, header.kid.as_ref(), payload_type)?;
         return Ok(ResolvedIssuer {
             alg,
             public_key,
@@ -136,28 +150,29 @@ fn resolve_kid_or_auth(
     table: &[SignatureAlgorithm],
     doc: &DIDDoc,
     kid: Option<&Value>,
+    payload_type: PayloadType,
 ) -> Result<(SignatureAlgorithm, Vec<u8>), TokenError> {
-    let Some(kid) = kid else {
-        let Some(first) = doc.authentication().next() else {
+    crate::document::validate_device_document(doc.as_value())?;
+    let relationship = match payload_type.signer() {
+        SignerKind::Write => "authentication",
+        SignerKind::Authority => "assertionMethod",
+        SignerKind::Controller => {
             return Err(TokenError::invalid(
-                "resolveIssuer: did:peer:4 token missing kid and doc has no authentication entries",
+                "Controller payload requires a controller issuer",
             ));
-        };
-        return resolve_kid_from_doc(table, doc, &Value::String(first.to_owned()));
+        }
     };
+    let refs = doc.as_value()[relationship].as_array().unwrap();
+    let kid = kid.unwrap_or(&refs[0]);
     if doc.verification_method(kid).is_none() {
         return Err(TokenError::invalid(format!(
             "KidNotFound: {}",
             js_string(kid)
         )));
     }
-    let authorized = doc.has_authentication()
-        && doc
-            .authentication()
-            .any(|fragment| Some(fragment) == kid.as_str());
-    if !authorized {
+    if !refs.contains(kid) {
         return Err(TokenError::invalid(format!(
-            "resolveIssuer: kid {} is not an authentication method",
+            "resolveIssuer: kid {} is not an {relationship} method",
             js_string(kid)
         )));
     }

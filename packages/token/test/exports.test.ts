@@ -91,5 +91,7 @@ it('creates a full identity with signing capability only', async () => {
   expect(identity).not.toHaveProperty('agreeKey')
   expect(token.isKEMIdentity(identity)).toBe(false)
   const signed = await identity.signToken({ payload: { test: true } })
-  expect((await token.verifyToken({ token: signed })).payload.test).toBe(true)
+  expect((await token.verifyToken({ payloadType: 'mutation', token: signed })).payload.test).toBe(
+    true,
+  )
 })

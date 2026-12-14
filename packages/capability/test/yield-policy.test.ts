@@ -1,5 +1,5 @@
 import { nobleCrypto } from '@kokuin/crypto'
-import { createSigningIdentity, stringifyToken } from '@kokuin/token'
+import { normalizeDID, stringifyToken } from '@kokuin/token'
 import type * as SozaiAsync from '@sozai/async'
 import { maybeYield } from '@sozai/async'
 import { toB64U } from '@sozai/codec'
@@ -9,6 +9,7 @@ import { checkCapability, checkDelegationChain, createCapability } from '../src/
 import type { RevocationRecord } from '../src/revocation.js'
 import { createMemoryRevocationBackend, createRevocationChecker } from '../src/revocation.js'
 import type { DelegationChainOptions } from '../src/types.js'
+import { authorityIdentity as createSigningIdentity } from './authority-fixture.js'
 
 vi.mock('@sozai/async', async (importOriginal) => {
   const original = await importOriginal<typeof SozaiAsync>()
@@ -109,7 +110,7 @@ for (const policy of [{ yield: false }, { yield: true }, {}]) {
     const backend = createMemoryRevocationBackend({ crypto: { ...nobleCrypto }, ...policy })
     clearSchedulingSpies()
     await backend.add(record)
-    expect(await backend.get({ jti: 'grant', issuer: owner.id })).toEqual(record)
+    expect(await backend.get({ jti: 'grant', issuer: normalizeDID(owner.id) })).toEqual(record)
     expectYieldCalls(policy.yield === false ? 0 : 1)
 
     const invalid = { ...record, signature: toB64U(new Uint8Array(64)) }

@@ -95,8 +95,22 @@ fn assert_capability_token(payload: &Value) -> Result<(), CapabilityError> {
 }
 
 fn verify_link(token: &str, options: &ChainOptions) -> Result<Value, CapabilityError> {
+    let decoded = kokuin_token::decode_signed_token(token)?;
+    let payload_type = if decoded
+        .payload
+        .get("iss")
+        .and_then(Value::as_str)
+        .is_some_and(|iss| iss.starts_with("did:kokuin:"))
+    {
+        kokuin_token::PayloadType::Controller
+    } else if defined(&Value::Object(decoded.payload), "mbr").is_some() {
+        kokuin_token::PayloadType::MemberGrant
+    } else {
+        kokuin_token::PayloadType::LeafCap
+    };
     let verified = verify_token(
         token,
+        payload_type,
         &VerifyOptions {
             resolver: options.resolver,
             cache: options.cache,

@@ -102,6 +102,7 @@ export {
   multihashSHA256,
   verifyMultihash,
 } from './multibase.js'
+export { PAYLOAD_SIGNER, type PayloadType, type SignerKind } from './payload-type.js'
 export type { DecodePeer4Params } from './peer4.js'
 export {
   type DecodePeer4Options,

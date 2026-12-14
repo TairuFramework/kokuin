@@ -40,7 +40,12 @@ function provider(overrides: Partial<CryptoProvider> = {}) {
 }
 
 function verify(crypto: CryptoProvider, item: VerifyItem) {
-  return getVerifier({ algorithm: item.alg, verifiers: undefined, crypto })({
+  return getVerifier({
+    payloadType: 'mutation',
+    algorithm: item.alg,
+    verifiers: undefined,
+    crypto,
+  })({
     signature: item.signature,
     message: item.message,
     publicKey: item.publicKey,
@@ -91,9 +96,9 @@ test('success memo stays per provider and algorithm and hits skip provider opera
   expect(await verify(p.crypto, item)).toBe(true)
   expect(verify(p.crypto, item)).toBe(true)
   expect(p.crypto.verify).toHaveBeenCalledTimes(1)
-  expect(getVerifier({ algorithm: 'EdDSA', verifiers: undefined, ...p })).toBe(
-    getVerifier({ algorithm: 'EdDSA', verifiers: undefined, ...p }),
-  )
+  expect(
+    getVerifier({ payloadType: 'mutation', algorithm: 'EdDSA', verifiers: undefined, ...p }),
+  ).toBe(getVerifier({ payloadType: 'mutation', algorithm: 'EdDSA', verifiers: undefined, ...p }))
   expect(await verify(p.crypto, { ...item, alg: 'ES256' })).toBe(true)
   expect(p.crypto.verify).toHaveBeenCalledTimes(2)
   const other = provider({ verify: vi.fn(async () => false) })
@@ -108,7 +113,12 @@ test('custom verifiers bypass memo batching and fairness routing on every call',
   const p = provider()
   const item = fixture('EdDSA')
   const custom = vi.fn(() => false)
-  const verifier = getVerifier({ algorithm: 'EdDSA', verifiers: { EdDSA: custom }, ...p })
+  const verifier = getVerifier({
+    payloadType: 'mutation',
+    algorithm: 'EdDSA',
+    verifiers: { EdDSA: custom },
+    ...p,
+  })
   expect(
     await Promise.all([
       verifier({ signature: item.signature, message: item.message, publicKey: item.publicKey }),

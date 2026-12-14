@@ -68,7 +68,7 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
       expected: compact,
     })
 
-    const verified = await verifyToken({ token: compact })
+    const verified = await verifyToken({ payloadType: 'mutation', token: compact })
     expect(isVerifiedToken(verified)).toBe(true)
     expect(verified.payload).toEqual(payload)
     cases.push({
@@ -89,7 +89,7 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
       Buffer.from(seeds[index] as string, 'hex'),
     )
     const receivedToken = `${receivedData}.${Buffer.from(receivedSignature).toString('base64url')}`
-    const receivedVerified = await verifyToken({ token: receivedToken })
+    const receivedVerified = await verifyToken({ payloadType: 'mutation', token: receivedToken })
     expect(isVerifiedToken(receivedVerified)).toBe(true)
     expect(receivedVerified.payload).toEqual(payload)
     cases.push({
@@ -110,7 +110,7 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
     expect(tampered).not.toBe(compact)
     let rejection: unknown
     try {
-      await verifyToken({ token: tampered })
+      await verifyToken({ payloadType: 'mutation', token: tampered })
     } catch (error) {
       if (!(error instanceof Error)) throw error
       rejection = { error: error.name, message: error.message }
@@ -197,6 +197,7 @@ async function verifiedCase(
 ): Promise<GoldenCase> {
   const docs = input.resolver
   const verified = await verifyToken({
+    payloadType: 'mutation',
     token: input.token,
     resolver: docs === undefined ? undefined : (did) => docs[did],
   })
@@ -220,6 +221,7 @@ async function rejectedCase(
   const docs = input.resolver
   const expected = await rejectionOf(() =>
     verifyToken({
+      payloadType: 'mutation',
       token: input.token,
       resolver: docs === undefined ? undefined : (did) => docs[did],
     }),

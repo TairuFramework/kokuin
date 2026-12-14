@@ -205,7 +205,9 @@ test('refuses missing kid in current and historical token verification and Ed255
   const signer = createSigningIdentityForDID({ id: did, alg, ...pair })
   const token = await signer.signToken({ payload: { act: 'write' } })
   for (const historic of [false, true])
-    await expect(verifyToken({ token, methods: [resolver], historic })).rejects.toMatchObject({
+    await expect(
+      verifyToken({ payloadType: 'controller', token, methods: [resolver], historic }),
+    ).rejects.toMatchObject({
       name: 'IssuerKeyNotFoundError',
     })
   const privateKey = new Uint8Array(32).fill(5)
@@ -218,9 +220,9 @@ test('refuses missing kid in current and historical token verification and Ed255
     payload: { act: 'write' },
     header: { kid: keyTarget(inception.event.k[0] as string) },
   })
-  await expect(verifyToken({ token: forged, methods: [resolver] })).rejects.toThrow(
-    /header algorithm does not match/,
-  )
+  await expect(
+    verifyToken({ payloadType: 'controller', token: forged, methods: [resolver] }),
+  ).rejects.toThrow(/header algorithm does not match/)
   expect(encodeKey({ alg, publicKey: pair.publicKey })).toBe(inception.event.k[0])
 })
 

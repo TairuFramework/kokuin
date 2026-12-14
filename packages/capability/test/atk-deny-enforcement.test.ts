@@ -9,16 +9,18 @@ import {
   type SignedEvent,
 } from '@kokuin/controller'
 import {
-  createSigningIdentity,
   type MethodRegistry,
   normalizeDID,
-  randomIdentity,
   type SigningIdentity,
   stringifyToken,
 } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { checkCapability, createCapability, now } from '../src/index.js'
+import {
+  authorityIdentity as createSigningIdentity,
+  authorityIdentity as randomIdentity,
+} from './authority-fixture.js'
 
 const seed = new Uint8Array(32).fill(31)
 const inception = await createInception({ seed, profile: 0 })

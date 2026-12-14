@@ -1,3 +1,4 @@
+import type { PayloadType } from './payload-type.js'
 import type { SignedHeader, SignedPayload, UnsignedHeader } from './schemas.js'
 
 export type DIDString = `did:${string}:${string}`
@@ -26,6 +27,7 @@ export type VerifiedToken<
   Payload extends Record<string, unknown> = Record<string, unknown>,
   Header extends Record<string, unknown> = Record<string, unknown>,
 > = SignedToken<Payload, Header> & {
+  verifiedFor: PayloadType
   verifiedPublicKey: Uint8Array
 }
 

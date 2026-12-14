@@ -1,6 +1,7 @@
 import { type CryptoProvider, nobleCrypto, type SignatureAlgorithmName } from '@kokuin/crypto'
 import {
   type CryptoOptions,
+  decodeSignedToken,
   findMethodResolver,
   isDIDDocumentMissingError,
   isVerifiedToken,
@@ -242,6 +243,9 @@ export async function verifyRecordOp({
   let verified: VerifiedToken<Record<string, unknown>>
   try {
     verified = await verifyToken<Record<string, unknown>>({
+      payloadType: decodeSignedToken(opJWT).payload.iss.startsWith('did:kokuin:')
+        ? 'controller'
+        : 'record-op',
       token: opJWT,
       methods: capturedMethods,
       crypto: guardedProvider(crypto),

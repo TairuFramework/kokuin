@@ -16,7 +16,6 @@ import {
   IssuerKeyNotFoundError,
   isDIDDocumentMissingError,
   normalizeDID,
-  randomIdentity,
   randomPrivateKey,
   type SigningIdentity,
   stringifyToken,
@@ -32,6 +31,7 @@ import {
   createRevocationRecord,
   type RevocationRecord,
 } from '../src/revocation.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 const profileDID = 'did:kokuin:zTestProfile' as DIDString
 
@@ -72,11 +72,11 @@ describe('revocation', () => {
     const signer = randomIdentity()
     const other = randomIdentity()
     const backend = createMemoryRevocationBackend()
-    expect(await backend.get({ jti: 'some-jti', issuer: signer.id })).toBeUndefined()
+    expect(await backend.get({ jti: 'some-jti', issuer: normalizeDID(signer.id) })).toBeUndefined()
     const record = await createRevocationRecord({ signer, jti: 'some-jti' })
     await backend.add(record)
-    expect(await backend.get({ jti: 'some-jti', issuer: signer.id })).toBeDefined()
-    expect(await backend.get({ jti: 'some-jti', issuer: other.id })).toBeUndefined()
+    expect(await backend.get({ jti: 'some-jti', issuer: normalizeDID(signer.id) })).toBeDefined()
+    expect(await backend.get({ jti: 'some-jti', issuer: normalizeDID(other.id) })).toBeUndefined()
   })
 
   test('add rejects a record with a forged signature', async () => {
@@ -85,7 +85,7 @@ describe('revocation', () => {
     const record = await createRevocationRecord({ signer, jti: 'cap-1' })
     const forged = { ...record, signature: 'AAAA' }
     await expect(backend.add(forged)).rejects.toThrow()
-    expect(await backend.get({ jti: 'cap-1', issuer: signer.id })).toBeUndefined()
+    expect(await backend.get({ jti: 'cap-1', issuer: normalizeDID(signer.id) })).toBeUndefined()
   })
 
   test('createRevocationChecker returns a VerifyTokenHook', () => {
@@ -400,7 +400,7 @@ describe('revocation', () => {
       'revoked',
     )
 
-    const shortFormRecord = (await signer.signToken({
+    const shortFormRecord = (await signer.signAuthorityToken({
       payload: { jti: 'cap-peer4-short', rev: true, iat: Math.floor(Date.now() / 1000) },
       embedLongForm: false,
     })) as RevocationRecord
@@ -423,7 +423,7 @@ describe('revocation', () => {
         },
       ],
     })
-    const record = (await signer.signToken({
+    const record = (await signer.signAuthorityToken({
       payload: { jti, rev: true, iat: Math.floor(Date.now() / 1000) },
       embedLongForm: false,
     })) as RevocationRecord
