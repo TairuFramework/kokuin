@@ -150,6 +150,10 @@
   dir: packages/controller
   intents:
     - controller-digest-cache
+"@kokuin/controller@0.9.3":
+  dir: packages/controller
+  intents:
+    - sozai-cache
 "@kokuin/crypto-conformance@0.1.1":
   dir: packages/crypto-conformance
   intents:
@@ -265,6 +269,10 @@
   dir: packages/crypto
   intents:
     - composite-signatures
+"@kokuin/crypto@0.9.2":
+  dir: packages/crypto
+  intents:
+    - sozai-cache
 "@kokuin/deterministic@0.2.4":
   dir: packages/deterministic
   intents:
@@ -467,6 +475,10 @@
   dir: packages/records
   intents:
     - controller-record-operations
+"@kokuin/records@0.9.2":
+  dir: packages/records
+  intents:
+    - sozai-cache
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -642,6 +654,10 @@
   dir: packages/token
   intents:
     - token-header-algorithm
+"@kokuin/token@0.9.2":
+  dir: packages/token
+  intents:
+    - sozai-cache
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:

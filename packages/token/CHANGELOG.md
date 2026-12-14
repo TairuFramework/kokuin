@@ -1,5 +1,11 @@
 # @kokuin/token
 
+## 0.9.2
+
+### Patch Changes
+
+- Use @sozai/cache for bounded LRU caches.
+
 ## 0.9.1
 
 ### Patch Changes

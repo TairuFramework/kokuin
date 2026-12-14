@@ -1,5 +1,11 @@
 # @kokuin/controller
 
+## 0.9.3
+
+### Patch Changes
+
+- Use @sozai/cache for bounded LRU caches.
+
 ## 0.9.2
 
 ### Patch Changes

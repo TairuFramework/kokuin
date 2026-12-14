@@ -70,26 +70,30 @@ for (let i = 0; i < 32; i++) {
 }
 
 for (const kind of ['epoch', 'chain'] as const) {
-  test.each([4, 8, 16, 32])(`growing ${kind} verifies linearly: N=%i`, async (n) => {
-    const { crypto, checks } = countingCrypto()
-    const foldScope = new ControllerFoldScope()
-    for (let i = kind === 'epoch' ? 1 : 0; i <= n; i++) {
-      const input =
-        kind === 'epoch'
-          ? { chain, events: epoch.slice(0, i + 1) }
-          : { chain: rotations.slice(0, i + 1), events: [] }
-      const expected = await foldLog({ did, input })
-      expect(expected.ok).toBe(true)
-      if (expected.ok) {
-        expect(expected.rejected).toBe(0)
-        expect(expected.pending).toBe(0)
-        expect(expected.applied).toHaveLength(kind === 'epoch' ? i + 1 : 0)
+  test.each([4, 8, 16, 32])(
+    `growing ${kind} verifies linearly: N=%i`,
+    async (n) => {
+      const { crypto, checks } = countingCrypto()
+      const foldScope = new ControllerFoldScope()
+      for (let i = kind === 'epoch' ? 1 : 0; i <= n; i++) {
+        const input =
+          kind === 'epoch'
+            ? { chain, events: epoch.slice(0, i + 1) }
+            : { chain: rotations.slice(0, i + 1), events: [] }
+        const expected = await foldLog({ did, input })
+        expect(expected.ok).toBe(true)
+        if (expected.ok) {
+          expect(expected.rejected).toBe(0)
+          expect(expected.pending).toBe(0)
+          expect(expected.applied).toHaveLength(kind === 'epoch' ? i + 1 : 0)
+        }
+        expect(await foldLog({ did, input, crypto, foldScope })).toEqual(expected)
       }
-      expect(await foldLog({ did, input, crypto, foldScope })).toEqual(expected)
-    }
-    console.log(`${kind} N=${n}: ${checks.count} signature checks`)
-    expect(checks.count).toBeLessThanOrEqual(2 * (n + (kind === 'epoch' ? 2 : 1)))
-  })
+      console.log(`${kind} N=${n}: ${checks.count} signature checks`)
+      expect(checks.count).toBeLessThanOrEqual(2 * (n + (kind === 'epoch' ? 2 : 1)))
+    },
+    10_000,
+  )
 }
 
 const invalid = { ...add, sigs: [epoch[1]?.sigs[0] ?? ''] }

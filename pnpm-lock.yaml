@@ -256,8 +256,8 @@ catalogs:
       specifier: ^0.1.0
       version: 0.1.0
     '@sozai/json':
-      specifier: ^0.4.0
-      version: 0.4.0
+      specifier: ^0.4.1
+      version: 0.4.1
     '@sozai/lock':
       specifier: ^0.1.2
       version: 0.1.2
@@ -274,8 +274,8 @@ catalogs:
       specifier: ^0.3.1
       version: 0.3.1
     '@sozai/schema':
-      specifier: ^0.1.7
-      version: 0.1.7
+      specifier: ^0.1.8
+      version: 0.1.8
     '@testcontainers/postgresql':
       specifier: ^12.2.2
       version: 12.2.2
@@ -379,7 +379,7 @@ importers:
         version: 0.5.1
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
       '@sozai/log':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -426,7 +426,7 @@ importers:
         version: 0.5.1
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
 
   packages/controller:
     dependencies:
@@ -456,7 +456,7 @@ importers:
         version: 0.1.0
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
       micro-key-producer:
         specifier: 'catalog:'
         version: 0.10.2
@@ -736,7 +736,7 @@ importers:
         version: 0.5.1
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
 
   packages/keystore-conformance:
     dependencies:
@@ -763,7 +763,7 @@ importers:
         version: 0.5.1
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
       '@sozai/log':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
@@ -867,7 +867,7 @@ importers:
         version: 0.1.2
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
     devDependencies:
       '@kokuin/controller':
         specifier: workspace:^
@@ -1007,13 +1007,13 @@ importers:
         version: 0.5.1
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
       '@sozai/otel':
         specifier: 'catalog:'
         version: 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.7
+        version: 0.1.8
     devDependencies:
       '@kokuin/test-utils':
         specifier: workspace:^
@@ -1056,7 +1056,7 @@ importers:
         version: 0.1.2
       '@sozai/json':
         specifier: 'catalog:'
-        version: 0.4.0
+        version: 0.4.1
       '@sozai/runtime':
         specifier: 'catalog:'
         version: 0.1.1
@@ -1639,10 +1639,6 @@ packages:
     engines: {node: '>=6.9.0'}
     peerDependencies:
       '@babel/core': ^7.0.0-0
-
-  '@babel/runtime@7.29.16':
-    resolution: {integrity: sha512-LKBjGopxrQE0aFucNL69OyyyF143MOWUULEOftU3oCgyD35Sy84UUpVnt/sNvTb7ZmCyALSt7om+fojlW35zYQ==}
-    engines: {node: '>=6.9.0'}
 
   '@babel/runtime@7.29.17':
     resolution: {integrity: sha512-CvlZdpED5dsu21yK0DfpXksJWt1zeW09lY49hp7P9cA5Qedx/QkwEs1PfluSJjijH9i94oT9LmtgGWlPY8ISzw==}
@@ -3412,8 +3408,8 @@ packages:
   '@sozai/http-util@0.1.0':
     resolution: {integrity: sha512-2UsbynlRxF6ZdWzBwyYS9IsP8r1M6L/3i6riPcgTqEcpLeaeVBqoxlF7B+NIDmhxexOQM+YpFaznZfU9L+vlGw==}
 
-  '@sozai/json@0.4.0':
-    resolution: {integrity: sha512-9x89FjWwdlftCp844MtQc/B40Hej/NghRFXcDhp0iIWGPy0PGYIsBJqELaYH1LDxyWAgo1UkgKhootyTjn4hvw==}
+  '@sozai/json@0.4.1':
+    resolution: {integrity: sha512-kZiYmYB2GNKjXXzt2V7UMbJtFBF0ZcEH/f3zd2rE22xVJ72FeuNx1DsWJycYM3xHjOIVNDKhTAy1y4pYMcwF6Q==}
 
   '@sozai/lock@0.1.2':
     resolution: {integrity: sha512-OiC2CI9KULPQhlrIBJ6OcGbvIh5CD45gcVU+4YNs52tkzJtCb3jC2ThhPea3CLkpBbOnByJoqRRoZouqQKucfw==}
@@ -3432,8 +3428,8 @@ packages:
   '@sozai/runtime@0.1.1':
     resolution: {integrity: sha512-620f3tYGfSzVXdm+TBb4R+AoMdbj6lpvqYZGeIsU4N2HmUD+I9segc0w0ZURS1gZy1mt+dz+x1fPM7kc0cIeVw==}
 
-  '@sozai/schema@0.1.7':
-    resolution: {integrity: sha512-1CwHldtqT4FP4WfJut75FqP+ljRLsXOu8B+N7mJ2/ohZ+VmcMyJjzHk/q/VzapTXxKUWVVqwf3jnSVw36SUN5Q==}
+  '@sozai/schema@0.1.8':
+    resolution: {integrity: sha512-DSa3i+Te5fqAd/G3fTju2b/A9QeB0bPBXiDqrfeT4/MeiAFbiqU0VTElxZ4O0YYkWDQioxu3mA14AUo4pL1aCQ==}
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -7131,8 +7127,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@babel/runtime@7.29.16': {}
-
   '@babel/runtime@7.29.17': {}
 
   '@babel/runtime@7.29.19': {}
@@ -8881,7 +8875,7 @@ snapshots:
 
   '@sozai/http-util@0.1.0': {}
 
-  '@sozai/json@0.4.0':
+  '@sozai/json@0.4.1':
     dependencies:
       '@sozai/codec': 0.5.1
 
@@ -8910,9 +8904,10 @@ snapshots:
 
   '@sozai/runtime@0.1.1': {}
 
-  '@sozai/schema@0.1.7':
+  '@sozai/schema@0.1.8':
     dependencies:
-      '@sozai/json': 0.4.0
+      '@sozai/cache': 0.1.0
+      '@sozai/json': 0.4.1
       '@standard-schema/spec': 1.1.0
       ajv: 8.20.0
       ajv-formats: 3.0.1
@@ -10616,7 +10611,7 @@ snapshots:
 
   json-schema-to-ts@3.1.1:
     dependencies:
-      '@babel/runtime': 7.29.16
+      '@babel/runtime': 7.29.19
       ts-algebra: 2.0.0
 
   json-schema-traverse@1.0.0: {}
