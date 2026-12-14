@@ -1,13 +1,11 @@
 use kokuin_token::document::{Relationship, signing_keys_of};
-use kokuin_token::{
-    DIDMethodResolver, MEMBER_PIN_ALGORITHMS, MemberQuery, ResolvedSigningKey, find_method_resolver,
-};
+use kokuin_token::{MEMBER_PIN_ALGORITHMS, MemberQuery, ResolvedSigningKey, find_method_resolver};
 use serde_json::Value;
 
-use crate::CapabilityError;
 use crate::audience::assert_audience_not_revoked;
 use crate::js::{display, number_string};
 use crate::time::assert_time_claims;
+use crate::{CapabilityError, ChainOptions};
 
 pub const DEFAULT_MEMBER_GRANT_LIFETIME: f64 = 43_200.0;
 
@@ -70,7 +68,7 @@ pub(crate) fn assert_member_root(
     payload: &Value,
     time: f64,
     max_lifetime: f64,
-    methods: &[&dyn DIDMethodResolver],
+    options: &ChainOptions<'_>,
 ) -> Result<(), CapabilityError> {
     let iss = payload.get("iss");
     let sub = payload.get("sub");
@@ -83,7 +81,7 @@ pub(crate) fn assert_member_root(
     let no_resolver =
         || CapabilityError::invalid(format!("{MEMBER_GRANT_NO_RESOLVER}: {}", display(sub)));
     let subject = sub.and_then(Value::as_str).ok_or_else(no_resolver)?;
-    let resolver = find_method_resolver(methods, subject).ok_or_else(no_resolver)?;
+    let resolver = find_method_resolver(options.methods, subject).ok_or_else(no_resolver)?;
 
     let query = MemberQuery {
         did: display(iss),
@@ -126,5 +124,5 @@ pub(crate) fn assert_member_root(
     }
 
     assert_time_claims(payload, time)?;
-    assert_audience_not_revoked(payload, methods)
+    assert_audience_not_revoked(payload, options)
 }

@@ -6,6 +6,7 @@ import type {
 } from '@kokuin/token'
 import {
   type DIDMethodResolver,
+  documentDenied,
   IssuerKeyNotFoundError,
   type MemberQuery,
   normalizeDID,
@@ -19,7 +20,6 @@ import {
 import { DID_PREFIX, keyTarget } from './events.js'
 import type { KeyState } from './fold.js'
 import { decodeKey, tryDecodeKeyIn } from './keys.js'
-import { denialTargetsMember } from './members.js'
 import {
   CONTROLLER_AGREEMENT_ALGORITHMS,
   CONTROLLER_SIGNING_ALGORITHMS,
@@ -208,8 +208,7 @@ export function historicMemberFrom(
       ? historic?.members.get(query.add)
       : { ...tombstone, removed: true, effective: false })
   if (member === undefined) throw refuse()
-  if (!member.removed && [...view.head.deny].some((entry) => denialTargetsMember(entry, member)))
-    throw refuse()
+  if (documentDenied({ deny: view.head.deny, did: member.did })) throw refuse()
   if (!member.removed && !member.effective) throw refuse()
   try {
     if (normalizeDID(member.did) !== normalizeDID(query.did)) throw refuse()

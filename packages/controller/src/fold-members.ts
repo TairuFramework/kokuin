@@ -1,4 +1,4 @@
-import { normalizeDID, type ResolvedSigningKey, signingKeysOf } from '@kokuin/token'
+import { documentDenied, type ResolvedSigningKey, signingKeysOf } from '@kokuin/token'
 import { equalBytes } from '@sozai/bytes'
 
 import { digestOf } from './canonical.js'
@@ -46,56 +46,14 @@ export function memberCarriesKey(did: string, key: string): boolean {
   )
 }
 
-function canonicalDID(did: string): string {
-  try {
-    return normalizeDID(did)
-  } catch {
-    return did
-  }
-}
-
 export function denialTargetsMember(entry: string, member: MemberEntry): boolean {
-  return targets({ entry, member, canonical: canonicalDID, target: keyTarget })
-}
-
-function targets({
-  entry,
-  member,
-  canonical,
-  target,
-}: {
-  entry: string
-  member: MemberEntry
-  canonical: (did: string) => string
-  target: (key: string) => string
-}): boolean {
-  if (entry === target(member.key)) {
-    return true
-  }
-  return entry.startsWith('did:') && canonical(entry) === canonical(member.did)
+  return documentDenied({ deny: new Set([entry]), did: member.did })
 }
 
 export type DenialMatcher = (entry: string, member: MemberEntry) => boolean
 
-type CreateDenialMatcherWithTargetParams = { target: (key: string) => string }
-
 export function createDenialMatcher(): DenialMatcher {
-  return createDenialMatcherWithTarget({ target: createKeyTarget() })
-}
-
-export function createDenialMatcherWithTarget({
-  target,
-}: CreateDenialMatcherWithTargetParams): DenialMatcher {
-  const canonical = new Map<string, string>()
-  const canonicalOnce = (did: string): string => {
-    let value = canonical.get(did)
-    if (value === undefined) {
-      value = canonicalDID(did)
-      canonical.set(did, value)
-    }
-    return value
-  }
-  return (entry, member) => targets({ entry, member, canonical: canonicalOnce, target })
+  return (entry, member) => denialTargetsMember(entry, member)
 }
 
 export function createKeyTarget(): (key: string) => string {

@@ -41,7 +41,7 @@ const anchor = await folded({ chain, events: [] })
 const base = { did, head: anchor.head, parents: [anchor.head.epoch] }
 
 describe('settled tombstones and epoch compatibility', () => {
-  test('a live member can deny a tombstoned DID without losing its historic evidence', async () => {
+  test('a live member can deny a tombstoned DID and revoke its historic evidence', async () => {
     const revoke = await createRevoke({
       ...base,
       signer: { member: { privateKey: live.privateKey, add: live.entry.add } },
@@ -68,11 +68,7 @@ describe('settled tombstones and epoch compatibility', () => {
             subject: did,
             member: { did: old.entry.did, add: old.entry.add, gen: 0 },
           }),
-        ).resolves.toEqual({
-          key: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(old.privateKey) },
-          lease: 100,
-          removed: true,
-        })
+        ).rejects.toThrow(MEMBER_NOT_HISTORIC)
       }
     }
   })

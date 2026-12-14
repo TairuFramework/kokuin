@@ -190,14 +190,14 @@ fn walk(
                 payload,
                 options.at_time,
                 options.max_member_grant_lifetime,
-                options.methods,
+                options,
             );
         }
-        assert_audience_not_revoked(payload, options.methods)?;
+        assert_audience_not_revoked(payload, options)?;
         return assert_time_claims(payload, options.at_time);
     };
 
-    assert_audience_not_revoked(payload, options.methods)?;
+    assert_audience_not_revoked(payload, options)?;
 
     let next = verify_entry(head, options)?;
     assert_valid_delegation(&next, payload, options.at_time)?;
@@ -225,7 +225,7 @@ pub fn check_capability(
 
     if same_did(payload.get("iss"), payload.get("sub")) {
         assert_time_claims(payload, time)?;
-        assert_audience_not_revoked(payload, options.methods)?;
+        assert_audience_not_revoked(payload, options)?;
         if defined(payload, "act").is_none() || defined(payload, "res").is_none() {
             return Err(CapabilityError::invalid(
                 "Invalid payload: missing act or res for self-issued token",
@@ -245,12 +245,7 @@ pub fn check_capability(
         if !has_permission(&grant, permission) {
             return Err(not_granted());
         }
-        return assert_member_root(
-            payload,
-            time,
-            options.max_member_grant_lifetime,
-            options.methods,
-        );
+        return assert_member_root(payload, time, options.max_member_grant_lifetime, options);
     }
 
     let grant = presented_grant(payload);
@@ -274,7 +269,7 @@ pub fn check_capability(
     let capability = verify_entry(head, options)?;
 
     if grant.is_some() {
-        assert_audience_not_revoked(payload, options.methods)?;
+        assert_audience_not_revoked(payload, options)?;
     }
 
     match grant {

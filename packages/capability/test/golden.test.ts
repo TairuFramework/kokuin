@@ -52,6 +52,7 @@ import {
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
+import documentCases from '../../token/test/fixtures/document-denials.json' with { type: 'json' }
 import {
   assertValidPattern,
   type CapabilityPayload,
@@ -2283,13 +2284,7 @@ async function unitDenyCases(): Promise<Array<Case>> {
     )
   }
   {
-    const first = inception.event.k[0]
-    if (first == null) throw new Error('fixture')
-    const { longForm, shortForm } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: first }],
-      authentication: ['#key-0'],
-    })
+    const { longForm, shortForm } = encodePeer4(documentCases.doc)
     for (const { spelling, denied, aud } of [
       { spelling: 'long', denied: longForm, aud: shortForm },
       { spelling: 'short', denied: shortForm, aud: longForm },

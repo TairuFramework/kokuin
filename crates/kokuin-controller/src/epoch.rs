@@ -193,13 +193,13 @@ impl EpochState {
         state
     }
 
-    fn is_effective(&self, member: &MemberEntry, targets: &mut KeyTargets) -> bool {
-        !self.removed.contains(&member.add) && !is_denied(&self.deny, member, targets)
+    fn is_effective(&self, member: &MemberEntry) -> bool {
+        !self.removed.contains(&member.add) && !is_denied(&self.deny, member)
     }
 }
 
-fn is_denied(deny: &OrderedSet, member: &MemberEntry, targets: &mut KeyTargets) -> bool {
-    deny.iter().any(|entry| targets.denies(entry, member))
+fn is_denied(deny: &OrderedSet, member: &MemberEntry) -> bool {
+    kokuin_token::document_denied(deny, &member.did)
 }
 
 struct Candidate {
@@ -279,7 +279,7 @@ fn evaluate(
             if causal.removed.contains(by) {
                 return Err("signer was removed in the causal state");
             }
-            if is_denied(&causal.deny, member, targets) {
+            if is_denied(&causal.deny, member) {
                 return Err("signer is denied in the causal state");
             }
             candidate.authentic = authenticate(EpochSigner::Member(&member.key));
@@ -325,13 +325,13 @@ fn evaluate(
             if is_root_key(&entry.key, roots) {
                 return Err(ADD_KEY_IS_ROOT);
             }
-            if is_denied(&causal.deny, &entry, targets) {
+            if is_denied(&causal.deny, &entry) {
                 return Err(ADD_KEY_DENIED);
             }
             if causal
                 .added
                 .values()
-                .any(|member| member.key == entry.key && causal.is_effective(member, targets))
+                .any(|member| member.key == entry.key && causal.is_effective(member))
             {
                 return Err(ADD_KEY_ALREADY_MEMBER);
             }
@@ -630,7 +630,7 @@ pub(crate) fn fold_epoch_with_targets(
             .lease
             .max(union.leases.get(add).copied().unwrap_or(0.0));
         let removed = union.removed.contains(add);
-        let effective = !removed && !is_denied(&union.deny, entry, targets);
+        let effective = !removed && !is_denied(&union.deny, entry);
         members.insert(
             add.clone(),
             MemberState {

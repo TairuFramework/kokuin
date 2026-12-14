@@ -5,6 +5,7 @@ export {
   type DIDCache,
   type DIDResolver,
 } from './cache.js'
+export { type DocumentDeniedParams, documentDenied } from './denial.js'
 export type {
   AgreementKey,
   GetDIDForKeyParams,

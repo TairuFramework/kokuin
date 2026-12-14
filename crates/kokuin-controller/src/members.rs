@@ -1,7 +1,7 @@
 use kokuin_token::document::{Relationship, signing_keys_of};
 use std::collections::{HashMap, HashSet};
 
-use kokuin_token::{normalize_did, peer4};
+use kokuin_token::{OrderedSet, document_denied, peer4};
 use serde_json::Value;
 
 use crate::canonical::digest_of_str;
@@ -29,13 +29,6 @@ pub(crate) fn member_carries_key(did: &str, key: &str) -> bool {
         },
         _ => false,
     }
-}
-
-pub(crate) fn denial_targets_member(entry: &str, member: &MemberEntry) -> bool {
-    if entry == key_target(&member.key) {
-        return true;
-    }
-    entry.starts_with("did:") && normalize_did(entry) == normalize_did(&member.did)
 }
 
 pub(crate) struct RootKeySet {
@@ -157,8 +150,7 @@ impl KeyTargets {
 
 impl KeyTargets {
     pub(crate) fn denies(&mut self, entry: &str, member: &MemberEntry) -> bool {
-        entry == self.target(&member.key)
-            || (entry.starts_with("did:") && normalize_did(entry) == normalize_did(&member.did))
+        document_denied(&[entry].into_iter().collect::<OrderedSet>(), &member.did)
     }
 
     pub(crate) fn names_root(&mut self, target: &str, state: &crate::fold::KeyState) -> bool {

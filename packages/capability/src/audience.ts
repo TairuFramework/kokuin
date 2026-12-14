@@ -1,4 +1,13 @@
-import { findMethodResolver, normalizeDID } from '@kokuin/token'
+import {
+  DIDDocumentMissingError,
+  documentDenied,
+  encodePeer4,
+  findMethodResolver,
+  getPeer4ShortForm,
+  isPeer4,
+  validateDeviceDocument,
+  validatePeer4LongForm,
+} from '@kokuin/token'
 
 import type { DelegationChainOptions } from './types.js'
 
@@ -34,8 +43,24 @@ export async function assertAudienceNotRevoked(
     return
   }
   const denied = await resolveDenySet(sub)
-  const canonicalDenied = new Set([...denied].map(normalizeDID))
-  if (canonicalDenied.has(normalizeDID(aud))) {
+  let documentDID = aud
+  if (isPeer4(aud) && [...denied].some((entry) => entry.startsWith('#'))) {
+    const shortForm = getPeer4ShortForm(aud)
+    if (aud === shortForm) {
+      const doc = (await options?.cache?.get(shortForm)) ?? (await options?.resolver?.(shortForm))
+      if (doc == null) throw new DIDDocumentMissingError(shortForm)
+      validateDeviceDocument(doc)
+      const encoded = encodePeer4(doc)
+      if (encoded.shortForm !== shortForm)
+        throw new Error('DIDResolver: short form/doc hash mismatch')
+      documentDID = encoded.longForm
+      await options?.cache?.set({ shortForm, doc })
+    } else {
+      const { doc } = validatePeer4LongForm(aud)
+      await options?.cache?.set({ shortForm, doc })
+    }
+  }
+  if (documentDenied({ deny: denied, did: documentDID })) {
     throw new Error(`${AUDIENCE_REVOKED}: ${aud}`)
   }
 }

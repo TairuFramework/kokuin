@@ -24,6 +24,7 @@ import {
 } from '@kokuin/token'
 import { beforeEach, describe, expect, test } from 'vitest'
 
+import documentCases from '../../token/test/fixtures/document-denials.json' with { type: 'json' }
 import {
   AUDIENCE_REVOKED,
   checkCapability,
@@ -553,13 +554,7 @@ describe('a deny set nothing could answer for', () => {
 })
 
 describe('canonical peer:4 audience revocation', () => {
-  const { longForm, shortForm } = encodePeer4({
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [
-      { id: '#key-0', type: 'Multikey', publicKeyMultibase: at(inception.event.k, 0) },
-    ],
-    authentication: ['#key-0'],
-  })
+  const { longForm, shortForm } = encodePeer4(documentCases.doc)
 
   test.each([
     { spelling: 'long', denied: longForm, aud: shortForm },

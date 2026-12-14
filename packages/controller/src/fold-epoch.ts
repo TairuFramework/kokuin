@@ -1,10 +1,12 @@
+import { documentDenied } from '@kokuin/token'
+
 import { digestOf } from './canonical.js'
 import { cloneData } from './clone-data.js'
 import { type EpochEvent, isEpochEventShape, verifyEpochSignature } from './epoch-events.js'
 import type { MemberEntry, SignedEvent } from './events.js'
 import type { KeyState, MemberState } from './fold-log.js'
 import {
-  createDenialMatcherWithTarget,
+  createDenialMatcher,
   createKeyTarget,
   type DenialMatcher,
   isRootKey,
@@ -123,15 +125,12 @@ function anchorState(anchor: KeyState): EpochState {
   return state
 }
 
-function isDenied(deny: ReadonlySet<string>, member: MemberEntry, matches: DenialMatcher): boolean {
-  for (const entry of deny) {
-    if (matches(entry, member)) return true
-  }
-  return false
+function isDenied(deny: ReadonlySet<string>, member: MemberEntry): boolean {
+  return documentDenied({ deny, did: member.did })
 }
 
-function isEffective(state: EpochState, member: MemberEntry, matches: DenialMatcher): boolean {
-  return !state.removed.has(member.add) && !isDenied(state.deny, member, matches)
+function isEffective(state: EpochState, member: MemberEntry): boolean {
+  return !state.removed.has(member.add) && !isDenied(state.deny, member)
 }
 
 type Candidate = {
@@ -200,8 +199,7 @@ async function evaluate({
     const member = causal.added.get(event.by)
     if (member === undefined) return { reason: 'signer is not a member of the causal state' }
     if (causal.removed.has(event.by)) return { reason: 'signer was removed in the causal state' }
-    if (isDenied(causal.deny, member, matches))
-      return { reason: 'signer is denied in the causal state' }
+    if (isDenied(causal.deny, member)) return { reason: 'signer is denied in the causal state' }
     candidate.authentic = await authenticate(
       async (c) =>
         await verifyEpochSignature({ ...options, signed: c, signer: { memberKey: member.key } }),
@@ -233,9 +231,9 @@ async function evaluate({
       const entry: MemberEntry = { did: event.did, key: event.key, add: digest, lease: event.lease }
       if (!memberCarriesKey(entry.did, entry.key)) return { reason: ADD_DID_MISMATCH }
       if (isRootKey(entry.key, roots)) return { reason: ADD_KEY_IS_ROOT }
-      if (isDenied(causal.deny, entry, matches)) return { reason: ADD_KEY_DENIED }
+      if (isDenied(causal.deny, entry)) return { reason: ADD_KEY_DENIED }
       for (const member of causal.added.values()) {
-        if (member.key === entry.key && isEffective(causal, member, matches)) {
+        if (member.key === entry.key && isEffective(causal, member)) {
           return { reason: ADD_KEY_ALREADY_MEMBER }
         }
       }
@@ -309,7 +307,7 @@ export async function foldEpochWithTarget({
     for (const commitment of state.next) commitments.add(commitment)
   }
   const roots: RootKeySet = { keys: rootKeys, commitments, recovery: anchor.recovery }
-  const matches = createDenialMatcherWithTarget({ target })
+  const matches = createDenialMatcher()
 
   const candidates = new Map<string, Candidate>()
   const otherEpochs = new Set<string>()
@@ -465,7 +463,7 @@ export async function foldEpochWithTarget({
   for (const [add, entry] of union.added) {
     const lease = Math.max(entry.lease, union.leases.get(add) ?? 0)
     const removed = union.removed.has(add)
-    const effective = !removed && !isDenied(union.deny, entry, matches)
+    const effective = !removed && !isDenied(union.deny, entry)
     members.set(add, { ...entry, lease, removed, effective })
   }
   return {

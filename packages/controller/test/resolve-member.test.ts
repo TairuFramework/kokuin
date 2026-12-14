@@ -33,7 +33,12 @@ import {
   createControllerResolver,
   createControllerResolverWithin,
 } from '../src/resolver.js'
-import { EPOCH_SATURATED, KEY_REVOKED, MEMBER_NOT_EFFECTIVE } from '../src/state-resolver.js'
+import {
+  EPOCH_SATURATED,
+  KEY_REVOKED,
+  MEMBER_NOT_EFFECTIVE,
+  MEMBER_NOT_HISTORIC,
+} from '../src/state-resolver.js'
 import { fixedViewResolver } from './fixed-view.js'
 import { memberDID } from './member-fixture.js'
 
@@ -509,11 +514,6 @@ describe('historic management membership', async () => {
       true,
     ],
     ['pruned tombstone', { chain: [icp, tombstone, await prune(tombstone)], events: [] }, true],
-    [
-      'removed then denied at settlement',
-      { chain: [icp, await settle(removedLog, new Set([m.did]))], events: [] },
-      true,
-    ],
   ]
 
   describe.each([false, true])('removed flag with frozen=%s', (frozen) => {
@@ -557,13 +557,8 @@ describe('historic management membership', async () => {
     })
   })
 
-  test('removal preserves historic authority before and after settlement, including later denials', async () => {
-    for (const log of [
-      removedLog,
-      { chain: [icp, await settle(removedLog)], events: [] },
-      { chain: [icp, await settle(removedLog, new Set([m.did]))], events: [] },
-      { chain: [icp, await settle(removedLog, new Set([keyTarget(m.key)]))], events: [] },
-    ]) {
+  test('removal preserves historic authority before and after settlement without denials', async () => {
+    for (const log of [removedLog, { chain: [icp, await settle(removedLog)], events: [] }]) {
       const resolver = serving(log)
       await expect(resolver.resolveMember?.({ subject: did, member: query })).rejects.toThrow(
         MEMBER_NOT_EFFECTIVE,
@@ -578,6 +573,20 @@ describe('historic management membership', async () => {
       ).resolves.toMatchObject({
         lease: LEASE,
       })
+    }
+  })
+
+  test('DID and key denials after settlement refuse removed historical authority', async () => {
+    for (const target of [m.did, keyTarget(m.key)]) {
+      const resolver = serving({
+        chain: [icp, await settle(removedLog, new Set([target]))],
+        events: [],
+      })
+      for (const view of [resolver, resolver.frozen()]) {
+        await expect(view.resolveMemberHistoric?.({ subject: did, member: query })).rejects.toThrow(
+          MEMBER_NOT_HISTORIC,
+        )
+      }
     }
   })
 
@@ -653,7 +662,7 @@ describe('historic management membership', async () => {
     }
   })
 
-  test('current DID and key denials refuse pruned live evidence but preserve pruned tombstones', async () => {
+  test('current DID and key denials refuse pruned live evidence and tombstones', async () => {
     for (const target of [m.did, keyTarget(m.key)]) {
       for (const removed of [false, true]) {
         const rot = await settle(removed ? removedLog : withMember)
@@ -667,11 +676,7 @@ describe('historic management membership', async () => {
         const log = { chain: [icp, rot, pruned], events: [] }
         expect((await headOf(log)).members.has(add)).toBe(false)
         const result = serving(log).resolveMemberHistoric?.({ subject: did, member: query })
-        if (removed) {
-          await expect(result).resolves.toMatchObject({ lease: LEASE })
-        } else {
-          await expect(result).rejects.toThrow('not a historic management member')
-        }
+        await expect(result).rejects.toThrow('not a historic management member')
       }
     }
   })
@@ -734,7 +739,7 @@ describe('historic management membership', async () => {
     ).rejects.toThrow('not a historic management member')
   })
 
-  test('a concurrent add and denial admits only historic authority after removal', async () => {
+  test('a concurrent add and denial refuses historic authority after removal', async () => {
     const denial = await revokeOf(m.did, [head.epoch])
     const removal = await createRemove({
       signer: root,
@@ -747,16 +752,14 @@ describe('historic management membership', async () => {
     expect((await headOf(log)).members.get(add)).toMatchObject({ removed: true, effective: false })
     await expect(
       serving(log).resolveMemberHistoric?.({ subject: did, member: query }),
-    ).resolves.toMatchObject({
-      lease: LEASE,
-    })
+    ).rejects.toThrow(MEMBER_NOT_HISTORIC)
     const rot = await settle(log)
     await expect(
       serving({ chain: [icp, rot], events: [] }).resolveMemberHistoric?.({
         subject: did,
         member: query,
       }),
-    ).resolves.toMatchObject({ lease: LEASE })
+    ).rejects.toThrow(MEMBER_NOT_HISTORIC)
     await expect(
       serving({ chain, events: [added, denial] }).resolveMemberHistoric?.({
         subject: did,

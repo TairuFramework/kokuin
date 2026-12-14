@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use kokuin_token::{
     MemberQuery, ResolveIssuerHeader, ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember,
-    ResolvedSigningKey, normalize_did,
+    ResolvedSigningKey, document_denied, normalize_did,
 };
 use serde_json::Value;
 
@@ -11,7 +11,6 @@ use crate::events::key_target;
 use crate::fold::{KeyState, MemberState};
 use crate::js::number_string;
 use crate::keys::{KeyAlgorithm, decode_key, try_decode_key_in};
-use crate::members::denial_targets_member;
 use crate::policy::{
     CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS,
 };
@@ -272,13 +271,7 @@ pub fn historic_member_from(
             None => return Err(refuse()),
         },
     };
-    if !member.removed
-        && view
-            .head
-            .deny
-            .iter()
-            .any(|entry| denial_targets_member(entry, &member.entry))
-    {
+    if document_denied(&view.head.deny, &member.entry.did) {
         return Err(refuse());
     }
     if !member.removed && !member.effective {
