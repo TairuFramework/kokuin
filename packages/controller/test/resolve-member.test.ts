@@ -40,7 +40,7 @@ import {
   MEMBER_NOT_HISTORIC,
 } from '../src/state-resolver.js'
 import { fixedViewResolver } from './fixed-view.js'
-import { memberDID } from './member-fixture.js'
+import { memberAuthorityKey, memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
 const profile = 0
@@ -118,7 +118,8 @@ describe('resolveMember()', () => {
       member: { did: m.did, add, gen: 0 },
     })
     expect(resolved).toEqual({
-      key: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(m.privateKey) },
+      leafKey: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(m.privateKey) },
+      authorityKey: memberAuthorityKey(m.did),
       lease: LEASE,
     })
   })
@@ -367,7 +368,8 @@ describe('frozen()', () => {
     })
     await view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
     await expect(view.resolveMemberHistoric?.({ subject: did, member: query })).resolves.toEqual({
-      key: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(m.privateKey) },
+      leafKey: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(m.privateKey) },
+      authorityKey: memberAuthorityKey(m.did),
       lease: LEASE,
       removed: false,
     })
@@ -521,7 +523,8 @@ describe('historic management membership', async () => {
       const resolver = serving(log)
       const view = frozen ? resolver.frozen() : resolver
       await expect(view.resolveMemberHistoric?.({ subject: did, member: query })).resolves.toEqual({
-        key: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(m.privateKey) },
+        leafKey: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(m.privateKey) },
+        authorityKey: memberAuthorityKey(m.did),
         lease: LEASE,
         removed,
       })
@@ -549,7 +552,8 @@ describe('historic management membership', async () => {
         await expect(
           view.resolveMemberHistoric?.({ subject: did, member: { ...query, add: incarnation } }),
         ).resolves.toEqual({
-          key: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(m.privateKey) },
+          leafKey: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(m.privateKey) },
+          authorityKey: memberAuthorityKey(m.did),
           lease: LEASE,
           removed,
         })
@@ -787,7 +791,9 @@ describe('historic management membership', async () => {
     const rot = await settle(removedLog)
     const nextChain = [icp, rot]
     const next = await headOf({ chain: nextChain, events: [] })
-    const signer: EpochSigner = { member: { add, privateKey: m.privateKey } }
+    const signer: EpochSigner = {
+      member: { add, authorityPrivateKey: memberAuthorityPrivateKey(m.key) },
+    }
     const events = [
       await createRemove({ signer, did, head: next, parents: [next.epoch], add }),
       await createRenew({ signer, did, head: next, parents: [next.epoch], add, lease: LEASE + 1 }),

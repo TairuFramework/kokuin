@@ -1,5 +1,5 @@
 use kokuin_token::document::{Relationship, signing_keys_of};
-use kokuin_token::{MEMBER_PIN_ALGORITHMS, MemberQuery, ResolvedSigningKey, find_method_resolver};
+use kokuin_token::{MemberQuery, ResolvedSigningKey, find_method_resolver};
 use serde_json::Value;
 
 use crate::audience::assert_audience_not_revoked;
@@ -52,12 +52,12 @@ fn member_claim(value: Option<&Value>) -> Option<MemberClaim<'_>> {
 fn carries_exactly(iss: Option<&Value>, pinned: &ResolvedSigningKey) -> bool {
     let Some(keys) = iss
         .and_then(Value::as_str)
-        .and_then(|did| signing_keys_of(did, Relationship::Authentication))
+        .and_then(|did| signing_keys_of(did, Relationship::AssertionMethod))
     else {
         return false;
     };
     match keys.as_slice() {
-        [key] if MEMBER_PIN_ALGORITHMS.contains(&key.alg) => {
+        [key] if key.alg == kokuin_token::SignatureAlgorithm::Composite => {
             pinned.alg == key.alg && key.public_key == pinned.public_key
         }
         _ => false,
@@ -99,7 +99,7 @@ pub(crate) fn assert_member_root(
         }
     };
 
-    if !carries_exactly(iss, &member.key) {
+    if !carries_exactly(iss, &member.authority_key) {
         return Err(CapabilityError::invalid(format!(
             "{MEMBER_GRANT_KEY_MISMATCH}: {}",
             display(iss)

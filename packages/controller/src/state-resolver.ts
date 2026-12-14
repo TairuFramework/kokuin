@@ -15,6 +15,7 @@ import {
   type ResolvedMember,
   type ResolvedSigningKey,
   type ResolveIssuerHeader,
+  signingKeysOf,
 } from '@kokuin/token'
 
 import { DID_PREFIX, keyTarget } from './events.js'
@@ -177,7 +178,9 @@ export function memberFrom(did: string, head: KeyState, query: MemberQuery): Res
   if (!MEMBER_PIN_ALGORITHMS.includes(key.alg)) {
     throw refuse(`pinned key is not Ed25519: ${key.alg}`)
   }
-  return { key: { alg: key.alg, publicKey: key.publicKey }, lease: member.lease }
+  const [authorityKey] = signingKeysOf({ did: member.did, relationship: 'assertionMethod' }) ?? []
+  if (authorityKey === undefined) throw refuse('missing authority key')
+  return { leafKey: { alg: key.alg, publicKey: key.publicKey }, authorityKey, lease: member.lease }
 }
 
 export function historicMemberFrom(
@@ -219,8 +222,11 @@ export function historicMemberFrom(
     })
     if (key === undefined) throw new Error(`Unrecognised key encoding: ${member.key}`)
     if (!MEMBER_PIN_ALGORITHMS.includes(key.alg)) throw refuse()
+    const [authorityKey] = signingKeysOf({ did: member.did, relationship: 'assertionMethod' }) ?? []
+    if (authorityKey === undefined) throw refuse()
     return {
-      key: { alg: key.alg, publicKey: key.publicKey },
+      leafKey: { alg: key.alg, publicKey: key.publicKey },
+      authorityKey,
       lease: member.lease,
       removed: current?.effective !== true,
     }

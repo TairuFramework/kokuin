@@ -40,7 +40,7 @@ import { createControllerIdentity } from '../src/identity.js'
 import { decodeKey, encodeKey } from '../src/keys.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import { type ControllerLog, mergeLogs, pruneLog } from '../src/log.js'
-import { memberDID } from './member-fixture.js'
+import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 type RevokeParams = { target: string; parents?: Array<string>; signer?: EpochSigner; on?: KeyState }
 
@@ -91,7 +91,9 @@ const chain = [icp, rot]
 const head = (await folded({ chain, events: [] })).head
 
 const root: EpochSigner = { root: { seed, profile } }
-const asMember: EpochSigner = { member: { privateKey: memberPrivateKey, add: member.add } }
+const asMember: EpochSigner = {
+  member: { authorityPrivateKey: memberAuthorityPrivateKey(member.key), add: member.add },
+}
 
 async function revoke({
   target,

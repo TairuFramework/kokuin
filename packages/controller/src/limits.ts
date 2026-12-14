@@ -6,7 +6,7 @@ export const MAX_FAILED_SIGNATURES = 64
 
 export const MAX_EVENT_PARENTS = 16
 
-export const MAX_EVENT_BYTES = 8192
+export const MAX_EVENT_BYTES = 9503
 
 export const DEFAULT_LEASE_SECONDS = 7_776_000
 

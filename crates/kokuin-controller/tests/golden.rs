@@ -228,11 +228,11 @@ fn resolve_case(input: &Value) -> Result<Value, String> {
             json!({ "keys": keys.iter().map(|key| hex_key("X-Wing", &key.public_key)).collect::<Vec<_>>() })
         }),
         "resolveMember" => resolver.member(did, &member(call)?).map(|member| {
-            json!({ "key": hex_key(member.key.alg.as_str(), &member.key.public_key), "lease": member.lease })
+            json!({ "leafKey": hex_key(member.leaf_key.alg.as_str(), &member.leaf_key.public_key), "authorityKey": hex_key(member.authority_key.alg.as_str(), &member.authority_key.public_key), "lease": member.lease })
         }),
         "resolveMemberHistoric" => resolver.member_historic(did, &member(call)?).map(|historic| {
             json!({
-                "key": hex_key(historic.member.key.alg.as_str(), &historic.member.key.public_key),
+                "leafKey": hex_key(historic.member.leaf_key.alg.as_str(), &historic.member.leaf_key.public_key), "authorityKey": hex_key(historic.member.authority_key.alg.as_str(), &historic.member.authority_key.public_key),
                 "lease": historic.member.lease,
                 "removed": historic.removed,
             })

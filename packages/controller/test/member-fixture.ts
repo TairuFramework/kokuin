@@ -1,6 +1,13 @@
-import { createIdentity, decodeMultibase, encodePeer4 } from '@kokuin/token'
+import { deriveCompositeKeyPair } from '@kokuin/crypto'
+import {
+  createIdentity,
+  decodeMultibase,
+  encodePeer4,
+  type ResolvedSigningKey,
+  signingKeysOf,
+} from '@kokuin/token'
 
-import { encodeKey } from '../src/keys.js'
+import { decodeKey, encodeKey, tryDecodeKey } from '../src/keys.js'
 
 const template = await createIdentity({
   keys: [
@@ -15,12 +22,33 @@ const template = await createIdentity({
   didMethod: 'peer:4',
 })
 
+export function memberAuthorityKey(did: string): ResolvedSigningKey {
+  const [key] = signingKeysOf({ did, relationship: 'assertionMethod' }) ?? []
+  if (key === undefined) throw new Error('Missing member authority key')
+  return key
+}
+
+export function memberAuthorityPrivateKey(key: string): Uint8Array {
+  return deriveCompositeKeyPair({ seed: decodeKey(key).publicKey }).privateKey
+}
+
 export function memberDID(key: string): string {
-  if (decodeMultibase(key).length > 35) return `did:key:${key}`
+  if (decodeMultibase(key).length > 35 || tryDecodeKey(key)?.alg !== 'EdDSA')
+    return `did:key:${key}`
   return encodePeer4({
     ...template.doc,
     verificationMethod: template.doc.verificationMethod?.map((method, index) =>
-      index === 0 ? { ...method, publicKeyMultibase: key } : method,
+      index === 0
+        ? { ...method, publicKeyMultibase: key }
+        : index === 2
+          ? {
+              ...method,
+              publicKeyMultibase: encodeKey({
+                alg: 'ML-DSA-65-Ed25519',
+                publicKey: deriveCompositeKeyPair({ seed: decodeKey(key).publicKey }).publicKey,
+              }),
+            }
+          : method,
     ),
   }).longForm
 }

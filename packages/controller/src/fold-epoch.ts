@@ -1,4 +1,4 @@
-import { documentDenied } from '@kokuin/token'
+import { documentDenied, signingKeysOf } from '@kokuin/token'
 
 import { digestOf } from './canonical.js'
 import { cloneData } from './clone-data.js'
@@ -200,9 +200,15 @@ async function evaluate({
     if (member === undefined) return { reason: 'signer is not a member of the causal state' }
     if (causal.removed.has(event.by)) return { reason: 'signer was removed in the causal state' }
     if (isDenied(causal.deny, member)) return { reason: 'signer is denied in the causal state' }
+    const [authorityKey] = signingKeysOf({ did: member.did, relationship: 'assertionMethod' }) ?? []
+    if (authorityKey === undefined) return { reason: 'invalid member signature' }
     candidate.authentic = await authenticate(
       async (c) =>
-        await verifyEpochSignature({ ...options, signed: c, signer: { memberKey: member.key } }),
+        await verifyEpochSignature({
+          ...options,
+          signed: c,
+          signer: { memberAuthorityKey: authorityKey },
+        }),
     )
     if (candidate.authentic === undefined) {
       return { reason: 'invalid member signature' }

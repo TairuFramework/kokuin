@@ -28,6 +28,7 @@ import { decodeKey, encodeKey, tryDecodeKey, tryDecodeKeyIn } from '../src/keys.
 import { memberCarriesKey } from '../src/members.js'
 import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from '../src/policy.js'
 import { memberFrom, signingKeyFrom } from '../src/state-resolver.js'
+import { memberAuthorityKey, memberDID } from './member-fixture.js'
 
 const algorithms = createSignatureAlgorithms([
   ...signatureAlgorithms.descriptors,
@@ -171,7 +172,9 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
   const folded = await foldLog({ did, input: { chain: [signed], events: [] } })
   if (!folded.ok) throw new Error(folded.reason)
   const head = { ...folded.head, members: new Map(folded.head.members) }
-  const query = { did: 'did:key:member', add: 'member-add', gen: 0 }
+  const publicKey = ed25519.getPublicKey(privateKey)
+  const key = encodeKey({ alg: 'EdDSA', publicKey })
+  const query = { did: memberDID(key), add: 'member-add', gen: 0 }
   const agreement = encodeKey({ alg: 'X-Wing', publicKey: new Uint8Array(1216).fill(3) })
   const es256 = encodeMultibase(
     concatBytes([new Uint8Array([0x80, 0x24]), new Uint8Array(33).fill(2)]),
@@ -179,7 +182,7 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
   for (const [key, message] of [
     [
       agreement,
-      `Controller ${did} did:key:member is not an effective management member: pinned key is not Ed25519: X-Wing`,
+      `Controller ${did} ${query.did} is not an effective management member: pinned key is not Ed25519: X-Wing`,
     ],
     [es256, `Unrecognised key encoding: ${es256}`],
     [testKey, `Unrecognised key encoding: ${testKey}`],
@@ -195,8 +198,6 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
     })
     expect(() => memberFrom(did, head, query)).toThrow(message)
   }
-  const publicKey = ed25519.getPublicKey(privateKey)
-  const key = encodeKey({ alg: 'EdDSA', publicKey })
   head.members.set(query.add, {
     ...query,
     key,
@@ -205,7 +206,8 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
     removed: false,
   })
   expect(memberFrom(did, head, query)).toEqual({
-    key: { alg: 'EdDSA', publicKey },
+    leafKey: { alg: 'EdDSA', publicKey },
+    authorityKey: memberAuthorityKey(query.did),
     lease: 1000,
   })
   expect(memberCarriesKey(`did:key:${key}`, key)).toBe(false)

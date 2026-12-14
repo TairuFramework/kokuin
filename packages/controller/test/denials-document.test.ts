@@ -86,7 +86,12 @@ for (const item of cases.cases) {
       const rev = await createRevoke({ signer, did, head, parents: [head.epoch], target })
       const parents = [source === 'rev' ? digestOf(rev.event) : head.epoch]
       const memberParams = {
-        signer: { member: { privateKey: new Uint8Array(32).fill(1), add: member.add } },
+        signer: {
+          member: {
+            authorityPrivateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+            add: member.add,
+          },
+        },
         did,
         head,
         parents,

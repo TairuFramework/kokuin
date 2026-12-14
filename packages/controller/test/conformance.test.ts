@@ -1,5 +1,6 @@
 import type {
   ConformanceEpochBody,
+  ConformanceEpochSigner,
   ConformanceSuite,
   ControllerImplementation,
 } from '@kokuin/controller-conformance'
@@ -29,7 +30,7 @@ import { foldLog, type KeyState } from '../src/fold.js'
 import { encodeKey } from '../src/keys.js'
 import { enumerateProfiles } from '../src/profiles.js'
 import { resolveBranches } from '../src/supersede.js'
-import { memberDID } from './member-fixture.js'
+import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 type AuthorityPrivateKeyParams = { seed: Uint8Array; profile: number; gen: number; seq: number }
 type SignEventParams = { event: EventCommon; privateKeys: Array<Uint8Array> }
@@ -56,22 +57,31 @@ function authorityPrivateKey({ seed, profile, gen, seq }: AuthorityPrivateKeyPar
 function memberKeyPair(): { privateKey: Uint8Array; key: string; did: string } {
   const privateKey = ed25519.utils.randomSecretKey()
   const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
-  return { privateKey, key, did: memberDID(key) }
+  return { privateKey: memberAuthorityPrivateKey(key), key, did: memberDID(key) }
 }
 
 async function createEpochEvent({
-  signer,
+  signer: conformanceSigner,
   did,
   head,
   parents,
   body,
 }: {
-  signer: EpochSigner
+  signer: ConformanceEpochSigner
   did: string
   head: KeyState
   parents: Array<string>
   body: ConformanceEpochBody
 }) {
+  const signer: EpochSigner =
+    'root' in conformanceSigner
+      ? conformanceSigner
+      : {
+          member: {
+            authorityPrivateKey: conformanceSigner.member.privateKey,
+            add: conformanceSigner.member.add,
+          },
+        }
   const base = { did, head, parents }
   switch (body.t) {
     case 'add':

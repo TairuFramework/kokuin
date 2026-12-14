@@ -265,7 +265,9 @@ fn resolves_member_pins_and_preserves_refusal_messages() {
         ),
         (
             encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[4; 32]),
-            String::new(),
+            format!(
+                "Controller {did} did:key:member is not an effective management member: missing authority key"
+            ),
         ),
     ] {
         head.members.insert(
@@ -282,14 +284,7 @@ fn resolves_member_pins_and_preserves_refusal_messages() {
             },
         );
         let result = member_from(&did, &head, &query);
-        if expected.is_empty() {
-            let member = result.unwrap();
-            assert_eq!(member.key.alg, Algorithm::Ed25519);
-            assert_eq!(member.key.public_key, vec![4; 32]);
-            assert_eq!(member.lease, 1000);
-        } else {
-            assert_eq!(result.unwrap_err().message(), expected);
-        }
+        assert_eq!(result.unwrap_err().message(), expected);
     }
 }
 

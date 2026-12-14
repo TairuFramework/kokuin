@@ -11,7 +11,7 @@ import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { MEMBER_NOT_HISTORIC, resolverOver } from '../src/state-resolver.js'
-import { memberDID } from './member-fixture.js'
+import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
 const icp = await createInception({ seed, profile: 0 })
@@ -44,7 +44,12 @@ describe('settled tombstones and epoch compatibility', () => {
   test('a live member can deny a tombstoned DID and revoke its historic evidence', async () => {
     const revoke = await createRevoke({
       ...base,
-      signer: { member: { privateKey: live.privateKey, add: live.entry.add } },
+      signer: {
+        member: {
+          authorityPrivateKey: memberAuthorityPrivateKey(live.entry.key),
+          add: live.entry.add,
+        },
+      },
       target: old.entry.did,
     })
     const log = { chain, events: [revoke] }
@@ -92,7 +97,12 @@ describe('settled tombstones and epoch compatibility', () => {
     async (type) => {
       const params = {
         ...base,
-        signer: { member: { privateKey: old.privateKey, add: old.entry.add } },
+        signer: {
+          member: {
+            authorityPrivateKey: memberAuthorityPrivateKey(old.entry.key),
+            add: old.entry.add,
+          },
+        },
       }
       const event =
         type === 'ren'

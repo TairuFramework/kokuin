@@ -226,7 +226,7 @@ test('refuses missing kid in current and historical token verification and Ed255
   expect(encodeKey({ alg, publicKey: pair.publicKey })).toBe(inception.event.k[0])
 })
 
-test('member epoch signatures still require Ed25519 pins', async () => {
+test('member epoch signatures require composite authority keys', async () => {
   const inception = await createInception({ seed, profile })
   const did = didFromInception(inception.event)
   const folded = await foldLog({ did, input: { chain: [inception], events: [] } })
@@ -243,15 +243,14 @@ test('member epoch signatures still require Ed25519 pins', async () => {
   expect(
     await verifyEpochSignature({
       signed: { event, sigs: await signEvent(event, [{ alg, privateKey: pair.privateKey }]) },
-      signer: { memberKey: inception.event.k[0] as string },
+      signer: { memberAuthorityKey: { alg, publicKey: pair.publicKey } },
     }),
-  ).toBe(false)
+  ).toBe(true)
   const privateKey = new Uint8Array(32).fill(77)
-  const key = encodeKey({ alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) })
   expect(
     await verifyEpochSignature({
       signed: { event, sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey }]) },
-      signer: { memberKey: key },
+      signer: { memberAuthorityKey: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) } },
     }),
-  ).toBe(true)
+  ).toBe(false)
 })

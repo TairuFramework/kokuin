@@ -24,7 +24,8 @@ pub struct MemberQuery {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResolvedMember {
-    pub key: ResolvedSigningKey,
+    pub leaf_key: ResolvedSigningKey,
+    pub authority_key: ResolvedSigningKey,
     pub lease: u64,
 }
 
