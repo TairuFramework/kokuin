@@ -1,4 +1,6 @@
 import type {
+  CompositeDeriveKeyPairParams,
+  CompositeKeyPair,
   CryptoProvider,
   CryptoProviderBlake3BatchParams,
   CryptoProviderBlake3Params,
@@ -79,6 +81,28 @@ function verified(bytes: Uint8Array): boolean {
 export function providerFor(bridge: Pick<Crypto, 'abiVersion' | 'execute'>): CryptoProvider {
   if (bridge.abiVersion !== 2) throw new Error('Native crypto ABI mismatch')
   return {
+    async compositeDeriveKeyPair({
+      seed,
+    }: CompositeDeriveKeyPairParams): Promise<CompositeKeyPair> {
+      assertUnsharedBytes(seed)
+      if (seed.length !== 32) throw new TypeError('Expected a 32-byte composite seed')
+      const output = decode(
+        await bridge.execute([
+          {
+            operation: 7,
+            algorithm: 3,
+            key: view(seed),
+            message: view(EMPTY),
+            signature: view(EMPTY),
+            outputLength: 0,
+          },
+        ]),
+        1,
+        2048,
+      )[0]
+      if (!output) throw new Error('Missing native crypto response')
+      return { privateKey: output.slice(0, 64), publicKey: output.slice(64) }
+    },
     async sign({ alg, privateKey, message }: CryptoProviderSignParams): Promise<Uint8Array> {
       const descriptor = signatureAlgorithms.get(alg)
       if (!descriptor?.signs) throw new TypeError('Unsupported signing algorithm')

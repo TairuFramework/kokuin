@@ -1,4 +1,5 @@
 import type { SignatureAlgorithmName } from './algorithms.js'
+import type { CompositeDeriveKeyPairParams, CompositeKeyPair } from './composite.js'
 
 export type CryptoAlgorithm = 'EdDSA' | 'ES256' | 'ML-DSA-65-Ed25519'
 export type SignItem = { privateKey: Uint8Array; message: Uint8Array }
@@ -37,6 +38,7 @@ export type CryptoProviderXWingDecapsulateParams = {
 }
 
 export type CryptoProvider = {
+  compositeDeriveKeyPair?(params: CompositeDeriveKeyPairParams): Promise<CompositeKeyPair>
   xwingDeriveKeyPair?(
     params: CryptoProviderXWingDeriveKeyPairParams,
   ): Promise<CryptoProviderXWingDeriveKeyPairResult>

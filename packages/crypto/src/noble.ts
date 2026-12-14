@@ -5,7 +5,7 @@ import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 
 import { type SignatureAlgorithmName, signatureAlgorithms } from './algorithms.js'
 import { assertUnsharedBytes } from './bytes.js'
-import { compositeSign, compositeVerify } from './composite.js'
+import { compositeSign, compositeVerify, deriveCompositeKeyPair } from './composite.js'
 import { strictEd25519Verify } from './ed25519.js'
 import type { CryptoProvider, VerifyItem } from './types.js'
 
@@ -65,6 +65,9 @@ function hash(input: Uint8Array, dkLen: number): Uint8Array {
 }
 
 export const nobleCrypto: CryptoProvider = {
+  async compositeDeriveKeyPair(params) {
+    return deriveCompositeKeyPair(params)
+  },
   async xwingDeriveKeyPair({ seed }) {
     assertUnsharedBytes(seed)
     return xwing.keygen(seed)

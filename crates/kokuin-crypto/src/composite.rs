@@ -1,6 +1,7 @@
 use ed25519_dalek::SigningKey;
+use hmac::{Hmac, KeyInit, Mac};
 use libcrux_ml_dsa::ml_dsa_65::{self, MLDSA65Signature, MLDSA65VerificationKey};
-use sha2::{Digest, Sha512};
+use sha2::{Digest, Sha256, Sha512};
 use zeroize::Zeroizing;
 
 use crate::ed25519;
@@ -20,6 +21,31 @@ fn mldsa_seed(private_key: &[u8; 64]) -> Zeroizing<[u8; 32]> {
 
 fn ed25519_key(private_key: &[u8; 64]) -> SigningKey {
     SigningKey::from_bytes(private_key[32..].try_into().expect("fixed seed length"))
+}
+
+pub fn derive_from_seed(seed: &[u8; 32]) -> ([u8; 64], [u8; 1984]) {
+    const INFO: &[u8] = b"kokuin/device/v1|ML-DSA-65-Ed25519";
+    let mut extract = Hmac::<Sha256>::new_from_slice(&[]).expect("HMAC accepts empty salt");
+    extract.update(seed);
+    let mut prk = extract.finalize().into_bytes();
+    let mut private_key = [0; 64];
+    let mut previous = Zeroizing::new([0; 32]);
+    for counter in 1..=2u8 {
+        let mut expand = Hmac::<Sha256>::new_from_slice(&prk).expect("fixed PRK length");
+        if counter > 1 {
+            expand.update(previous.as_slice());
+        }
+        expand.update(INFO);
+        expand.update(&[counter]);
+        let mut block = expand.finalize().into_bytes();
+        previous.copy_from_slice(&block);
+        let offset = usize::from(counter - 1) * 32;
+        private_key[offset..offset + 32].copy_from_slice(&block);
+        zeroize::Zeroize::zeroize(block.as_mut_slice());
+    }
+    zeroize::Zeroize::zeroize(prk.as_mut_slice());
+    let public_key = public_key(&private_key);
+    (private_key, public_key)
 }
 
 pub fn public_key(private_key: &[u8; 64]) -> [u8; 1984] {

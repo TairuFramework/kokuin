@@ -1,5 +1,6 @@
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { sha512 } from '@noble/hashes/sha2.js'
+import { hkdf } from '@noble/hashes/hkdf.js'
+import { sha256, sha512 } from '@noble/hashes/sha2.js'
 import { concatBytes } from '@noble/hashes/utils.js'
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js'
 
@@ -9,6 +10,22 @@ import { strictEd25519Verify } from './ed25519.js'
 export const COMPOSITE_PRIVATE_KEY_LENGTH = 64
 export const COMPOSITE_PUBLIC_KEY_LENGTH = 1984
 export const COMPOSITE_SIGNATURE_LENGTH = 3373
+
+export type CompositeKeyPair = { privateKey: Uint8Array; publicKey: Uint8Array }
+export type CompositeDeriveKeyPairParams = { seed: Uint8Array }
+
+export function deriveCompositeKeyPair({ seed }: CompositeDeriveKeyPairParams): CompositeKeyPair {
+  assertUnsharedBytes(seed)
+  if (seed.length !== 32) throw new TypeError('Expected a 32-byte composite seed')
+  const privateKey = hkdf(
+    sha256,
+    seed,
+    new Uint8Array(),
+    new TextEncoder().encode('kokuin/device/v1|ML-DSA-65-Ed25519'),
+    64,
+  )
+  return { privateKey, publicKey: compositePublicKey(privateKey) }
+}
 
 export type CompositeSignParams = { privateKey: Uint8Array; message: Uint8Array }
 export type CompositeVerifyParams = {

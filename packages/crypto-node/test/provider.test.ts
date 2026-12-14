@@ -7,6 +7,7 @@ import { bytesToNumberBE, numberToBytesBE } from '@noble/curves/utils.js'
 import { hexToBytes } from '@noble/hashes/utils.js'
 import { expect, test } from 'vitest'
 
+import deriveCorpus from '../../crypto/test/fixtures/composite-derive.json' with { type: 'json' }
 import { nodeCrypto } from '../src/index.js'
 
 const N = p256.Point.CURVE().n
@@ -230,5 +231,26 @@ test('refuses unshipped verification and unsupported signing before dispatch', a
     await expect(provider.signBatch({ alg, items: [] })).rejects.toThrow(
       new TypeError('Unsupported signing algorithm'),
     )
+  }
+})
+
+for (const vector of deriveCorpus.vectors) {
+  test(`composite derive ${vector.name}`, async () => {
+    if (!nodeCrypto.compositeDeriveKeyPair) throw new Error('Missing composite derivation')
+    expect(await nodeCrypto.compositeDeriveKeyPair({ seed: hexToBytes(vector.seed) })).toEqual({
+      privateKey: hexToBytes(vector.privateKey),
+      publicKey: hexToBytes(vector.publicKey),
+    })
+  })
+}
+
+test('composite derive rejects invalid and shared seeds', async () => {
+  if (!nodeCrypto.compositeDeriveKeyPair) throw new Error('Missing composite derivation')
+  for (const seed of [
+    new Uint8Array(31),
+    new Uint8Array(33),
+    new Uint8Array(new SharedArrayBuffer(32)),
+  ]) {
+    await expect(nodeCrypto.compositeDeriveKeyPair({ seed })).rejects.toThrow(TypeError)
   }
 })

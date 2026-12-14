@@ -52,6 +52,11 @@ pub unsafe extern "C" fn kokuin_crypto_execute(
                 Ok(vec![u8::from(verify(algorithm, signature, message, key))])
             }
             3 => hash_blake3(message, output_len as usize).map_err(|_| 3),
+            7 if algorithm == 3 => {
+                let seed: &[u8; 32] = key.try_into().map_err(|_| 2)?;
+                let (private_key, public_key) = kokuin_crypto::composite::derive_from_seed(seed);
+                Ok([private_key.as_slice(), public_key.as_slice()].concat())
+            }
             _ => Err(1),
         }
     }));
