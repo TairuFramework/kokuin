@@ -3,6 +3,7 @@ use std::fmt;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TokenError {
     InvalidSignature,
+    MalformedDocument(String),
     UnresolvableIssuer(String),
     DocumentMissing(String),
     IssuerKeyNotFound(String),
@@ -16,6 +17,7 @@ pub enum TokenError {
 impl TokenError {
     pub fn name(&self) -> &'static str {
         match self {
+            Self::MalformedDocument(_) => "MalformedDocumentError",
             Self::InvalidSignature | Self::Invalid(_) => "Error",
             Self::DocumentMissing(_) => "DIDDocumentMissingError",
             Self::UnresolvableIssuer(_) => "UnresolvableIssuerError",
@@ -41,7 +43,8 @@ impl fmt::Display for TokenError {
             Self::DocumentMissing(short_form) => write!(f, "DID document missing: {short_form}"),
             Self::InvalidSignature => f.write_str("Invalid signature"),
             Self::InvalidUTF8 => f.write_str("The encoded data was not valid for encoding utf-8"),
-            Self::UnresolvableIssuer(message)
+            Self::MalformedDocument(message)
+            | Self::UnresolvableIssuer(message)
             | Self::IssuerKeyNotFound(message)
             | Self::InvalidType(message)
             | Self::InvalidJSON(message)

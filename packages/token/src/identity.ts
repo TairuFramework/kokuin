@@ -1,8 +1,11 @@
 import {
   agreementAlgorithms,
   type CryptoProvider,
+  compositePublicKey,
+  deriveCompositeKeyPair,
   nobleCrypto,
   type SignatureAlgorithmName,
+  signatureAlgorithms,
 } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { ed25519 } from '@noble/curves/ed25519.js'
@@ -15,7 +18,7 @@ import { withSpan } from '@sozai/otel'
 
 import { CODECS, getDID, normalizeDID } from './did.js'
 import { encodeMultibase } from './multibase.js'
-import { type DIDDoc, encodePeer4, isPeer4 } from './peer4.js'
+import { type DIDDoc, encodePeer4, isPeer4, validateDeviceDocument } from './peer4.js'
 import type { SignedHeader } from './schemas.js'
 import type { DIDString, SignedToken } from './types.js'
 
@@ -225,8 +228,8 @@ export function randomIdentity(options: CryptoOptions = {}): OwnIdentity {
   return { ...createFullIdentity({ ...options, privateKey }), privateKey }
 }
 
-export type KeyPurpose = 'sig' | 'kem'
-export type KeyAlg = 'EdDSA' | 'X-Wing'
+export type KeyPurpose = 'write' | 'authority' | 'kem'
+export type KeyAlg = 'EdDSA' | 'ML-DSA-65-Ed25519' | 'X-Wing'
 
 export type IdentityKeySpec = {
   purpose: KeyPurpose
@@ -247,15 +250,25 @@ export type ResolvedKey = {
   publicKey: Uint8Array
 }
 
+export type SignerKey = {
+  alg: SignatureAlgorithmName
+  fragment: string
+  publicKey: Uint8Array
+  privateKey: Uint8Array
+}
+
 export type MultiKeyIdentity = KEMIdentity & {
   alg: SignatureAlgorithmName
   id: DIDString
   longForm: DIDString
   doc: DIDDoc
   keys: Array<ResolvedKey>
-  publicKey: Uint8Array
-  privateKey: Uint8Array
+  writeKey: SignerKey
+  authorityKey: SignerKey | null
   signToken<Payload extends Record<string, unknown> = Record<string, unknown>>(
+    params: MultiKeyIdentitySignTokenParams<Payload>,
+  ): Promise<SignedToken<Payload>>
+  signAuthorityToken<Payload extends Record<string, unknown> = Record<string, unknown>>(
     params: MultiKeyIdentitySignTokenParams<Payload>,
   ): Promise<SignedToken<Payload>>
 }
@@ -266,6 +279,11 @@ function codecFor(alg: KeyAlg): Uint8Array {
   switch (alg) {
     case 'EdDSA':
       return CODEC_ED25519_PUB
+    case 'ML-DSA-65-Ed25519': {
+      const descriptor = signatureAlgorithms.get(alg)
+      if (descriptor == null) throw new Error('Missing composite codec')
+      return descriptor.multicodec
+    }
     case 'X-Wing': {
       const descriptor = agreementAlgorithms.get(alg)
       if (descriptor == null) throw new Error('Unsupported key agreement algorithm')
@@ -294,6 +312,12 @@ async function generateKeyPair({
       const { publicKey } = await provider.xwingDeriveKeyPair({ seed })
       return { privateKey: seed, publicKey }
     }
+    case 'ML-DSA-65-Ed25519': {
+      if (providedPrivate != null)
+        return { privateKey: providedPrivate, publicKey: compositePublicKey(providedPrivate) }
+      const seed = randomBytes(32)
+      return crypto.compositeDeriveKeyPair?.({ seed }) ?? deriveCompositeKeyPair({ seed })
+    }
     case 'EdDSA': {
       const priv = providedPrivate ?? ed25519.utils.randomSecretKey()
       return { privateKey: priv, publicKey: ed25519.getPublicKey(priv) }
@@ -315,7 +339,7 @@ function chooseMethod(input: CreateIdentityInput): 'key' | 'peer:4' {
       if (!isClassical(firstKey)) {
         throw new Error('IdentityError.InvalidMethod: did:key requires a classical algorithm')
       }
-      if (firstKey.purpose !== 'sig') {
+      if (firstKey.purpose !== 'write') {
         throw new Error('IdentityError.InvalidMethod: did:key requires a signing key')
       }
     }
@@ -326,7 +350,7 @@ function chooseMethod(input: CreateIdentityInput): 'key' | 'peer:4' {
     firstKey !== undefined &&
     rest.length === 0 &&
     isClassical(firstKey) &&
-    firstKey.purpose === 'sig'
+    firstKey.purpose === 'write'
   ) {
     return 'key'
   }
@@ -362,34 +386,29 @@ function buildDoc(keys: Array<ResolvedKey>): DIDDoc {
       publicKeyMultibase: publicKeyMultibase(k.alg, k.publicKey),
     }
   })
-  const authentication = keys.filter((k) => k.purpose === 'sig').map((k) => k.fragment)
+  const authentication = keys.filter((k) => k.purpose === 'write').map((k) => k.fragment)
+  const assertionMethod = keys.filter((k) => k.purpose === 'authority').map((k) => k.fragment)
   const keyAgreement = keys.filter((k) => k.purpose === 'kem').map((k) => k.fragment)
   const doc: DIDDoc = {
     '@context': ['https://www.w3.org/ns/did/v1'],
     verificationMethod,
   }
   if (authentication.length > 0) doc.authentication = authentication
+  if (assertionMethod.length > 0) doc.assertionMethod = assertionMethod
   if (keyAgreement.length > 0) doc.keyAgreement = keyAgreement
   return doc
 }
 
-function pickSigningKey(keys: Array<ResolvedKey>, kid?: string): ResolvedKey {
-  if (kid != null) {
-    const found = keys.find((k) => k.fragment === kid)
-    if (found == null) throw new Error(`KidNotFound: ${kid}`)
-    if (found.purpose !== 'sig') throw new Error(`Kid is not a signing key: ${kid}`)
-    return found
-  }
-  const first = keys.find((k) => k.purpose === 'sig')
-  if (first == null) throw new Error('No signing key in identity')
-  return first
-}
-
 function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams): MultiKeyIdentity {
-  const primarySig = keys.find((k) => k.purpose === 'sig')
+  const primarySig = keys.find((k) => k.purpose === 'write')
   if (primarySig == null) {
     throw new Error('createIdentity requires at least one signing key')
   }
+  if (primarySig.alg !== 'EdDSA') throw new Error('Write key must be EdDSA')
+  const writeKey: SignerKey = { ...primarySig, alg: 'EdDSA' }
+  const authority = keys.find((key) => key.purpose === 'authority')
+  const authorityKey: SignerKey | null =
+    authority == null ? null : { ...authority, alg: 'ML-DSA-65-Ed25519' }
   const sentTo = new Set<string>()
   const isPeer = isPeer4(id)
 
@@ -408,11 +427,12 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     return longForm
   }
 
-  async function signToken<Payload extends Record<string, unknown> = Record<string, unknown>>({
-    payload,
-    ...options
-  }: SigningIdentitySignTokenParams<Payload>): Promise<SignedToken<Payload>> {
-    const key = pickSigningKey(keys, options.kid)
+  async function signWith<Payload extends Record<string, unknown> = Record<string, unknown>>(
+    { payload, ...options }: SigningIdentitySignTokenParams<Payload>,
+    key: SignerKey,
+  ): Promise<SignedToken<Payload>> {
+    if (options.kid != null && options.kid !== key.fragment)
+      throw new Error('Signing key does not match entry point')
     const iss = pickIss(payload as Record<string, unknown>, options.embedLongForm)
     const header = {
       ...(options.header ?? {}),
@@ -422,17 +442,29 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     } as SignedHeader
     const fullPayload = { ...payload, iss }
     const data = `${b64uFromJSON(header)}.${b64uFromJSON(fullPayload)}`
-    if (key.alg !== 'EdDSA') throw new Error('KEM keys cannot sign')
     const signingKey = new Uint8Array(key.privateKey)
     if (options.yield !== false) await maybeYield()
     return {
       header: header as SignedHeader & Record<string, unknown>,
       payload: fullPayload as Payload & { iss: string },
       signature: toB64U(
-        await crypto.sign({ alg: 'EdDSA', privateKey: signingKey, message: fromUTF(data) }),
+        await crypto.sign({ alg: key.alg, privateKey: signingKey, message: fromUTF(data) }),
       ),
       data,
     } as SignedToken<Payload>
+  }
+
+  function signToken<Payload extends Record<string, unknown> = Record<string, unknown>>(
+    params: MultiKeyIdentitySignTokenParams<Payload>,
+  ): Promise<SignedToken<Payload>> {
+    return signWith(params, writeKey)
+  }
+
+  async function signAuthorityToken<
+    Payload extends Record<string, unknown> = Record<string, unknown>,
+  >(params: MultiKeyIdentitySignTokenParams<Payload>): Promise<SignedToken<Payload>> {
+    if (authorityKey == null) throw new Error('Identity has no authority key')
+    return signWith(params, authorityKey)
   }
 
   async function decapsulate({ enc, key }: DecapsulateParams): Promise<Uint8Array> {
@@ -459,8 +491,9 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     doc,
     keys,
     alg: primarySig.alg,
-    publicKey: primarySig.publicKey,
-    privateKey: primarySig.privateKey,
+    writeKey,
+    authorityKey,
+    signAuthorityToken,
     signToken,
     decapsulate,
   }
@@ -502,6 +535,7 @@ export async function createIdentity(
   }
 
   const doc = buildDoc(keys)
+  validateDeviceDocument(doc)
   const { longForm, shortForm } = encodePeer4(doc)
   return buildIdentity({
     id: shortForm,
@@ -510,4 +544,34 @@ export async function createIdentity(
     keys,
     crypto: input.crypto ?? nobleCrypto,
   })
+}
+
+export type CreateDeviceIdentityParams = {
+  writeSeed: Uint8Array
+  authoritySeed: Uint8Array
+  agreementSeed: Uint8Array
+} & CryptoOptions
+
+export async function createDeviceIdentity({
+  writeSeed,
+  authoritySeed,
+  agreementSeed,
+  crypto = nobleCrypto,
+}: CreateDeviceIdentityParams): Promise<MultiKeyIdentity> {
+  for (const seed of [writeSeed, authoritySeed, agreementSeed]) {
+    if (seed.length !== 32) throw new Error('Device seeds must be 32 bytes')
+  }
+  const authority = await (crypto.compositeDeriveKeyPair?.({ seed: authoritySeed }) ??
+    deriveCompositeKeyPair({ seed: authoritySeed }))
+  const write = await generateKeyPair({ alg: 'EdDSA', providedPrivate: writeSeed, crypto })
+  const agreement = await generateKeyPair({ alg: 'X-Wing', providedPrivate: agreementSeed, crypto })
+  const keys: Array<ResolvedKey> = [
+    { ...write, alg: 'EdDSA', purpose: 'write', fragment: '#key-0' },
+    { ...agreement, alg: 'X-Wing', purpose: 'kem', fragment: '#key-1' },
+    { ...authority, alg: 'ML-DSA-65-Ed25519', purpose: 'authority', fragment: '#key-2' },
+  ]
+  const doc = buildDoc(keys)
+  validateDeviceDocument(doc)
+  const { longForm, shortForm: id } = encodePeer4(doc)
+  return buildIdentity({ id, longForm, doc, keys, crypto })
 }

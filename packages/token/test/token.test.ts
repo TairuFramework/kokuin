@@ -239,7 +239,15 @@ describe('verified token branding', () => {
 describe('verifyToken with cache', () => {
   it('populates cache when iss is peer4 long form and signature is valid', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const { createInMemoryDIDCache } = await import('../src/cache.js')
@@ -264,7 +272,15 @@ describe('verifyToken with cache', () => {
 
   it('does NOT populate cache when signature is invalid', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const { createInMemoryDIDCache } = await import('../src/cache.js')
@@ -292,7 +308,15 @@ describe('verifyToken with cache', () => {
 
   it('verifies short-form iss against pre-populated cache', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const { createInMemoryDIDCache } = await import('../src/cache.js')
@@ -306,7 +330,15 @@ describe('verifyToken with cache', () => {
 
   it('falls through to resolver on cache miss', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const { createInMemoryDIDCache } = await import('../src/cache.js')

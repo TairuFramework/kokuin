@@ -8,6 +8,7 @@ import { DIDDocumentMissingError } from '../src/did.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
 import { verifyToken } from '../src/token.js'
+import { withDeviceKeys } from './device-fixture.js'
 
 function buildPeer4Token(privateKey: Uint8Array) {
   const pub = ed25519.getPublicKey(privateKey)
@@ -16,11 +17,13 @@ function buildPeer4Token(privateKey: Uint8Array) {
   taggedPub.set(ed25519Codec, 0)
   taggedPub.set(pub, ed25519Codec.length)
   const publicKeyMultibase = encodeMultibase(taggedPub)
-  const { shortForm, doc } = encodePeer4({
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-    authentication: ['#key-0'],
-  })
+  const { shortForm, doc } = encodePeer4(
+    withDeviceKeys({
+      '@context': ['https://www.w3.org/ns/did/v1'],
+      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+      authentication: ['#key-0'],
+    }),
+  )
   const header = { typ: 'JWT' as const, alg: 'EdDSA' as const, kid: '#key-0' }
   const payload = { iss: shortForm }
   const data = `${b64uFromJSON(header)}.${b64uFromJSON(payload)}`
@@ -54,7 +57,15 @@ describe('verifyToken with did:peer:4', () => {
   it('verifies an audience-less token cold, then a short-form one from the populated cache', async () => {
     const { createIdentity } = await import('../src/identity.js')
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const cache = createInMemoryDIDCache()

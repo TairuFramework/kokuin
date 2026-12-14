@@ -1,4 +1,4 @@
-import { CODECS, type DIDDoc, encodeMultibase, encodePeer4, getPeer4ShortForm } from '@kokuin/token'
+import { CODECS, encodeMultibase, getPeer4ShortForm } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { describe, expect, test } from 'vitest'
@@ -64,12 +64,7 @@ function memberKeyPair(fill: number): KeyPair {
 }
 
 function peerDID(key: string): string {
-  const doc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: key }],
-    authentication: ['#key-0'],
-  } as DIDDoc
-  return encodePeer4(doc).longForm
+  return memberDID(key)
 }
 
 function rootKeyAt(gen: number, seq: number): string {

@@ -47,7 +47,7 @@ vi.mock('@kokuin/token', async (importOriginal) => {
   return { ...actual, verifyToken: vi.fn(actual.verifyToken) }
 })
 
-type TestIdentity = SigningIdentity
+type TestIdentity = Pick<SigningIdentity, 'id' | 'signToken'>
 
 const NOW = Date.now()
 const MAX_DRIFT_MS = 60_000
@@ -649,7 +649,15 @@ describe('authorization', () => {
   test('a peer:4 owner with a stored document keeps its record', async () => {
     const peer4 = await createIdentity({
       didMethod: 'peer:4',
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
     })
     const first = await makeRecord(peer4, { offsetMS: 0 })
     const second = await makeRecord(peer4, { offsetMS: 1000, payload: new Uint8Array([2]) })

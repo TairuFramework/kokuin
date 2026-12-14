@@ -43,7 +43,7 @@ export function isMemberClaim(value: unknown): value is MemberClaim {
 function carriesExactly(iss: string, pinned: ResolvedSigningKey): boolean {
   let keys: Array<ResolvedSigningKey> | null
   try {
-    keys = signingKeysOf(iss)
+    keys = signingKeysOf({ did: iss, relationship: 'authentication' })
   } catch {
     return false
   }

@@ -1,10 +1,12 @@
-import { concatBytes } from '@sozai/bytes'
+import { agreementAlgorithms, signatureAlgorithms } from '@kokuin/crypto'
+import { concatBytes, equalBytes } from '@sozai/bytes'
 import { LRUCache } from '@sozai/cache'
 import { fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { b64uToJSON, canonicalStringify } from '@sozai/json'
 import { createValidator, type FromSchema, isType, type Schema } from '@sozai/schema'
 
 import { UnresolvableIssuerError } from './did.js'
+import type { ResolvedAgreementKey, ResolvedSigningKey } from './method.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256, verifyMultihash } from './multibase.js'
 import {
   DEFAULT_MAX_DOC_SIZE,
@@ -44,6 +46,8 @@ export const didDocSchema = {
     authentication: { type: 'array', items: { type: 'string' } },
     keyAgreement: { type: 'array', items: { type: 'string' } },
     assertionMethod: { type: 'array', items: { type: 'string' } },
+    capabilityInvocation: { type: 'array', items: { type: 'string' } },
+    capabilityDelegation: { type: 'array', items: { type: 'string' } },
   },
   required: ['verificationMethod'],
   additionalProperties: true,
@@ -55,6 +59,125 @@ const didDocValidator = createValidator(didDocSchema)
 
 export function validateDIDDoc(value: unknown): value is DIDDoc {
   return isType(didDocValidator, value)
+}
+
+export type Relationship = 'authentication' | 'assertionMethod' | 'keyAgreement'
+export type DeviceKeys = {
+  write: ResolvedSigningKey
+  authority: ResolvedSigningKey
+  agreement: ResolvedAgreementKey
+}
+export type MalformedDocumentReason =
+  | 'schema'
+  | 'method-count'
+  | 'duplicate-method'
+  | 'method-type'
+  | 'missing-method'
+  | 'duplicate-relationship'
+  | 'unknown-codec'
+  | 'key-length'
+  | Relationship
+  | 'reused-write-key'
+
+export class MalformedDocumentError extends Error {
+  #reason: MalformedDocumentReason
+
+  constructor(reason: MalformedDocumentReason, options?: ErrorOptions) {
+    super(reason, options)
+    this.name = 'MalformedDocumentError'
+    this.#reason = reason
+  }
+
+  get reason(): MalformedDocumentReason {
+    return this.#reason
+  }
+}
+
+export function validateDeviceDocument(doc: DIDDoc): DeviceKeys {
+  if (!validateDIDDoc(doc)) throw new MalformedDocumentError('schema')
+  if (doc.verificationMethod.length !== 3) throw new MalformedDocumentError('method-count')
+  const methods = new Map(doc.verificationMethod.map((method) => [method.id, method]))
+  if (methods.size !== 3) throw new MalformedDocumentError('duplicate-method')
+  const seen = new Set<string>()
+  const encodedKeys = new Set<string>()
+  for (const relationship of ['authentication', 'assertionMethod', 'keyAgreement'] as const) {
+    const refs = doc[relationship]
+    if (refs == null || refs.length !== 1 || refs[0] == null)
+      throw new MalformedDocumentError(relationship)
+    const method = methods.get(refs[0])
+    if (method == null) throw new MalformedDocumentError('missing-method')
+    if (seen.has(method.id) || encodedKeys.has(method.publicKeyMultibase)) {
+      throw new MalformedDocumentError('duplicate-relationship')
+    }
+    seen.add(method.id)
+    encodedKeys.add(method.publicKeyMultibase)
+  }
+  for (const relationship of ['capabilityInvocation', 'capabilityDelegation'] as const) {
+    const ref = doc[relationship]?.[0]
+    if (ref != null) {
+      if (!methods.has(ref)) throw new MalformedDocumentError('missing-method')
+      throw new MalformedDocumentError('duplicate-relationship')
+    }
+  }
+  const decoded = new Map<string, { alg: string; publicKey: Uint8Array; encoded: string }>()
+  for (const method of doc.verificationMethod) {
+    if (method.type !== 'Multikey') throw new MalformedDocumentError('method-type')
+    let bytes: Uint8Array
+    try {
+      bytes = decodeMultibase(method.publicKeyMultibase)
+    } catch (cause) {
+      throw new MalformedDocumentError('key-length', { cause })
+    }
+    const signing = signatureAlgorithms.splitMulticodec(bytes)
+    const agreementDescriptor = agreementAlgorithms.descriptors.find((descriptor) =>
+      descriptor.multicodec.every((byte, index) => bytes[index] === byte),
+    )
+    const agreement =
+      agreementDescriptor == null
+        ? null
+        : {
+            descriptor: agreementDescriptor,
+            publicKey: bytes.subarray(agreementDescriptor.multicodec.length),
+          }
+    const split = signing ?? agreement
+    if (split == null) throw new MalformedDocumentError('unknown-codec')
+    const length =
+      signing != null ? signing.descriptor.didKeyLength : agreement?.descriptor.publicKeyLength
+    if (
+      split.publicKey.length !== length ||
+      method.publicKeyMultibase.length > split.descriptor.maxEncodedKey
+    ) {
+      throw new MalformedDocumentError('key-length')
+    }
+    decoded.set(method.id, {
+      alg: split.descriptor.name,
+      publicKey: new Uint8Array(split.publicKey),
+      encoded: method.publicKeyMultibase,
+    })
+  }
+  function keyFor(relationship: Relationship): {
+    alg: string
+    publicKey: Uint8Array
+    encoded: string
+  } {
+    const ref = doc[relationship]?.[0]
+    const key = ref == null ? undefined : decoded.get(ref)
+    if (key == null) throw new MalformedDocumentError(relationship)
+    return key
+  }
+  const write = keyFor('authentication')
+  const authority = keyFor('assertionMethod')
+  const agreement = keyFor('keyAgreement')
+  if (write.alg !== 'EdDSA') throw new MalformedDocumentError('authentication')
+  if (authority.alg !== 'ML-DSA-65-Ed25519') throw new MalformedDocumentError('assertionMethod')
+  if (agreement.alg !== 'X-Wing') throw new MalformedDocumentError('keyAgreement')
+  if (equalBytes(write.publicKey, authority.publicKey.subarray(1952)))
+    throw new MalformedDocumentError('reused-write-key')
+  return {
+    write: { alg: 'EdDSA', publicKey: write.publicKey },
+    authority: { alg: 'ML-DSA-65-Ed25519', publicKey: authority.publicKey },
+    agreement: { alg: 'X-Wing', publicKey: agreement.publicKey, encoded: agreement.encoded },
+  }
 }
 
 const MIN_VERIFICATION_METHOD_BYTES = 40
@@ -162,6 +285,7 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
     throw new Error('did:peer:4 doc failed schema validation')
   }
 
+  validateDeviceDocument(doc)
   const shortForm = `${PEER4_PREFIX}${hashEncoded}`
   rememberPeer4Decode(longForm, {
     docJSON: toUTF(docBytes),
@@ -184,6 +308,7 @@ export function encodePeer4(doc: DIDDoc): {
   if (!validateDIDDoc(doc)) {
     throw new Error('did:peer:4 doc failed schema validation')
   }
+  assertDocWithinMaxSize(doc)
   const canonicalDocBytes = fromUTF(canonicalStringify(doc))
   const taggedDoc = concatBytes([JSON_MULTICODEC, canonicalDocBytes])
   const encodedDoc = encodeMultibase(taggedDoc)

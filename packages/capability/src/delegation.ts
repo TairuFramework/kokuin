@@ -28,7 +28,7 @@ import type {
 
 export type CreateCapabilityParams<Payload extends SignCapabilityPayload = SignCapabilityPayload> =
   {
-    signer: SigningIdentity
+    signer: Pick<SigningIdentity, 'id' | 'signToken'>
     payload: Payload
     header?: Record<string, unknown>
   } & CreateCapabilityOptions

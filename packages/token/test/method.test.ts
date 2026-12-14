@@ -10,6 +10,7 @@ import {
 import { type DIDMethodResolver, findMethodResolver } from '../src/method.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
+import { withDeviceKeys } from './device-fixture.js'
 
 const publicKey = new Uint8Array(32).fill(7)
 
@@ -172,7 +173,7 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
     expect(result.publicKey.length).toBe(32)
   })
 
-  test('a registered method takes precedence over the built-in did:key path', async () => {
+  test('a registered method cannot override the built-in did:key path', async () => {
     const override: DIDMethodResolver = {
       method: 'key',
       resolve: async () => ({ alg: 'EdDSA', publicKey }),
@@ -184,7 +185,7 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
       resolver: undefined,
       methods: [override],
     })
-    expect(result.publicKey).toEqual(publicKey)
+    expect(result).toEqual(await resolveIssuerWithDoc({ iss: did }))
   })
 
   test('an unknown method with no registry reports the DID, not a codec error', async () => {
@@ -201,11 +202,13 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(embeddedPub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { longForm } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { longForm } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
 
     const override: DIDMethodResolver = {
       method: 'peer',

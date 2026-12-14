@@ -24,7 +24,18 @@ test('reordered vector has a valid hash and the same document as the canonical v
 })
 
 const peerIdentity = () =>
-  createIdentity({ didMethod: 'peer:4', keys: [{ purpose: 'sig', alg: 'EdDSA' }] })
+  createIdentity({
+    didMethod: 'peer:4',
+    keys: [
+      { purpose: 'write', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
+    ],
+  })
 
 test.each(vectors)('validatePeer4LongForm $name', ({ longForm, shortForm, valid }) => {
   if (valid) expect(validatePeer4LongForm(longForm).shortForm).toBe(shortForm)

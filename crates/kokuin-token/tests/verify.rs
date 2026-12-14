@@ -183,14 +183,13 @@ fn injected_method_errors_keep_their_category() {
 fn peer4_identity(seed: [u8; 32]) -> (Value, peer4::Peer4) {
     let mut key = vec![0xed, 0x01];
     key.extend(public_key(seed));
-    let doc = json!({
-        "verificationMethod": [{
-            "id": "#key-0",
-            "type": "Multikey",
-            "publicKeyMultibase": kokuin_token::multibase::encode(&key).unwrap(),
-        }],
-        "authentication": ["#key-0"],
-    });
+    let fixtures: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/fixtures/device-documents.json"
+    ))
+    .unwrap();
+    let mut doc = fixtures[0]["doc"].clone();
+    doc["verificationMethod"][0]["publicKeyMultibase"] =
+        json!(kokuin_token::multibase::encode(&key).unwrap());
     let forms = peer4::encode(&doc).unwrap();
     (doc, forms)
 }

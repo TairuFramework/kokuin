@@ -295,7 +295,7 @@ export type SignTokenParams<
   Payload extends Record<string, unknown>,
   Header extends Record<string, unknown>,
 > = {
-  signer: SigningIdentity
+  signer: Pick<SigningIdentity, 'id' | 'signToken'>
   token: Token<Payload, Header>
   algorithms?: SignatureAlgorithms
 } & YieldOptions
@@ -395,7 +395,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       known.publicKey === toB64U(token.verifiedPublicKey) &&
       !(historic !== true && historicallyVerifiedTokens.has(token))
     ) {
-      if (token.payload.iss.startsWith('did:kokuin:')) {
+      if (token.payload.iss.startsWith('did:kokuin:') || token.payload.iss.startsWith('did:key:')) {
         const resolved = await resolveIssuerWithDoc({
           iss: token.payload.iss,
           header: token.header,

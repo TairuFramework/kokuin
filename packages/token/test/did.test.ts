@@ -1,6 +1,6 @@
-import { agreementAlgorithms, createSignatureAlgorithms, signatureAlgorithms } from '@kokuin/crypto'
+import { createSignatureAlgorithms, signatureAlgorithms } from '@kokuin/crypto'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
 import {
   CODECS,
@@ -14,6 +14,7 @@ import {
 } from '../src/did.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
+import { deviceDocument, withDeviceKeys } from './device-fixture.js'
 
 describe('getAlgorithmAndPublicKey()', () => {
   test('returns null for bytes shorter than any codec', () => {
@@ -125,7 +126,7 @@ describe('getDID()', () => {
 
 describe('resolveIssuerWithDoc() resolver doc bound', () => {
   test('rejects an oversized resolver doc before the base58 encode', async () => {
-    const bigDoc = {
+    const bigDoc = withDeviceKeys({
       verificationMethod: [
         {
           id: '#key-1',
@@ -134,7 +135,7 @@ describe('resolveIssuerWithDoc() resolver doc bound', () => {
         },
       ],
       authentication: ['#key-1'],
-    }
+    })
     const shortForm = 'did:peer:4zQmNotTheMatchingHash'
     const resolver = async () => bigDoc as never
     await expect(resolveIssuerWithDoc({ iss: shortForm, header: {}, resolver })).rejects.toThrow(
@@ -150,11 +151,13 @@ describe('resolveIssuerWithDoc() resolver doc bound', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { doc, shortForm } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { doc, shortForm } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
     const resolver = async () => doc
     await expect(
       resolveIssuerWithDoc({ iss: shortForm, header: {}, resolver }),
@@ -162,55 +165,13 @@ describe('resolveIssuerWithDoc() resolver doc bound', () => {
   })
 })
 
-test('getAgreementKey skips an oversized entry for its codec but accepts a 1216-byte X-Wing key', () => {
-  const publicKey = new Uint8Array(1216).fill(7)
-  const encoded = encodeMultibase(new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...publicKey]))
-  const doc = {
-    verificationMethod: [
-      {
-        id: '#bad',
-        type: 'Multikey',
-        publicKeyMultibase: encodeMultibase(
-          new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...new Uint8Array(1217)]),
-        ),
-      },
-      { id: '#xwing', type: 'Multikey', publicKeyMultibase: encoded },
-    ],
-    keyAgreement: ['#bad', '#xwing'],
-  }
-  expect(getAgreementKey(doc)).toEqual({ alg: 'X-Wing', publicKey, encoded })
-})
-
-test('getAgreementKey skips a malformed entry', () => {
-  const publicKey = new Uint8Array(1216).fill(7)
-  const encoded = encodeMultibase(new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...publicKey]))
+test('getAgreementKey refuses malformed keys anywhere in the document', () => {
   for (const malformed of ['', 'uabc', 'z0']) {
-    expect(
-      getAgreementKey({
-        verificationMethod: [
-          { id: '#bad', type: 'Multikey', publicKeyMultibase: malformed },
-          { id: '#valid', type: 'Multikey', publicKeyMultibase: encoded },
-        ],
-        keyAgreement: ['#bad', '#valid'],
-      }),
-    ).toEqual({ alg: 'X-Wing', publicKey, encoded })
-  }
-})
-
-test('getAgreementKey rethrows unexpected agreement registry errors', () => {
-  const failure = new Error('Unexpected registry failure')
-  const split = vi.spyOn(agreementAlgorithms, 'splitMulticodec').mockImplementation(() => {
-    throw failure
-  })
-  try {
-    expect(() =>
-      getAgreementKey({
-        verificationMethod: [{ id: '#key', type: 'Multikey', publicKeyMultibase: 'z1' }],
-        keyAgreement: ['#key'],
-      }),
-    ).toThrow(failure)
-  } finally {
-    split.mockRestore()
+    const doc = deviceDocument()
+    const method = doc.verificationMethod[1]
+    if (method == null) throw new Error('Missing agreement method')
+    method.publicKeyMultibase = malformed
+    expect(() => getAgreementKey(doc)).toThrow('key-length')
   }
 })
 
@@ -224,16 +185,20 @@ test('enforces the matching signature codec cap with a larger algorithm in the r
   const publicKey = new Uint8Array(32).fill(1)
   const did = getDID({ codec: CODECS.EdDSA, publicKey })
   expect(() => readDIDKey({ did, algorithms })).toThrow('key too large')
-  const { longForm } = encodePeer4({
-    verificationMethod: [
-      {
-        id: '#sig',
-        type: 'Multikey',
-        publicKeyMultibase: encodeMultibase(new Uint8Array([...CODECS.EdDSA, ...publicKey])),
-      },
-    ],
-    authentication: ['#sig'],
-  })
+  const { longForm } = encodePeer4(
+    withDeviceKeys({
+      verificationMethod: [
+        {
+          id: '#sig',
+          type: 'Multikey',
+          publicKeyMultibase: encodeMultibase(new Uint8Array([...CODECS.EdDSA, ...publicKey])),
+        },
+      ],
+      authentication: ['#sig'],
+    }),
+  )
   await expect(resolveIssuerWithDoc({ iss: longForm, algorithms })).rejects.toThrow('key too large')
-  expect(signingKeysOf({ did: longForm, algorithms })).toEqual([])
+  expect(signingKeysOf({ did: longForm, relationship: 'authentication' })).toEqual([
+    { alg: 'EdDSA', publicKey },
+  ])
 })

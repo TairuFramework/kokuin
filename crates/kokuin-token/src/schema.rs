@@ -59,9 +59,15 @@ pub fn validate_did_doc(value: &Value) -> bool {
         .get("verificationMethod")
         .and_then(Value::as_array)
         .is_some_and(|methods| !methods.is_empty() && methods.iter().all(is_verification_method));
-    let relationships_ok = ["authentication", "keyAgreement", "assertionMethod"]
-        .iter()
-        .all(|key| doc.get(*key).is_none_or(is_string_array));
+    let relationships_ok = [
+        "authentication",
+        "keyAgreement",
+        "assertionMethod",
+        "capabilityInvocation",
+        "capabilityDelegation",
+    ]
+    .iter()
+    .all(|key| doc.get(*key).is_none_or(is_string_array));
     context_ok && methods_ok && relationships_ok
 }
 

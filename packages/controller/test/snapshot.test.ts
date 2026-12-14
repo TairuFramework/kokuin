@@ -1,4 +1,4 @@
-import { CODECS, type DIDDoc, encodeMultibase, encodePeer4, getPeer4ShortForm } from '@kokuin/token'
+import { CODECS, encodeMultibase, encodePeer4, getPeer4ShortForm } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -69,18 +69,16 @@ function peerMember(key: string, add = digestOf({ add: key })): MemberEntry {
 }
 
 function peerDID(keys: Array<string>): string {
-  const doc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: keys.map((key, i) => {
-      return {
-        id: `#key-${i}`,
-        type: 'Multikey',
-        publicKeyMultibase: key,
-      }
-    }),
-    authentication: keys.map((_, i) => `#key-${i}`),
-  } as DIDDoc
-  return encodePeer4(doc).longForm
+  const [key] = keys
+  if (keys.length === 1 && key != null) return memberDID(key)
+  return encodePeer4({
+    verificationMethod: keys.map((key, index) => ({
+      id: `#key-${index}`,
+      type: 'Multikey',
+      publicKeyMultibase: key,
+    })),
+    authentication: keys.map((_, index) => `#key-${index}`),
+  }).longForm
 }
 
 const member = peerMember(edKey(7))

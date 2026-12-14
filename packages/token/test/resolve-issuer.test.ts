@@ -16,6 +16,7 @@ import {
 import type { DIDMethodResolver } from '../src/method.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { type DIDDoc, encodePeer4 } from '../src/peer4.js'
+import { deviceDocument, withDeviceKeys } from './device-fixture.js'
 
 describe('resolveIssuer', () => {
   it('resolves a did:key issuer to alg + pubkey without a resolver', async () => {
@@ -35,11 +36,13 @@ describe('resolveIssuer', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { shortForm, doc } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { shortForm, doc } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
     const cache = createInMemoryDIDCache()
     await cache.set({ shortForm, doc })
     const resolver = (did: string) => cache.get(did)
@@ -66,11 +69,13 @@ describe('resolveIssuer', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { shortForm, doc } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { shortForm, doc } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     const [alg, key] = await resolveIssuer({ iss: shortForm, header: {}, resolver })
     expect(alg).toBe('EdDSA')
@@ -85,11 +90,13 @@ describe('resolveIssuer', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { shortForm, doc } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { shortForm, doc } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     await expect(
       resolveIssuer({ iss: shortForm, header: { kid: '#missing' }, resolver }),
@@ -97,28 +104,10 @@ describe('resolveIssuer', () => {
   })
 
   it('rejects a kid that is only an assertionMethod, not authentication', async () => {
-    const authPriv = ed25519.utils.randomSecretKey()
-    const assertPriv = ed25519.utils.randomSecretKey()
-    const ed25519Codec = new Uint8Array([0xed, 0x01])
-    const multibaseFor = (priv: Uint8Array) => {
-      const pub = ed25519.getPublicKey(priv)
-      const taggedPub = new Uint8Array(ed25519Codec.length + pub.length)
-      taggedPub.set(ed25519Codec, 0)
-      taggedPub.set(pub, ed25519Codec.length)
-      return encodeMultibase(taggedPub)
-    }
-    const { shortForm, doc } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [
-        { id: '#key-0', type: 'Multikey', publicKeyMultibase: multibaseFor(authPriv) },
-        { id: '#key-1', type: 'Multikey', publicKeyMultibase: multibaseFor(assertPriv) },
-      ],
-      authentication: ['#key-0'],
-      assertionMethod: ['#key-1'],
-    })
+    const { shortForm, doc } = encodePeer4(deviceDocument())
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     await expect(
-      resolveIssuer({ iss: shortForm, header: { kid: '#key-1' }, resolver }),
+      resolveIssuer({ iss: shortForm, header: { kid: '#key-2' }, resolver }),
     ).rejects.toThrow(/not an authentication method/)
     const [alg] = await resolveIssuer({ iss: shortForm, header: { kid: '#key-0' }, resolver })
     expect(alg).toBe('EdDSA')
@@ -132,11 +121,13 @@ describe('resolveIssuer', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { longForm } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { longForm } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
     let resolverCalled = false
     const resolver = () => {
       resolverCalled = true
@@ -156,11 +147,13 @@ describe('resolveIssuer', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { longForm } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { longForm } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
     const [alg, key] = await resolveIssuer({ iss: longForm, header: { kid: '#key-0' } })
     expect(alg).toBe('EdDSA')
     expect(key).toEqual(pub)
@@ -176,11 +169,13 @@ describe('resolveIssuerWithDoc', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { longForm, shortForm, doc } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { longForm, shortForm, doc } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
     const result = await resolveIssuerWithDoc({ iss: longForm, header: { kid: '#key-0' } })
     expect(result.alg).toBe('EdDSA')
     expect(result.publicKey).toEqual(pub)
@@ -195,11 +190,13 @@ describe('resolveIssuerWithDoc', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { shortForm, doc } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { shortForm, doc } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     const result = await resolveIssuerWithDoc({
       iss: shortForm,
@@ -219,11 +216,11 @@ describe('resolveIssuerWithDoc', () => {
     const publicKeyMultibase = encodeMultibase(taggedPub)
     const fakeShortForm = 'did:peer:4zAAAAAAAAAAAAAAAAAAAAAA'
     const resolver = () => {
-      return {
+      return withDeviceKeys({
         '@context': ['https://www.w3.org/ns/did/v1'],
         verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
         authentication: ['#key-0'],
-      }
+      })
     }
     await expect(
       resolveIssuerWithDoc({ iss: fakeShortForm, header: { kid: '#key-0' }, resolver }),
@@ -257,13 +254,13 @@ describe('resolveIssuerWithDoc', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const resolver = () => {
-      return {
+      return withDeviceKeys({
         '@context': ['https://www.w3.org/ns/did/v1'],
         verificationMethod: [
           { id: '#key-0', type: 'Multikey', publicKeyMultibase: encodeMultibase(taggedPub) },
         ],
         authentication: ['#key-0'],
-      }
+      })
     }
     const thrown = await resolveIssuerWithDoc({
       iss: 'did:peer:4zAAAAAAAAAAAAAAAAAAAAAA',
@@ -282,11 +279,13 @@ describe('resolveIssuerWithDoc', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { shortForm } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { shortForm } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
     const resolver = () => {
       return {
         '@context': ['https://www.w3.org/ns/did/v1'],
@@ -322,11 +321,11 @@ describe('resolveIssuerWithDoc', () => {
 
   it('types a large resolver doc with another hash as unresolvable', async () => {
     const resolver = (): DIDDoc => {
-      return {
+      return withDeviceKeys({
         verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: 'z' }],
         authentication: ['#key-0'],
-        service: 'x'.repeat(2500),
-      }
+        service: 'x'.repeat(800),
+      })
     }
     const thrown = await resolveIssuerWithDoc({
       iss: 'did:peer:4zAAAAAAAAAAAAAAAAAAAAAA',

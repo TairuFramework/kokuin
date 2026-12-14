@@ -41,11 +41,19 @@ const factories = {
       id: 'did:kokuin:yield',
       privateKey,
     }),
-  multiKey: () => createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey }] }),
+  multiKey: () => createIdentity({ keys: [{ purpose: 'write', alg: 'EdDSA', privateKey }] }),
   peer: () => {
     return createIdentity({
       didMethod: 'peer:4',
-      keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA', privateKey },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
     })
   },
 }
@@ -63,7 +71,7 @@ for (const [name, factory] of Object.entries(factories)) {
     expect(
       await nobleCrypto.verify({
         alg: 'EdDSA',
-        publicKey: identity.publicKey,
+        publicKey: 'publicKey' in identity ? identity.publicKey : identity.writeKey.publicKey,
         signature: fromB64U(withoutYield.signature),
         message: fromUTF(withoutYield.data),
       }),
@@ -199,7 +207,7 @@ for (const policy of [{ yield: false }, {}]) {
     ).rejects.toThrow('Invalid payload: issuer does not match signer')
     const peer = await factories.peer()
     await expect(peer.signToken({ payload: {}, kid: '#absent', ...policy })).rejects.toThrow(
-      'KidNotFound',
+      'Signing key does not match entry point',
     )
     const token = await identity.signToken({ payload: {} })
     const wrong = createSigningIdentity({ privateKey: new Uint8Array(32).fill(8) })

@@ -218,7 +218,7 @@ export function createRevocationChecker({
 }
 
 export type CreateRevocationRecordParams = YieldOptions & {
-  signer: SigningIdentity
+  signer: Pick<SigningIdentity, 'id' | 'signToken'>
   jti: string
   atTime?: number
 }

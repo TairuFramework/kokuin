@@ -1,7 +1,5 @@
 import {
-  type DIDDoc,
   type DIDMethodResolver,
-  encodePeer4,
   getPeer4ShortForm,
   isIssuerKeyNotFoundError,
   type MemberQuery,
@@ -66,12 +64,7 @@ function memberOf(fill: number): Member {
 }
 
 function peerDID(key: string): string {
-  const doc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: key }],
-    authentication: ['#key-0'],
-  } as DIDDoc
-  return encodePeer4(doc).longForm
+  return memberDID(key)
 }
 
 const digest = (signed: SignedEvent<EpochEvent>): string => digestOf(signed.event)

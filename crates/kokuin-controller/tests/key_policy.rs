@@ -175,6 +175,16 @@ fn refuses_an_event_whose_k_holds_keys_of_two_algorithms() {
 fn keeps_member_pins_ed25519_only() {
     assert_eq!(MEMBER_PIN_ALGORITHMS, &[Algorithm::Ed25519]);
     assert_eq!(MEMBER_PIN_ALGORITHMS, kokuin_token::MEMBER_PIN_ALGORITHMS);
+    let fixtures: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/fixtures/device-documents.json"
+    ))
+    .unwrap();
+    let mut doc = fixtures[0]["doc"].clone();
+    doc["verificationMethod"][0]["publicKeyMultibase"] = json!(encode_key(
+        KeyAlgorithm::Signature(Algorithm::Ed25519),
+        &[4; 32]
+    ));
+    let member_did = kokuin_token::peer4::encode(&doc).unwrap().long_form;
     let event = inception(&[root_key()]);
     let did = did_from_inception(&event);
     for (algorithm, key) in [
@@ -189,7 +199,7 @@ fn keeps_member_pins_ed25519_only() {
         for member_field in ["m", "u"] {
             let mut rotate = json!({"v": 1, "t": "rot", "i": did, "g": 0, "s": 1,
             "p": try_digest_of(&event).unwrap(), "k": [root_key()], "kt": 1,
-            "n": [try_digest_of(&json!(root_key())).unwrap()], "nt": 1, "ka": event["ka"], "m": [{"did": kokuin_token::peer4::encode(&json!({"@context":["https://www.w3.org/ns/did/v1"], "verificationMethod":[{"id":"#key-0","type":"Multikey","publicKeyMultibase":encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[4;32])}], "authentication":["#key-0"]})).unwrap().long_form,
+            "n": [try_digest_of(&json!(root_key())).unwrap()], "nt": 1, "ka": event["ka"], "m": [{"did": member_did,
                 "key": pin, "add": "member-add", "lease": 1000}], "d": []});
             if member_field == "u" {
                 rotate["u"] = rotate["m"].take();

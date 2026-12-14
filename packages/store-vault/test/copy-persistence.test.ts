@@ -55,7 +55,7 @@ const references: StoreDefinition<References, Kysely<References>> = {
 
 let opened: VaultTestDB
 let records: VaultRecords
-let signer: SigningIdentity
+let signer: Pick<SigningIdentity, 'id' | 'signToken'>
 type CopyCall =
   | { action: 'store'; copy: VaultRecordCopyPersistenceParams }
   | { action: 'remove'; copy: VaultRecordCopyRemovalParams }
@@ -427,7 +427,15 @@ test('same-signer compaction removes the larger hash and ignores its later re-pu
 test('peer4 copy persistence receives the short-form issuer stored in the signed operation', async () => {
   const identity = await createIdentity({
     didMethod: 'peer:4',
-    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+    keys: [
+      { purpose: 'write', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
+    ],
   })
   signer = identity
   records = createVaultRecords({

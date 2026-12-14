@@ -65,7 +65,7 @@ async function openStore(): Promise<{ db: HozonDB; store: DelegationStoreAPI }> 
   return { db, store: await getDelegationStore(db) }
 }
 
-async function capability(grantor: SigningIdentity, jti: string) {
+async function capability(grantor: Pick<SigningIdentity, 'id' | 'signToken'>, jti: string) {
   const iat = nowSeconds()
   return await createCapability({
     signer: grantor,
@@ -94,7 +94,7 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
   })
 
   async function storeRevocation(params: {
-    revoker: SigningIdentity
+    revoker: Pick<SigningIdentity, 'id' | 'signToken'>
     jti: string
     verified_at: number | null
   }) {
@@ -149,7 +149,11 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
 
   test('a revocation binds when the capability presents the grantor’s long form', async () => {
     const grantor = await createPeer4Identity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+        { purpose: 'authority', alg: 'ML-DSA-65-Ed25519' },
+      ],
       didMethod: 'peer:4',
     })
     const jti = 'jti-peer4-form-skew'
@@ -549,7 +553,11 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
 
   test('the backend scopes records by issuer', async () => {
     const a = await createPeer4Identity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+        { purpose: 'authority', alg: 'ML-DSA-65-Ed25519' },
+      ],
       didMethod: 'peer:4',
     })
     const b = createIdentity()

@@ -230,7 +230,7 @@ async function wrappingFor({ w, keyID, version, recipient }: WrappingForParams) 
   return await makeRecord({
     signer: w.owner,
     type: WRAPPING,
-    id: `${keyID}:${recipient}`,
+    id: `${keyID}:${normalizeDID(recipient)}`,
     meta: {
       keyID,
       keyVersion: version,
@@ -475,7 +475,15 @@ describe('keyHolder', () => {
     const { store } = memoryStore([one.branch])
     const peer4 = await createIdentity({
       didMethod: 'peer:4',
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
     })
     expect(peer4.longForm).not.toBe(peer4.id)
     const longRecipient = await wrappingFor({

@@ -475,11 +475,13 @@ mod work_tests {
                 .1,
         );
         let member_key = encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[11; 32]);
-        let peer = kokuin_token::peer4::encode(&json!({
-            "@context": ["https://www.w3.org/ns/did/v1"],
-            "verificationMethod": [{"id":"#key-0", "type":"Multikey", "publicKeyMultibase":member_key}],
-            "authentication": ["#key-0"]
-        })).unwrap();
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../../packages/token/test/fixtures/device-documents.json"
+        ))
+        .unwrap();
+        let mut doc = fixtures[0]["doc"].clone();
+        doc["verificationMethod"][0]["publicKeyMultibase"] = json!(member_key);
+        let peer = kokuin_token::peer4::encode(&doc).unwrap();
         let sign = |event: Value| {
             let signature = composite::sign(
                 &[7; 64],

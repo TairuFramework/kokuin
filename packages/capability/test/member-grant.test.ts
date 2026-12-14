@@ -22,7 +22,6 @@ import {
   createInMemoryDIDCache,
   createSigningIdentity,
   createSigningIdentityForDID,
-  type DIDDoc,
   type DIDMethodResolver,
   decodePeer4,
   encodePeer4,
@@ -50,6 +49,7 @@ import {
   MEMBER_GRANT_PAST_LEASE,
   MEMBER_GRANT_TOO_LONG,
 } from '../src/index.js'
+import { deviceDocument } from './device-fixture.js'
 
 const seed = new Uint8Array(32).fill(71)
 const profile = 0
@@ -80,11 +80,10 @@ function asDID(value: string): DIDString {
 }
 
 function peerDID(key: string): string {
-  const doc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: key }],
-    authentication: ['#key-0'],
-  } as DIDDoc
+  const doc = deviceDocument()
+  const method = doc.verificationMethod[0]
+  if (method == null) throw new Error('Missing write key')
+  method.publicKeyMultibase = key
   return encodePeer4(doc).longForm
 }
 

@@ -237,8 +237,9 @@ describe('merging an epoch', () => {
 
   test('applied events are listed parents first, ties by ascending digest', async () => {
     const result = await folded([child, renew, revB, revA])
-    const roots = [digest(revA), digest(revB), digest(renew)].sort()
-    expect(result.applied).toEqual([...roots, digest(child)])
+    const parents = [digest(revA), digest(revB)].sort()
+    const remaining = [digest(renew), digest(child)].sort()
+    expect(result.applied).toEqual([...parents, ...remaining])
   })
 
   test('an event presented twice applies once', async () => {

@@ -2,6 +2,7 @@
 
 mod cache;
 pub mod did_key;
+pub mod document;
 mod error;
 mod json;
 mod method;

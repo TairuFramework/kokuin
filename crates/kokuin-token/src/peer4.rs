@@ -1,4 +1,4 @@
-use kokuin_crypto::{AGREEMENT_ALGORITHMS, AgreementAlgorithm};
+use kokuin_crypto::AgreementAlgorithm;
 use serde_json::Value;
 
 use crate::TokenError;
@@ -9,10 +9,20 @@ use crate::schema::validate_did_doc;
 const PREFIX: &str = "did:peer:4";
 pub(crate) const JSON_MULTICODEC: [u8; 2] = [0x80, 0x04];
 
-pub const DEFAULT_MAX_DOC_SIZE: usize = 4 * 1024;
+pub const DEFAULT_MAX_DOC_SIZE: usize = 5952;
 const MIN_VERIFICATION_METHOD_BYTES: usize = 40;
-const BASE58_EXPANSION: f64 = 1.3658;
+
 const MAX_HASH_ENCODED: usize = 64;
+
+pub const fn max_encoded_doc_length(max_doc_size: usize) -> usize {
+    (max_doc_size.saturating_add(JSON_MULTICODEC.len()))
+        .saturating_mul(13658)
+        .div_ceil(10000)
+        .saturating_add(8)
+}
+
+pub const MAX_PEER4_LONG_FORM_LENGTH: usize =
+    PREFIX.len() + MAX_HASH_ENCODED + 1 + max_encoded_doc_length(DEFAULT_MAX_DOC_SIZE);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AgreementKey {
@@ -27,6 +37,7 @@ pub struct DIDDoc(Value);
 impl DIDDoc {
     pub fn new(value: Value) -> Result<Self, TokenError> {
         if validate_did_doc(&value) {
+            crate::document::validate_device_document(&value)?;
             Ok(Self(value))
         } else {
             Err(TokenError::invalid(
@@ -64,32 +75,14 @@ impl DIDDoc {
     }
 
     pub fn agreement_key(&self) -> Option<AgreementKey> {
-        let max_encoded = AGREEMENT_ALGORITHMS
-            .iter()
-            .map(|algorithm| algorithm.descriptor().max_encoded_key)
-            .max()
-            .unwrap_or(0);
-        self.key_agreement().find_map(|fragment| {
-            let encoded = self.verification_method(&Value::String(fragment.to_owned()))?;
-            if js_length(encoded) > max_encoded {
-                return None;
-            }
-            let bytes = multibase::decode(encoded).ok()?;
-            AGREEMENT_ALGORITHMS.iter().find_map(|algorithm| {
-                let descriptor = algorithm.descriptor();
-                if js_length(encoded) > descriptor.max_encoded_key {
-                    return None;
-                }
-                let public_key = bytes.strip_prefix(descriptor.multicodec)?;
-                if public_key.len() != descriptor.public_key_length {
-                    return None;
-                }
-                Some(AgreementKey {
-                    alg: *algorithm,
-                    public_key: public_key.to_vec(),
-                    encoded: encoded.to_owned(),
-                })
-            })
+        let keys = crate::document::validate_device_document(&self.0).ok()?;
+        let fragment = self.key_agreement().next()?;
+        Some(AgreementKey {
+            alg: keys.agreement.alg,
+            public_key: keys.agreement.public_key,
+            encoded: self
+                .verification_method(&Value::String(fragment.to_owned()))?
+                .to_owned(),
         })
     }
 
@@ -173,9 +166,7 @@ pub fn decode(long_form: &str, max_doc_size: Option<usize>) -> Result<DecodedPee
         return Err(TokenError::invalid("did:peer:4 hash too large"));
     }
     let max_size = max_doc_size.unwrap_or(DEFAULT_MAX_DOC_SIZE);
-    let max_encoded = (((max_size.saturating_add(JSON_MULTICODEC.len()) as f64) * BASE58_EXPANSION)
-        .ceil() as usize)
-        .saturating_add(8);
+    let max_encoded = max_encoded_doc_length(max_size);
     let encoded_length = js_length(encoded_doc);
     if encoded_length > max_encoded {
         return Err(TokenError::invalid(format!(
@@ -210,9 +201,14 @@ pub fn decode(long_form: &str, max_doc_size: Option<usize>) -> Result<DecodedPee
 
 pub fn encode(doc: &Value) -> Result<Peer4, TokenError> {
     check_value_depth(doc)?;
-    let doc = DIDDoc::new(doc.clone())?;
+    if !validate_did_doc(doc) {
+        return Err(TokenError::invalid(
+            "did:peer:4 doc failed schema validation",
+        ));
+    }
+    assert_doc_within_max_size(doc, DEFAULT_MAX_DOC_SIZE)?;
     let mut tagged = JSON_MULTICODEC.to_vec();
-    tagged.extend_from_slice(canonical(doc.as_value())?.as_bytes());
+    tagged.extend_from_slice(canonical(doc)?.as_bytes());
     let encoded_doc = multibase::encode(&tagged)?;
     let hash = multibase::encode(&multihash_sha256(encoded_doc.as_bytes()))?;
     let short_form = format!("{PREFIX}{hash}");
@@ -258,14 +254,10 @@ mod tests {
         ]
         .concat();
         let encoded = multibase::encode(&tagged).unwrap();
-        let value = json!({
-            "verificationMethod": [
-                {"id": "#sig", "type": "Multikey", "publicKeyMultibase": multibase::encode(&signing).unwrap()},
-                {"id": "#kem", "type": "Multikey", "publicKeyMultibase": encoded}
-            ],
-            "authentication": ["#sig"],
-            "keyAgreement": ["#kem"]
-        });
+        let mut value = doc();
+        value["verificationMethod"][0]["publicKeyMultibase"] =
+            json!(multibase::encode(&signing).unwrap());
+        value["verificationMethod"][1]["publicKeyMultibase"] = json!(encoded);
         assert!(canonical(&value).unwrap().len() < DEFAULT_MAX_DOC_SIZE);
         let mut bad = value.clone();
         let oversized = [
@@ -279,14 +271,7 @@ mod tests {
             "id": "#bad", "type": "Multikey", "publicKeyMultibase": multibase::encode(&oversized).unwrap()
         }));
         bad["keyAgreement"] = json!(["#missing", "#bad", "#kem"]);
-        assert_eq!(
-            DIDDoc::new(bad)
-                .unwrap()
-                .agreement_key()
-                .unwrap()
-                .public_key,
-            public_key
-        );
+        assert!(DIDDoc::new(bad).is_err());
         let forms = encode(&value).unwrap();
         let resolved = resolve_issuer(
             &forms.long_form,
@@ -406,10 +391,11 @@ mod tests {
     }
 
     fn doc() -> Value {
-        json!({
-            "verificationMethod": [{ "id": "#key-0", "type": "Multikey", "publicKeyMultibase": "z" }],
-            "authentication": ["#key-0"],
-        })
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../../packages/token/test/fixtures/device-documents.json"
+        ))
+        .unwrap();
+        fixtures[0]["doc"].clone()
     }
 
     #[test]
@@ -526,12 +512,12 @@ mod tests {
         big["label"] = json!("");
         big["label"] = json!("x".repeat(DEFAULT_MAX_DOC_SIZE + 1 - canonical(&big).unwrap().len()));
         assert_eq!(canonical(&big).unwrap().len(), DEFAULT_MAX_DOC_SIZE + 1);
-        assert_eq!(encode(&big), Err(TokenError::invalid("invalid length")));
+        assert!(encode(&big).unwrap_err().to_string().contains("too large"));
     }
 
     #[test]
     fn size_guard_counts_entries_first() {
-        let methods: Vec<Value> = (0..104)
+        let methods: Vec<Value> = (0..DEFAULT_MAX_DOC_SIZE.div_ceil(40) + 1)
             .map(|_| json!({ "id": "#k", "type": "Multikey", "publicKeyMultibase": "z" }))
             .collect();
         let crowded = json!({ "verificationMethod": methods });
@@ -539,7 +525,7 @@ mod tests {
             assert_doc_within_max_size(&crowded, DEFAULT_MAX_DOC_SIZE)
                 .unwrap_err()
                 .to_string(),
-            "did:peer:4 resolver doc has too many verification methods: 104 > 103"
+            "did:peer:4 resolver doc has too many verification methods: 150 > 149"
         );
         assert!(assert_doc_within_max_size(&doc(), DEFAULT_MAX_DOC_SIZE).is_ok());
     }

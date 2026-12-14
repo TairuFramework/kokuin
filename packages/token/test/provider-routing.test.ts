@@ -85,12 +85,20 @@ test('identity helpers capture the provider and sign exact raw JWS bytes', async
       ...options,
     }),
     await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey: seed }],
+      keys: [{ purpose: 'write', alg: 'EdDSA', privateKey: seed }],
       crypto: routed.crypto,
     }),
     await createIdentity({
       didMethod: 'peer:4',
-      keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey: seed }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA', privateKey: seed },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       crypto: routed.crypto,
     }),
   ]
@@ -326,7 +334,15 @@ test('cached objects enforce audience, time, mutation and default-provider equiv
 test('cache context and resolver identity cannot reuse peer document provenance', async () => {
   const identity = await createIdentity({
     didMethod: 'peer:4',
-    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+    keys: [
+      { purpose: 'write', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
+    ],
   })
   const token = await identity.signToken({ payload: { test: true }, embedLongForm: false })
   const resolver = async () => identity.doc
@@ -390,7 +406,15 @@ for (const remainder of [0n, 3n]) {
 test('DID cache methods are captured before asynchronous verification', async () => {
   const identity = await createIdentity({
     didMethod: 'peer:4',
-    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+    keys: [
+      { purpose: 'write', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
+    ],
   })
   let release!: () => void
   const gate = new Promise<void>((resolve) => {

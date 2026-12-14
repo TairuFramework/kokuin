@@ -11,7 +11,15 @@ import { checkCapability, type DelegationChainOptions } from '../src/index.js'
 
 async function makePeer4(): Promise<MultiKeyIdentity> {
   return await createIdentity({
-    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+    keys: [
+      { purpose: 'write', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
+    ],
     didMethod: 'peer:4',
   })
 }
@@ -101,11 +109,11 @@ describe('Gate 2 — peer4 delegation matrix', () => {
 
   it('2e: did:key delegation still works (regression)', async () => {
     const alice = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [{ purpose: 'write', alg: 'EdDSA' }],
       didMethod: 'key',
     })
     const bob = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [{ purpose: 'write', alg: 'EdDSA' }],
       didMethod: 'key',
     })
     const aToB = await alice.signToken({

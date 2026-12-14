@@ -132,10 +132,10 @@ describe('HPKE async recipients', () => {
   })
 })
 
-test('rejects peer4 recipients without a KEM key', async () => {
+test('rejects did:key recipients without a KEM key', async () => {
   const identity = await createIdentity({
-    didMethod: 'peer:4',
-    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+    didMethod: 'key',
+    keys: [{ purpose: 'write', alg: 'EdDSA' }],
   })
   await expect(createTokenEncrypterAsync({ recipient: identity.longForm })).rejects.toThrow(
     identity.longForm,

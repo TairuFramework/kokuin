@@ -46,13 +46,17 @@ test.each(['single-key', 'multi-key'] as const)(
     const identity =
       kind === 'single-key'
         ? createSigningIdentity({ privateKey })
-        : await createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey }] })
+        : await createIdentity({ keys: [{ purpose: 'write', alg: 'EdDSA', privateKey }] })
     const pending = identity.signToken({ payload: { test: true } })
     privateKey.fill(0)
     const token = await pending
-    expect(ed25519.verify(fromB64U(token.signature), fromUTF(token.data), identity.publicKey)).toBe(
-      true,
-    )
+    expect(
+      ed25519.verify(
+        fromB64U(token.signature),
+        fromUTF(token.data),
+        'publicKey' in identity ? identity.publicKey : identity.writeKey.publicKey,
+      ),
+    ).toBe(true)
   },
 )
 

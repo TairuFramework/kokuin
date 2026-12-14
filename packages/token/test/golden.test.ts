@@ -21,6 +21,7 @@ import {
 import { DEFAULT_MAX_DOC_SIZE } from '../src/peer4-limits.js'
 import { createUnsignedToken, isVerifiedToken, signToken, verifyToken } from '../src/token.js'
 import { stringifyToken } from '../src/utils.js'
+import { deviceDocument, withDeviceKeys } from './device-fixture.js'
 
 const file = fileURLToPath(new URL('./golden/tokens.json', import.meta.url))
 const seeds = ['01'.repeat(32), '02'.repeat(32)]
@@ -142,14 +143,13 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
 
   const signer = identities[0]
   if (signer === undefined) throw new Error('Missing document identity')
-  const doc: DIDDoc = {
+  const doc: DIDDoc = withDeviceKeys({
     authentication: ['#key-0'],
     verificationMethod: [
       { type: 'Multikey', publicKeyMultibase: signer.id.slice('did:key:'.length), id: '#key-0' },
     ],
     '@context': ['https://www.w3.org/ns/did/v1'],
-    assertionMethod: ['#key-0'],
-  }
+  })
   const { longForm, shortForm } = encodePeer4(doc)
   expect(decodePeer4({ longForm })).toEqual({ longForm, shortForm, doc })
   cases.push({
@@ -234,8 +234,13 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
   const identity = await createIdentity({
     didMethod: 'peer:4',
     keys: [
-      { purpose: 'sig', alg: 'EdDSA', privateKey: Buffer.from(sigSeed, 'hex') },
+      { purpose: 'write', alg: 'EdDSA', privateKey: Buffer.from(sigSeed, 'hex') },
       { purpose: 'kem', alg: 'X-Wing', privateKey: Buffer.from(kemSeed, 'hex') },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
     ],
   })
   const { longForm, id: shortForm, doc } = identity
@@ -341,12 +346,15 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
   )
   const crowded: DIDDoc = {
     ...doc,
-    verificationMethod: Array.from({ length: 104 }, (_, index) => {
-      return { id: `#k${index}`, type: 'Multikey', publicKeyMultibase: 'z' }
-    }),
+    verificationMethod: Array.from(
+      { length: Math.ceil(DEFAULT_MAX_DOC_SIZE / 40) + 1 },
+      (_, index) => {
+        return { id: `#k${index}`, type: 'Multikey', publicKeyMultibase: 'z' }
+      },
+    ),
   }
   const crowdedRejection = await rejectionOf(() => assertDocWithinMaxSize(crowded))
-  expect(crowdedRejection.message).toMatch(/too many verification methods: 104 > 103$/)
+  expect(crowdedRejection.message).toMatch(/too many verification methods: 150 > 149$/)
   cases.push(
     await rejectedCase('did:peer:4: reject resolver doc with too many verification methods', {
       token: shortToken,
@@ -358,7 +366,7 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
   largeDoc.service = 'x'.repeat(
     DEFAULT_MAX_DOC_SIZE - 1 - Buffer.byteLength(canonicalStringify(largeDoc)),
   )
-  expect(Buffer.byteLength(canonicalStringify(largeDoc))).toBeLessThan(4096)
+  expect(Buffer.byteLength(canonicalStringify(largeDoc))).toBeLessThan(DEFAULT_MAX_DOC_SIZE)
   cases.push(
     await rejectedCase('did:peer:4: reject large resolver doc with another hash', {
       token: shortToken,
@@ -401,7 +409,7 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
   }
   const p256Peer = encodePeer4(p256Doc)
   cases.push(
-    await verifiedCase('did:peer:4: verify token from an ES256 key', {
+    await rejectedCase('did:peer:4: reject ES256 authentication', {
       token: signRawES256(
         { typ: 'JWT', alg: 'ES256', kid: '#key-0' },
         { typ: 'note', iss: p256Peer.longForm },
@@ -478,19 +486,20 @@ test.skipIf(process.env.UPDATE_GOLDEN === '1')(
 
 test('golden: maximum-size encodings', () => {
   const path = fileURLToPath(new URL('./golden/large-encodings.json', import.meta.url))
-  const doc: DIDDoc = {
-    label: '',
-    verificationMethod: [{ id: '#key-0', publicKeyMultibase: 'z', type: 'Multikey' }],
-  }
-  doc.label = 'x'.repeat(4096 - Buffer.byteLength(canonicalStringify(doc)))
-  const bytes = new Uint8Array(4098).fill(255)
+  const doc: DIDDoc = { ...deviceDocument(), label: '' }
+  doc.label = 'x'.repeat(DEFAULT_MAX_DOC_SIZE - Buffer.byteLength(canonicalStringify(doc)))
+  const bytes = new Uint8Array(DEFAULT_MAX_DOC_SIZE + 2).fill(255)
   const encoded = encodeMultibase(bytes)
   expect(decodeMultibase(encoded)).toEqual(bytes)
   assertDocWithinMaxSize(doc)
   const { longForm, shortForm } = encodePeer4(doc)
   expect(validatePeer4LongForm(longForm)).toEqual({ shortForm, doc })
   checkGolden(path, [
-    { name: 'base58btc: maximum input', input: { byte: 255, length: 4098 }, expected: encoded },
+    {
+      name: 'base58btc: maximum input',
+      input: { byte: 255, length: DEFAULT_MAX_DOC_SIZE + 2 },
+      expected: encoded,
+    },
     { name: 'did:peer:4: maximum document', input: { doc }, expected: { longForm, shortForm } },
   ])
 })

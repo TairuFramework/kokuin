@@ -49,6 +49,14 @@ pub fn resolve_issuer(
             peer4_doc: Some((short_form, doc)),
         });
     }
+    if iss.starts_with("did:key:") {
+        let (alg, public_key) = did_key::decode_in(table, iss)?;
+        return Ok(ResolvedIssuer {
+            alg,
+            public_key,
+            peer4_doc: None,
+        });
+    }
     if let Some(method) = find_method_resolver(params.methods, iss) {
         let resolved = if params.historic {
             method.resolve_historic(iss, header).ok_or_else(|| {
@@ -98,17 +106,9 @@ pub fn resolve_issuer(
         });
     }
 
-    if !did_key::has_prefix(iss) {
-        return Err(TokenError::UnresolvableIssuer(format!(
-            "Unknown DID: {iss}"
-        )));
-    }
-    let (alg, public_key) = did_key::decode_in(table, iss)?;
-    Ok(ResolvedIssuer {
-        alg,
-        public_key,
-        peer4_doc: None,
-    })
+    Err(TokenError::UnresolvableIssuer(format!(
+        "Unknown DID: {iss}"
+    )))
 }
 
 fn js_string(value: &Value) -> String {

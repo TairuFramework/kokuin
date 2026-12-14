@@ -48,8 +48,10 @@ export type {
   SigningIdentitySignTokenParams,
 } from './identity.js'
 export {
+  type CreateDeviceIdentityParams,
   type CreateIdentityInput,
   type CryptoOptions,
+  createDeviceIdentity,
   createFullIdentity,
   createIdentity,
   createSigningIdentity,
@@ -69,6 +71,7 @@ export {
   type OwnIdentity,
   type ResolvedKey,
   randomIdentity,
+  type SignerKey,
   type SigningIdentity,
   type SignTokenOptions,
   type YieldOptions,
@@ -102,12 +105,17 @@ export {
 export type { DecodePeer4Params } from './peer4.js'
 export {
   type DecodePeer4Options,
+  type DeviceKeys,
   type DIDDoc,
   decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
   isPeer4,
+  MalformedDocumentError,
+  type MalformedDocumentReason,
+  type Relationship,
   type VerificationMethod,
+  validateDeviceDocument,
   validateDIDDoc,
   validatePeer4LongForm,
 } from './peer4.js'

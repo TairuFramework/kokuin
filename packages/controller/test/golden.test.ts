@@ -1161,7 +1161,10 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
       authentication: keys.map((_, index) => `#key-${index}`),
     } as DIDDoc
   }
-  const peerOf = (keys: Array<string>) => encodePeer4(peerDoc(keys)).longForm
+  const peerOf = (keys: Array<string>) => {
+    const [key] = keys
+    return keys.length === 1 && key != null ? memberDID(key) : encodePeer4(peerDoc(keys)).longForm
+  }
   const d4 = await device('4')
   const peer4 = peerOf([d4.key])
   const peer4Short = peer4.slice(0, peer4.indexOf(':', 'did:peer:4'.length))

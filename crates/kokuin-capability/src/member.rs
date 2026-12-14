@@ -1,6 +1,6 @@
+use kokuin_token::document::{Relationship, signing_keys_of};
 use kokuin_token::{
-    DIDMethodResolver, MEMBER_PIN_ALGORITHMS, MemberQuery, ResolvedSigningKey, SignatureAlgorithm,
-    did_key, find_method_resolver, multibase, peer4,
+    DIDMethodResolver, MEMBER_PIN_ALGORITHMS, MemberQuery, ResolvedSigningKey, find_method_resolver,
 };
 use serde_json::Value;
 
@@ -51,41 +51,16 @@ fn member_claim(value: Option<&Value>) -> Option<MemberClaim<'_>> {
     })
 }
 
-fn signing_keys_of(did: &str) -> Option<Vec<(SignatureAlgorithm, Vec<u8>)>> {
-    if did.starts_with("did:key:") {
-        return did_key::decode(did).ok().map(|key| vec![key]);
-    }
-    if !peer4::is_peer4(did) || peer4::short_form(did).ok().as_deref() == Some(did) {
-        return None;
-    }
-    let doc = peer4::decode(did, None).ok()?.doc;
-    let mut keys = Vec::new();
-    for id in doc.authentication() {
-        let Some(method) = doc.verification_method(&Value::String(id.to_owned())) else {
-            continue;
-        };
-        if method.encode_utf16().count()
-            > did_key::max_encoded_key(kokuin_token::DID_SIGNING_ALGORITHMS)
-        {
-            continue;
-        }
-        let Ok(bytes) = multibase::decode(method) else {
-            continue;
-        };
-        if let Some(key) = did_key::algorithm_and_public_key(&bytes) {
-            keys.push(key);
-        }
-    }
-    Some(keys)
-}
-
 fn carries_exactly(iss: Option<&Value>, pinned: &ResolvedSigningKey) -> bool {
-    let Some(keys) = iss.and_then(Value::as_str).and_then(signing_keys_of) else {
+    let Some(keys) = iss
+        .and_then(Value::as_str)
+        .and_then(|did| signing_keys_of(did, Relationship::Authentication))
+    else {
         return false;
     };
     match keys.as_slice() {
-        [(algorithm, public_key)] if MEMBER_PIN_ALGORITHMS.contains(algorithm) => {
-            pinned.alg == *algorithm && *public_key == pinned.public_key
+        [key] if MEMBER_PIN_ALGORITHMS.contains(&key.alg) => {
+            pinned.alg == key.alg && key.public_key == pinned.public_key
         }
         _ => false,
     }

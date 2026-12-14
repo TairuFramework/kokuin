@@ -73,9 +73,9 @@ const bytes = (text: string) => new TextEncoder().encode(text)
 const metadata = { kind: 'blob', label: 'State', attributes: { app: 'test' } }
 const runtime = createRuntime()
 
-type ExclusiveSigner = { signer: SigningIdentity; calls(): number }
+type ExclusiveSigner = { signer: Pick<SigningIdentity, 'id' | 'signToken'>; calls(): number }
 
-function exclusiveSigner(identity: SigningIdentity): ExclusiveSigner {
+function exclusiveSigner(identity: Pick<SigningIdentity, 'id' | 'signToken'>): ExclusiveSigner {
   let active = false
   let calls = 0
 
@@ -102,7 +102,9 @@ function exclusiveSigner(identity: SigningIdentity): ExclusiveSigner {
 
 async function fixture(
   mode: 'local' | 'replicated' = 'replicated',
-  signerFor: (identity: SigningIdentity) => SigningIdentity = (identity) => identity,
+  signerFor: (
+    identity: Pick<SigningIdentity, 'id' | 'signToken'>,
+  ) => Pick<SigningIdentity, 'id' | 'signToken'> = (identity) => identity,
 ): Promise<Fixture> {
   const adapter = new NodeSQLiteAdapter({ database: ':memory:' })
   const stats: Measured = {

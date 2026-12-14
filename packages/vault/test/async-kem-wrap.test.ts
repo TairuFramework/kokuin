@@ -16,8 +16,13 @@ describe('async recipient agreement', () => {
     const identity = await createIdentity({
       didMethod: 'peer:4',
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     const kem = identity.keys.find((key) => key.purpose === 'kem' && key.alg === 'X-Wing')
@@ -73,14 +78,24 @@ describe('async recipient agreement', () => {
 test('a DID key not held by the identity is a typed rejection', async () => {
   const identity = await createIdentity({
     keys: [
-      { purpose: 'sig', alg: 'EdDSA' },
+      { purpose: 'write', alg: 'EdDSA' },
       { purpose: 'kem', alg: 'X-Wing' },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
     ],
   })
   const other = await createIdentity({
     keys: [
-      { purpose: 'sig', alg: 'EdDSA' },
+      { purpose: 'write', alg: 'EdDSA' },
       { purpose: 'kem', alg: 'X-Wing' },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
     ],
   })
   const wrapped = await suite.wrap({
@@ -99,8 +114,13 @@ test.each(['decode', 'short', 'long', 'decapsulation'])(
   async (failure) => {
     const identity = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     const wrapped = await suite.wrap({

@@ -1,5 +1,4 @@
 import {
-  agreementAlgorithms,
   SIGNATURE_ALGORITHM_DESCRIPTORS,
   type SignatureAlgorithmName,
   type SignatureAlgorithms,
@@ -17,9 +16,11 @@ import {
   encodePeer4,
   getPeer4ShortForm,
   isPeer4,
+  type Relationship,
+  validateDeviceDocument,
   validatePeer4LongForm,
 } from './peer4.js'
-import { didSigningAlgorithms } from './policy.js'
+import { DID_SIGNING_ALGORITHMS, didSigningAlgorithms } from './policy.js'
 import type { DIDString } from './types.js'
 
 export type UnresolvableIssuerErrorParams = { message: string; options?: ErrorOptions }
@@ -62,7 +63,9 @@ export function getDIDForKey({
   publicKey,
   algorithms = didSigningAlgorithms,
 }: GetDIDForKeyParams): DIDString {
-  const descriptor = algorithms.get(alg)
+  if (!DID_SIGNING_ALGORITHMS.includes(alg)) throw new Error('Unsupported DID signature codec')
+  const descriptor = didSigningAlgorithms.get(alg)
+  if (algorithms.get(alg) == null) throw new Error('Unsupported DID signature codec')
   if (descriptor == null) throw new Error('Unsupported DID signature codec')
   return getDID({ codec: descriptor.multicodec, publicKey })
 }
@@ -75,11 +78,13 @@ export function readDIDKey({
 }: ReadDIDKeyParams): ResolvedSigningKey {
   if (!did.startsWith(PREFIX)) throw new Error('Invalid DID format')
   const encoded = did.slice(PREFIX.length)
-  if (encoded.length > algorithms.maxEncodedKey)
+  if (encoded.length > Math.min(algorithms.maxEncodedKey, didSigningAlgorithms.maxEncodedKey))
     throw new Error('Invalid DID format: key too large')
-  const split = algorithms.splitMulticodec(base58.decode(encoded))
+  const split = didSigningAlgorithms.splitMulticodec(base58.decode(encoded))
   if (split == null) throw new Error('Unsupported DID signature codec')
-  if (encoded.length > split.descriptor.maxEncodedKey)
+  const supplied = algorithms.get(split.descriptor.name)
+  if (supplied == null) throw new Error('Unsupported DID signature codec')
+  if (encoded.length > Math.min(split.descriptor.maxEncodedKey, supplied.maxEncodedKey))
     throw new Error('Invalid DID format: key too large')
   if (split.publicKey.length !== split.descriptor.didKeyLength)
     throw new Error('Invalid public key size')
@@ -200,6 +205,8 @@ export async function resolveIssuerWithDoc({
     return { alg, publicKey, peer4Doc: { shortForm, doc } }
   }
 
+  if (iss.startsWith('did:key:')) return readDIDKey({ did: iss, algorithms })
+
   if (methods != null) {
     const methodResolver = findMethodResolver({ registry: methods, did: iss })
     if (methodResolver != null) {
@@ -273,14 +280,7 @@ export async function resolveIssuerWithDoc({
     return { alg, publicKey, peer4Doc: { shortForm, doc } }
   }
 
-  if (!hasKeyPrefix(iss)) {
-    throw new UnresolvableIssuerError({ message: `Unknown DID: ${iss}` })
-  }
-  return readDIDKey({ did: iss, algorithms })
-}
-
-function hasKeyPrefix(did: string): boolean {
-  return did.startsWith(PREFIX)
+  throw new UnresolvableIssuerError({ message: `Unknown DID: ${iss}` })
 }
 
 export async function resolveIssuer({
@@ -307,6 +307,7 @@ export function resolveKidOrAuth(
   kid: string | undefined,
   algorithms: SignatureAlgorithms,
 ): [SignatureAlgorithmName, Uint8Array] {
+  validateDeviceDocument(doc)
   if (kid == null) {
     const firstAuth = doc.authentication?.[0]
     if (firstAuth == null) {
@@ -356,61 +357,23 @@ export function normalizeDID(did: string): string {
 
 export type AgreementKey = { alg: string; publicKey: Uint8Array; encoded: string }
 
-export function getAgreementKey(doc: DIDDoc): AgreementKey | null {
-  for (const fragment of doc.keyAgreement ?? []) {
-    const method = doc.verificationMethod.find((entry) => entry.id === fragment)
-    if (method == null || method.publicKeyMultibase.length > agreementAlgorithms.maxEncodedKey)
-      continue
-    let bytes: Uint8Array
-    try {
-      bytes = decodeMultibase(method.publicKeyMultibase)
-    } catch {
-      continue
-    }
-    const split = agreementAlgorithms.splitMulticodec(bytes)
-    if (split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey) continue
-    return {
-      alg: split.descriptor.name,
-      publicKey: new Uint8Array(split.publicKey),
-      encoded: method.publicKeyMultibase,
-    }
-  }
-  return null
+export function getAgreementKey(doc: DIDDoc): AgreementKey {
+  return validateDeviceDocument(doc).agreement
 }
 
-export type SigningKeysOfParams = { did: string; algorithms?: SignatureAlgorithms }
+export type SigningKeysOfParams = { did: string; relationship: Relationship }
 
-export function signingKeysOf(
-  input: string | SigningKeysOfParams,
-): Array<ResolvedSigningKey> | null {
-  const { did, algorithms = didSigningAlgorithms } =
-    typeof input === 'string' ? { did: input } : input
+export function signingKeysOf({
+  did,
+  relationship,
+}: SigningKeysOfParams): Array<ResolvedSigningKey> | null {
   if (did.startsWith('did:key:')) {
-    return [readDIDKey({ did, algorithms })]
+    return relationship === 'authentication' ? [readDIDKey({ did })] : null
   }
-  if (!isPeer4(did) || did === getPeer4ShortForm(did)) {
-    return null
-  }
+  if (!isPeer4(did) || did === getPeer4ShortForm(did)) return null
   const { doc } = decodePeer4({ longForm: did })
-  const keys: Array<ResolvedSigningKey> = []
-  for (const id of doc.authentication ?? []) {
-    const method = doc.verificationMethod.find((entry) => entry.id === id)
-    if (method == null || method.publicKeyMultibase.length > algorithms.maxEncodedKey) {
-      continue
-    }
-    let info: [SignatureAlgorithmName, Uint8Array] | null = null
-    try {
-      const split = algorithms.splitMulticodec(decodeMultibase(method.publicKeyMultibase))
-      info =
-        split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey
-          ? null
-          : [split.descriptor.name, new Uint8Array(split.publicKey)]
-    } catch {
-      continue
-    }
-    if (info != null) {
-      keys.push({ alg: info[0], publicKey: info[1] })
-    }
-  }
-  return keys
+  const keys = validateDeviceDocument(doc)
+  if (relationship === 'authentication') return [keys.write]
+  if (relationship === 'assertionMethod') return [keys.authority]
+  return null
 }

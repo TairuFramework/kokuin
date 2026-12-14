@@ -40,7 +40,7 @@ type HasRecordOpEnvelopeParams = {
 
 export type RecordOpSigningErrorParams = { message: string }
 export type SignRecordOpParams = {
-  identity: SigningIdentity
+  identity: Pick<SigningIdentity, 'id' | 'signToken'>
   claim: RecordClaim
   opKind: string
 } & CryptoOptions &
@@ -167,7 +167,7 @@ function hasRecordOpEnvelope({ payload, header, opKind }: HasRecordOpEnvelopePar
   )
 }
 
-const signingQueues = new WeakMap<SigningIdentity, Promise<unknown>>()
+const signingQueues = new WeakMap<Pick<SigningIdentity, 'id' | 'signToken'>, Promise<unknown>>()
 
 export async function signRecordOp({
   identity,

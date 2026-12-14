@@ -47,8 +47,8 @@ describe('HPKE JWE', () => {
 
   test('rejects a non-X-Wing recipient', async () => {
     const identity = await createIdentity({
-      didMethod: 'peer:4',
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      didMethod: 'key',
+      keys: [{ purpose: 'write', alg: 'EdDSA' }],
     })
     expect(() => createTokenEncrypter({ recipient: identity.longForm })).toThrow(identity.longForm)
   })
@@ -57,8 +57,13 @@ describe('HPKE JWE', () => {
     const identity = await createKEMRecipient()
     const other = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     const jwe = await createTokenEncrypter({ recipient: identity.longForm }).encrypt(

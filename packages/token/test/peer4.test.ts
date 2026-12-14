@@ -21,6 +21,7 @@ import {
   PEER4_MAX_HASH_ENCODED,
   PEER4_PREFIX,
 } from '../src/peer4-limits.js'
+import { deviceDocument } from './device-fixture.js'
 
 describe('validateDIDDoc', () => {
   it('accepts a minimal valid doc', () => {
@@ -66,25 +67,26 @@ describe('validateDIDDoc', () => {
 })
 
 describe('encodePeer4', () => {
-  const doc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: 'z6MkAbc' }],
-    authentication: ['#key-0'],
-  }
+  const doc = deviceDocument()
 
-  it.each([4095, 4096])('round-trips a %i-byte document', (size) => {
-    const largeDoc = { ...doc, label: '' }
-    largeDoc.label = 'x'.repeat(size - Buffer.byteLength(canonicalStringify(largeDoc)))
-    expect(Buffer.byteLength(canonicalStringify(largeDoc))).toBe(size)
-    expect(() => assertDocWithinMaxSize(largeDoc)).not.toThrow()
-    const { longForm, shortForm } = encodePeer4(largeDoc)
-    expect(validatePeer4LongForm(longForm)).toEqual({ shortForm, doc: largeDoc })
-  })
+  it.each([DEFAULT_MAX_DOC_SIZE - 1, DEFAULT_MAX_DOC_SIZE])(
+    'round-trips a %i-byte document',
+    (size) => {
+      const largeDoc = { ...doc, label: '' }
+      largeDoc.label = 'x'.repeat(size - Buffer.byteLength(canonicalStringify(largeDoc)))
+      expect(Buffer.byteLength(canonicalStringify(largeDoc))).toBe(size)
+      expect(() => assertDocWithinMaxSize(largeDoc)).not.toThrow()
+      const { longForm, shortForm } = encodePeer4(largeDoc)
+      expect(validatePeer4LongForm(longForm)).toEqual({ shortForm, doc: largeDoc })
+    },
+  )
 
   it('rejects a document one byte above the encodable size', () => {
     const largeDoc = { ...doc, label: '' }
-    largeDoc.label = 'x'.repeat(4097 - Buffer.byteLength(canonicalStringify(largeDoc)))
-    expect(() => encodePeer4(largeDoc)).toThrow(new Error('invalid length'))
+    largeDoc.label = 'x'.repeat(
+      DEFAULT_MAX_DOC_SIZE + 1 - Buffer.byteLength(canonicalStringify(largeDoc)),
+    )
+    expect(() => encodePeer4(largeDoc)).toThrow(/too large/)
   })
 
   it('rejects an invalid doc on encode', () => {
@@ -115,11 +117,7 @@ describe('encodePeer4', () => {
 })
 
 describe('decodePeer4', () => {
-  const doc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: 'z6MkAbc' }],
-    authentication: ['#key-0'],
-  }
+  const doc = deviceDocument()
 
   it('decodes a long form back to the original doc', () => {
     const { longForm } = encodePeer4(doc)
@@ -137,7 +135,7 @@ describe('decodePeer4', () => {
     const second = decodePeer4({ longForm })
 
     expect(second).toEqual(first)
-    expect(decode).toHaveBeenCalledTimes(2)
+    expect(decode).toHaveBeenCalledTimes(5)
     decode.mockRestore()
   })
 
@@ -181,7 +179,7 @@ describe('decodePeer4', () => {
     clearPeer4DecodeMemo()
     const longForms = Array.from(
       { length: PEER4_DECODE_MEMO_SIZE + 1 },
-      (_, index) => encodePeer4({ ...doc, authentication: [`#key-${index}`] }).longForm,
+      (_, index) => encodePeer4({ ...doc, label: `device-${index}` }).longForm,
     )
     const decode = vi.spyOn(multibase, 'decodeMultibase')
 
@@ -191,7 +189,7 @@ describe('decodePeer4', () => {
     if (oldest == null) throw new Error('expected a long form')
     decodePeer4({ longForm: oldest })
 
-    expect(decode.mock.calls.length).toBe(firstCallCount + 2)
+    expect(decode.mock.calls.length).toBe(firstCallCount + 5)
     decode.mockRestore()
   })
 
@@ -221,17 +219,7 @@ describe('decodePeer4', () => {
 describe('decodePeer4 bounds', () => {
   const maxEncoded = getPeer4MaxEncodedDocLength()
 
-  const validDoc: DIDDoc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [
-      { id: '#key-0', type: 'Multikey', publicKeyMultibase: 'z6MkAbc' },
-      { id: '#key-1', type: 'Multikey', publicKeyMultibase: 'z6MkDef' },
-      { id: '#key-2', type: 'Multikey', publicKeyMultibase: 'z6MkGhi' },
-    ],
-    authentication: ['#key-0'],
-    keyAgreement: ['#key-1'],
-    assertionMethod: ['#key-2'],
-  }
+  const validDoc: DIDDoc = deviceDocument()
 
   it('decodes a document at the default byte bound within the exported DID bound', () => {
     const boundedDoc = { ...validDoc, label: '' }
@@ -257,8 +245,13 @@ describe('decodePeer4 bounds', () => {
     const identity = await createIdentity({
       didMethod: 'peer:4',
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     expect(identity.longForm.length).toBeGreaterThan(1024)
@@ -346,9 +339,9 @@ describe('assertDocWithinMaxSize', () => {
   })
 
   it('rejects on entry count before measuring the serialized doc', () => {
-    expect(() => assertDocWithinMaxSize(docWithEntries(104))).toThrow(
-      'did:peer:4 resolver doc has too many verification methods: 104 > 103',
-    )
+    expect(() =>
+      assertDocWithinMaxSize(docWithEntries(Math.ceil(DEFAULT_MAX_DOC_SIZE / 40) + 1)),
+    ).toThrow('did:peer:4 resolver doc has too many verification methods: 150 > 149')
   })
 
   it('scales the entry cap with maxSize', () => {

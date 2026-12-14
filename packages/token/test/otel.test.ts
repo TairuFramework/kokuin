@@ -7,7 +7,6 @@ import { fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON } from '@sozai/json'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 
-import { getDIDForKey } from '../src/did.js'
 import { randomIdentity } from '../src/identity.js'
 import { verifyToken } from '../src/token.js'
 
@@ -54,10 +53,22 @@ test('verification spans include auth attributes for registry-only algorithms', 
   ])
   const seed = fromUTF('span seed')
   const publicKey = blake3(seed, { dkLen: 48 })
-  const iss = getDIDForKey({ alg: 'X-TEST-BLAKE3', publicKey, algorithms })
+  const iss = 'did:registry:span'
   const data = `${b64uFromJSON({ typ: 'JWT', alg: 'X-TEST-BLAKE3' })}.${b64uFromJSON({ iss })}`
   const token = `${data}.${toB64U(testBlake3Sign({ seed, message: fromUTF(data) }))}`
-  await verifyToken({ token, algorithms, verifiers: { 'X-TEST-BLAKE3': testBlake3Verify } })
+  await verifyToken({
+    token,
+    algorithms,
+    methods: [
+      {
+        method: 'registry',
+        async resolve() {
+          return { alg: 'X-TEST-BLAKE3', publicKey }
+        },
+      },
+    ],
+    verifiers: { 'X-TEST-BLAKE3': testBlake3Verify },
+  })
   await provider.forceFlush()
   const span = exporter.getFinishedSpans().find((entry) => entry.name === 'kokuin.token.verify')
   expect(span?.attributes['kokuin.auth.did']).toBe(iss)

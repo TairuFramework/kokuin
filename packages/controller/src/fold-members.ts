@@ -28,7 +28,7 @@ export function memberCarriesKey(did: string, key: string): boolean {
   if (!did.startsWith('did:peer:4')) return false
   let keys: Array<ResolvedSigningKey> | null
   try {
-    keys = signingKeysOf(did)
+    keys = signingKeysOf({ did, relationship: 'authentication' })
   } catch {
     return false
   }

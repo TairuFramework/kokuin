@@ -6,24 +6,31 @@ import {
   multihashSHA256,
   verifyMultihash,
 } from '../src/multibase.js'
+import { DEFAULT_MAX_DOC_SIZE } from '../src/peer4-limits.js'
 import randomEncoding from './fixtures/base58-random.json' with { type: 'json' }
 import largeEncodings from './golden/large-encodings.json' with { type: 'json' }
 
 describe('multibase', () => {
   it('matches the maximum-input golden vector and round-trips it', () => {
-    const bytes = new Uint8Array(4098).fill(255)
+    const bytes = new Uint8Array(DEFAULT_MAX_DOC_SIZE + 2).fill(255)
     const encoded = encodeMultibase(bytes)
     expect(decodeMultibase(encoded)).toEqual(bytes)
     expect(encoded).toBe(largeEncodings.cases[0]?.expected)
   })
 
   it('rejects input one byte above the encode cap', () => {
-    expect(() => encodeMultibase(new Uint8Array(4099))).toThrow(new Error('invalid length'))
+    expect(() => encodeMultibase(new Uint8Array(DEFAULT_MAX_DOC_SIZE + 3))).toThrow(
+      new Error('invalid length'),
+    )
   })
 
   it('accepts the decode character cap and rejects one character above it', () => {
-    expect(decodeMultibase(`z${'1'.repeat(5656)}`)).toEqual(new Uint8Array(5656))
-    expect(() => decodeMultibase(`z${'1'.repeat(5657)}`)).toThrow(new Error('invalid length'))
+    expect(decodeMultibase(`z${'1'.repeat(Math.ceil((DEFAULT_MAX_DOC_SIZE + 2) * 1.38))}`)).toEqual(
+      new Uint8Array(Math.ceil((DEFAULT_MAX_DOC_SIZE + 2) * 1.38)),
+    )
+    expect(() =>
+      decodeMultibase(`z${'1'.repeat(Math.ceil((DEFAULT_MAX_DOC_SIZE + 2) * 1.38) + 1)}`),
+    ).toThrow(new Error('invalid length'))
   })
 
   it('matches the previous encoding of random maximum-sized input', () => {
