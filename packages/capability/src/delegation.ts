@@ -27,6 +27,8 @@ export type CreateCapabilityParams<Payload extends SignCapabilityPayload = SignC
     signer: CapabilitySigner
     payload: Payload
     header?: Record<string, unknown>
+    /** Whether a self-rooted capability embeds its issuer document; defaults to true. */
+    embedLongForm?: boolean
   } & CreateCapabilityOptions
 
 export const DEFAULT_MAX_DELEGATION_DEPTH = 4
@@ -53,6 +55,7 @@ export async function createCapability<
   signer,
   payload,
   header,
+  embedLongForm = true,
   ...options
 }: CreateCapabilityParams<Payload>): Promise<
   CapabilityToken<Payload & { iss: string }, SignedHeader>
@@ -68,7 +71,7 @@ export async function createCapability<
       signer,
       payload,
       header,
-      embedLongForm: true,
+      embedLongForm,
       yield: capturedOptions?.yield,
     })
   }

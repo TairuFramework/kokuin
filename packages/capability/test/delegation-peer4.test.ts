@@ -1,13 +1,14 @@
 import {
   createIdentity,
   createInMemoryDIDCache,
+  DIDDocumentMissingError,
   type MultiKeyIdentity,
   stringifyToken,
 } from '@kokuin/token'
 import { describe, expect, it } from 'vitest'
 
 import type { CapabilityPayload } from '../src/index.js'
-import { checkCapability, type DelegationChainOptions } from '../src/index.js'
+import { checkCapability, createCapability, type DelegationChainOptions } from '../src/index.js'
 
 async function makePeer4(): Promise<MultiKeyIdentity> {
   return await createIdentity({
@@ -25,6 +26,33 @@ async function makePeer4(): Promise<MultiKeyIdentity> {
 }
 
 describe('Gate 2 — peer4 delegation matrix', () => {
+  it('self-rooted capabilities embed by default and support a resolved short issuer', async () => {
+    const owner = await makePeer4()
+    const reader = await makePeer4()
+    const payload = { sub: owner.id, aud: reader.id, act: 'blob/read', res: 'blob/example' }
+    const embedded = await createCapability({ signer: owner, payload })
+    expect(embedded.payload.iss).toBe(owner.longForm)
+    const compact = await createCapability({ signer: owner, payload, embedLongForm: false })
+    expect(compact.payload.iss).toBe(owner.id)
+    const invocation = await reader.signToken({
+      payload: { sub: owner.id, cap: [stringifyToken(compact)] },
+    })
+    const permission = { act: 'blob/read', res: 'blob/example' }
+    await expect(checkCapability({ permission, payload: invocation.payload })).rejects.toThrow(
+      `Unknown DID: ${owner.id}`,
+    )
+    await expect(
+      checkCapability({ permission, payload: invocation.payload, resolver: () => undefined }),
+    ).rejects.toThrow(DIDDocumentMissingError)
+    await expect(
+      checkCapability({
+        permission,
+        payload: invocation.payload,
+        resolver: (did) => (did === owner.id ? owner.doc : undefined),
+      }),
+    ).resolves.toBeUndefined()
+  })
+
   it('2a: root long-form, leaf short-form, single hop verifies', async () => {
     const alice = await makePeer4()
     const bob = await makePeer4()
