@@ -2,6 +2,7 @@ import { fromB64U } from '@sozai/codec'
 import { describe, expect, test, vi } from 'vitest'
 
 import { createDeviceIdentity, createSigningIdentity } from '../src/identity.js'
+import { KeyRelationshipError } from '../src/index.js'
 import type { DIDMethodResolver } from '../src/method.js'
 import { PAYLOAD_SIGNER, type PayloadType } from '../src/payload-type.js'
 import { decodePeer4, getPeer4ShortForm } from '../src/peer4.js'
@@ -120,6 +121,26 @@ describe('payload matrix', () => {
       expect(resolved.alg).toBe(payloadType === 'mutation' ? 'EdDSA' : 'ML-DSA-65-Ed25519')
     }
   })
+  test.each([
+    ['long-form mutation', 'mutation', fixture.tokens.authority, '#key-2', 'authentication'],
+    ['long-form authority', 'leaf-cap', fixture.tokens.write, '#key-0', 'assertionMethod'],
+    ['short-form mutation', 'mutation', fixture.tokens.shortAuthority, '#key-2', 'authentication'],
+    ['short-form authority', 'leaf-cap', fixture.tokens.shortWrite, '#key-0', 'assertionMethod'],
+  ] as const)(
+    'rejects a key outside the relationship: %s',
+    async (_, payloadType, token, kid, relationship) => {
+      const longForm = decodeSignedToken(fixture.tokens.authority).payload.iss
+      const methods = [createPeer4DocumentMethod({ load: async () => longForm })]
+      const verification = verifyToken({ token, payloadType, methods, yield: false })
+      await expect(verification).rejects.toMatchObject({
+        name: 'KeyRelationshipError',
+        kid,
+        payloadType,
+        relationship,
+      })
+      await expect(verification).rejects.toBeInstanceOf(KeyRelationshipError)
+    },
+  )
   test('the write signing helper refuses an existing authority token', async () => {
     const signer = createSigningIdentity({ privateKey: new Uint8Array(32).fill(35) })
     await expect(

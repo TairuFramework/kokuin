@@ -28,6 +28,26 @@ import type { DIDString } from './types.js'
 export type UnresolvableIssuerErrorParams = { message: string; options?: ErrorOptions }
 export type IssuerKeyNotFoundErrorParams = { message: string; options?: ErrorOptions }
 
+export type KeyRelationshipErrorParams = {
+  kid: string | undefined
+  payloadType: PayloadType
+  relationship: Relationship
+}
+
+export class KeyRelationshipError extends Error {
+  kid: string | undefined
+  payloadType: PayloadType
+  relationship: Relationship
+
+  constructor({ kid, payloadType, relationship }: KeyRelationshipErrorParams) {
+    super(`resolveIssuer: kid ${kid} is not an ${relationship} method`)
+    this.name = 'KeyRelationshipError'
+    this.kid = kid
+    this.payloadType = payloadType
+    this.relationship = relationship
+  }
+}
+
 export const CODECS = Object.fromEntries(
   SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ name, multicodec }) => [name, multicodec]),
 ) as Record<SignatureAlgorithmName, Uint8Array> & Record<'ES256' | 'EdDSA', Uint8Array>
@@ -239,7 +259,11 @@ export async function resolveIssuerWithDoc({
             ? await methodResolver.resolveHistoric({ did: iss, header })
             : await methodResolver.resolve({ did: iss, header })
       } catch (cause) {
-        if (isIssuerKeyNotFoundError(cause) || isDIDDocumentMissingError(cause)) {
+        if (
+          cause instanceof KeyRelationshipError ||
+          isIssuerKeyNotFoundError(cause) ||
+          isDIDDocumentMissingError(cause)
+        ) {
           throw cause
         }
         // biome-ignore lint/style/useErrorCause: the params object forwards options.cause.
@@ -345,7 +369,7 @@ export function resolveKidOrAuth(
     throw new Error(`KidNotFound: ${kid}`)
   const fragment = kid ?? doc[relationship]?.[0]
   if (fragment == null || !doc[relationship]?.includes(fragment)) {
-    throw new Error(`resolveIssuer: kid ${fragment} is not an ${relationship} method`)
+    throw new KeyRelationshipError({ kid: fragment, payloadType, relationship })
   }
   const resolved = resolveKidFromDoc(doc, fragment, algorithms)
   if (headerAlg != null && headerAlg !== resolved[0]) {
