@@ -58,7 +58,6 @@ async function testToken() {
   const identity: SigningIdentity = {
     id: 'did:registry:test',
     alg: 'X-TEST-BLAKE3',
-    publicKey,
     async signToken({ payload }) {
       const header = { typ: 'JWT', alg: identity.alg } as const
       const fullPayload = { ...payload, iss: identity.id }

@@ -68,6 +68,7 @@ export {
   KEMKeyNotHeldError,
   type KeyAlg,
   type KeyPurpose,
+  type KeySigningIdentity,
   type MultiKeyIdentity,
   type OwnIdentity,
   type ResolvedKey,

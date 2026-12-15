@@ -2,7 +2,7 @@ import type { DIDMethodResolverResolveParams } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
-import type { SigningIdentity } from '../src/identity.js'
+import type { KeySigningIdentity } from '../src/identity.js'
 import { createSigningIdentity, createSigningIdentityForDID } from '../src/identity.js'
 import type { DIDMethodResolver } from '../src/method.js'
 import { verifyToken } from '../src/token.js'
@@ -12,7 +12,7 @@ import { stringifyToken } from '../src/utils.js'
 const did = 'did:kokuin:zTestProfile' as DIDString
 
 function buildProfile(): {
-  identity: SigningIdentity
+  identity: KeySigningIdentity
   resolver: DIDMethodResolver
 } {
   const privateKey = ed25519.utils.randomSecretKey()

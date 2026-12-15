@@ -7,9 +7,11 @@ import { describe, expect, it, test, vi } from 'vitest'
 import { getAgreementKey } from '../src/did.js'
 import type { Identity, SigningIdentity } from '../src/identity.js'
 import {
+  createDeviceIdentity,
   createIdentity,
   createSigningIdentity,
   isKEMIdentity,
+  isOwnIdentity,
   isSigningIdentity,
   KEMKeyNotHeldError,
   randomIdentity,
@@ -22,10 +24,65 @@ describe('identity type guards', () => {
     const identity: SigningIdentity = {
       id: 'did:key:z123',
       alg: 'EdDSA',
-      publicKey: new Uint8Array(),
       signToken: async () => ({}) as never,
     }
     expect(isSigningIdentity(identity)).toBe(true)
+  })
+
+  test.each(['device', 'explicit'] as const)(
+    '%s three-key identity supports signing without being an own single-key identity',
+    async (builder) => {
+      const identity =
+        builder === 'device'
+          ? await createDeviceIdentity({
+              writeSeed: new Uint8Array(32).fill(1),
+              authoritySeed: new Uint8Array(32).fill(2),
+              agreementSeed: new Uint8Array(32).fill(3),
+            })
+          : await createIdentity({
+              keys: [
+                { purpose: 'write', alg: 'EdDSA' },
+                { purpose: 'authority', alg: 'ML-DSA-65-Ed25519' },
+                { purpose: 'kem', alg: 'X-Wing' },
+              ],
+              didMethod: 'peer:4',
+            })
+      expect(isSigningIdentity(identity)).toBe(true)
+      expect(isOwnIdentity(identity)).toBe(false)
+    },
+  )
+
+  test('single-key did:key identity passes both guards', () => {
+    const identity = randomIdentity()
+    expect(identity.id).toMatch(/^did:key:/)
+    expect(isSigningIdentity(identity)).toBe(true)
+    expect(isOwnIdentity(identity)).toBe(true)
+  })
+
+  test('rejects an identity without signToken', () => {
+    const identity = { id: 'did:key:z123' as const, alg: 'EdDSA', publicKey: new Uint8Array() }
+    expect(isSigningIdentity(identity)).toBe(false)
+  })
+
+  test('own identity requires both single-key fields', () => {
+    const identity = randomIdentity()
+    const { publicKey, ...withoutPublicKey } = identity
+    const { privateKey, ...withoutPrivateKey } = identity
+    expect(publicKey).toBeInstanceOf(Uint8Array)
+    expect(privateKey).toBeInstanceOf(Uint8Array)
+    expect(isOwnIdentity(withoutPublicKey)).toBe(false)
+    expect(isOwnIdentity(withoutPrivateKey)).toBe(false)
+  })
+
+  test('signing identity requires id, alg and a callable signToken', () => {
+    const identity = randomIdentity()
+    const { alg, ...withoutAlg } = identity
+    expect(alg).toBe('EdDSA')
+    expect(isSigningIdentity(withoutAlg)).toBe(false)
+    const nonCallable = { ...identity, signToken: true }
+    const invalidAlgorithm = { ...identity, alg: undefined }
+    expect(isSigningIdentity(nonCallable)).toBe(false)
+    expect(isSigningIdentity(invalidAlgorithm)).toBe(false)
   })
 
   test('isSigningIdentity returns false for plain identity', () => {

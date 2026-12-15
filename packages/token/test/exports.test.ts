@@ -82,7 +82,7 @@ it('exports KEM identity and agreement key types', () => {
 it('creates a full identity with signing capability only', async () => {
   const privateKey = new Uint8Array(32).fill(17)
   const params: token.CreateFullIdentityParams = { privateKey }
-  const identity: token.FullIdentity = token.createFullIdentity(params)
+  const identity = token.createFullIdentity(params)
   expect(identity.alg).toBe('EdDSA')
   expect(identity.publicKey).toEqual(token.createSigningIdentity({ privateKey }).publicKey)
   expect(token.isFullIdentity(identity)).toBe(true)

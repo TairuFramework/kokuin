@@ -70,7 +70,6 @@ export type MultiKeyIdentitySignTokenParams<
 > = SigningIdentitySignTokenParams<Payload>
 export type SigningIdentity = Identity & {
   alg: SignatureAlgorithmName
-  publicKey: Uint8Array
   signToken: <Payload extends Record<string, unknown> = Record<string, unknown>>(
     params: SigningIdentitySignTokenParams<Payload>,
   ) => Promise<SignedToken<Payload>>
@@ -106,7 +105,9 @@ export function isKEMIdentity(value: unknown): value is KEMIdentity {
 
 export type FullIdentity = SigningIdentity
 
-export type OwnIdentity = FullIdentity & { privateKey: Uint8Array }
+export type KeySigningIdentity = SigningIdentity & { publicKey: Uint8Array }
+
+export type OwnIdentity = KeySigningIdentity & { privateKey: Uint8Array }
 
 export type IdentityProvider<TValue extends SigningIdentity = SigningIdentity> = {
   provideIdentity(keyID: string): Promise<TValue>
@@ -114,9 +115,12 @@ export type IdentityProvider<TValue extends SigningIdentity = SigningIdentity> =
 
 export function isSigningIdentity(identity: Identity): identity is SigningIdentity {
   return (
-    'publicKey' in identity &&
+    'id' in identity &&
+    typeof identity.id === 'string' &&
+    'alg' in identity &&
+    typeof identity.alg === 'string' &&
     'signToken' in identity &&
-    typeof (identity as SigningIdentity).signToken === 'function'
+    typeof identity.signToken === 'function'
   )
 }
 
@@ -125,7 +129,7 @@ export function isFullIdentity(identity: Identity): identity is FullIdentity {
 }
 
 export function isOwnIdentity(identity: Identity): identity is OwnIdentity {
-  return isFullIdentity(identity) && 'privateKey' in identity
+  return isSigningIdentity(identity) && 'publicKey' in identity && 'privateKey' in identity
 }
 
 export type CreateSigningIdentityForDIDParams = {
@@ -141,7 +145,7 @@ export function createSigningIdentityForDID({
   alg,
   id,
   ...options
-}: CreateSigningIdentityForDIDParams): SigningIdentity {
+}: CreateSigningIdentityForDIDParams): KeySigningIdentity {
   return buildSigningIdentity({
     alg,
     id,
@@ -157,7 +161,7 @@ function buildSigningIdentity({
   privateKey,
   publicKey,
   crypto,
-}: BuildSigningIdentityParams): SigningIdentity {
+}: BuildSigningIdentityParams): KeySigningIdentity {
   async function signToken<Payload extends Record<string, unknown> = Record<string, unknown>>({
     payload,
     ...options
@@ -206,7 +210,7 @@ export type CreateSigningIdentityParams = { privateKey: Uint8Array } & CryptoOpt
 export function createSigningIdentity({
   privateKey,
   ...options
-}: CreateSigningIdentityParams): SigningIdentity {
+}: CreateSigningIdentityParams): KeySigningIdentity {
   const publicKey = ed25519.getPublicKey(privateKey)
   return buildSigningIdentity({
     alg: 'EdDSA',
@@ -219,7 +223,9 @@ export function createSigningIdentity({
 
 export type CreateFullIdentityParams = { privateKey: Uint8Array } & CryptoOptions
 
-export function createFullIdentity(params: CreateFullIdentityParams): FullIdentity {
+export function createFullIdentity(
+  params: CreateFullIdentityParams,
+): FullIdentity & { publicKey: Uint8Array } {
   return createSigningIdentity(params)
 }
 

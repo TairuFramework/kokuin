@@ -15,6 +15,7 @@ import {
   decodeSignedToken,
   IssuerKeyNotFoundError,
   isDIDDocumentMissingError,
+  type KeySigningIdentity,
   normalizeDID,
   randomPrivateKey,
   type SigningIdentity,
@@ -768,7 +769,7 @@ describe('revocation', () => {
 
   const currentKid = '#zCurrentKey'
 
-  function buildKidProfile(identity: SigningIdentity): DIDMethodResolver {
+  function buildKidProfile(identity: KeySigningIdentity): DIDMethodResolver {
     return {
       method: 'kokuin',
       resolve: async ({ did, header }) => {

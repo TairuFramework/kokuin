@@ -5,7 +5,7 @@ import {
   type DIDString,
   type KEMIdentity,
   KEMKeyNotHeldError,
-  type SigningIdentity,
+  type KeySigningIdentity,
 } from '@kokuin/token'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 
@@ -16,7 +16,7 @@ import { encodeKey } from './keys.js'
 import { type ControllerLog, isControllerLog, MALFORMED_LOG } from './log.js'
 import { currentState } from './state.js'
 
-export type ControllerIdentity = SigningIdentity & KEMIdentity
+export type ControllerIdentity = KeySigningIdentity & KEMIdentity
 
 const CONTEXT = 'Controller identity'
 
@@ -34,7 +34,7 @@ function didFromLog(log: ControllerLog): DIDString {
   return didFromInception(first.event)
 }
 
-function withKid(identity: SigningIdentity, kid: string): SigningIdentity {
+function withKid(identity: KeySigningIdentity, kid: string): KeySigningIdentity {
   return {
     ...identity,
     async signToken<Payload extends Record<string, unknown> = Record<string, unknown>>({
@@ -70,7 +70,7 @@ function identityForKey({
   did: DIDString
   state: KeyState
   mismatch: string
-} & CryptoOptions): SigningIdentity {
+} & CryptoOptions): KeySigningIdentity {
   if (state.keys.length === 0) {
     throw new Error(`Controller ${did} has no signing key`)
   }
@@ -196,7 +196,7 @@ export async function createControllerIdentityWithKey({
   privateKey,
   log,
   crypto,
-}: CreateControllerIdentityWithKeyParams): Promise<SigningIdentity> {
+}: CreateControllerIdentityWithKeyParams): Promise<KeySigningIdentity> {
   privateKey = privateKey.slice()
   const did = didFromLog(log)
   return identityForKey({

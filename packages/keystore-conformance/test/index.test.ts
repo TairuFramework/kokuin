@@ -220,7 +220,6 @@ test('full identities are sign-only', async () => {
   const identity: SigningIdentity = {
     id: 'did:key:test',
     alg: 'EdDSA',
-    publicKey: new Uint8Array(32),
     signToken: async () => {
       throw new Error('unused')
     },
