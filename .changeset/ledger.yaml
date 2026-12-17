@@ -154,6 +154,10 @@
   dir: packages/controller
   intents:
     - sozai-cache
+"@kokuin/controller@0.9.4":
+  dir: packages/controller
+  intents:
+    - digest-cache
 "@kokuin/crypto-conformance@0.1.1":
   dir: packages/crypto-conformance
   intents:

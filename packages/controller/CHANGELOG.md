@@ -1,5 +1,11 @@
 # @kokuin/controller
 
+## 0.9.4
+
+### Patch Changes
+
+- Use @sozai/cache for the canonical digest cache.
+
 ## 0.9.3
 
 ### Patch Changes
