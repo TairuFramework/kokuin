@@ -1,6 +1,6 @@
-import { nobleCrypto } from '@kokuin/crypto'
+import { blake3B64U } from '@kokuin/crypto'
 import { type CryptoOptions, normalizeDID } from '@kokuin/token'
-import { fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { fromB64U, fromUTF, toUTF } from '@sozai/codec'
 import { canonicalStringify, isJSONValue } from '@sozai/json'
 
 export type RecordClaimErrorParams = { message: string }
@@ -52,7 +52,7 @@ export async function recordClaimDigest({
 }: RecordClaimDigestParams): Promise<string> {
   const decisionHLC = typeof claim.meta.version === 'string' ? claim.meta.version : claim.hlc
   const bytes = canonicalRecordClaim({ ...claim, hlc: decisionHLC })
-  return toB64U(await (options.crypto ?? nobleCrypto).blake3({ input: bytes, dkLen: 32 }))
+  return await blake3B64U({ input: bytes, crypto: options.crypto })
 }
 
 export class RecordClaimError extends Error {
@@ -134,12 +134,7 @@ export async function recordPayloadDigest({
 }: RecordPayloadDigestParams): Promise<string | null> {
   return payload === null
     ? null
-    : toB64U(
-        await (options.crypto ?? nobleCrypto).blake3({
-          input: new Uint8Array(payload),
-          dkLen: 32,
-        }),
-      )
+    : await blake3B64U({ input: new Uint8Array(payload), crypto: options.crypto })
 }
 
 export type RecordPayloadMatchesParams = {
