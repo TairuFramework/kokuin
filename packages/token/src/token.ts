@@ -6,7 +6,7 @@ import {
 } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
-import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
+import { b64uToJSON } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
 import { assertType, isType } from '@sozai/schema'
 
@@ -24,6 +24,7 @@ import {
 } from './schemas.js'
 import { assertTimeClaimsValid, type TimeValidationOptions } from './time.js'
 import type { DIDString, SignedToken, Token, UnsignedToken, VerifiedToken } from './types.js'
+import { getVerifiableData, matchesVerifiableData } from './utils.js'
 import { getVerifier, type Verifiers } from './verifier.js'
 
 type SamePolicyParams = { known: Provenance; policy: VerificationPolicy; iss: unknown }
@@ -337,35 +338,6 @@ export async function signToken<
         header: token.header,
         ...options,
       })) as SignedToken<Payload, Header>)
-}
-
-function matchesVerifiableData(token: SignedToken<Record<string, unknown>>, data: string): boolean {
-  if (data === `${b64uFromJSON(token.header)}.${b64uFromJSON(token.payload)}`) {
-    return true
-  }
-  const [headerPart, payloadPart, extra] = data.split('.')
-  if (headerPart === undefined || payloadPart === undefined || extra !== undefined) {
-    return false
-  }
-  try {
-    return (
-      canonicalStringify(b64uToJSON(headerPart)) === canonicalStringify(token.header) &&
-      canonicalStringify(b64uToJSON(payloadPart)) === canonicalStringify(token.payload)
-    )
-  } catch {
-    return false
-  }
-}
-
-function getVerifiableData(token: SignedToken<Record<string, unknown>>): string {
-  const data = token.data
-  if (data == null) {
-    return `${b64uFromJSON(token.header)}.${b64uFromJSON(token.payload)}`
-  }
-  if (typeof data === 'string' && matchesVerifiableData(token, data)) {
-    return data
-  }
-  throw new Error('Invalid token: data does not match header and payload')
 }
 
 function assertVerifiedDataUnchanged(token: SignedToken<Record<string, unknown>>): void {

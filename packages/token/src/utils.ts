@@ -1,13 +1,12 @@
-import { b64uFromJSON, b64uToJSON } from '@sozai/json'
+import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
 
 import type { SignedToken, Token } from './types.js'
 
 export function stringifyToken(token: Token): string {
-  const parts = [b64uFromJSON(token.header), b64uFromJSON(token.payload)]
   if (token.signature != null) {
-    parts.push(token.signature)
+    return `${getVerifiableData(token as SignedToken)}.${token.signature}`
   }
-  return parts.join('.')
+  return `${b64uFromJSON(token.header)}.${b64uFromJSON(token.payload)}`
 }
 
 export function decodeSignedToken<
@@ -23,4 +22,36 @@ export function decodeSignedToken<
     payload: b64uToJSON(payload),
     signature,
   } as SignedToken<Payload>
+}
+
+export function matchesVerifiableData(
+  token: SignedToken<Record<string, unknown>>,
+  data: string,
+): boolean {
+  if (data === `${b64uFromJSON(token.header)}.${b64uFromJSON(token.payload)}`) {
+    return true
+  }
+  const [headerPart, payloadPart, extra] = data.split('.')
+  if (headerPart === undefined || payloadPart === undefined || extra !== undefined) {
+    return false
+  }
+  try {
+    return (
+      canonicalStringify(b64uToJSON(headerPart)) === canonicalStringify(token.header) &&
+      canonicalStringify(b64uToJSON(payloadPart)) === canonicalStringify(token.payload)
+    )
+  } catch {
+    return false
+  }
+}
+
+export function getVerifiableData(token: SignedToken<Record<string, unknown>>): string {
+  const data = token.data
+  if (data == null) {
+    return `${b64uFromJSON(token.header)}.${b64uFromJSON(token.payload)}`
+  }
+  if (typeof data === 'string' && matchesVerifiableData(token, data)) {
+    return data
+  }
+  throw new Error('Invalid token: data does not match header and payload')
 }
