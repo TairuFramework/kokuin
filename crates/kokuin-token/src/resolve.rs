@@ -171,7 +171,7 @@ fn resolve_kid_or_auth(
         )));
     }
     if !refs.contains(kid) {
-        return Err(TokenError::invalid(format!(
+        return Err(TokenError::KeyRelationship(format!(
             "resolveIssuer: kid {} is not an {relationship} method",
             js_string(kid)
         )));

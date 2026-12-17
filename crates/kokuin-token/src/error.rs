@@ -12,11 +12,13 @@ pub enum TokenError {
     InvalidJSON(String),
     Validation(String),
     Invalid(String),
+    KeyRelationship(String),
 }
 
 impl TokenError {
     pub fn name(&self) -> &'static str {
         match self {
+            Self::KeyRelationship(_) => "KeyRelationshipError",
             Self::MalformedDocument(_) => "MalformedDocumentError",
             Self::InvalidSignature | Self::Invalid(_) => "Error",
             Self::DocumentMissing(_) => "DIDDocumentMissingError",
@@ -49,6 +51,7 @@ impl fmt::Display for TokenError {
             | Self::InvalidType(message)
             | Self::InvalidJSON(message)
             | Self::Validation(message)
+            | Self::KeyRelationship(message)
             | Self::Invalid(message) => f.write_str(message),
         }
     }
