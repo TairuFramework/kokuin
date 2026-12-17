@@ -33,7 +33,8 @@
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
     "@noble/post-quantum": "catalog:",
-    "@sozai/cache": "catalog:"
+    "@sozai/cache": "catalog:",
+    "@sozai/codec": "catalog:"
   },
   "devDependencies": {
     "@kokuin/test-utils": "workspace:^"

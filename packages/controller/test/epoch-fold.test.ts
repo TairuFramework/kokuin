@@ -50,6 +50,7 @@ import {
   signEvent,
 } from '../src/events.js'
 import { type FoldResult, foldLog, type KeyState } from '../src/fold.js'
+import { ControllerFoldScope } from '../src/fold-scope.js'
 import { encodeKey } from '../src/keys.js'
 import { MAX_EPOCH_EVENTS, MAX_LOG_EVENTS } from '../src/limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from '../src/log.js'
@@ -230,8 +231,10 @@ describe('merging an epoch', () => {
       pending: 0,
       rejected: 0,
     })
+    const foldScope = new ControllerFoldScope()
     for (const order of permutations([revA, revB, renew, child])) {
-      expect(summary(await fold(order))).toEqual(expected)
+      const result = await foldLog({ did, input: { chain, events: order }, foldScope })
+      expect(summary(result)).toEqual(expected)
     }
   })
 
