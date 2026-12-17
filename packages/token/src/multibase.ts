@@ -4,6 +4,10 @@ import { concatBytes, equalBytes } from '@sozai/bytes'
 import { DEFAULT_MAX_DOC_SIZE, JSON_MULTICODEC } from './peer4-limits.js'
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+const BASE58_REVERSE = new Int8Array(128).fill(-1)
+for (let index = 0; index < ALPHABET.length; index++) {
+  BASE58_REVERSE[ALPHABET.charCodeAt(index)] = index
+}
 const MAX_ENCODE_BYTES = DEFAULT_MAX_DOC_SIZE + JSON_MULTICODEC.length
 const MAX_DECODE_CHARS = Math.ceil((MAX_ENCODE_BYTES * 138) / 100)
 
@@ -63,28 +67,61 @@ function base58Decode(text: string): Uint8Array {
   let zeros = 0
   while (zeros < text.length && text[zeros] === '1') zeros++
 
-  let value = 0n
+  const chunks: Array<number> = []
   let chunk = 0
   let chunkSize = 0
-  for (const letter of text.slice(zeros)) {
-    const digit = ALPHABET.indexOf(letter)
-    if (digit === -1) throw new Error(`Unknown letter "${letter}". Allowed: ${ALPHABET}`)
+  for (let index = zeros; index < text.length; index++) {
+    const code = text.charCodeAt(index)
+    const digit = code < BASE58_REVERSE.length ? (BASE58_REVERSE[code] ?? -1) : -1
+    if (digit < 0) {
+      const letter = String.fromCodePoint(text.codePointAt(index) ?? code)
+      throw new Error(`Unknown letter "${letter}". Allowed: ${ALPHABET}`)
+    }
     chunk = chunk * 58 + digit
-    chunkSize++
-    if (chunkSize === BASE58_CHUNK_SIZE) {
-      value = value * BASE58_BIGINT_BASE + BigInt(chunk)
+    if (++chunkSize === BASE58_CHUNK_SIZE) {
+      chunks.push(chunk)
       chunk = 0
       chunkSize = 0
     }
   }
-  if (chunkSize > 0) value = value * BigInt(58 ** chunkSize) + BigInt(chunk)
-
-  const hex = value === 0n ? '' : value.toString(16)
-  const size = Math.ceil(hex.length / 2)
+  if (chunkSize > 0) chunks.push(chunk)
+  const lastDigits = chunkSize || BASE58_CHUNK_SIZE
+  const powers = new Map<number, bigint>([
+    [0, 1n],
+    [BASE58_CHUNK_SIZE, BASE58_BIGINT_BASE],
+  ])
+  function power(length: number): bigint {
+    const known = powers.get(length)
+    if (known !== undefined) return known
+    const half = power(Math.floor(length / 2))
+    const value = half * half * (length % 2 === 0 ? 1n : 58n)
+    powers.set(length, value)
+    return value
+  }
+  function tree(start: number, end: number): bigint {
+    if (start === end) return 0n
+    if (end - start === 1) return BigInt(chunks[start] ?? 0)
+    const middle = Math.floor((start + end) / 2)
+    const lowDigits =
+      (end - middle) * BASE58_CHUNK_SIZE -
+      (end === chunks.length ? BASE58_CHUNK_SIZE - lastDigits : 0)
+    return tree(start, middle) * power(lowDigits) + tree(middle, end)
+  }
+  let value = tree(0, chunks.length)
+  const words: Array<number> = []
+  while (value > 0n) {
+    words.push(Number(BigInt.asUintN(32, value)))
+    value >>= 32n
+  }
+  const high = words[words.length - 1] ?? 0
+  const highBytes = high === 0 ? 0 : Math.ceil((32 - Math.clz32(high)) / 8)
+  const size = words.length === 0 ? 0 : (words.length - 1) * 4 + highBytes
   const out = new Uint8Array(zeros + size)
-  const padded = hex.padStart(size * 2, '0')
-  for (let index = 0; index < size; index++) {
-    out[zeros + index] = Number.parseInt(padded.slice(index * 2, index * 2 + 2), 16)
+  let end = out.length
+  for (const word of words) {
+    for (let offset = 0; offset < 4 && end > zeros; offset++) {
+      out[--end] = (word >>> (offset * 8)) & 255
+    }
   }
   return out
 }
