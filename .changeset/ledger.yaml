@@ -277,6 +277,10 @@
   dir: packages/crypto
   intents:
     - sozai-cache
+"@kokuin/crypto@0.9.3":
+  dir: packages/crypto
+  intents:
+    - blake3-digest-helper
 "@kokuin/deterministic@0.2.4":
   dir: packages/deterministic
   intents:
@@ -483,6 +487,10 @@
   dir: packages/records
   intents:
     - sozai-cache
+"@kokuin/records@0.9.3":
+  dir: packages/records
+  intents:
+    - blake3-digest-helper
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -680,3 +688,7 @@
   dir: packages/vault
   intents:
     - xwing-key-agreement
+"@kokuin/vault@0.9.1":
+  dir: packages/vault
+  intents:
+    - blake3-digest-helper
