@@ -1,5 +1,11 @@
 # @kokuin/vault
 
+## 0.9.1
+
+### Patch Changes
+
+- Add the blake3Digest, blake3B64U and blake3B32 digest helpers to @kokuin/crypto and use them in records and vault.
+
 ## 0.9.0
 
 ### Minor Changes

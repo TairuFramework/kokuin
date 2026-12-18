@@ -1,4 +1,4 @@
-import { nobleCrypto } from '@kokuin/crypto'
+import { blake3Digest } from '@kokuin/crypto'
 import type { CryptoOptions } from '@kokuin/token'
 import { concatBytes } from '@noble/hashes/utils.js'
 import { fromUTF, toB64U } from '@sozai/codec'
@@ -16,9 +16,9 @@ export async function createVaultKeyID({
   ...options
 }: CreateVaultKeyIDParams): Promise<string> {
   const ownerBytes = typeof owner === 'string' ? fromUTF(owner) : owner
-  const digest = await (options.crypto ?? nobleCrypto).blake3({
+  const digest = await blake3Digest({
     input: concatBytes(ownerBytes, unique),
-    dkLen: 32,
+    crypto: options.crypto,
   })
   const bytes = concatBytes(KEY_ID_PREFIX, digest)
   let value = 0n

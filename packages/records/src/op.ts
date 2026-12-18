@@ -1,4 +1,9 @@
-import { type CryptoProvider, nobleCrypto, type SignatureAlgorithmName } from '@kokuin/crypto'
+import {
+  blake3B64U,
+  type CryptoProvider,
+  nobleCrypto,
+  type SignatureAlgorithmName,
+} from '@kokuin/crypto'
 import {
   type CryptoOptions,
   decodeSignedToken,
@@ -16,7 +21,7 @@ import {
 } from '@kokuin/token'
 import { equalBytes } from '@sozai/bytes'
 import { LRUCache } from '@sozai/cache'
-import { fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { fromB64U, toB64U, toUTF } from '@sozai/codec'
 
 import {
   captureMethods,
@@ -108,7 +113,7 @@ export class RecordOpSigningError extends Error {
 
 async function digestParts(parts: Array<string>, options: CryptoOptions): Promise<string> {
   const framed = parts.map((part) => `${part.length}:${part}`).join('')
-  return toB64U(await (options.crypto ?? nobleCrypto).blake3({ input: fromUTF(framed), dkLen: 32 }))
+  return await blake3B64U({ input: framed, crypto: options.crypto })
 }
 
 function recordOpHash(opJWT: string, options: CryptoOptions): Promise<string> {

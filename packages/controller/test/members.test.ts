@@ -37,6 +37,7 @@ import {
   signEvent,
 } from '../src/events.js'
 import { type FoldResult, foldLog, snapshotOf } from '../src/fold.js'
+import { ControllerFoldScope } from '../src/fold-scope.js'
 import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createDenialMatcher, denialTargetsMember } from '../src/members.js'
@@ -192,10 +193,14 @@ async function reasonsFor(events: Array<SignedEvent<EpochEvent>>): Promise<Map<s
   return await rejectionsOf(did, { chain, events })
 }
 
-async function folded(events: Array<unknown>): Promise<Extract<FoldResult, { ok: true }>> {
+async function folded(
+  events: Array<unknown>,
+  foldScope?: ControllerFoldScope,
+): Promise<Extract<FoldResult, { ok: true }>> {
   const result = await foldLog({
     did,
     input: { chain, events: events as Array<SignedEvent<EpochEvent>> },
+    foldScope,
   })
   if (!result.ok) {
     throw new Error(`log does not fold: ${result.reason}`)
@@ -203,8 +208,8 @@ async function folded(events: Array<unknown>): Promise<Extract<FoldResult, { ok:
   return result
 }
 
-async function summary(events: Array<unknown>) {
-  const result = await folded(events)
+async function summary(events: Array<unknown>, foldScope?: ControllerFoldScope) {
+  const result = await folded(events, foldScope)
   return {
     deny: [...result.head.deny].sort(),
     members: [...result.head.members.entries()].sort(([x], [y]) => (x < y ? -1 : 1)),
@@ -227,8 +232,9 @@ function permutations<TValue>(items: Array<TValue>): Array<Array<TValue>> {
 
 async function expectEveryOrder(events: Array<SignedEvent<EpochEvent>>) {
   const expected = await summary(events)
+  const foldScope = new ControllerFoldScope()
   for (const order of permutations(events)) {
-    expect(await summary(order)).toEqual(expected)
+    expect(await summary(order, foldScope)).toEqual(expected)
   }
   return expected
 }

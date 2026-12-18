@@ -27,6 +27,7 @@ export {
   compositeVerify,
   deriveCompositeKeyPair,
 } from './composite.js'
+export { blake3B32, blake3B64U, blake3Digest, type DigestParams } from './digest.js'
 export { nobleCrypto } from './noble.js'
 export type {
   CryptoAlgorithm,

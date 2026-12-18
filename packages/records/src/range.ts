@@ -1,6 +1,6 @@
-import { nobleCrypto } from '@kokuin/crypto'
+import { blake3B64U, nobleCrypto } from '@kokuin/crypto'
 import { type CryptoOptions, normalizeDID } from '@kokuin/token'
-import { fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { fromB64U, toB64U, toUTF } from '@sozai/codec'
 
 import { parseCanonicalHLC } from './clock.js'
 import type { RecordDecision } from './decision.js'
@@ -100,7 +100,7 @@ export async function fingerprintRange({
     view.setUint32(lane * 4, sum[lane] as number, false)
   }
   view.setUint32(OP_HASH_BYTES, leaves.length, false)
-  return toB64U(await (options.crypto ?? nobleCrypto).blake3({ input, dkLen: FINGERPRINT_BYTES }))
+  return await blake3B64U({ input, crypto: options.crypto, dkLen: FINGERPRINT_BYTES })
 }
 
 export function rangePosition(key: Pick<RecordKey, 'owner' | 'id'>): string {
@@ -253,12 +253,10 @@ export async function rangeLeaf({
       return null
   }
   const signers = [...new Set(validCopies.map((copy) => copy.issuer))].sort()
-  const opHash = toB64U(
-    await (options.crypto ?? nobleCrypto).blake3({
-      input: fromUTF(JSON.stringify([contentDigest, signers])),
-      dkLen: 32,
-    }),
-  )
+  const opHash = await blake3B64U({
+    input: JSON.stringify([contentDigest, signers]),
+    crypto: options.crypto,
+  })
   return { ...key, opHash, order, contentDigest, signers }
 }
 

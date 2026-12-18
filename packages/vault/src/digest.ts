@@ -1,6 +1,5 @@
-import { nobleCrypto } from '@kokuin/crypto'
+import { blake3B64U } from '@kokuin/crypto'
 import type { CryptoOptions } from '@kokuin/token'
-import { fromUTF, toB64U } from '@sozai/codec'
 import { canonicalize } from '@sozai/json'
 
 import { VaultTampered } from './errors.js'
@@ -17,7 +16,7 @@ export type DigestPartsParams = { parts: Array<string> } & CryptoOptions
 export async function digestParts({ parts, ...options }: DigestPartsParams): Promise<string> {
   const framed = parts.map((part) => `${part.length}:${part}`).join('')
 
-  return toB64U(await (options.crypto ?? nobleCrypto).blake3({ input: fromUTF(framed), dkLen: 32 }))
+  return await blake3B64U({ input: framed, crypto: options.crypto })
 }
 
 export type VaultKeyDigestInput = {
