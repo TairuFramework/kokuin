@@ -14,13 +14,16 @@ import {
 } from '../src/index.js'
 import vectors from './fixtures/peer4-long-forms.json' with { type: 'json' }
 
-test('reordered vector has a valid hash and the same document as the canonical vector', () => {
+test('reordered keys decode to the same document but fail every canonical check', () => {
   const canonical = vectors.find((entry) => entry.name === 'canonical')
   const reordered = vectors.find((entry) => entry.name === 'reordered keys')
   if (canonical === undefined || reordered === undefined) throw new Error('Missing vectors')
   expect(decodePeer4({ longForm: reordered.longForm }).doc).toEqual(
     decodePeer4({ longForm: canonical.longForm }).doc,
   )
+  const validate = () => validatePeer4LongForm(reordered.longForm)
+  expect(validate).toThrow(UnresolvableIssuerError)
+  expect(validate).toThrow(UnresolvableIssuerError)
 })
 
 const peerIdentity = () =>

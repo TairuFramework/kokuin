@@ -116,6 +116,28 @@ describe('encodePeer4', () => {
   })
 })
 
+describe('validatePeer4LongForm', () => {
+  it('re-encodes only once per decode memo entry and returns fresh documents', () => {
+    clearPeer4DecodeMemo()
+    const { longForm, doc } = encodePeer4(deviceDocument())
+    decodePeer4({ longForm })
+    const encode = vi.spyOn(multibase, 'encodeMultibase')
+    try {
+      const first = validatePeer4LongForm(longForm)
+      expect(encode).toHaveBeenCalledTimes(2)
+      first.doc.authentication?.push('changed')
+      expect(validatePeer4LongForm(longForm).doc).toEqual(doc)
+      expect(encode).toHaveBeenCalledTimes(2)
+
+      clearPeer4DecodeMemo()
+      validatePeer4LongForm(longForm)
+      expect(encode).toHaveBeenCalledTimes(4)
+    } finally {
+      encode.mockRestore()
+    }
+  })
+})
+
 describe('decodePeer4', () => {
   const doc = deviceDocument()
 

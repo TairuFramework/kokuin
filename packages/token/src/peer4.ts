@@ -185,6 +185,7 @@ const MIN_VERIFICATION_METHOD_BYTES = 40
 export const PEER4_DECODE_MEMO_SIZE = 512
 
 type Peer4DecodeMemoEntry = {
+  canonicalVerified: boolean
   docJSON: string
   docByteSize: number
   shortForm: string
@@ -288,6 +289,7 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
   validateDeviceDocument(doc)
   const shortForm = `${PEER4_PREFIX}${hashEncoded}`
   rememberPeer4Decode(longForm, {
+    canonicalVerified: false,
     docJSON: toUTF(docBytes),
     docByteSize: docBytes.length,
     shortForm,
@@ -322,10 +324,14 @@ export function encodePeer4(doc: DIDDoc): {
 export function validatePeer4LongForm(longForm: string): { shortForm: string; doc: DIDDoc } {
   try {
     const { shortForm, doc } = decodePeer4({ longForm })
+    const entry = peer4DecodeMemo.get(longForm)
+    if (entry?.canonicalVerified) return { shortForm, doc }
+
     const encoded = encodePeer4(doc)
     if (encoded.longForm !== longForm || encoded.shortForm !== shortForm) {
       throw new Error('Non-canonical did:peer:4 long form')
     }
+    if (entry !== undefined) entry.canonicalVerified = true
     return { shortForm, doc }
   } catch (cause) {
     throw new UnresolvableIssuerError(
