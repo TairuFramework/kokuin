@@ -255,6 +255,7 @@ export async function wrapEnvelope({
     case 'jws': {
       if (options.signer == null) throw new Error('Signer required for jws mode')
       const token = await options.signer.signToken({
+        embedLongForm: true,
         payload,
         header: options.header,
         yield: options.yield,
@@ -265,6 +266,7 @@ export async function wrapEnvelope({
       if (options.signer == null) throw new Error('Signer required for jws-in-jwe mode')
       if (options.encrypter == null) throw new Error('Encrypter required for jws-in-jwe mode')
       const signed = await options.signer.signToken({
+        embedLongForm: true,
         payload,
         header: options.header,
         yield: options.yield,
@@ -281,6 +283,7 @@ export async function wrapEnvelope({
       const plaintext = new TextEncoder().encode(JSON.stringify(payload))
       const jwe = await encryptToken({ encrypter: options.encrypter, plaintext })
       const signed = await options.signer.signToken({
+        embedLongForm: true,
         payload: { jwe },
         header: options.header,
         yield: options.yield,

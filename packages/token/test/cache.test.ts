@@ -126,3 +126,16 @@ describe('createInMemoryDIDCache LRU', () => {
     expect(await cache.get(last.shortForm)).toEqual(last.doc)
   })
 })
+
+it('isolates nested fields from changes to the input and each returned document', async () => {
+  const cache = createInMemoryDIDCache()
+  const doc = makeDoc(81)
+  const { shortForm } = encodePeer4(doc)
+  await cache.set({ shortForm, doc })
+  doc.authentication.length = 0
+  const first = await cache.get(shortForm)
+  expect.soft(first).toEqual(makeDoc(81))
+  if (!first) throw new Error('Missing document')
+  first.verificationMethod.length = 0
+  expect(await cache.get(shortForm)).toEqual(makeDoc(81))
+})

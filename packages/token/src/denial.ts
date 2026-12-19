@@ -4,34 +4,49 @@ import { canonicalStringify } from '@sozai/json'
 import { normalizeDID, readDIDKey } from './did.js'
 import { encodeMultibase, multihashSHA256 } from './multibase.js'
 import { decodePeer4, getPeer4ShortForm, isPeer4 } from './peer4.js'
+import {
+  getPeer4MaxEncodedDocLength,
+  PEER4_MAX_HASH_ENCODED,
+  PEER4_PREFIX,
+} from './peer4-limits.js'
+import { didSigningAlgorithms } from './policy.js'
 
 export type DocumentDeniedParams = { deny: ReadonlySet<string>; did: string }
 
 const encoder = new TextEncoder()
-const targets = new LRUCache<string, ReadonlySet<string> | null>({ maxEntries: 64 })
+const targets = new LRUCache<string, ReadonlySet<string>>({ maxEntries: 64 })
 
 function keyTarget(key: string): string {
   return `#${encodeMultibase(multihashSHA256(encoder.encode(canonicalStringify(key))))}`
 }
 
 function documentTargets(did: string): ReadonlySet<string> | null {
+  const singleKey = did.startsWith('did:key:')
+  if (singleKey) {
+    if (did.length > 'did:key:z'.length + didSigningAlgorithms.maxEncodedKey) return null
+  } else {
+    if (!isPeer4(did)) return new Set()
+    const separator = did.indexOf(':', PEER4_PREFIX.length)
+    if (separator === -1) return new Set()
+    if (
+      separator - PEER4_PREFIX.length > PEER4_MAX_HASH_ENCODED ||
+      did.length - separator - 1 > getPeer4MaxEncodedDocLength()
+    )
+      return null
+  }
   const known = targets.get(did)
   if (known !== undefined) return known
-  let result: ReadonlySet<string> | null
+  let result: ReadonlySet<string>
   try {
-    if (did.startsWith('did:key:')) {
+    if (singleKey) {
       readDIDKey({ did })
       result = new Set([keyTarget(did.slice('did:key:'.length))])
-    } else if (isPeer4(did) && did !== getPeer4ShortForm(did)) {
-      const { doc } = decodePeer4({ longForm: did })
-      result = new Set(
-        doc.verificationMethod?.map((method) => keyTarget(method.publicKeyMultibase)),
-      )
     } else {
-      result = new Set()
+      const { doc } = decodePeer4({ longForm: did })
+      result = new Set(doc.verificationMethod.map((method) => keyTarget(method.publicKeyMultibase)))
     }
   } catch {
-    result = null
+    return null
   }
   targets.set(did, result)
   return result

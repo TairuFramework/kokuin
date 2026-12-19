@@ -23,6 +23,7 @@ import {
   UnresolvableIssuerError,
 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { b64uFromJSON } from '@sozai/json'
 import { describe, expect, test } from 'vitest'
 
 import { type CapabilityPayload, checkDelegationChain, createCapability } from '../src/index.js'
@@ -702,14 +703,12 @@ describe('revocation', () => {
     })
 
     const genuine = await createRevocationRecord({ signer: issuer, jti: 'cap-unrelated' })
-    const tampered = {
-      ...genuine,
-      payload: { ...genuine.payload, iss: madeUpDID },
-      signature: 'AAAA',
-    }
+    const payload = { ...genuine.payload, iss: madeUpDID }
     const hostile: RevocationRecord = {
-      ...tampered,
-      data: stringifyToken(tampered).split('.').slice(0, 2).join('.'),
+      ...genuine,
+      payload,
+      signature: 'AAAA',
+      data: `${b64uFromJSON(genuine.header)}.${b64uFromJSON(payload)}`,
     }
     const hostileBackend = {
       async add() {},

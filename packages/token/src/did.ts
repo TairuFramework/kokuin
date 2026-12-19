@@ -14,7 +14,6 @@ import { type PayloadType, signerKind } from './payload-type.js'
 import type { DIDDoc, VerificationMethod } from './peer4.js'
 import {
   assertDocWithinMaxSize,
-  decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
   isPeer4,
@@ -441,7 +440,7 @@ export function signingKeysOf({
     return relationship === 'authentication' ? [readDIDKey({ did })] : null
   }
   if (!isPeer4(did) || did === getPeer4ShortForm(did)) return null
-  const { doc } = decodePeer4({ longForm: did })
+  const { doc } = validatePeer4LongForm(did)
   const keys = validateDeviceDocument(doc)
   if (relationship === 'authentication') return [keys.write]
   if (relationship === 'assertionMethod') return [keys.authority]

@@ -136,3 +136,22 @@ fn unchecked_long_form(doc: &Value) -> String {
     let hash = multibase::encode(&multibase::multihash_sha256(encoded.as_bytes())).unwrap();
     format!("did:peer:4{hash}:{encoded}")
 }
+
+#[test]
+fn reordered_member_grant() {
+    let grant = include_str!("../../../packages/token/test/fixtures/reordered-member.jwt").trim();
+    let token = kokuin_token::decode_signed_token(grant).unwrap();
+    let did = token.payload["iss"].as_str().unwrap();
+    let doc = peer4::decode(did, None).unwrap().doc;
+    validate_device_document(doc.as_value()).unwrap();
+    let options = kokuin_token::VerifyOptions {
+        at_time: Some(1_800_000_001.0),
+        ..Default::default()
+    };
+    let error = kokuin_token::verify_token(grant, kokuin_token::PayloadType::MemberGrant, &options)
+        .unwrap_err();
+    assert!(error.to_string().contains("Non-canonical"));
+    for relationship in [Relationship::Authentication, Relationship::AssertionMethod] {
+        assert!(signing_keys_of(did, relationship).is_none());
+    }
+}

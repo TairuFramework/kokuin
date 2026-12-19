@@ -1,5 +1,6 @@
+import { LRUCache } from '@sozai/cache'
 import { canonicalStringify } from '@sozai/json'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { documentDenied } from '../src/denial.js'
 import { encodeMultibase, multihashSHA256 } from '../src/multibase.js'
@@ -38,4 +39,26 @@ test('unresolved short forms fail closed for key targets; DID-only sets need no 
   expect(documentDenied({ deny: new Set(), did: 'did:kokuin:unresolved' })).toBe(false)
   expect(documentDenied({ deny: new Set(), did: 'did:peer:4zBroken:zBroken' })).toBe(true)
   expect(documentDenied({ deny: new Set(), did: 'did:key:zBroken' })).toBe(true)
+})
+
+test('invalid and unrelated identifiers never occupy the target cache', () => {
+  const get = vi.spyOn(LRUCache.prototype, 'get')
+  const set = vi.spyOn(LRUCache.prototype, 'set')
+  try {
+    for (const [did, denied, oversized] of [
+      ['did:peer:4zBad:zBad', true, false],
+      ['did:key:zBad', true, false],
+      ['did:kokuin:other', false, false],
+      [`did:peer:4zHash:z${'1'.repeat(10000)}`, true, true],
+      [`did:peer:4z${'1'.repeat(64)}:zBad`, true, true],
+      [`did:key:z${'1'.repeat(200)}`, true, true],
+    ] as const) {
+      expect(documentDenied({ did, deny: new Set() })).toBe(denied)
+      expect.soft(set.mock.calls.some(([key]) => key === did)).toBe(false)
+      if (oversized) expect.soft(get.mock.calls.some(([key]) => key === did)).toBe(false)
+    }
+  } finally {
+    get.mockRestore()
+    set.mockRestore()
+  }
 })

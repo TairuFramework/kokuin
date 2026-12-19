@@ -154,7 +154,7 @@ pub fn signing_keys_of(did: &str, relationship: Relationship) -> Option<Vec<Reso
     if !peer4::is_peer4(did) || peer4::short_form(did).ok().as_deref() == Some(did) {
         return None;
     }
-    let doc = peer4::decode(did, None).ok()?.doc;
+    let (_, doc) = peer4::validate_long_form(did).ok()?;
     let keys = validate_device_document(doc.as_value()).ok()?;
     match relationship {
         Relationship::Authentication => Some(vec![keys.write]),
