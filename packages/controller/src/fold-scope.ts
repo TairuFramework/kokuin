@@ -2,6 +2,7 @@ import { type CryptoProvider, nobleCrypto, type VerifyItem } from '@kokuin/crypt
 import { base64urlnopad } from '@scure/base'
 
 import { digestOf, isCanonicalizable } from './canonical.js'
+import { shareSignatureMemo } from './events.js'
 import {
   type FoldEpochDetail,
   type FoldEpochParams,
@@ -55,6 +56,7 @@ export class ControllerFoldScope {
           return checked.then((results) => [...results])
         },
       }
+      shareSignatureMemo(verifier, crypto)
       this.#verifiers.set(crypto, verifier)
     }
     return verifier

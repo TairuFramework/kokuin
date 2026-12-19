@@ -20,6 +20,7 @@ import {
   isPeer4,
   type Relationship,
   validateDeviceDocument,
+  validatedDevice,
   validatePeer4LongForm,
 } from './peer4.js'
 import { DID_SIGNING_ALGORITHMS, didSigningAlgorithms } from './policy.js'
@@ -361,7 +362,7 @@ export function resolveKidOrAuth(
   doc: DIDDoc,
   { kid, payloadType, alg: headerAlg, algorithms = signatureAlgorithms }: ResolveKidOrAuthParams,
 ): [SignatureAlgorithmName, Uint8Array] {
-  validateDeviceDocument(doc)
+  const device = validatedDevice(doc)
   const kind = signerKind(payloadType)
   if (kind === 'controller') throw new Error('Controller payload requires a controller issuer')
   const relationship = kind === 'write' ? 'authentication' : 'assertionMethod'
@@ -371,18 +372,34 @@ export function resolveKidOrAuth(
   if (fragment == null || !doc[relationship]?.includes(fragment)) {
     throw new KeyRelationshipError({ kid: fragment, payloadType, relationship })
   }
-  const resolved = resolveKidFromDoc(doc, fragment, algorithms)
+  const resolved = resolveKidFromDoc({
+    doc,
+    kid: fragment,
+    algorithms,
+    key: kind === 'write' ? device.keys.write : device.keys.authority,
+    encoded: kind === 'write' ? device.writeEncoded : device.authorityEncoded,
+  })
   if (headerAlg != null && headerAlg !== resolved[0]) {
     throw new Error('Invalid token: header algorithm does not match issuer key')
   }
   return resolved
 }
 
-function resolveKidFromDoc(
-  doc: DIDDoc,
-  kid: string,
-  algorithms: SignatureAlgorithms,
-): [SignatureAlgorithmName, Uint8Array] {
+type ResolveKidParams = {
+  doc: DIDDoc
+  kid: string
+  algorithms: SignatureAlgorithms
+  key: ResolvedSigningKey
+  encoded: string
+}
+
+function resolveKidFromDoc({
+  doc,
+  kid,
+  algorithms,
+  key,
+  encoded,
+}: ResolveKidParams): [SignatureAlgorithmName, Uint8Array] {
   const method = (doc.verificationMethod as Array<VerificationMethod>).find((m) => m.id === kid)
   if (method == null) {
     throw new Error(`KidNotFound: ${kid}`)
@@ -390,9 +407,12 @@ function resolveKidFromDoc(
   if (method.publicKeyMultibase.length > algorithms.maxEncodedKey) {
     throw new Error('Invalid verification method: key too large')
   }
-  const bytes = decodeMultibase(method.publicKeyMultibase)
-  const split = algorithms.splitMulticodec(bytes)
-  if (split == null) {
+  const value = method.publicKeyMultibase
+  const split =
+    algorithms === signatureAlgorithms && value === encoded && typeof value === 'string'
+      ? { descriptor: algorithms.get(key.alg), publicKey: key.publicKey }
+      : algorithms.splitMulticodec(decodeMultibase(value))
+  if (split?.descriptor == null) {
     throw new Error('Unsupported verification method codec')
   }
   if (method.publicKeyMultibase.length > split.descriptor.maxEncodedKey) {

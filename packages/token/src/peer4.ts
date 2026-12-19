@@ -93,7 +93,16 @@ export class MalformedDocumentError extends Error {
   }
 }
 
+type KeyMaterial = { alg: string; publicKey: Uint8Array; source: string; maxEncodedKey: number }
+type DecodedKey = { material: KeyMaterial; encoded: string }
+type ValidatedDevice = { keys: DeviceKeys; writeEncoded: string; authorityEncoded: string }
+
 export function validateDeviceDocument(doc: DIDDoc): DeviceKeys {
+  return validatedDevice(doc).keys
+}
+
+/** @internal */
+export function validatedDevice(doc: DIDDoc): ValidatedDevice {
   if (!validateDIDDoc(doc)) throw new MalformedDocumentError('schema')
   if (doc.verificationMethod.length !== 3) throw new MalformedDocumentError('method-count')
   const methods = new Map(doc.verificationMethod.map((method) => [method.id, method]))
@@ -119,70 +128,101 @@ export function validateDeviceDocument(doc: DIDDoc): DeviceKeys {
       throw new MalformedDocumentError('duplicate-relationship')
     }
   }
-  const decoded = new Map<string, { alg: string; publicKey: Uint8Array; encoded: string }>()
+  // Only the three key strings affect decoding. Never serialize unrelated properties or invoke toJSON.
+  const strings = [...encodedKeys]
+  const content = strings.every(
+    (key) => typeof key === 'string' && key.length <= DEFAULT_MAX_DOC_SIZE,
+  )
+    ? canonicalStringify(strings)
+    : undefined
+  const known = content === undefined ? undefined : deviceMemo.get(content)
+  const decoded = new Map<string, DecodedKey>()
   for (const method of doc.verificationMethod) {
     if (method.type !== 'Multikey') throw new MalformedDocumentError('method-type')
-    let bytes: Uint8Array
-    try {
-      bytes = decodeMultibase(method.publicKeyMultibase)
-    } catch (cause) {
-      throw new MalformedDocumentError('key-length', { cause })
-    }
-    const signing = signatureAlgorithms.splitMulticodec(bytes)
-    const agreementDescriptor = agreementAlgorithms.descriptors.find((descriptor) =>
-      descriptor.multicodec.every((byte, index) => bytes[index] === byte),
-    )
-    const agreement =
-      agreementDescriptor == null
-        ? null
-        : {
-            descriptor: agreementDescriptor,
-            publicKey: bytes.subarray(agreementDescriptor.multicodec.length),
-          }
-    const split = signing ?? agreement
-    if (split == null) throw new MalformedDocumentError('unknown-codec')
-    const length =
-      signing != null ? signing.descriptor.didKeyLength : agreement?.descriptor.publicKeyLength
-    if (
-      split.publicKey.length !== length ||
-      method.publicKeyMultibase.length > split.descriptor.maxEncodedKey
-    ) {
+    const encoded = method.publicKeyMultibase
+    const key = known?.get(encoded) ?? decodeDeviceKey(encoded)
+    if (method.publicKeyMultibase.length > key.maxEncodedKey)
       throw new MalformedDocumentError('key-length')
-    }
-    decoded.set(method.id, {
-      alg: split.descriptor.name,
-      publicKey: new Uint8Array(split.publicKey),
-      encoded: method.publicKeyMultibase,
-    })
+    decoded.set(method.id, { material: key, encoded: method.publicKeyMultibase })
   }
-  function keyFor(relationship: Relationship): {
-    alg: string
-    publicKey: Uint8Array
-    encoded: string
-  } {
+  function keyFor(relationship: Relationship): DecodedKey {
     const ref = doc[relationship]?.[0]
     const key = ref == null ? undefined : decoded.get(ref)
     if (key == null) throw new MalformedDocumentError(relationship)
     return key
   }
-  const write = keyFor('authentication')
-  const authority = keyFor('assertionMethod')
-  const agreement = keyFor('keyAgreement')
+  const write = keyFor('authentication').material
+  const authority = keyFor('assertionMethod').material
+  const { material: agreement, encoded } = keyFor('keyAgreement')
   if (write.alg !== 'EdDSA') throw new MalformedDocumentError('authentication')
   if (authority.alg !== 'ML-DSA-65-Ed25519') throw new MalformedDocumentError('assertionMethod')
   if (agreement.alg !== 'X-Wing') throw new MalformedDocumentError('keyAgreement')
   if (equalBytes(write.publicKey, authority.publicKey.subarray(1952)))
     throw new MalformedDocumentError('reused-write-key')
+  if (known === undefined && content !== undefined) {
+    const materials = [write, authority, agreement]
+    if (materials.every((key) => encodedKeys.has(key.source))) {
+      deviceMemo.set(content, new Map(materials.map((key) => [key.source, key])))
+    }
+  }
   return {
-    write: { alg: 'EdDSA', publicKey: write.publicKey },
-    authority: { alg: 'ML-DSA-65-Ed25519', publicKey: authority.publicKey },
-    agreement: { alg: 'X-Wing', publicKey: agreement.publicKey, encoded: agreement.encoded },
+    writeEncoded: write.source,
+    authorityEncoded: authority.source,
+    keys: {
+      write: { alg: 'EdDSA', publicKey: write.publicKey.slice() },
+      authority: { alg: 'ML-DSA-65-Ed25519', publicKey: authority.publicKey.slice() },
+      agreement: {
+        alg: 'X-Wing',
+        publicKey: agreement.publicKey.slice(),
+        encoded,
+      },
+    },
+  }
+}
+
+function decodeDeviceKey(encoded: string): KeyMaterial {
+  let bytes: Uint8Array
+  try {
+    bytes = decodeMultibase(encoded)
+  } catch (cause) {
+    throw new MalformedDocumentError('key-length', { cause })
+  }
+  const signing = signatureAlgorithms.splitMulticodec(bytes)
+  const agreementDescriptor = agreementAlgorithms.descriptors.find((descriptor) =>
+    descriptor.multicodec.every((byte, index) => bytes[index] === byte),
+  )
+  const agreement =
+    agreementDescriptor == null
+      ? null
+      : {
+          descriptor: agreementDescriptor,
+          publicKey: bytes.subarray(agreementDescriptor.multicodec.length),
+        }
+  const split = signing ?? agreement
+  if (split == null) throw new MalformedDocumentError('unknown-codec')
+  const length =
+    signing != null ? signing.descriptor.didKeyLength : agreement?.descriptor.publicKeyLength
+  if (split.publicKey.length !== length) {
+    throw new MalformedDocumentError('key-length')
+  }
+  return {
+    alg: split.descriptor.name,
+    publicKey: new Uint8Array(split.publicKey),
+    source: encoded,
+    maxEncodedKey: split.descriptor.maxEncodedKey,
   }
 }
 
 const MIN_VERIFICATION_METHOD_BYTES = 40
 
 export const PEER4_DECODE_MEMO_SIZE = 512
+
+const deviceMemo = new LRUCache<string, Map<string, KeyMaterial>>({
+  maxEntries: PEER4_DECODE_MEMO_SIZE,
+})
+const encodeMemo = new LRUCache<string, { longForm: DIDString; shortForm: DIDString }>({
+  maxEntries: PEER4_DECODE_MEMO_SIZE,
+})
 
 type Peer4DecodeMemoEntry = {
   canonicalVerified: boolean
@@ -300,6 +340,8 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
 /** @internal */
 export function clearPeer4DecodeMemo(): void {
   peer4DecodeMemo.clear()
+  deviceMemo.clear()
+  encodeMemo.clear()
 }
 
 export function encodePeer4(doc: DIDDoc): {
@@ -311,13 +353,17 @@ export function encodePeer4(doc: DIDDoc): {
     throw new Error('did:peer:4 doc failed schema validation')
   }
   assertDocWithinMaxSize(doc)
-  const canonicalDocBytes = fromUTF(canonicalStringify(doc))
+  const content = canonicalStringify(doc)
+  const known = encodeMemo.get(content)
+  if (known !== undefined) return { ...known, doc }
+  const canonicalDocBytes = fromUTF(content)
   const taggedDoc = concatBytes([JSON_MULTICODEC, canonicalDocBytes])
   const encodedDoc = encodeMultibase(taggedDoc)
   const hashBytes = multihashSHA256(fromUTF(encodedDoc))
   const hash = encodeMultibase(hashBytes)
   const shortForm: DIDString = `${PEER4_PREFIX}${hash}`
   const longForm: DIDString = `${shortForm}:${encodedDoc}`
+  encodeMemo.set(content, { longForm, shortForm })
   return { longForm, shortForm, doc }
 }
 

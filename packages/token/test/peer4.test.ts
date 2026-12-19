@@ -118,8 +118,8 @@ describe('encodePeer4', () => {
 
 describe('validatePeer4LongForm', () => {
   it('re-encodes only once per decode memo entry and returns fresh documents', () => {
-    clearPeer4DecodeMemo()
     const { longForm, doc } = encodePeer4(deviceDocument())
+    clearPeer4DecodeMemo()
     decodePeer4({ longForm })
     const encode = vi.spyOn(multibase, 'encodeMultibase')
     try {
@@ -211,7 +211,8 @@ describe('decodePeer4', () => {
     if (oldest == null) throw new Error('expected a long form')
     decodePeer4({ longForm: oldest })
 
-    expect(decode.mock.calls.length).toBe(firstCallCount + 5)
+    // Only the hash and tagged document were evicted. The labels all share the same keys.
+    expect(decode.mock.calls.length).toBe(firstCallCount + 2)
     decode.mockRestore()
   })
 

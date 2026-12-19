@@ -1,4 +1,5 @@
 import {
+  type CryptoProvider,
   nobleCrypto,
   type SignatureAlgorithmName,
   type SignatureAlgorithms,
@@ -6,7 +7,9 @@ import {
   type VerifyItem,
 } from '@kokuin/crypto'
 import { type CryptoOptions, type DIDString, decodeMultibase, encodeMultibase } from '@kokuin/token'
+import { sha256 } from '@noble/hashes/sha2.js'
 import { base64urlnopad } from '@scure/base'
+import { LRUCache } from '@sozai/cache'
 
 import { canonicalBytes, digestOf, isCanonicalizable } from './canonical.js'
 import { cloneData } from './clone-data.js'
@@ -130,6 +133,33 @@ function verifyAgreementKeys(ka: Array<string>): boolean {
   return true
 }
 
+const verified = new WeakMap<CryptoProvider, LRUCache<string, true>>()
+const encoder = new TextEncoder()
+
+function signatureMemo(crypto: CryptoProvider): LRUCache<string, true> {
+  let memo = verified.get(crypto)
+  if (memo === undefined) {
+    memo = new LRUCache({ maxEntries: 1024 })
+    verified.set(crypto, memo)
+  }
+  return memo
+}
+
+/** @internal */
+export function shareSignatureMemo(wrapper: CryptoProvider, crypto: CryptoProvider): void {
+  verified.set(wrapper, signatureMemo(crypto))
+}
+
+function verificationDigest({ alg, publicKey, message, signature }: VerifyItem): string {
+  const hash = sha256.create()
+  const length = new DataView(new ArrayBuffer(8))
+  for (const field of [encoder.encode(JSON.stringify(alg)), publicKey, message, signature]) {
+    length.setBigUint64(0, BigInt(field.byteLength))
+    hash.update(new Uint8Array(length.buffer)).update(field)
+  }
+  return base64urlnopad.encode(hash.digest())
+}
+
 export async function verifySignatures({
   event,
   sigs,
@@ -170,10 +200,17 @@ export async function verifySignatures({
     }
   }
   const crypto = options.crypto ?? nobleCrypto
-  for (let index = 0; index < items.length; index += 4) {
-    if (!(await crypto.verifyBatch(items.slice(index, index + 4))).every(Boolean)) {
+  const memo = signatureMemo(crypto)
+  const pending = items
+    .map((item) => ({ item, digest: verificationDigest(item) }))
+    .filter(({ digest }) => memo.get(digest) === undefined)
+  for (let index = 0; index < pending.length; index += 4) {
+    const batch = pending.slice(index, index + 4)
+    const results = await crypto.verifyBatch(batch.map(({ item }) => item))
+    if (results.length !== batch.length || !batch.every((_, i) => results[i] === true)) {
       return false
     }
+    for (const { digest } of batch) memo.set(digest, true)
   }
   return true
 }
