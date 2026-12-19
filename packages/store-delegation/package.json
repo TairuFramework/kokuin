@@ -45,6 +45,7 @@
     "@hozon/node-sqlite": "catalog:",
     "@kokuin/controller": "workspace:^",
     "@kokuin/crypto": "workspace:^",
+    "@noble/hashes": "catalog:",
     "@types/node": "catalog:",
     "kysely": "catalog:"
   },
