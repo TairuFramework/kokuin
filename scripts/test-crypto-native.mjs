@@ -4,10 +4,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { runCargo } from './runCargo.ts'
+import { cargoTargetDirectory, runCargo } from './runCargo.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const targetDirectory = resolve(root, process.env.CARGO_TARGET_DIR || 'target')
 const directory = mkdtempSync(join(tmpdir(), 'kokuin-native-test-'))
 try {
   runCargo({ root, args: ['build', '-p', 'kokuin-crypto-ffi', '--locked', '--offline'] })
@@ -45,7 +44,7 @@ try {
       '-I',
       join(root, 'packages/crypto-native/cpp'),
       join(root, 'packages/crypto-native/cpp/test/WorkerTest.cpp'),
-      join(targetDirectory, 'debug/libkokuin_crypto_ffi.a'),
+      join(cargoTargetDirectory(root), 'debug/libkokuin_crypto_ffi.a'),
       ...libraries,
       '-o',
       worker,

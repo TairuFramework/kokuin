@@ -28,6 +28,15 @@ export function runCargo({ root, args, options }: RunCargoParams) {
   return execFileSync(env.CARGO, args, { stdio: 'inherit', ...options, cwd: root, env })
 }
 
+export function cargoTargetDirectory(root: string): string {
+  const metadata = runCargo({
+    root,
+    args: ['metadata', '--no-deps', '--offline', '--format-version', '1'],
+    options: { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+  })
+  return JSON.parse(metadata.toString()).target_directory
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   runCargo({ root: process.cwd(), args: process.argv.slice(2) })
 }

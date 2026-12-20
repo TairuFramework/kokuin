@@ -5,11 +5,10 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { sourceFingerprint, stampArtifacts } from './crypto-artifacts.mjs'
-import { runCargo } from './runCargo.ts'
+import { cargoTargetDirectory, runCargo } from './runCargo.ts'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const prebuilt = join(root, 'packages/crypto-native/prebuilt')
-const targetDirectory = resolve(root, process.env.CARGO_TARGET_DIR || 'target')
 
 export function cargoBuildArgs(target) {
   return [
@@ -36,7 +35,7 @@ function run(command, args, env = {}) {
 
 function build(target, env = {}) {
   runCargo({ root, args: cargoBuildArgs(target), options: { env } })
-  return join(targetDirectory, target, 'release/libkokuin_crypto_ffi.a')
+  return join(cargoTargetDirectory(root), target, 'release/libkokuin_crypto_ffi.a')
 }
 
 function main(platform) {
