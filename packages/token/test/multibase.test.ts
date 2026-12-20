@@ -6,24 +6,119 @@ import {
   multihashSHA256,
   verifyMultihash,
 } from '../src/multibase.js'
+import { clearPeer4DecodeMemo, decodePeer4 } from '../src/peer4.js'
+import { DEFAULT_MAX_DOC_SIZE } from '../src/peer4-limits.js'
 import randomEncoding from './fixtures/base58-random.json' with { type: 'json' }
+import peerForms from './fixtures/peer4-long-forms.json' with { type: 'json' }
 import largeEncodings from './golden/large-encodings.json' with { type: 'json' }
 
+const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+
+const CHUNK = 58n ** 9n
+
+function referenceEncode(bytes: Uint8Array): string {
+  let zeros = 0
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++
+  let value = BigInt(`0x0${Buffer.from(bytes).toString('hex')}`)
+  const digits: Array<string> = []
+  while (value > 0n) {
+    let chunk = Number(value % CHUNK)
+    value /= CHUNK
+    for (let index = 0; index < 9 && (value > 0n || chunk > 0); index++) {
+      digits.push(alphabet[chunk % 58] as string)
+      chunk = Math.floor(chunk / 58)
+    }
+  }
+  return `z${'1'.repeat(zeros)}${digits.reverse().join('')}`
+}
+
+function referenceDecode(encoded: string): Uint8Array {
+  let zeros = 0
+  while (encoded[zeros + 1] === '1') zeros++
+  let value = 0n
+  for (const letter of encoded.slice(1)) value = value * 58n + BigInt(alphabet.indexOf(letter))
+  const hex = value === 0n ? '' : value.toString(16)
+  const bytes = Buffer.from(hex.padStart(hex.length + (hex.length % 2), '0'), 'hex')
+  return new Uint8Array([...new Array<number>(zeros).fill(0), ...bytes])
+}
+
 describe('multibase', () => {
+  it('matches BigInt references for seeded lengths through 5000 bytes and leading zeros', () => {
+    let seed = 0x5eed58
+    function random(): number {
+      seed ^= seed << 13
+      seed ^= seed >>> 17
+      seed ^= seed << 5
+      return seed >>> 0
+    }
+    const lengths = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 17, 31, 32, 33, 4756, 5000]
+    for (let index = 0; index < 64; index++) lengths.push(random() % 5001)
+    for (const length of lengths) {
+      const bytes = Uint8Array.from({ length }, () => random() & 255)
+      bytes.fill(0, 0, Math.min(length, random() % 33))
+      const encoded = referenceEncode(bytes)
+      expect(encodeMultibase(bytes)).toBe(encoded)
+      expect(decodeMultibase(encoded)).toEqual(bytes)
+    }
+  })
+
+  it('preserves partial high words and zero-prefixed words after leading zeros', () => {
+    for (const length of [1, 2, 3, 5, 6, 7, 9, 10, 11]) {
+      for (const high of [1, 127, 128, 255]) {
+        const bytes = new Uint8Array(3 + length)
+        bytes[3] = high
+        bytes[bytes.length - 1] = (bytes[bytes.length - 1] ?? 0) | 1
+        const encoded = referenceEncode(bytes)
+        expect(encoded.startsWith('z111')).toBe(true)
+        expect(decodeMultibase(encoded)).toEqual(bytes)
+      }
+    }
+  })
+
+  it('matches the shared Rust 4756-byte device document and 6557-character long form', () => {
+    const fixture = peerForms[0]
+    if (fixture == null) throw new Error('Missing canonical device fixture')
+    expect(fixture.longForm.length).toBe(6557)
+    const encodedDoc = fixture.longForm.slice(fixture.longForm.lastIndexOf(':') + 1)
+    const tagged = referenceDecode(encodedDoc)
+    expect(tagged.length).toBe(4758)
+    expect(encodeMultibase(tagged)).toBe(encodedDoc)
+    expect(decodeMultibase(encodedDoc)).toEqual(tagged)
+    clearPeer4DecodeMemo()
+    expect(decodePeer4({ longForm: fixture.longForm }).doc).toEqual(
+      JSON.parse(new TextDecoder().decode(tagged.subarray(2))),
+    )
+  })
+
+  it.each(['0', 'O', 'I', 'l', ' ', '\n', 'é', '😀'])(
+    'preserves the invalid letter error for %j after a leading zero and chunk',
+    (letter) => {
+      expect(() => decodeMultibase(`z1123456789ABCDEFG${letter}`)).toThrow(
+        new Error(`Unknown letter "${letter}". Allowed: ${alphabet}`),
+      )
+    },
+  )
+
   it('matches the maximum-input golden vector and round-trips it', () => {
-    const bytes = new Uint8Array(4098).fill(255)
+    const bytes = new Uint8Array(DEFAULT_MAX_DOC_SIZE + 2).fill(255)
     const encoded = encodeMultibase(bytes)
     expect(decodeMultibase(encoded)).toEqual(bytes)
     expect(encoded).toBe(largeEncodings.cases[0]?.expected)
   })
 
   it('rejects input one byte above the encode cap', () => {
-    expect(() => encodeMultibase(new Uint8Array(4099))).toThrow(new Error('invalid length'))
+    expect(() => encodeMultibase(new Uint8Array(DEFAULT_MAX_DOC_SIZE + 3))).toThrow(
+      new Error('invalid length'),
+    )
   })
 
   it('accepts the decode character cap and rejects one character above it', () => {
-    expect(decodeMultibase(`z${'1'.repeat(5656)}`)).toEqual(new Uint8Array(5656))
-    expect(() => decodeMultibase(`z${'1'.repeat(5657)}`)).toThrow(new Error('invalid length'))
+    expect(decodeMultibase(`z${'1'.repeat(Math.ceil((DEFAULT_MAX_DOC_SIZE + 2) * 1.38))}`)).toEqual(
+      new Uint8Array(Math.ceil((DEFAULT_MAX_DOC_SIZE + 2) * 1.38)),
+    )
+    expect(() =>
+      decodeMultibase(`z${'1'.repeat(Math.ceil((DEFAULT_MAX_DOC_SIZE + 2) * 1.38) + 1)}`),
+    ).toThrow(new Error('invalid length'))
   })
 
   it('matches the previous encoding of random maximum-sized input', () => {

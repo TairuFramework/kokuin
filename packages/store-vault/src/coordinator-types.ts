@@ -132,7 +132,7 @@ export type VaultCoordinatorParams = CommonParams &
     | { mode: 'local' }
     | {
         mode: 'replicated'
-        signer: SigningIdentity
+        signer: Pick<SigningIdentity, 'id' | 'signToken'>
         records: Omit<VaultRecordsParams, 'store' | 'authority'>
       }
   )

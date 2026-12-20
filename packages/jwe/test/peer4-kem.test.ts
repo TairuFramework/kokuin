@@ -1,6 +1,5 @@
 import {
   createIdentity,
-  type DIDDoc,
   type DIDMethodResolver,
   encodeMultibase,
   encodePeer4,
@@ -19,8 +18,13 @@ describe('did:peer:4 keyAgreement', () => {
   async function createPeer4Identity() {
     return await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
   }
@@ -52,91 +56,39 @@ describe('did:peer:4 keyAgreement', () => {
     expect(() => createTokenEncrypter({ recipient: identity.id })).toThrow(/short form/)
   })
 
-  test('a peer:4 identity with no keyAgreement key throws a specific error', async () => {
-    const identity = await createIdentity({
-      keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'sig', alg: 'EdDSA' },
-      ],
-    })
-    expect(isPeer4(identity.id)).toBe(true)
-    expect(() => createTokenEncrypter({ recipient: identity.longForm })).toThrow(
-      /no X-Wing keyAgreement key/,
-    )
+  test('a peer document with no agreement relationship is refused', async () => {
+    const identity = await createPeer4Identity()
+    const doc = { ...identity.doc }
+    delete doc.keyAgreement
+    const { longForm } = encodePeer4(doc)
+    expect(() => createTokenEncrypter({ recipient: longForm })).toThrow('keyAgreement')
   })
 })
 
-describe('getAgreementKey() bounds and skips bad entries', () => {
-  function xwingMultibase() {
-    return encodeMultibase(new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...new Uint8Array(1216)]))
-  }
-
-  test('an oversized publicKeyMultibase is rejected fast, not decoded', () => {
-    const doc: DIDDoc = {
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [
-        { id: '#key-0', type: 'Multikey', publicKeyMultibase: `z${'1'.repeat(100_000)}` },
-      ],
-      keyAgreement: ['#key-0'],
-    }
-
-    const start = performance.now()
-    const result = getAgreementKey(doc)
-    const elapsed = performance.now() - start
-
-    expect(result).toBeNull()
-    expect(elapsed).toBeLessThan(20)
+describe('getAgreementKey validates every method', () => {
+  test.each([
+    { name: 'empty', encoded: '' },
+    { name: 'unsupported multibase', encoded: 'mAAAA' },
+    { name: 'invalid base58', encoded: 'z0' },
+    { name: 'oversized', encoded: `z${'1'.repeat(100_000)}` },
+  ])('refuses $name agreement key', async ({ encoded }) => {
+    const identity = await createKEMRecipient()
+    const method = identity.doc.verificationMethod[1]
+    if (method == null) throw new Error('Missing agreement method')
+    method.publicKeyMultibase = encoded
+    expect(() => getAgreementKey(identity.doc)).toThrow('key-length')
   })
 
-  test('an undecodable keyAgreement entry before a good one still resolves the good one', () => {
-    const doc: DIDDoc = {
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [
-        { id: '#key-bad', type: 'Multikey', publicKeyMultibase: 'mAAAA' },
-        { id: '#key-good', type: 'Multikey', publicKeyMultibase: xwingMultibase() },
-      ],
-      keyAgreement: ['#key-bad', '#key-good'],
-    }
-
-    expect(getAgreementKey(doc)).not.toBeNull()
-  })
-
-  test('a wrong-length X-Wing key is skipped, not returned or thrown', () => {
-    const codec = new Uint8Array([0x81, 0x80, 0xc0, 0x01])
-    const shortKey = new Uint8Array(16)
-    const tagged = new Uint8Array(codec.length + shortKey.length)
-    tagged.set(codec, 0)
-    tagged.set(shortKey, codec.length)
-
-    const doc: DIDDoc = {
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [
-        { id: '#key-0', type: 'Multikey', publicKeyMultibase: encodeMultibase(tagged) },
-      ],
-      keyAgreement: ['#key-0'],
-    }
-
-    expect(getAgreementKey(doc)).toBeNull()
-  })
-
-  test('createTokenEncrypter surfaces the wrong-length case as "no keyAgreement key", not a noble RangeError', () => {
-    const codec = new Uint8Array([0x81, 0x80, 0xc0, 0x01])
-    const shortKey = new Uint8Array(16)
-    const tagged = new Uint8Array(codec.length + shortKey.length)
-    tagged.set(codec, 0)
-    tagged.set(shortKey, codec.length)
-
-    const { longForm } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [
-        { id: '#key-0', type: 'Multikey', publicKeyMultibase: encodeMultibase(tagged) },
-      ],
-      keyAgreement: ['#key-0'],
-    })
-
-    expect(() => createTokenEncrypter({ recipient: longForm })).toThrow(
-      /no X-Wing keyAgreement key/,
+  test('a wrong-length agreement key is refused by both lookup and encryption', async () => {
+    const identity = await createKEMRecipient()
+    const method = identity.doc.verificationMethod[1]
+    if (method == null) throw new Error('Missing agreement method')
+    method.publicKeyMultibase = encodeMultibase(
+      new Uint8Array([0x81, 0x80, 0xc0, 0x01, ...new Uint8Array(16)]),
     )
+    expect(() => getAgreementKey(identity.doc)).toThrow('key-length')
+    const { longForm } = encodePeer4(identity.doc)
+    expect(() => createTokenEncrypter({ recipient: longForm })).toThrow('key-length')
   })
 })
 

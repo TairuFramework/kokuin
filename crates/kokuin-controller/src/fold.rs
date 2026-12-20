@@ -271,10 +271,7 @@ fn rotate(
 
     let mut members = OrderedMap::new();
     for entry in snapshot.members {
-        let denied = snapshot
-            .deny
-            .iter()
-            .any(|denial| targets.denies(denial, &entry));
+        let denied = kokuin_token::document_denied(&deny, &entry.did);
         members.insert(
             entry.add.clone(),
             MemberState {
@@ -458,7 +455,7 @@ mod work_tests {
     use super::*;
 
     #[test]
-    fn retained_member_targets_are_computed_once_with_multiple_denials() {
+    fn retained_members_stay_effective_with_multiple_unrelated_denials() {
         use crate::keys::{KeyAlgorithm, encode_key};
         use kokuin_crypto::{AgreementAlgorithm, Algorithm, composite};
         use serde_json::json;
@@ -475,11 +472,13 @@ mod work_tests {
                 .1,
         );
         let member_key = encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[11; 32]);
-        let peer = kokuin_token::peer4::encode(&json!({
-            "@context": ["https://www.w3.org/ns/did/v1"],
-            "verificationMethod": [{"id":"#key-0", "type":"Multikey", "publicKeyMultibase":member_key}],
-            "authentication": ["#key-0"]
-        })).unwrap();
+        let fixtures: Value = serde_json::from_str(include_str!(
+            "../../../packages/token/test/fixtures/device-documents.json"
+        ))
+        .unwrap();
+        let mut doc = fixtures[0]["doc"].clone();
+        doc["verificationMethod"][0]["publicKeyMultibase"] = json!(member_key);
+        let peer = kokuin_token::peer4::encode(&doc).unwrap();
         let sign = |event: Value| {
             let signature = composite::sign(
                 &[7; 64],
@@ -505,7 +504,6 @@ mod work_tests {
         let folded = fold_log(&did, &json!({"chain":chain,"events":[revoke]})).unwrap();
         assert!(folded.head.members.values().all(|member| member.effective));
         crate::events::TARGET_WORK.with_borrow(|work| {
-            assert_eq!(work.iter().filter(|key| **key == member_key).count(), 1);
             assert_eq!(work.len(), work.iter().collect::<HashSet<_>>().len());
         });
     }

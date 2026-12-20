@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use kokuin_token::ResolvedSigningKey;
+use kokuin_token::document::{Relationship, signing_keys_of};
 use serde_json::Value;
 use sozai_json::compare_utf16;
 
@@ -7,6 +9,7 @@ use crate::canonical::{canonical_text, digest_of};
 use crate::events::{MemberEntry, is_key_target, verify_signatures};
 use crate::fold::{KeyState, MemberState};
 use crate::js::{is_safe_integer, prop, strict_eq_number};
+use crate::keys::{KeyAlgorithm, encode_key};
 use crate::limits::{
     MAX_EPOCH_EVENTS, MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES,
     MAX_FAILED_SIGNATURES,
@@ -14,7 +17,7 @@ use crate::limits::{
 use crate::log::{MALFORMED_LOG, has_only_wire_fields, snapshot_entries};
 use crate::members::{KeyTargets, RootKeySet, is_root_key, member_carries_key};
 use crate::ordered::{OrderedMap, OrderedSet};
-use crate::policy::{CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS};
+use crate::policy::CONTROLLER_SIGNING_ALGORITHMS;
 
 pub const ADD_NOT_ROOT: &str = "only root may add a member";
 pub const ADD_KEY_IS_ROOT: &str = "member key is a root key";
@@ -123,7 +126,7 @@ pub fn is_epoch_event_shape(value: &Value) -> bool {
 
 enum EpochSigner<'a> {
     Root(&'a [String]),
-    Member(&'a str),
+    Member(&'a ResolvedSigningKey),
 }
 
 fn verify_epoch_signature(signed: &Value, signer: &EpochSigner<'_>) -> bool {
@@ -145,7 +148,16 @@ fn verify_epoch_signature(signed: &Value, signer: &EpochSigner<'_>) -> bool {
         EpochSigner::Member(key) => {
             sigs.len() == 1
                 && is_string(prop(event, "by"))
-                && verify_signatures(event, sigs, &[(*key).to_owned()], MEMBER_PIN_ALGORITHMS)
+                && key.alg == kokuin_token::SignatureAlgorithm::Composite
+                && verify_signatures(
+                    event,
+                    sigs,
+                    &[encode_key(
+                        KeyAlgorithm::Signature(key.alg),
+                        &key.public_key,
+                    )],
+                    CONTROLLER_SIGNING_ALGORITHMS,
+                )
         }
     }
 }
@@ -193,13 +205,13 @@ impl EpochState {
         state
     }
 
-    fn is_effective(&self, member: &MemberEntry, targets: &mut KeyTargets) -> bool {
-        !self.removed.contains(&member.add) && !is_denied(&self.deny, member, targets)
+    fn is_effective(&self, member: &MemberEntry) -> bool {
+        !self.removed.contains(&member.add) && !is_denied(&self.deny, member)
     }
 }
 
-fn is_denied(deny: &OrderedSet, member: &MemberEntry, targets: &mut KeyTargets) -> bool {
-    deny.iter().any(|entry| targets.denies(entry, member))
+fn is_denied(deny: &OrderedSet, member: &MemberEntry) -> bool {
+    kokuin_token::document_denied(deny, &member.did)
 }
 
 struct Candidate {
@@ -279,10 +291,13 @@ fn evaluate(
             if causal.removed.contains(by) {
                 return Err("signer was removed in the causal state");
             }
-            if is_denied(&causal.deny, member, targets) {
+            if is_denied(&causal.deny, member) {
                 return Err("signer is denied in the causal state");
             }
-            candidate.authentic = authenticate(EpochSigner::Member(&member.key));
+            let authority_key = signing_keys_of(&member.did, Relationship::AssertionMethod)
+                .and_then(|keys| keys.into_iter().next())
+                .ok_or("invalid member signature")?;
+            candidate.authentic = authenticate(EpochSigner::Member(&authority_key));
             if candidate.authentic.is_none() {
                 return Err("invalid member signature");
             }
@@ -325,13 +340,13 @@ fn evaluate(
             if is_root_key(&entry.key, roots) {
                 return Err(ADD_KEY_IS_ROOT);
             }
-            if is_denied(&causal.deny, &entry, targets) {
+            if is_denied(&causal.deny, &entry) {
                 return Err(ADD_KEY_DENIED);
             }
             if causal
                 .added
                 .values()
-                .any(|member| member.key == entry.key && causal.is_effective(member, targets))
+                .any(|member| member.key == entry.key && causal.is_effective(member))
             {
                 return Err(ADD_KEY_ALREADY_MEMBER);
             }
@@ -630,7 +645,7 @@ pub(crate) fn fold_epoch_with_targets(
             .lease
             .max(union.leases.get(add).copied().unwrap_or(0.0));
         let removed = union.removed.contains(add);
-        let effective = !removed && !is_denied(&union.deny, entry, targets);
+        let effective = !removed && !is_denied(&union.deny, entry);
         members.insert(
             add.clone(),
             MemberState {

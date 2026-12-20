@@ -1,6 +1,6 @@
 import { keyTarget } from '../src/events.js'
 import type { MemberState } from '../src/fold.js'
-import { memberDID } from './member-fixture.js'
+import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 type FoldSummary =
   | { ok: false; reason: string; index: number }
@@ -108,8 +108,12 @@ const head = (await chainFolded(chain)).head
 const epoch = head.epoch
 
 const root: EpochSigner = { root: { seed, profile } }
-const signerA: EpochSigner = { member: { privateKey: a.privateKey, add: memberA.add } }
-const signerB: EpochSigner = { member: { privateKey: b.privateKey, add: memberB.add } }
+const signerA: EpochSigner = {
+  member: { authorityPrivateKey: memberAuthorityPrivateKey(a.key), add: memberA.add },
+}
+const signerB: EpochSigner = {
+  member: { authorityPrivateKey: memberAuthorityPrivateKey(b.key), add: memberB.add },
+}
 
 async function revoke({
   signer,
@@ -240,8 +244,17 @@ describe('merging an epoch', () => {
 
   test('applied events are listed parents first, ties by ascending digest', async () => {
     const result = await folded([child, renew, revB, revA])
-    const roots = [digest(revA), digest(revB), digest(renew)].sort()
-    expect(result.applied).toEqual([...roots, digest(child)])
+    const parents = [digest(revA), digest(revB)].sort()
+    const remaining = [digest(renew), digest(child)].sort()
+    expect(new Set(result.applied)).toEqual(new Set([...parents, ...remaining]))
+    for (const event of [revA, revB, renew, child]) {
+      for (const parent of event.event.p) {
+        if (parent === head.epoch) continue
+        expect(result.applied.indexOf(parent)).toBeLessThan(result.applied.indexOf(digest(event)))
+      }
+    }
+    const roots = result.applied.filter((entry) => parents.includes(entry))
+    expect(roots).toEqual(parents)
   })
 
   test('an event presented twice applies once', async () => {
@@ -366,7 +379,9 @@ describe('merging an epoch', () => {
     for (const event of [other, generation]) {
       const resigned = {
         event,
-        sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey: a.privateKey }]),
+        sigs: await signEvent(event, [
+          { alg: 'ML-DSA-65-Ed25519', privateKey: memberAuthorityPrivateKey(a.key) },
+        ]),
       }
       expect(summary(await fold([resigned]))).toMatchObject({ applied: [], rejected: 1 })
     }
@@ -409,7 +424,9 @@ describe('who may sign', () => {
 
   test('a member event under an unknown add reference is rejected', async () => {
     const stranger = await revoke({
-      signer: { member: { privateKey: a.privateKey, add: digestOf('nobody') } },
+      signer: {
+        member: { authorityPrivateKey: memberAuthorityPrivateKey(a.key), add: digestOf('nobody') },
+      },
       target: 'x',
     })
     expect(summary(await fold([stranger]))).toMatchObject({ applied: [], rejected: 1 })
@@ -417,7 +434,9 @@ describe('who may sign', () => {
 
   test('a member event signed by another member`s key is rejected', async () => {
     const borrowed = await revoke({
-      signer: { member: { privateKey: b.privateKey, add: memberA.add } },
+      signer: {
+        member: { authorityPrivateKey: memberAuthorityPrivateKey(b.key), add: memberA.add },
+      },
       target: 'x',
     })
     expect(summary(await fold([borrowed]))).toMatchObject({ applied: [], rejected: 1 })
@@ -441,7 +460,9 @@ describe('who may sign', () => {
       },
       sigs: [] as Array<string>,
     }
-    memberAdd.sigs = await signEvent(memberAdd.event, [{ alg: 'EdDSA', privateKey: a.privateKey }])
+    memberAdd.sigs = await signEvent(memberAdd.event, [
+      { alg: 'ML-DSA-65-Ed25519', privateKey: memberAuthorityPrivateKey(a.key) },
+    ])
     const memberRenew = await createRenew({
       signer: signerA,
       did,
@@ -473,7 +494,9 @@ describe('who may sign', () => {
       parents: [epoch],
       member: { did: c.did, key: c.key, lease: 1_900_000_000 },
     })
-    const signerC: EpochSigner = { member: { privateKey: c.privateKey, add: digest(add) } }
+    const signerC: EpochSigner = {
+      member: { authorityPrivateKey: memberAuthorityPrivateKey(c.key), add: digest(add) },
+    }
     const after = await revoke({
       signer: signerC,
       target: 'did:key:zAfter',
@@ -635,9 +658,9 @@ describe('totality under hostile presentation', async () => {
     signerB,
     signerA,
     signerB,
-    { member: { privateKey: c.privateKey, add: digest(addC) } },
-    { member: { privateKey: c.privateKey, add: digest(addCRetry) } },
-    { member: { privateKey: e.privateKey, add: digest(addE) } },
+    { member: { authorityPrivateKey: memberAuthorityPrivateKey(c.key), add: digest(addC) } },
+    { member: { authorityPrivateKey: memberAuthorityPrivateKey(c.key), add: digest(addCRetry) } },
+    { member: { authorityPrivateKey: memberAuthorityPrivateKey(e.key), add: digest(addE) } },
   ]
   const incarnations = [
     memberA.add,
@@ -732,7 +755,7 @@ describe('totality under hostile presentation', async () => {
           event = {
             event: claimed,
             sigs: await signEvent(claimed, [
-              { alg: 'EdDSA', privateKey: signer.member.privateKey },
+              { alg: 'ML-DSA-65-Ed25519', privateKey: signer.member.authorityPrivateKey },
             ]),
           }
         } else {

@@ -15,10 +15,9 @@ import {
   keyTarget,
   type SignedEvent,
 } from '@kokuin/controller'
-import type { CryptoProvider } from '@kokuin/crypto'
+import { type CryptoProvider, deriveCompositeKeyPair } from '@kokuin/crypto'
 import type { CryptoOptions, DIDString } from '@kokuin/token'
 import {
-  randomIdentity as createIdentity,
   createIdentity as createPeer4Identity,
   createSigningIdentityForDID,
   type MethodRegistry,
@@ -26,6 +25,7 @@ import {
   type SigningIdentity,
   stringifyToken,
   verifyToken,
+  randomIdentity as writeIdentity,
 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
@@ -39,6 +39,7 @@ import {
   type InsertRevokedCapability,
   VerifiedRevocationError,
 } from '../src/index.js'
+import { deviceIdentity as createIdentity } from './device-fixture.js'
 
 const HLC = '2026-01-02T00:00:00.000Z:00000000:node-a'
 
@@ -65,7 +66,7 @@ async function openStore(): Promise<{ db: HozonDB; store: DelegationStoreAPI }> 
   return { db, store: await getDelegationStore(db) }
 }
 
-async function capability(grantor: SigningIdentity, jti: string) {
+async function capability(grantor: Pick<SigningIdentity, 'id' | 'signToken'>, jti: string) {
   const iat = nowSeconds()
   return await createCapability({
     signer: grantor,
@@ -94,7 +95,7 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
   })
 
   async function storeRevocation(params: {
-    revoker: SigningIdentity
+    revoker: Pick<SigningIdentity, 'id' | 'signToken'>
     jti: string
     verified_at: number | null
   }) {
@@ -111,7 +112,7 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
   }
 
   test('a verified revocation from the capability grantor revokes', async () => {
-    const grantor = createIdentity()
+    const grantor = await createIdentity()
     const jti = 'jti-verified'
     await storeRevocation({ revoker: grantor, jti, verified_at: 1_700_000_100 })
 
@@ -123,7 +124,7 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
   })
 
   test('a pending revocation from the capability grantor still revokes', async () => {
-    const grantor = createIdentity()
+    const grantor = await createIdentity()
     const jti = 'jti-pending'
     await storeRevocation({ revoker: grantor, jti, verified_at: null })
     expect((await store.getRevocationByIssuer({ jti, issuer: grantor.id }))?.verified_at).toBeNull()
@@ -136,8 +137,8 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
   })
 
   test('a pending revocation from a non-grantor does not revoke', async () => {
-    const grantor = createIdentity()
-    const forger = createIdentity()
+    const grantor = await createIdentity()
+    const forger = await createIdentity()
     const jti = 'jti-pending-forged'
     await storeRevocation({ revoker: forger, jti, verified_at: null })
     expect(await store.getRevocationByIssuer({ jti, issuer: forger.id })).not.toBeNull()
@@ -149,11 +150,15 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
 
   test('a revocation binds when the capability presents the grantor’s long form', async () => {
     const grantor = await createPeer4Identity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+        { purpose: 'authority', alg: 'ML-DSA-65-Ed25519' },
+      ],
       didMethod: 'peer:4',
     })
     const jti = 'jti-peer4-form-skew'
-    const record = await grantor.signToken({
+    const record = await grantor.signAuthorityToken({
       payload: { jti, rev: true, iat: nowSeconds() },
       embedLongForm: true,
     })
@@ -181,7 +186,7 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
   })
 
   test('a corrupt stored record revokes nothing', async () => {
-    const grantor = createIdentity()
+    const grantor = await createIdentity()
     const jti = 'jti-corrupt'
     await store.addRevocation(
       revocation({
@@ -199,7 +204,7 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
   })
 
   test('an unknown jti revokes nothing and writes no row', async () => {
-    const grantor = createIdentity()
+    const grantor = await createIdentity()
     const jti = 'jti-unknown'
 
     const check = createDelegationRevocationChecker({ api: store })
@@ -277,6 +282,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
       })
       const capRaw = stringifyToken(cap)
       const verified = await verifyToken<CapabilityPayload>({
+        payloadType: 'controller',
         token: capRaw,
         methods: [goodResolver],
         historic: true,
@@ -315,9 +321,9 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     const jti = 'jti-fault-own-issuer'
     const fragmented = createSigningIdentityForDID({
       alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(createIdentity().privateKey),
+      publicKey: ed25519.getPublicKey(writeIdentity().privateKey),
       id: `${did}#key-1` as DIDString,
-      privateKey: createIdentity().privateKey,
+      privateKey: writeIdentity().privateKey,
     })
     const record = await fragmented.signToken({ payload: { jti, rev: true, iat: nowSeconds() } })
     await fileRecord({ jti, revokerDID: did, token: stringifyToken(record) })
@@ -346,7 +352,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
       profile: 0,
       log: { chain: [icp], events: [] },
     })
-    const grantor = createIdentity()
+    const grantor = await createIdentity()
     const jti = 'jti-foreign-unresolvable'
     const record = await createRevocationRecord({ signer: foreign, jti })
     await fileRecord({ jti, revokerDID: grantor.id, token: stringifyToken(record) })
@@ -362,7 +368,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
   })
 
   test('a store fault rejects with the fault', async () => {
-    const issuer = createIdentity()
+    const issuer = await createIdentity()
     const failure = new Error('SQLITE_BUSY: revocation lookup')
     const faulty: DelegationStoreAPI = {
       ...store,
@@ -472,9 +478,9 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     if (unpublished === undefined) throw new Error('expected inception key')
     const forger = createSigningIdentityForDID({
       alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(createIdentity().privateKey),
+      publicKey: ed25519.getPublicKey(writeIdentity().privateKey),
       id: did,
-      privateKey: createIdentity().privateKey,
+      privateKey: writeIdentity().privateKey,
     })
     const jti = 'jti-unpublished-kid'
     const record = await forger.signToken({
@@ -501,7 +507,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
       log: { chain: [icp], events: [] },
     })
     const jti = 'jti-never-published'
-    const record = await createRevocationRecord({ signer: createIdentity(), jti })
+    const record = await createRevocationRecord({ signer: await createIdentity(), jti })
     await fileRecord({ jti, revokerDID: did, token: stringifyToken(record) })
     const cap = await capability(issuer, jti)
 
@@ -513,7 +519,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
   })
 
   test('a stored record with a null payload is not evidence', async () => {
-    const issuer = createIdentity()
+    const issuer = await createIdentity()
     const jti = 'jti-null-payload'
     const b64u = (json: string) => Buffer.from(json).toString('base64url')
     await fileRecord({ jti, revokerDID: issuer.id, token: `${b64u('{}')}.${b64u('null')}.x` })
@@ -530,8 +536,8 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
   })
 
   test('a record signed by another issuer does not revoke the row’s issuer', async () => {
-    const x = createIdentity()
-    const y = createIdentity()
+    const x = await createIdentity()
+    const y = await createIdentity()
     const jti = 'jti-cross-issuer'
     const record = await createRevocationRecord({ signer: y, jti })
     await fileRecord({ jti, revokerDID: x.id, token: stringifyToken(record) })
@@ -549,10 +555,14 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
 
   test('the backend scopes records by issuer', async () => {
     const a = await createPeer4Identity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+        { purpose: 'authority', alg: 'ML-DSA-65-Ed25519' },
+      ],
       didMethod: 'peer:4',
     })
-    const b = createIdentity()
+    const b = await createIdentity()
     const jti = 'jti-scoped'
     const recordA = await createRevocationRecord({ signer: a, jti })
     const recordB = await createRevocationRecord({ signer: b, jti })
@@ -566,7 +576,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
   })
 
   test('a genuine revocation of another jti filed under this one does not revoke', async () => {
-    const x = createIdentity()
+    const x = await createIdentity()
     const revokesA = await createRevocationRecord({ signer: x, jti: 'jti-A' })
     await fileRecord({ jti: 'jti-B', revokerDID: x.id, token: stringifyToken(revokesA) })
     const capB = await capability(x, 'jti-B')
@@ -576,7 +586,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
   })
 
   test('a capability token filed as a revocation does not revoke', async () => {
-    const x = createIdentity()
+    const x = await createIdentity()
     const capB2 = await capability(x, 'jti-B2')
     await fileRecord({ jti: 'jti-B2', revokerDID: x.id, token: stringifyToken(capB2) })
 
@@ -592,7 +602,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
   })
 
   test('the backend drops a record whose jti differs from the one asked for', async () => {
-    const x = createIdentity()
+    const x = await createIdentity()
     const revokesA = await createRevocationRecord({ signer: x, jti: 'jti-A' })
     await fileRecord({ jti: 'jti-B', revokerDID: x.id, token: stringifyToken(revokesA) })
     await fileRecord({ jti: 'jti-A', revokerDID: x.id, token: stringifyToken(revokesA) })
@@ -606,12 +616,14 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
 test('tracked revocation dependencies retain crypto verification and sentinel errors', async () => {
   const { db, store } = await openStore()
   try {
-    const issuer = createSigningIdentityForDID({
-      alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(25)),
+    const keys = deriveCompositeKeyPair({ seed: new Uint8Array(32).fill(25) })
+    const signer = createSigningIdentityForDID({
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey: keys.publicKey,
       id: 'did:test:tracked-provider',
-      privateKey: new Uint8Array(32).fill(25),
+      privateKey: keys.privateKey,
     })
+    const issuer = { ...signer, signAuthorityToken: signer.signToken }
     const token = await capability(issuer, 'provider-revocation')
     const record = await createRevocationRecord({ signer: issuer, jti: 'provider-revocation' })
     await store.addRevocation(
@@ -652,11 +664,11 @@ test('tracked revocation dependencies retain crypto verification and sentinel er
           method: 'test',
           resolveHistoric: async () => {
             resolutions++
-            return { alg: 'EdDSA', publicKey: issuer.publicKey }
+            return { alg: issuer.alg, publicKey: issuer.publicKey }
           },
           resolve: async () => {
             resolutions++
-            return { alg: 'EdDSA', publicKey: issuer.publicKey }
+            return { alg: issuer.alg, publicKey: issuer.publicKey }
           },
         },
       ],

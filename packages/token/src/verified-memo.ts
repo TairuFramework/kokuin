@@ -1,4 +1,4 @@
-import { sha256 } from '@noble/hashes/sha2.js'
+import { blake3 } from '@noble/hashes/blake3.js'
 import { fromUTF } from '@sozai/codec'
 
 import type { SignatureAlgorithm } from './schemas.js'
@@ -16,7 +16,7 @@ let nextScope = 0
 const scopes = new WeakMap<Verifier, number>()
 
 function memoKey(parts: Array<Uint8Array>): string {
-  const hash = sha256.create()
+  const hash = blake3.create()
   for (const part of parts) {
     const length = new Uint8Array(4)
     new DataView(length.buffer).setUint32(0, part.length)

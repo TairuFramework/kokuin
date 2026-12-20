@@ -1,5 +1,4 @@
 import {
-  createSigningIdentity,
   decodeSignedToken,
   type SignedPayload,
   type SigningIdentity,
@@ -8,6 +7,7 @@ import {
 import { describe, expect, test } from 'vitest'
 
 import { type CapabilityPayload, checkCapability, checkDelegationChain } from '../src/index.js'
+import { authorityIdentity as createSigningIdentity } from './authority-fixture.js'
 import { tokenObject } from './token-object.js'
 
 const T = 1_800_000_000

@@ -95,8 +95,22 @@ fn assert_capability_token(payload: &Value) -> Result<(), CapabilityError> {
 }
 
 fn verify_link(token: &str, options: &ChainOptions) -> Result<Value, CapabilityError> {
+    let decoded = kokuin_token::decode_signed_token(token)?;
+    let payload_type = if decoded
+        .payload
+        .get("iss")
+        .and_then(Value::as_str)
+        .is_some_and(|iss| iss.starts_with("did:kokuin:"))
+    {
+        kokuin_token::PayloadType::Controller
+    } else if defined(&Value::Object(decoded.payload), "mbr").is_some() {
+        kokuin_token::PayloadType::MemberGrant
+    } else {
+        kokuin_token::PayloadType::LeafCap
+    };
     let verified = verify_token(
         token,
+        payload_type,
         &VerifyOptions {
             resolver: options.resolver,
             cache: options.cache,
@@ -176,14 +190,14 @@ fn walk(
                 payload,
                 options.at_time,
                 options.max_member_grant_lifetime,
-                options.methods,
+                options,
             );
         }
-        assert_audience_not_revoked(payload, options.methods)?;
+        assert_audience_not_revoked(payload, options)?;
         return assert_time_claims(payload, options.at_time);
     };
 
-    assert_audience_not_revoked(payload, options.methods)?;
+    assert_audience_not_revoked(payload, options)?;
 
     let next = verify_entry(head, options)?;
     assert_valid_delegation(&next, payload, options.at_time)?;
@@ -211,7 +225,7 @@ pub fn check_capability(
 
     if same_did(payload.get("iss"), payload.get("sub")) {
         assert_time_claims(payload, time)?;
-        assert_audience_not_revoked(payload, options.methods)?;
+        assert_audience_not_revoked(payload, options)?;
         if defined(payload, "act").is_none() || defined(payload, "res").is_none() {
             return Err(CapabilityError::invalid(
                 "Invalid payload: missing act or res for self-issued token",
@@ -231,12 +245,7 @@ pub fn check_capability(
         if !has_permission(&grant, permission) {
             return Err(not_granted());
         }
-        return assert_member_root(
-            payload,
-            time,
-            options.max_member_grant_lifetime,
-            options.methods,
-        );
+        return assert_member_root(payload, time, options.max_member_grant_lifetime, options);
     }
 
     let grant = presented_grant(payload);
@@ -260,7 +269,7 @@ pub fn check_capability(
     let capability = verify_entry(head, options)?;
 
     if grant.is_some() {
-        assert_audience_not_revoked(payload, options.methods)?;
+        assert_audience_not_revoked(payload, options)?;
     }
 
     match grant {

@@ -52,6 +52,7 @@ import {
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
+import documentCases from '../../token/test/fixtures/document-denials.json' with { type: 'json' }
 import {
   assertValidPattern,
   type CapabilityPayload,
@@ -66,6 +67,9 @@ import {
   type RevocationBackend,
   type RevocationClaims,
 } from '../src/index.js'
+import type { CapabilitySigner } from '../src/signer.js'
+import { authorityIdentity } from './authority-fixture.js'
+import { deviceDocument } from './device-fixture.js'
 import { tokenObject } from './token-object.js'
 
 const file = fileURLToPath(new URL('./golden/capability.json', import.meta.url))
@@ -239,19 +243,29 @@ function filled(byte: number): Uint8Array {
 }
 
 function key(byte: number): SigningIdentity {
-  return createSigningIdentity({ privateKey: filled(byte) })
+  return authorityIdentity({ privateKey: filled(byte) })
 }
 
 async function peer4(byte: number): Promise<MultiKeyIdentity> {
   return await createIdentity({
-    keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey: filled(byte) }],
+    keys: [
+      { purpose: 'write', alg: 'EdDSA', privateKey: filled(byte) },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
+    ],
     didMethod: 'peer:4',
   })
 }
 
-async function jwt(signer: SigningIdentity, payload: Fields, header?: Fields): Promise<string> {
+async function jwt(signer: CapabilitySigner, payload: Fields, header?: Fields): Promise<string> {
   const defined = Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== undefined))
-  return stringifyToken(await signer.signToken({ payload: defined, header }))
+  return stringifyToken(
+    await (signer.signAuthorityToken ?? signer.signToken)({ payload: defined, header }),
+  )
 }
 
 function payloadOf(token: string): Fields {
@@ -271,7 +285,7 @@ function logsOf(did: string, chain: Array<SignedEvent>, events: Array<Json> = []
   return { [did]: { chain, events } }
 }
 
-async function revocation(signer: SigningIdentity, jti: string): Promise<string> {
+async function revocation(signer: CapabilitySigner, jti: string): Promise<string> {
   return stringifyToken(await createRevocationRecord({ signer, jti, atTime: T }))
 }
 
@@ -321,23 +335,11 @@ async function headOf(did: string, log: ControllerLog): Promise<KeyState> {
   return result.head
 }
 
-const memberTemplate = await createIdentity({
-  keys: [
-    { purpose: 'sig', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(91) },
-    { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(92) },
-  ],
-  didMethod: 'peer:4',
-})
-
-function peerDID(publicKeyMultibase: string): DIDString {
-  const doc: DIDDoc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: memberTemplate.doc.verificationMethod?.map((method, index) =>
-      index === 0 ? { ...method, publicKeyMultibase } : method,
-    ),
-    keyAgreement: memberTemplate.doc.keyAgreement,
-    authentication: ['#key-0'],
-  }
+function peerDID(key: string): DIDString {
+  const doc = deviceDocument()
+  const method = doc.verificationMethod[0]
+  if (method == null) throw new Error('Missing write key')
+  method.publicKeyMultibase = key
   return encodePeer4(doc).longForm
 }
 
@@ -950,7 +952,7 @@ async function denyCases(): Promise<Array<Case>> {
   ]
 }
 
-type Member = { signer: SigningIdentity; key: string; did: string }
+type Member = { signer: CapabilitySigner; key: string; did: string }
 
 async function memberCases(): Promise<Array<Case>> {
   const seed = new Uint8Array(32).fill(72)
@@ -967,17 +969,8 @@ async function memberCases(): Promise<Array<Case>> {
     if (form === 'key') {
       return { signer: plain, key: encoded, did: plain.id }
     }
-    const long = peerDID(encoded)
-    return {
-      signer: createSigningIdentityForDID({
-        alg: 'EdDSA',
-        publicKey: ed25519.getPublicKey(privateKey),
-        id: long,
-        privateKey,
-      }),
-      key: encoded,
-      did: long,
-    }
+    const signer = authorityIdentity({ privateKey })
+    return { signer, key: encoded, did: signer.id }
   }
   const addOf = async (member: Member): Promise<SignedEvent<EpochEvent>> => {
     return await createAdd({
@@ -1145,7 +1138,7 @@ async function peer4Cases(): Promise<Array<Case>> {
     payload: Fields,
     embedLongForm: boolean,
   ): Promise<string> => {
-    return stringifyToken(await signer.signToken({ payload, embedLongForm }))
+    return stringifyToken(await signer.signAuthorityToken({ payload, embedLongForm }))
   }
   const grant = { act: 'foo', res: alice.id }
   const permission = { act: 'foo', res: alice.id }
@@ -2291,13 +2284,7 @@ async function unitDenyCases(): Promise<Array<Case>> {
     )
   }
   {
-    const first = inception.event.k[0]
-    if (first == null) throw new Error('fixture')
-    const { longForm, shortForm } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: first }],
-      authentication: ['#key-0'],
-    })
+    const { longForm, shortForm } = encodePeer4(documentCases.doc)
     for (const { spelling, denied, aud } of [
       { spelling: 'long', denied: longForm, aud: shortForm },
       { spelling: 'short', denied: shortForm, aud: longForm },
@@ -2329,7 +2316,7 @@ async function unitPeer4Cases(): Promise<Array<Case>> {
   const name = (test: string) => `unit: delegation-peer4: Gate 2 — peer4 delegation matrix ${test}`
   const cases: Array<Case> = []
   const signed = async (signer: MultiKeyIdentity, payload: Fields, embedLongForm: boolean) => {
-    return stringifyToken(await signer.signToken({ payload, embedLongForm }))
+    return stringifyToken(await signer.signAuthorityToken({ payload, embedLongForm }))
   }
   {
     const [alice, bob] = [await peer4(150), await peer4(151)]
@@ -2449,17 +2436,8 @@ async function unitMemberCases(): Promise<Array<Case>> {
     if (form === 'key') {
       return { signer: plain, key: encoded, did: plain.id }
     }
-    const long = peerDID(encoded)
-    return {
-      signer: createSigningIdentityForDID({
-        alg: 'EdDSA',
-        publicKey: ed25519.getPublicKey(privateKey),
-        id: long,
-        privateKey,
-      }),
-      key: encoded,
-      did: long,
-    }
+    const signer = authorityIdentity({ privateKey })
+    return { signer, key: encoded, did: signer.id }
   }
   const addOf = async (member: Member): Promise<SignedEvent<EpochEvent>> => {
     return await createAdd({
@@ -2793,7 +2771,7 @@ async function unitOwnCases(): Promise<Array<Case>> {
       log: { chain: rotated, events: [] },
     })
     const holder = key(61)
-    const mint = async (signer: SigningIdentity, jti?: string) => {
+    const mint = async (signer: CapabilitySigner, jti?: string) => {
       return await jwt(signer, {
         sub: did,
         aud: holder.id,
@@ -3007,7 +2985,7 @@ async function unitOwnCases(): Promise<Array<Case>> {
     )
 
     const holder = key(44)
-    const grantBy = async (signer: SigningIdentity, res: string, jti: string) => {
+    const grantBy = async (signer: CapabilitySigner, res: string, jti: string) => {
       return await jwt(signer, { sub: did, aud: holder.id, act: 'read', res, exp: T + HOUR, jti })
     }
     const second = name('what denying a key does to the revocation records it had already signed')
@@ -3123,7 +3101,7 @@ async function unitRevocationCases(): Promise<Array<Case>> {
   const name = (test: string) => `unit: revocation: revocation ${test}`
   const cases: Array<Case> = []
   const capOf = async (
-    signer: SigningIdentity,
+    signer: CapabilitySigner,
     jti: string,
     aud = 'did:key:bob',
   ): Promise<string> => {
@@ -3200,8 +3178,13 @@ async function unitRevocationCases(): Promise<Array<Case>> {
   const twoKeys = async (fill: number): Promise<MultiKeyIdentity> => {
     return await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(fill) },
+        { purpose: 'write', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(fill) },
         { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(fill + 1) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
   }
@@ -3219,7 +3202,10 @@ async function unitRevocationCases(): Promise<Array<Case>> {
   }
   const shortFormRecord = async (signer: MultiKeyIdentity, jti: string): Promise<Revocation> => {
     const record = stringifyToken(
-      await signer.signToken({ payload: { jti, rev: true, iat: T }, embedLongForm: false }),
+      await signer.signAuthorityToken({
+        payload: { jti, rev: true, iat: T },
+        embedLongForm: false,
+      }),
     )
     return filed(record, jti, signer.id)
   }

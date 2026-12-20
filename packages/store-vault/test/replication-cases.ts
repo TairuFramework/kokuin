@@ -16,7 +16,7 @@ type RecordChain = {
 }
 
 type DependentParams = {
-  signer: SigningIdentity
+  signer: Pick<SigningIdentity, 'id' | 'signToken'>
   source: Chain
   type: 'vault.entry' | 'vault.wrapping'
   options?: {
@@ -94,7 +94,7 @@ const TYPES: Array<VaultRecordType> = [
 const UNIQUE = new Uint8Array(16).fill(7)
 
 async function signed(
-  signer: SigningIdentity,
+  signer: Pick<SigningIdentity, 'id' | 'signToken'>,
   params: {
     type: VaultRecordType
     id: string
@@ -130,7 +130,10 @@ async function verified(record: SignedRecord): Promise<VerifiedRecordOp> {
   return op
 }
 
-async function resign(signer: SigningIdentity, record: SignedRecord): Promise<SignedRecord> {
+async function resign(
+  signer: Pick<SigningIdentity, 'id' | 'signToken'>,
+  record: SignedRecord,
+): Promise<SignedRecord> {
   const op = await verified(record)
   return {
     ...record,
@@ -139,7 +142,7 @@ async function resign(signer: SigningIdentity, record: SignedRecord): Promise<Si
 }
 
 async function chain(
-  signer: SigningIdentity,
+  signer: Pick<SigningIdentity, 'id' | 'signToken'>,
   params: {
     version?: number
     counter?: number
@@ -1063,8 +1066,13 @@ export function replicationCases(harness: StoreHarness): void {
       await seed(source)
       const identity = await createIdentity({
         keys: [
-          { purpose: 'sig', alg: 'EdDSA' },
+          { purpose: 'write', alg: 'EdDSA' },
           { purpose: 'kem', alg: 'X-Wing' },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
         ],
       })
       const wrapping = await dependent({

@@ -130,8 +130,13 @@ for (const backend of ['node', 'napi'] as const) {
       crypto: provider,
       didMethod: 'peer:4',
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
 

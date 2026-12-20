@@ -1,8 +1,9 @@
-import { randomIdentity, verifyToken } from '@kokuin/token'
+import { verifyToken } from '@kokuin/token'
 import type * as SozaiAsync from '@sozai/async'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { createRevocationRecord } from '../src/index.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 const timers = vi.hoisted(() =>
   vi.fn((callback: () => void) => {
@@ -29,7 +30,9 @@ test('revocation creation forwards yield and preserves the signed claims', async
     expect(timers).not.toHaveBeenCalled()
     expect(await createRevocationRecord({ signer, jti: 'revoked-token' })).toEqual(disabled)
     expect(timers).toHaveBeenCalled()
-    expect((await verifyToken({ token: disabled, yield: false })).payload).toMatchObject({
+    expect(
+      (await verifyToken({ payloadType: 'leaf-cap', token: disabled, yield: false })).payload,
+    ).toMatchObject({
       jti: 'revoked-token',
       rev: true,
       iss: signer.id,

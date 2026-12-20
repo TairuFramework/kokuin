@@ -18,7 +18,7 @@ describe('createBrowserIdentity', () => {
     const identity = await createBrowserIdentity(await generateKeyRecord())
     const token = await identity.signToken({ payload: { aud: 'did:key:zSomeone', sub: 'test' } })
     expect(token.header.alg).toBe('EdDSA')
-    const verified = await verifyToken({ token })
+    const verified = await verifyToken({ payloadType: 'mutation', token })
     expect(verified.payload.iss).toBe(identity.id)
   })
 
@@ -38,8 +38,13 @@ describe('createBrowserIdentity', () => {
     const identity = await createIdentity({
       didMethod: 'peer:4',
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(23) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
 
@@ -78,7 +83,7 @@ describe('createLegacyES256Identity', () => {
     for (let i = 0; i < 8; i++) {
       const token = await identity.signToken({ payload: { sub: `test-${i}` } })
       expect(token.header.alg).toBe('ES256')
-      await expect(verifyToken({ token })).resolves.toBeDefined()
+      await expect(verifyToken({ payloadType: 'mutation', token })).resolves.toBeDefined()
     }
   })
 })
@@ -98,7 +103,10 @@ test('WebCrypto signs both algorithms without provider signing', async () => {
     ])) as CryptoKeyPair
     const legacy = await createLegacyES256Identity(pair)
     for (const signer of [identity, legacy])
-      await verifyToken({ token: await signer.signToken({ payload: { sub: 'retained' } }) })
+      await verifyToken({
+        payloadType: 'mutation',
+        token: await signer.signToken({ payload: { sub: 'retained' } }),
+      })
     expect(subtleSign).toHaveBeenCalledTimes(2)
     expect(providerSigning.sign).not.toHaveBeenCalled()
     expect(providerSigning.signBatch).not.toHaveBeenCalled()

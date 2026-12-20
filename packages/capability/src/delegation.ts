@@ -1,14 +1,10 @@
-import {
-  normalizeDID,
-  type SignedHeader,
-  type SignedPayload,
-  type SigningIdentity,
-  verifyToken,
-} from '@kokuin/token'
+import { normalizeDID, type SignedHeader, type SignedPayload, verifyToken } from '@kokuin/token'
 
 import { assertAudienceNotRevoked } from './audience.js'
 import { assertMemberRoot, isMemberClaim } from './member.js'
 import { assertValidPattern, hasPermission, isStringOrStringArray } from './patterns.js'
+import { capabilityPayloadType } from './payload-type.js'
+import { type CapabilitySigner, signAuthorityPayload } from './signer.js'
 import {
   assertNonExpired,
   assertTimeClaimType,
@@ -28,9 +24,10 @@ import type {
 
 export type CreateCapabilityParams<Payload extends SignCapabilityPayload = SignCapabilityPayload> =
   {
-    signer: SigningIdentity
+    signer: CapabilitySigner
     payload: Payload
     header?: Record<string, unknown>
+    embedLongForm?: boolean
   } & CreateCapabilityOptions
 
 export const DEFAULT_MAX_DELEGATION_DEPTH = 4
@@ -57,6 +54,7 @@ export async function createCapability<
   signer,
   payload,
   header,
+  embedLongForm = true,
   ...options
 }: CreateCapabilityParams<Payload>): Promise<
   CapabilityToken<Payload & { iss: string }, SignedHeader>
@@ -68,10 +66,11 @@ export async function createCapability<
   assertValidPattern(payload.res)
 
   if (normalizeDID(payload.sub) === normalizeDID(signerID)) {
-    return await signer.signToken({
+    return await signAuthorityPayload({
+      signer,
       payload,
       header,
-      embedLongForm: true,
+      embedLongForm,
       yield: capturedOptions?.yield,
     })
   }
@@ -87,7 +86,8 @@ export async function createCapability<
     if (payload.exp < payload.iat) {
       throw new Error('Invalid capability: a member grant expires before it is issued')
     }
-    return await signer.signToken({
+    return await signAuthorityPayload({
+      signer,
       payload: { ...payload, mbr: { add: member.add, g: member.g } },
       header,
       embedLongForm: true,
@@ -102,6 +102,7 @@ export async function createCapability<
   }
 
   const parent = await verifyToken<CapabilityPayload>({
+    payloadType: capabilityPayloadType(capturedOptions.parentCapability),
     token: capturedOptions.parentCapability,
     atTime: capturedOptions.atTime,
     yield: capturedOptions.yield,
@@ -138,7 +139,8 @@ export async function createCapability<
     throw new Error('Invalid capability: delegated permission exceeds parent capability')
   }
 
-  return await signer.signToken({
+  return await signAuthorityPayload({
+    signer,
     payload,
     header,
     embedLongForm: true,
@@ -222,6 +224,7 @@ export async function checkDelegationChain({
   }
   assertTokenLink(head)
   const next = await verifyToken<CapabilityPayload>({
+    payloadType: capabilityPayloadType(head),
     token: head,
     atTime,
     yield: options?.yield,
@@ -319,6 +322,7 @@ export async function checkCapability({
   }
   assertTokenLink(head)
   const capability = await verifyToken<CapabilityPayload>({
+    payloadType: capabilityPayloadType(head),
     token: head,
     atTime: time,
     yield: options?.yield,

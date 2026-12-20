@@ -1,0 +1,69 @@
+import { LRUCache } from '@sozai/cache'
+import { canonicalStringify } from '@sozai/json'
+
+import { normalizeDID, readDIDKey } from './did.js'
+import { encodeMultibase, multihashSHA256 } from './multibase.js'
+import { decodePeer4, getPeer4ShortForm, isPeer4 } from './peer4.js'
+import {
+  getPeer4MaxEncodedDocLength,
+  PEER4_MAX_HASH_ENCODED,
+  PEER4_PREFIX,
+} from './peer4-limits.js'
+import { didSigningAlgorithms } from './policy.js'
+
+export type DocumentDeniedParams = { deny: ReadonlySet<string>; did: string }
+
+const encoder = new TextEncoder()
+const targets = new LRUCache<string, ReadonlySet<string>>({ maxEntries: 64 })
+
+function keyTarget(key: string): string {
+  return `#${encodeMultibase(multihashSHA256(encoder.encode(canonicalStringify(key))))}`
+}
+
+function documentTargets(did: string): ReadonlySet<string> | null {
+  const singleKey = did.startsWith('did:key:')
+  if (singleKey) {
+    if (did.length > 'did:key:z'.length + didSigningAlgorithms.maxEncodedKey) return null
+  } else {
+    if (!isPeer4(did)) return new Set()
+    const separator = did.indexOf(':', PEER4_PREFIX.length)
+    if (separator === -1) return new Set()
+    if (
+      separator - PEER4_PREFIX.length > PEER4_MAX_HASH_ENCODED ||
+      did.length - separator - 1 > getPeer4MaxEncodedDocLength()
+    )
+      return null
+  }
+  const known = targets.get(did)
+  if (known !== undefined) return known
+  let result: ReadonlySet<string>
+  try {
+    if (singleKey) {
+      readDIDKey({ did })
+      result = new Set([keyTarget(did.slice('did:key:'.length))])
+    } else {
+      const { doc } = decodePeer4({ longForm: did })
+      result = new Set(doc.verificationMethod.map((method) => keyTarget(method.publicKeyMultibase)))
+    }
+  } catch {
+    return null
+  }
+  targets.set(did, result)
+  return result
+}
+
+export function documentDenied({ deny, did }: DocumentDeniedParams): boolean {
+  const canonical = normalizeDID(did)
+  for (const entry of deny) {
+    if (entry.startsWith('did:') && normalizeDID(entry) === canonical) return true
+  }
+  if (isPeer4(did) && did === getPeer4ShortForm(did)) {
+    return [...deny].some((entry) => entry.startsWith('#'))
+  }
+  const keys = documentTargets(did)
+  if (keys === null) return true
+  for (const key of keys) {
+    if (deny.has(key)) return true
+  }
+  return false
+}

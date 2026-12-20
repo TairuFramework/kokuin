@@ -85,12 +85,20 @@ test('identity helpers capture the provider and sign exact raw JWS bytes', async
       ...options,
     }),
     await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey: seed }],
+      keys: [{ purpose: 'write', alg: 'EdDSA', privateKey: seed }],
       crypto: routed.crypto,
     }),
     await createIdentity({
       didMethod: 'peer:4',
-      keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey: seed }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA', privateKey: seed },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       crypto: routed.crypto,
     }),
   ]
@@ -116,19 +124,22 @@ test('provider and verifier identity partition both verification caches', async 
   const token = await randomIdentity().signToken({ payload: { test: 'policy' } })
   const permissive = provider(async () => true)
   const rejecting = provider(async () => false)
-  const verified = await verifyToken({ token, crypto: permissive.crypto })
-  expect(await verifyToken({ token: verified, crypto: permissive.crypto })).toBe(verified)
-  await verifyToken({ token, crypto: permissive.crypto })
+  const verified = await verifyToken({ payloadType: 'mutation', token, crypto: permissive.crypto })
+  expect(
+    await verifyToken({ payloadType: 'mutation', token: verified, crypto: permissive.crypto }),
+  ).toBe(verified)
+  await verifyToken({ payloadType: 'mutation', token, crypto: permissive.crypto })
   expect(permissive.calls.verify).toBe(1)
-  await expect(verifyToken({ token: verified, crypto: rejecting.crypto })).rejects.toThrow(
-    'Invalid signature',
-  )
-  await expect(verifyToken({ token, crypto: rejecting.crypto })).rejects.toThrow(
-    'Invalid signature',
-  )
+  await expect(
+    verifyToken({ payloadType: 'mutation', token: verified, crypto: rejecting.crypto }),
+  ).rejects.toThrow('Invalid signature')
+  await expect(
+    verifyToken({ payloadType: 'mutation', token, crypto: rejecting.crypto }),
+  ).rejects.toThrow('Invalid signature')
   expect(rejecting.calls.verify).toBe(2)
   let overrides = 0
   const custom = await verifyToken({
+    payloadType: 'mutation',
     token: verified,
     crypto: rejecting.crypto,
     verifiers: {
@@ -138,9 +149,9 @@ test('provider and verifier identity partition both verification caches', async 
       },
     },
   })
-  await expect(verifyToken({ token: custom, crypto: rejecting.crypto })).rejects.toThrow(
-    'Invalid signature',
-  )
+  await expect(
+    verifyToken({ payloadType: 'mutation', token: custom, crypto: rejecting.crypto }),
+  ).rejects.toThrow('Invalid signature')
   expect(overrides).toBe(1)
   expect(verifiedSignatureMemoSize()).toBe(memoSize + 1)
 })
@@ -153,14 +164,16 @@ test('concurrent providers and operational failures cannot cache acceptance', as
     throw sentinel
   })
   const results = await Promise.allSettled([
-    verifyToken({ token, crypto: accepted.crypto }),
-    verifyToken({ token, crypto: failed.crypto }),
+    verifyToken({ payloadType: 'mutation', token, crypto: accepted.crypto }),
+    verifyToken({ payloadType: 'mutation', token, crypto: failed.crypto }),
   ])
   expect(results[0]?.status).toBe('fulfilled')
   expect(results[1]).toEqual({ status: 'rejected', reason: sentinel })
-  const verified = await verifyToken({ token, crypto: accepted.crypto })
+  const verified = await verifyToken({ payloadType: 'mutation', token, crypto: accepted.crypto })
   for (const input of [token, verified])
-    await expect(verifyToken({ token: input, crypto: failed.crypto })).rejects.toBe(sentinel)
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: input, crypto: failed.crypto }),
+    ).rejects.toBe(sentinel)
   expect(failed.calls.verify).toBe(3)
   expect(verifiedSignatureMemoSize()).toBe(memoSize + 1)
 })
@@ -174,21 +187,40 @@ test('algorithm overrides suppress only their selected provider operation', asyn
   const data = `${b64uFromJSON(header)}.${b64uFromJSON(payload)}`
   const signature = p256.sign(fromUTF(data), key, { format: 'compact', prehash: true, lowS: true })
   const es = `${data}.${toB64U(signature)}`
-  await verifyToken({ token: ed, crypto: routed.crypto, verifiers: { EdDSA: () => true } })
+  await verifyToken({
+    payloadType: 'mutation',
+    token: ed,
+    crypto: routed.crypto,
+    verifiers: { EdDSA: () => true },
+  })
   expect(routed.calls.verify).toBe(0)
-  await verifyToken({ token: es, crypto: routed.crypto, verifiers: { EdDSA: () => false } })
+  await verifyToken({
+    payloadType: 'mutation',
+    token: es,
+    crypto: routed.crypto,
+    verifiers: { EdDSA: () => false },
+  })
   expect(routed.inputs[0]).toEqual({
     alg: 'ES256',
     signature,
     message: fromUTF(data),
     key: p256.getPublicKey(key),
   })
-  await verifyToken({ token: ed, crypto: routed.crypto, verifiers: { ES256: () => false } })
+  await verifyToken({
+    payloadType: 'mutation',
+    token: ed,
+    crypto: routed.crypto,
+    verifiers: { ES256: () => false },
+  })
   expect(routed.calls.verify).toBe(2)
   const highS = p256.Signature.fromBytes(signature).addRecoveryBit(0)
   const high = new p256.Signature(highS.r, p256.Point.Fn.ORDER - highS.s).toBytes()
   await expect(
-    verifyToken({ token: `${data}.${toB64U(high)}`, crypto: routed.crypto }),
+    verifyToken({
+      payloadType: 'mutation',
+      token: `${data}.${toB64U(high)}`,
+      crypto: routed.crypto,
+    }),
   ).rejects.toThrow('Invalid signature')
 })
 
@@ -204,25 +236,30 @@ test('verified objects re-resolve changed method and resolver policy', async () 
     resolve: async () => ({ alg: 'EdDSA' as const, publicKey: identity.publicKey }),
   }
   const token = await identity.signToken({ payload: { test: 'context' } })
-  const verified = await verifyToken({ token, methods: [method] })
-  await expect(verifyToken({ token: verified })).rejects.toThrow('Unknown DID')
+  const verified = await verifyToken({ payloadType: 'mutation', token, methods: [method] })
+  await expect(verifyToken({ payloadType: 'mutation', token: verified })).rejects.toThrow(
+    'Unknown DID',
+  )
   method.resolve = async () => {
     return {
       alg: 'EdDSA',
       publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(4)),
     }
   }
-  await expect(verifyToken({ token: verified, methods: [method] })).rejects.toThrow(
-    'Invalid signature',
-  )
+  await expect(
+    verifyToken({ payloadType: 'mutation', token: verified, methods: [method] }),
+  ).rejects.toThrow('Invalid signature')
 })
 
 test('signature and claimed public key mutations cannot reuse object provenance', async () => {
   const verified = await verifyToken({
+    payloadType: 'mutation',
     token: await randomIdentity().signToken({ payload: { test: 'signature' } }),
   })
   verified.signature = toB64U(new Uint8Array(64))
-  await expect(verifyToken({ token: verified })).rejects.toThrow('Invalid signature')
+  await expect(verifyToken({ payloadType: 'mutation', token: verified })).rejects.toThrow(
+    'Invalid signature',
+  )
 })
 
 test('verification snapshots caller bytes and override policy before resolving', async () => {
@@ -250,6 +287,7 @@ test('verification snapshots caller bytes and override policy before resolving',
   const data = fromUTF(token.data)
   const verifiers = { EdDSA: () => true }
   const pending = verifySignedPayload({
+    payloadType: 'mutation',
     signature,
     data,
     header: token.header,
@@ -262,7 +300,7 @@ test('verification snapshots caller bytes and override policy before resolving',
   verifiers.EdDSA = () => false
   release()
   await expect(pending).resolves.toEqual(identity.publicKey)
-  const pendingToken = verifyToken({ token, methods })
+  const pendingToken = verifyToken({ payloadType: 'mutation', token, methods })
   token.payload.test = 'mutated'
   release()
   expect((await pendingToken).payload.test).toBe('snapshot')
@@ -275,6 +313,7 @@ test('memoized provider inputs are owned before cooperative yield', async () => 
   const message = fromUTF('unchanged')
   const signature = ed25519.sign(message, seed)
   const pending = getVerifier({
+    payloadType: 'mutation',
     algorithm: 'EdDSA',
     verifiers: undefined,
     crypto: routed.crypto,
@@ -296,43 +335,67 @@ test('default strict verification rejects message-independent ZIP-215 forgeries'
   const payload = { iss: getDID({ codec: CODECS.EdDSA, publicKey: key }) }
   const data = `${b64uFromJSON(header)}.${b64uFromJSON(payload)}`
   expect(ed25519.verify(signature, fromUTF(data), key, { zip215: true })).toBe(true)
-  await expect(verifyToken({ token: `${data}.${toB64U(signature)}` })).rejects.toThrow(
-    'Invalid signature',
-  )
   await expect(
-    verifyToken({ token: `${data}.${toB64U(signature)}`, verifiers: { EdDSA: () => true } }),
+    verifyToken({ payloadType: 'mutation', token: `${data}.${toB64U(signature)}` }),
+  ).rejects.toThrow('Invalid signature')
+  await expect(
+    verifyToken({
+      payloadType: 'mutation',
+      token: `${data}.${toB64U(signature)}`,
+      verifiers: { EdDSA: () => true },
+    }),
   ).resolves.toBeDefined()
 })
 
 test('cached objects enforce audience, time, mutation and default-provider equivalence', async () => {
   const token = await randomIdentity().signToken({ payload: { aud: 'did:key:service', exp: 200 } })
-  const verified = await verifyToken({ token, atTime: 100 })
+  const verified = await verifyToken({ payloadType: 'mutation', token, atTime: 100 })
   expect(
     await verifyToken({
+      payloadType: 'mutation',
       token: verified,
       crypto: nobleCrypto,
       atTime: 100,
       audience: 'did:key:service',
     }),
   ).toBe(verified)
-  await expect(verifyToken({ token: verified, atTime: 201 })).rejects.toThrow('Token expired')
   await expect(
-    verifyToken({ token: verified, atTime: 100, audience: 'did:key:other' }),
+    verifyToken({ payloadType: 'mutation', token: verified, atTime: 201 }),
+  ).rejects.toThrow('Token expired')
+  await expect(
+    verifyToken({
+      payloadType: 'mutation',
+      token: verified,
+      atTime: 100,
+      audience: 'did:key:other',
+    }),
   ).rejects.toThrow('audience')
   verified.payload.aud = 'did:key:other'
-  await expect(verifyToken({ token: verified, atTime: 100 })).rejects.toThrow('data does not match')
+  await expect(
+    verifyToken({ payloadType: 'mutation', token: verified, atTime: 100 }),
+  ).rejects.toThrow('data does not match')
 })
 
 test('cache context and resolver identity cannot reuse peer document provenance', async () => {
   const identity = await createIdentity({
     didMethod: 'peer:4',
-    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+    keys: [
+      { purpose: 'write', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
+    ],
   })
   const token = await identity.signToken({ payload: { test: true }, embedLongForm: false })
   const resolver = async () => identity.doc
-  const verified = await verifyToken({ token, resolver })
-  await expect(verifyToken({ token: verified, resolver: async () => undefined })).rejects.toThrow()
-  await expect(verifyToken({ token: verified })).rejects.toThrow()
+  const verified = await verifyToken({ payloadType: 'mutation', token, resolver })
+  await expect(
+    verifyToken({ payloadType: 'mutation', token: verified, resolver: async () => undefined }),
+  ).rejects.toThrow()
+  await expect(verifyToken({ payloadType: 'mutation', token: verified })).rejects.toThrow()
 })
 
 test('resolver instances retain their method receiver', async () => {
@@ -351,7 +414,7 @@ test('resolver instances retain their method receiver', async () => {
   }
   const methods = [new Resolver()]
   const token = await identity.signToken({ payload: { test: 'receiver' } })
-  await expect(verifyToken({ token, methods })).resolves.toBeDefined()
+  await expect(verifyToken({ payloadType: 'mutation', token, methods })).resolves.toBeDefined()
 })
 
 const corpus = JSON.parse(
@@ -381,16 +444,24 @@ for (const remainder of [0n, 3n]) {
     const signature = concatBytes(r, numberToBytesLE((1n + challenge) % ed25519.Point.Fn.ORDER, 32))
     expect(ed25519.verify(signature, fromUTF(data), key, { zip215: true })).toBe(true)
     expect(ed25519.verify(signature, fromUTF(data), key, { zip215: false })).toBe(true)
-    await expect(verifyToken({ token: `${data}.${toB64U(signature)}` })).rejects.toThrow(
-      'Invalid signature',
-    )
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: `${data}.${toB64U(signature)}` }),
+    ).rejects.toThrow('Invalid signature')
   })
 }
 
 test('DID cache methods are captured before asynchronous verification', async () => {
   const identity = await createIdentity({
     didMethod: 'peer:4',
-    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+    keys: [
+      { purpose: 'write', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
+    ],
   })
   let release!: () => void
   const gate = new Promise<void>((resolve) => {
@@ -410,6 +481,7 @@ test('DID cache methods are captured before asynchronous verification', async ()
     return true
   })
   const pending = verifyToken({
+    payloadType: 'mutation',
     token: await identity.signToken({ payload: { value: 'cache' } }),
     cache,
     crypto: routed.crypto,
@@ -425,13 +497,15 @@ test('DID cache methods are captured before asynchronous verification', async ()
 test('captured verifier functions partition object provenance after override mutation', async () => {
   const token = await randomIdentity().signToken({ payload: { value: 'override identity' } })
   const verifiers = { EdDSA: () => true }
-  const verified = await verifyToken({ token, verifiers })
+  const verified = await verifyToken({ payloadType: 'mutation', token, verifiers })
   let calls = 0
   verifiers.EdDSA = () => {
     calls++
     return false
   }
-  await expect(verifyToken({ token: verified, verifiers })).rejects.toThrow('Invalid signature')
+  await expect(
+    verifyToken({ payloadType: 'mutation', token: verified, verifiers }),
+  ).rejects.toThrow('Invalid signature')
   expect(calls).toBe(1)
 })
 
@@ -448,6 +522,7 @@ for (const serialized of [false, true]) {
     })
     const audience: Array<`did:${string}:${string}`> = ['did:key:expected']
     const pending = verifyToken({
+      payloadType: 'mutation',
       token: serialized ? `${token.data}.${token.signature}` : token,
       crypto: routed.crypto,
       audience,

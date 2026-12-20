@@ -6,7 +6,6 @@ import {
   createSigningIdentityForDID,
   type DIDMethodResolver,
   type DIDString,
-  randomIdentity,
   randomPrivateKey,
   type SigningIdentity,
   stringifyToken,
@@ -15,6 +14,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import { checkCapability, checkDelegationChain } from '../src/index.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 const profileDID = 'did:kokuin:zTestProfile' as DIDString
 

@@ -84,8 +84,12 @@ describe('HD keystore + Ledger identity cross-compatibility', () => {
     const hdToken = await hdIdentity.signToken({ payload: { source: 'hd' } })
     const ledgerToken = await ledgerIdentity.signToken({ payload: { source: 'ledger' } })
 
-    const hdVerified = await verifyToken({ token: `${hdToken.data}.${hdToken.signature}` })
+    const hdVerified = await verifyToken({
+      payloadType: 'mutation',
+      token: `${hdToken.data}.${hdToken.signature}`,
+    })
     const ledgerVerified = await verifyToken({
+      payloadType: 'mutation',
       token: `${ledgerToken.data}.${ledgerToken.signature}`,
     })
 

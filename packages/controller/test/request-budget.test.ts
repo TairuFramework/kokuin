@@ -20,7 +20,7 @@ import { encodeKey } from '../src/keys.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
-import { memberDID } from './member-fixture.js'
+import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 const checks = vi.hoisted(() => ({ count: 0 }))
 vi.mock('../src/epoch-events.js', async (importOriginal) => {
@@ -69,7 +69,9 @@ async function revoke(
     did,
     head,
     parents,
-    signer: { member: { privateKey: memberSecret, add: member.add } },
+    signer: {
+      member: { authorityPrivateKey: memberAuthorityPrivateKey(member.key), add: member.add },
+    },
     target,
   })
 }

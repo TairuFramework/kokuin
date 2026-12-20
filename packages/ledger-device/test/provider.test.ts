@@ -71,7 +71,10 @@ describe('createLedgerIdentityProvider()', () => {
     const identity = await provider.provideIdentity('0')
     const token = await identity.signToken({ payload: { data: 'test' } })
     expect(token.payload.iss).toBe(identity.id)
-    const verified = await verifyToken({ token: `${token.data}.${token.signature}` })
+    const verified = await verifyToken({
+      payloadType: 'mutation',
+      token: `${token.data}.${token.signature}`,
+    })
     expect(verified.payload.data).toBe('test')
   })
 
@@ -140,7 +143,10 @@ test('Ledger APDU signs without provider signing', async () => {
   const transport = createMockTransport()
   const send = vi.spyOn(transport, 'send')
   const identity = await createLedgerIdentityProvider({ transport }).provideIdentity('0')
-  await verifyToken({ token: await identity.signToken({ payload: { sub: 'retained' } }) })
+  await verifyToken({
+    payloadType: 'mutation',
+    token: await identity.signToken({ payload: { sub: 'retained' } }),
+  })
   expect(send.mock.calls.some((call) => call[1] === INS.SIGN_MESSAGE)).toBe(true)
   expect(providerSigning.sign).not.toHaveBeenCalled()
   expect(providerSigning.signBatch).not.toHaveBeenCalled()

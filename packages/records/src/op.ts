@@ -6,6 +6,7 @@ import {
 } from '@kokuin/crypto'
 import {
   type CryptoOptions,
+  decodeSignedToken,
   findMethodResolver,
   isDIDDocumentMissingError,
   isVerifiedToken,
@@ -45,7 +46,7 @@ type HasRecordOpEnvelopeParams = {
 
 export type RecordOpSigningErrorParams = { message: string }
 export type SignRecordOpParams = {
-  identity: SigningIdentity
+  identity: Pick<SigningIdentity, 'id' | 'signToken'>
   claim: RecordClaim
   opKind: string
 } & CryptoOptions &
@@ -172,7 +173,7 @@ function hasRecordOpEnvelope({ payload, header, opKind }: HasRecordOpEnvelopePar
   )
 }
 
-const signingQueues = new WeakMap<SigningIdentity, Promise<unknown>>()
+const signingQueues = new WeakMap<Pick<SigningIdentity, 'id' | 'signToken'>, Promise<unknown>>()
 
 export async function signRecordOp({
   identity,
@@ -247,6 +248,9 @@ export async function verifyRecordOp({
   let verified: VerifiedToken<Record<string, unknown>>
   try {
     verified = await verifyToken<Record<string, unknown>>({
+      payloadType: decodeSignedToken(opJWT).payload.iss.startsWith('did:kokuin:')
+        ? 'controller'
+        : 'record-op',
       token: opJWT,
       methods: capturedMethods,
       crypto: guardedProvider(crypto),

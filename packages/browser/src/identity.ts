@@ -2,9 +2,9 @@ import type { SigningIdentitySignTokenParams } from '@kokuin/token'
 import {
   CODECS,
   getDID,
+  type KeySigningIdentity,
   type SignedHeader,
   type SignedToken,
-  type SigningIdentity,
 } from '@kokuin/token'
 import { p256 } from '@noble/curves/nist.js'
 import { fromUTF, toB64U } from '@sozai/codec'
@@ -12,7 +12,7 @@ import { b64uFromJSON } from '@sozai/json'
 
 import { type BrowserKeyRecord, getES256PublicKey, type LegacyES256Record } from './utils.js'
 
-export async function createBrowserIdentity(record: BrowserKeyRecord): Promise<SigningIdentity> {
+export async function createBrowserIdentity(record: BrowserKeyRecord): Promise<KeySigningIdentity> {
   const alg = 'EdDSA'
   const publicKey = record.publicKey
   const id = getDID({ codec: CODECS.EdDSA, publicKey })
@@ -60,7 +60,7 @@ function normalizeSignatureToLowS(sig: Uint8Array): Uint8Array {
 
 export async function createLegacyES256Identity(
   record: LegacyES256Record,
-): Promise<SigningIdentity> {
+): Promise<KeySigningIdentity> {
   const alg = 'ES256'
   const publicKey = await getES256PublicKey(record)
   const id = getDID({ codec: CODECS.ES256, publicKey })

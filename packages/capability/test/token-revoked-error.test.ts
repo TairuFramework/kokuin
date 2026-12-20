@@ -7,7 +7,7 @@ import {
   keyTarget,
   type SignedEvent,
 } from '@kokuin/controller'
-import { createSigningIdentity, type MethodRegistry, stringifyToken } from '@kokuin/token'
+import { type MethodRegistry, stringifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -19,6 +19,7 @@ import {
   now,
   TokenRevokedError,
 } from '../src/index.js'
+import { authorityIdentity as createSigningIdentity } from './authority-fixture.js'
 
 async function rejection(run: () => unknown): Promise<unknown> {
   try {

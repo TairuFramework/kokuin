@@ -10,6 +10,7 @@ import {
 import { type DIDMethodResolver, findMethodResolver } from '../src/method.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
+import { withDeviceKeys } from './device-fixture.js'
 
 const publicKey = new Uint8Array(32).fill(7)
 
@@ -78,6 +79,7 @@ describe('DIDMethodResolver.resolveHistoric', () => {
 
   test('the default asks `resolve`, never `resolveHistoric`', async () => {
     const result = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: 'did:kokuin:zABC',
       header: {},
       resolver: undefined,
@@ -88,6 +90,7 @@ describe('DIDMethodResolver.resolveHistoric', () => {
 
   test('`historic: true` asks `resolveHistoric`, and nothing else does', async () => {
     const result = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: 'did:kokuin:zABC',
       header: {},
       resolver: undefined,
@@ -96,6 +99,7 @@ describe('DIDMethodResolver.resolveHistoric', () => {
     })
     expect(result.publicKey).toEqual(historicKey)
     const off = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: 'did:kokuin:zABC',
       header: {},
       resolver: undefined,
@@ -108,6 +112,7 @@ describe('DIDMethodResolver.resolveHistoric', () => {
   test('a resolver that omits it refuses the historic ask rather than falling back', async () => {
     await expect(
       resolveIssuerWithDoc({
+        payloadType: 'mutation',
         iss: 'did:kokuin:zABC',
         header: {},
         resolver: undefined,
@@ -116,6 +121,7 @@ describe('DIDMethodResolver.resolveHistoric', () => {
       }),
     ).rejects.toThrow(/cannot resolve historic keys/)
     const control = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: 'did:kokuin:zABC',
       header: {},
       resolver: undefined,
@@ -126,6 +132,7 @@ describe('DIDMethodResolver.resolveHistoric', () => {
 
   test('the refusal is an UnresolvableIssuerError — "could not check", not "checked and bad"', async () => {
     const error = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: 'did:kokuin:zABC',
       header: {},
       resolver: undefined,
@@ -142,13 +149,14 @@ describe('DIDMethodResolver.resolveHistoric', () => {
   test('`did:key` ignores the mode entirely — its key is in the identifier', async () => {
     const did = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
     const historic = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: did,
       header: {},
       resolver: undefined,
       methods: undefined,
       historic: true,
     })
-    const current = await resolveIssuerWithDoc({ iss: did })
+    const current = await resolveIssuerWithDoc({ payloadType: 'mutation', iss: did })
     expect(historic.publicKey).toEqual(current.publicKey)
   })
 })
@@ -156,6 +164,7 @@ describe('DIDMethodResolver.resolveHistoric', () => {
 describe('resolveIssuerWithDoc() with an injected method', () => {
   test('delegates an unknown method to its resolver', async () => {
     const result = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: 'did:kokuin:zABC',
       header: {},
       resolver: undefined,
@@ -167,30 +176,31 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
 
   test('still resolves did:key without any registry', async () => {
     const did = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
-    const result = await resolveIssuerWithDoc({ iss: did })
+    const result = await resolveIssuerWithDoc({ payloadType: 'mutation', iss: did })
     expect(result.alg).toBe('EdDSA')
     expect(result.publicKey.length).toBe(32)
   })
 
-  test('a registered method takes precedence over the built-in did:key path', async () => {
+  test('a registered method cannot override the built-in did:key path', async () => {
     const override: DIDMethodResolver = {
       method: 'key',
       resolve: async () => ({ alg: 'EdDSA', publicKey }),
     }
     const did = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
     const result = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: did,
       header: {},
       resolver: undefined,
       methods: [override],
     })
-    expect(result.publicKey).toEqual(publicKey)
+    expect(result).toEqual(await resolveIssuerWithDoc({ payloadType: 'mutation', iss: did }))
   })
 
   test('an unknown method with no registry reports the DID, not a codec error', async () => {
-    await expect(resolveIssuerWithDoc({ iss: 'did:kokuin:zABC' })).rejects.toThrow(
-      /did:kokuin:zABC/,
-    )
+    await expect(
+      resolveIssuerWithDoc({ payloadType: 'mutation', iss: 'did:kokuin:zABC' }),
+    ).rejects.toThrow(/did:kokuin:zABC/)
   })
 
   test('a long-form peer4 document takes precedence over a registered method', async () => {
@@ -201,11 +211,13 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
     taggedPub.set(ed25519Codec, 0)
     taggedPub.set(embeddedPub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
-    const { longForm } = encodePeer4({
-      '@context': ['https://www.w3.org/ns/did/v1'],
-      verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
-      authentication: ['#key-0'],
-    })
+    const { longForm } = encodePeer4(
+      withDeviceKeys({
+        '@context': ['https://www.w3.org/ns/did/v1'],
+        verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
+        authentication: ['#key-0'],
+      }),
+    )
 
     const override: DIDMethodResolver = {
       method: 'peer',
@@ -213,6 +225,7 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
     }
 
     const result = await resolveIssuerWithDoc({
+      payloadType: 'mutation',
       iss: longForm,
       header: { kid: '#key-0' },
       resolver: undefined,

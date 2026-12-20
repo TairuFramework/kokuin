@@ -445,15 +445,15 @@ importers:
       '@noble/post-quantum':
         specifier: 'catalog:'
         version: 0.8.0
-      '@scure/base':
-        specifier: 'catalog:'
-        version: 2.5.1
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0
       '@sozai/cache':
         specifier: 'catalog:'
         version: 0.1.0
+      '@sozai/codec':
+        specifier: 'catalog:'
+        version: 0.5.1
       '@sozai/json':
         specifier: 'catalog:'
         version: 0.4.1
@@ -928,6 +928,9 @@ importers:
       '@kokuin/crypto':
         specifier: workspace:^
         version: link:../crypto
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.5.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12

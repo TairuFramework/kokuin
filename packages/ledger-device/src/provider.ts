@@ -10,9 +10,9 @@ import {
   CODECS,
   getDID,
   type IdentityProvider,
+  type KeySigningIdentity,
   type SignedHeader,
   type SignedToken,
-  type SigningIdentity,
 } from '@kokuin/token'
 import { fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON } from '@sozai/json'
@@ -71,16 +71,16 @@ export type CreateLedgerIdentityProviderParams = {
   transport: LedgerTransport
 } & LedgerIdentityProviderOptions
 
-export type LedgerIdentityProvider = IdentityProvider<SigningIdentity> & AgreementSeedSource
+export type LedgerIdentityProvider = IdentityProvider<KeySigningIdentity> & AgreementSeedSource
 
 export function createLedgerIdentityProvider({
   transport,
   ...options
 }: CreateLedgerIdentityProviderParams): LedgerIdentityProvider {
   const basePath = options.basePath ?? DEFAULT_BASE_PATH
-  const cache = new Map<string, SigningIdentity>()
+  const cache = new Map<string, KeySigningIdentity>()
 
-  async function provideIdentity(keyID: string): Promise<SigningIdentity> {
+  async function provideIdentity(keyID: string): Promise<KeySigningIdentity> {
     const path = resolveKeyID(keyID, basePath)
     const cached = cache.get(path)
     if (cached != null) return cached
@@ -159,7 +159,7 @@ export function createLedgerIdentityProvider({
           )
         }
 
-        const identity: SigningIdentity = { id, alg: 'EdDSA', publicKey, signToken }
+        const identity = { id, alg: 'EdDSA', publicKey, signToken }
         cache.set(path, identity)
         return identity
       },

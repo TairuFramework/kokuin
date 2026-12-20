@@ -6,7 +6,7 @@ import { createTokenEncrypter, decryptToken, encryptToken } from '../src/index.j
 
 describe('createIdentity', () => {
   it('emits did:key for a single classical signing key', async () => {
-    const identity = await createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }] })
+    const identity = await createIdentity({ keys: [{ purpose: 'write', alg: 'EdDSA' }] })
     expect(identity.id.startsWith('did:key:')).toBe(true)
     expect(identity.longForm).toBe(identity.id)
   })
@@ -14,21 +14,31 @@ describe('createIdentity', () => {
   it('emits did:peer:4 for multi-key identities', async () => {
     const identity = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     expect(isPeer4(identity.id)).toBe(true)
     expect(identity.longForm).not.toBe(identity.id)
-    expect(identity.doc.verificationMethod.length).toBe(2)
+    expect(identity.doc.verificationMethod.length).toBe(3)
   })
 
   it('rejects didMethod: "key" with multi-key input', async () => {
     await expect(
       createIdentity({
         keys: [
-          { purpose: 'sig', alg: 'EdDSA' },
+          { purpose: 'write', alg: 'EdDSA' },
           { purpose: 'kem', alg: 'X-Wing' },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
         ],
         didMethod: 'key',
       }),
@@ -38,8 +48,9 @@ describe('createIdentity', () => {
   it('signs and verifies a token using a peer:4 multi-key identity', async () => {
     const identity = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+        { purpose: 'authority', alg: 'ML-DSA-65-Ed25519' },
       ],
     })
     const cache = createInMemoryDIDCache()
@@ -48,27 +59,30 @@ describe('createIdentity', () => {
     expect(signed.header.kid).toBeDefined()
     expect(signed.payload.iss).toBe(identity.longForm)
     const verified = await verifyToken({
+      payloadType: 'mutation',
       token: signed,
       resolver: (did) => cache.get(did),
     })
     expect((verified as { verifiedPublicKey: Uint8Array }).verifiedPublicKey.length).toBe(32)
   })
 
-  it('allows explicit kid selection', async () => {
+  it('refuses an authority fragment at the write entry point', async () => {
     const identity = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing' },
+        { purpose: 'authority', alg: 'ML-DSA-65-Ed25519' },
       ],
     })
-    const signed = await identity.signToken({ payload: { aud: 'a' }, kid: '#key-1' })
-    expect(signed.header.kid).toBe('#key-1')
+    await expect(identity.signToken({ payload: { aud: 'a' }, kid: '#key-2' })).rejects.toThrow(
+      'Signing key does not match entry point',
+    )
   })
 
   it('accepts caller-provided private keys', async () => {
     const priv = ed25519.utils.randomSecretKey()
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey: priv }],
+      keys: [{ purpose: 'write', alg: 'EdDSA', privateKey: priv }],
     })
     expect(identity.id.startsWith('did:key:')).toBe(true)
     const signed = await identity.signToken({ payload: {} })
@@ -78,8 +92,13 @@ describe('createIdentity', () => {
   it('decrypts a token directly with a multi-key identity', async () => {
     const identity = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     const kemKey = identity.keys.find((k) => k.purpose === 'kem')
@@ -96,14 +115,8 @@ describe('createIdentity', () => {
     expect(new TextDecoder().decode(decrypted)).toBe('hello world')
   })
 
-  it('throws when decapsulating without any agreement key (did:peer:4, no kem key)', async () => {
-    const identity = await createIdentity({
-      keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'sig', alg: 'EdDSA' },
-      ],
-    })
-    expect(isPeer4(identity.id)).toBe(true)
+  it('did:key identities refuse decapsulation', async () => {
+    const identity = await createIdentity({ keys: [{ purpose: 'write', alg: 'EdDSA' }] })
     await expect(
       identity.decapsulate({ enc: new Uint8Array(1120), key: 'unknown' }),
     ).rejects.toThrow(/Unknown KEM key/)

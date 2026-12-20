@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
+use kokuin_token::document::{Relationship, signing_keys_of};
 use kokuin_token::{
     MemberQuery, ResolveIssuerHeader, ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember,
-    ResolvedSigningKey, normalize_did,
+    ResolvedSigningKey, document_denied, normalize_did,
 };
 use serde_json::Value;
 
@@ -11,7 +12,6 @@ use crate::events::key_target;
 use crate::fold::{KeyState, MemberState};
 use crate::js::number_string;
 use crate::keys::{KeyAlgorithm, decode_key, try_decode_key_in};
-use crate::members::denial_targets_member;
 use crate::policy::{
     CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS,
 };
@@ -173,7 +173,7 @@ fn lease_seconds(lease: f64) -> u64 {
     lease.max(0.0) as u64
 }
 
-fn ed25519_member(
+fn device_member(
     member: &MemberState,
     refuse: impl Fn(String) -> ControllerError,
 ) -> Result<ResolvedMember, ControllerError> {
@@ -187,8 +187,12 @@ fn ed25519_member(
     })?;
     match decoded {
         (KeyAlgorithm::Signature(alg), public_key) if MEMBER_PIN_ALGORITHMS.contains(&alg) => {
+            let authority_key = signing_keys_of(&member.entry.did, Relationship::AssertionMethod)
+                .and_then(|keys| keys.into_iter().next())
+                .ok_or_else(|| refuse("missing authority key".into()))?;
             Ok(ResolvedMember {
-                key: ResolvedSigningKey { alg, public_key },
+                leaf_key: ResolvedSigningKey { alg, public_key },
+                authority_key,
                 lease: lease_seconds(member.entry.lease),
             })
         }
@@ -229,7 +233,7 @@ pub fn member_from(
     if normalize_did(&member.entry.did) != normalize_did(&query.did) {
         return Err(refuse(format!("incarnation {} is another DID", query.add)));
     }
-    ed25519_member(member, refuse)
+    device_member(member, refuse)
 }
 
 pub fn historic_member_from(
@@ -272,13 +276,7 @@ pub fn historic_member_from(
             None => return Err(refuse()),
         },
     };
-    if !member.removed
-        && view
-            .head
-            .deny
-            .iter()
-            .any(|entry| denial_targets_member(entry, &member.entry))
-    {
+    if document_denied(&view.head.deny, &member.entry.did) {
         return Err(refuse());
     }
     if !member.removed && !member.effective {
@@ -287,7 +285,7 @@ pub fn historic_member_from(
     if normalize_did(&member.entry.did) != normalize_did(&query.did) {
         return Err(refuse());
     }
-    let resolved = ed25519_member(&member, |_| refuse()).map_err(|_| refuse())?;
+    let resolved = device_member(&member, |_| refuse()).map_err(|_| refuse())?;
     Ok(ResolvedHistoricMember {
         member: resolved,
         removed: !current.is_some_and(|member| member.effective),

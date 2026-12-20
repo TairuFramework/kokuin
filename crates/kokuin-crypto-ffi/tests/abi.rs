@@ -129,3 +129,45 @@ fn composite_round_trips_through_abi_two() {
         0
     );
 }
+
+#[test]
+fn composite_derive_shared_vectors() {
+    let corpus: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../packages/crypto/test/fixtures/composite-derive.json"
+    ))
+    .unwrap();
+    for vector in corpus["vectors"].as_array().unwrap() {
+        let bytes = |field: &str| hex::decode(vector[field].as_str().unwrap()).unwrap();
+        let seed = bytes("seed");
+        let mut output = CryptoBuffer {
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
+        assert_eq!(
+            unsafe { kokuin_crypto_execute(7, 3, slice(&seed), empty(), empty(), 0, &mut output) },
+            0
+        );
+        assert_eq!(
+            unsafe { std::slice::from_raw_parts(output.data, output.len) },
+            [bytes("privateKey"), bytes("publicKey")].concat()
+        );
+        unsafe { kokuin_crypto_free(output) };
+    }
+    for (algorithm, length, expected) in
+        [(3, 31, 2), (3, 33, 2), (0, 32, 1), (1, 32, 1), (2, 32, 1)]
+    {
+        let seed = vec![0; length];
+        let mut output = CryptoBuffer {
+            data: std::ptr::dangling_mut(),
+            len: 99,
+        };
+        assert_eq!(
+            unsafe {
+                kokuin_crypto_execute(7, algorithm, slice(&seed), empty(), empty(), 0, &mut output)
+            },
+            expected
+        );
+        assert!(output.data.is_null());
+        assert_eq!(output.len, 0);
+    }
+}

@@ -14,7 +14,11 @@ export type ResolvedSigningKey = {
 
 export type MemberQuery = { did: string; add: string; gen: number }
 
-export type ResolvedMember = { key: ResolvedSigningKey; lease: number }
+export type ResolvedMember = {
+  leafKey: ResolvedSigningKey
+  authorityKey: ResolvedSigningKey
+  lease: number
+}
 
 export type ResolvedHistoricMember = ResolvedMember & { removed: boolean }
 

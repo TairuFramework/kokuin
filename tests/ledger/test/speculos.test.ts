@@ -558,7 +558,10 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app + ledger-identity integration',
     const identity = await provider.provideIdentity('2')
     const token = await identity.signToken({ payload: { data: 'speculos-test' } })
     expect(token.payload.iss).toBe(identity.id)
-    const verified = await verifyToken({ token: `${token.data}.${token.signature}` })
+    const verified = await verifyToken({
+      payloadType: 'mutation',
+      token: `${token.data}.${token.signature}`,
+    })
     expect(verified.payload.data).toBe('speculos-test')
   })
 })
@@ -585,9 +588,13 @@ describe.skipIf(!SPECULOS_AVAILABLE)('Ledger app + hd-keystore cross-compatibili
     const hdToken = await hdIdentity.signToken({ payload: { source: 'hd' } })
 
     const ledgerVerified = await verifyToken({
+      payloadType: 'mutation',
       token: `${ledgerToken.data}.${ledgerToken.signature}`,
     })
-    const hdVerified = await verifyToken({ token: `${hdToken.data}.${hdToken.signature}` })
+    const hdVerified = await verifyToken({
+      payloadType: 'mutation',
+      token: `${hdToken.data}.${hdToken.signature}`,
+    })
 
     expect(ledgerVerified.payload.iss).toBe(hdVerified.payload.iss)
   })

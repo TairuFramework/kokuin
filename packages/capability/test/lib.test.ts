@@ -12,7 +12,6 @@ import {
   type DIDResolver,
   type DIDString,
   decodePeer4,
-  randomIdentity,
   randomPrivateKey,
   stringifyToken,
   verifyToken,
@@ -35,6 +34,7 @@ import {
   isCapabilityToken,
   now,
 } from '../src/index.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
@@ -756,7 +756,7 @@ describe('checkCapability()', () => {
       checkCapability({
         permission,
         payload: bobToken.payload,
-        verifiers: { EdDSA },
+        verifiers: { 'ML-DSA-65-Ed25519': EdDSA },
       }),
     ).rejects.toThrow()
     expect(EdDSA).toHaveBeenCalled()
@@ -860,7 +860,7 @@ describe('checkDelegationChain() - depth limits (H-04)', () => {
   }
 
   test('rejects delegation chains exceeding max depth', async () => {
-    const signers = Array.from({ length: 25 }, () => randomIdentity())
+    const signers = Array.from({ length: 6 }, () => randomIdentity())
 
     const capabilities = await buildDelegationChain(signers)
 
@@ -873,7 +873,7 @@ describe('checkDelegationChain() - depth limits (H-04)', () => {
 
     await expect(
       checkDelegationChain({ payload: finalPayload, capabilities: [...capabilities].reverse() }),
-    ).rejects.toThrow('delegation chain exceeds maximum depth')
+    ).rejects.toThrow('delegation chain exceeds maximum depth of 4')
   })
 
   test('accepts delegation chains within max depth', async () => {
@@ -959,7 +959,7 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
         res: 'foo',
       } as Record<string, unknown>,
     })
-    const branded = await verifyToken({ token: signed })
+    const branded = await verifyToken({ payloadType: 'leaf-cap', token: signed })
     Object.assign(branded.payload, payload)
     return branded
   }
@@ -1372,16 +1372,32 @@ describe('createCapability() - delegation validation (C-03)', () => {
 
   test('delegates from a did:peer:4 short-form root when cache is provided, and fails without it', async () => {
     const alice = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const bob = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const carol = randomIdentity()
 
-    const rootCap = await alice.signToken({
+    const rootCap = await alice.signAuthorityToken({
       payload: { sub: alice.id, aud: bob.id, act: '*', res: 'foo/*' },
       embedLongForm: false,
     })
@@ -1410,13 +1426,21 @@ describe('createCapability() - delegation validation (C-03)', () => {
 
   test('delegates from a did:peer:4 short-form root when resolver is provided, and fails without it', async () => {
     const alice = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const bob = randomIdentity()
     const carol = randomIdentity()
 
-    const rootCap = await alice.signToken({
+    const rootCap = await alice.signAuthorityToken({
       payload: { sub: alice.id, aud: bob.id, act: '*', res: 'foo/*' },
       embedLongForm: false,
     })

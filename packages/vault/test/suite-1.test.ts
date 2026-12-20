@@ -154,8 +154,13 @@ describe('suite 1 wrapping', () => {
   test('a peer:4 recipient wraps and unwraps, addressed by long form', async () => {
     const identity = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     const contentKey = suite.generateContentKey(runtime)
@@ -177,8 +182,13 @@ describe('suite 1 wrapping', () => {
   test('a peer:4 SHORT form is refused at wrap time, not silently mis-wrapped', async () => {
     const identity = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
 
@@ -187,14 +197,14 @@ describe('suite 1 wrapping', () => {
     )
   })
 
-  test('a peer:4 identity with no KEM key cannot hold a vault', async () => {
+  test('a did:key identity with no KEM key cannot hold a vault', async () => {
     const sigOnly = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
-      didMethod: 'peer:4',
+      keys: [{ purpose: 'write', alg: 'EdDSA' }],
+      didMethod: 'key',
     })
 
     await expect(wrapFor(sigOnly.longForm, suite.generateContentKey(runtime))).rejects.toThrow(
-      /keyAgreement|KEM/i,
+      /X-Wing/i,
     )
   })
 

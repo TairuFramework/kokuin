@@ -106,7 +106,11 @@ fn verify(input: &Value, with_header: bool) -> Value {
             .map(|resolver| resolver as &dyn DIDResolver),
         ..VerifyOptions::default()
     };
-    match verify_token(input["token"].as_str().expect("token"), &options) {
+    match verify_token(
+        input["token"].as_str().expect("token"),
+        kokuin_token::PayloadType::Mutation,
+        &options,
+    ) {
         Ok(verified) => {
             let mut out = json!({
                 "verified": true,
@@ -236,7 +240,7 @@ fn golden_maximum_size_encodings() {
     ))
     .unwrap();
     let cases = file["cases"].as_array().unwrap();
-    let bytes = vec![255; 4098];
+    let bytes = vec![255; peer4::DEFAULT_MAX_DOC_SIZE + 2];
     let encoded = kokuin_token::multibase::encode(&bytes).unwrap();
     assert_eq!(encoded, cases[0]["expected"].as_str().unwrap());
     assert_eq!(kokuin_token::multibase::decode(&encoded).unwrap(), bytes);

@@ -11,19 +11,20 @@ import {
 } from '@kokuin/controller'
 import {
   createIdentity,
-  createSigningIdentity,
   createUnsignedToken,
   type DIDMethodResolver,
   encodePeer4,
   type MethodRegistry,
-  randomIdentity,
+  normalizeDID,
   type SigningIdentity,
   signToken,
   stringifyToken,
   verifyToken,
+  createSigningIdentity as writeIdentity,
 } from '@kokuin/token'
 import { beforeEach, describe, expect, test } from 'vitest'
 
+import documentCases from '../../token/test/fixtures/document-denials.json' with { type: 'json' }
 import {
   AUDIENCE_REVOKED,
   checkCapability,
@@ -32,6 +33,10 @@ import {
   DENY_SET_UNAVAILABLE,
   now,
 } from '../src/index.js'
+import {
+  authorityIdentity as createSigningIdentity,
+  authorityIdentity as randomIdentity,
+} from './authority-fixture.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
@@ -181,7 +186,15 @@ describe('a capability whose audience the profile has revoked', () => {
 
   test('a did:peer:4 audience is denied under either spelling of its DID', async () => {
     const peer = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     expect(peer.longForm).not.toBe(peer.id)
@@ -461,7 +474,7 @@ describe('accepted limits, pinned so that changing them has to be deliberate', (
   })
 
   test('a revoked device`s own plain token still verifies', async () => {
-    const device = randomIdentity()
+    const device = writeIdentity({ privateKey: new Uint8Array(32).fill(98) })
     log = [inception, await revokeOf(device.id)]
     expect((await at(methods, 0).resolveDenySet?.(did))?.has(device.id)).toBe(true)
 
@@ -469,7 +482,9 @@ describe('accepted limits, pinned so that changing them has to be deliberate', (
       signer: device,
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
-    await expect(verifyToken({ token: stringifyToken(token), methods })).resolves.toMatchObject({
+    await expect(
+      verifyToken({ payloadType: 'mutation', token: stringifyToken(token), methods }),
+    ).resolves.toMatchObject({
       payload: { iss: device.id },
     })
   })
@@ -483,7 +498,7 @@ describe('the deny set the resolver exposes', () => {
 
     const denied = await at(methods, 0).resolveDenySet?.(did)
     expect(denied).toBeDefined()
-    expect([...(denied ?? [])]).toEqual([bystander.id])
+    expect([...(denied ?? [])]).toEqual([bystander.id, normalizeDID(bystander.id)])
   })
 
   test('is empty for a log that revokes nothing', async () => {
@@ -539,13 +554,7 @@ describe('a deny set nothing could answer for', () => {
 })
 
 describe('canonical peer:4 audience revocation', () => {
-  const { longForm, shortForm } = encodePeer4({
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [
-      { id: '#key-0', type: 'Multikey', publicKeyMultibase: at(inception.event.k, 0) },
-    ],
-    authentication: ['#key-0'],
-  })
+  const { longForm, shortForm } = encodePeer4(documentCases.doc)
 
   test.each([
     { spelling: 'long', denied: longForm, aud: shortForm },

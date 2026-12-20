@@ -26,7 +26,7 @@ import { authoritativeLogWithin, createMemoryLogStore } from '../src/history.js'
 import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolverWithin } from '../src/resolver.js'
-import { memberDID } from './member-fixture.js'
+import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 const file = fileURLToPath(new URL('./golden/controller.json', import.meta.url))
 const CONTEXT = 'Controller resolver'
@@ -266,7 +266,11 @@ async function resolveCase(name: string, params: ResolveInput): Promise<GoldenCa
         const member = await resolver.resolveMember?.({ subject: did, member: call.member })
         if (member === undefined) throw new Error('resolveMember missing')
         expected = {
-          key: { alg: member.key.alg, publicKey: hex(member.key.publicKey) },
+          leafKey: { alg: member.leafKey.alg, publicKey: hex(member.leafKey.publicKey) },
+          authorityKey: {
+            alg: member.authorityKey.alg,
+            publicKey: hex(member.authorityKey.publicKey),
+          },
           lease: member.lease,
         }
         break
@@ -278,7 +282,11 @@ async function resolveCase(name: string, params: ResolveInput): Promise<GoldenCa
         })
         if (member === undefined) throw new Error('resolveMemberHistoric missing')
         expected = {
-          key: { alg: member.key.alg, publicKey: hex(member.key.publicKey) },
+          leafKey: { alg: member.leafKey.alg, publicKey: hex(member.leafKey.publicKey) },
+          authorityKey: {
+            alg: member.authorityKey.alg,
+            publicKey: hex(member.authorityKey.publicKey),
+          },
           lease: member.lease,
           removed: member.removed,
         }
@@ -314,6 +322,7 @@ async function tokenCase(name: string, params: TokenInput): Promise<GoldenCase> 
   let expected: Json
   try {
     const verified = await verifyToken({
+      payloadType: 'controller',
       token: input.token,
       methods: [resolver],
       historic: input.historic,
@@ -514,7 +523,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     string,
   ]
   const root = { root: { seed, profile } }
-  const asD1 = { member: { privateKey: d1.privateKey, add: a1 } }
+  const asD1 = { member: { authorityPrivateKey: memberAuthorityPrivateKey(d1.key), add: a1 } }
   const rev2 = await createRevoke({ ...base, parents: [a1, a2], signer: root, target: d2.did })
   const renew2 = await createRenew({
     ...base,
@@ -587,7 +596,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
       key: d3.key,
       lease: LEASE,
     }),
-    [d1.privateKey],
+    [memberAuthorityPrivateKey(d1.key)],
   )
   const rootKeyAdd = await add(
     {
@@ -630,14 +639,16 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   const strangerSigned = await createRenew({
     ...base,
     parents: [a1],
-    signer: { member: { privateKey: d3.privateKey, add: a1 } },
+    signer: { member: { authorityPrivateKey: memberAuthorityPrivateKey(d3.key), add: a1 } },
     add: a2,
     lease: LEASE,
   })
   const notMember = await createRenew({
     ...base,
     parents: [epoch0],
-    signer: { member: { privateKey: d1.privateKey, add: 'zNotAnAdd' } },
+    signer: {
+      member: { authorityPrivateKey: memberAuthorityPrivateKey(d1.key), add: 'zNotAnAdd' },
+    },
     add: a1,
     lease: LEASE,
   })
@@ -708,7 +719,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     did,
     head: head1.head,
     parents: [head1.head.epoch],
-    signer: { member: { privateKey: d1.privateKey, add: a1 } },
+    signer: { member: { authorityPrivateKey: memberAuthorityPrivateKey(d1.key), add: a1 } },
     target: 'did:key:zEdgeHolder',
   })
   const crossParent = await createRevoke({
@@ -1161,7 +1172,10 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
       authentication: keys.map((_, index) => `#key-${index}`),
     } as DIDDoc
   }
-  const peerOf = (keys: Array<string>) => encodePeer4(peerDoc(keys)).longForm
+  const peerOf = (keys: Array<string>) => {
+    const [key] = keys
+    return keys.length === 1 && key != null ? memberDID(key) : encodePeer4(peerDoc(keys)).longForm
+  }
   const d4 = await device('4')
   const peer4 = peerOf([d4.key])
   const peer4Short = peer4.slice(0, peer4.indexOf(':', 'did:peer:4'.length))

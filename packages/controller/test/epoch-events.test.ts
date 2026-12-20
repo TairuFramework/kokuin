@@ -14,14 +14,14 @@ import {
 } from '../src/epoch-events.js'
 import { createInception, createRotate, didFromInception, type SignedEvent } from '../src/events.js'
 import { foldLog, type KeyState, snapshotOf } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
+import { decodeKey, encodeKey } from '../src/keys.js'
 import {
   DEFAULT_LEASE_SECONDS,
   MAX_EVENT_BYTES,
   MAX_EVENT_PARENTS,
   MAX_EVENT_SIGNATURES,
 } from '../src/limits.js'
-import { memberDID } from './member-fixture.js'
+import { memberAuthorityKey, memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(1)
 const profile = 0
@@ -50,7 +50,7 @@ const head = await headOf([inception])
 const m = memberKeyPair()
 const other = memberKeyPair()
 const member = { did: m.did, key: m.key, lease: 1_800_000_000 }
-const memberSigner = { member: { privateKey: m.privateKey, add: 'A' } }
+const memberSigner = { member: { authorityPrivateKey: memberAuthorityPrivateKey(m.key), add: 'A' } }
 
 function withEvent(
   signed: SignedEvent<AddEvent>,
@@ -138,10 +138,22 @@ describe('builders', () => {
     expect(rev.event).toMatchObject({ t: 'rev', x: 'did:key:zX', e: head.epoch, crit: true })
     expect(rev.event.by).toBe('A')
     expect(isEpochEventShape(rev)).toBe(true)
-    expect(await verifyEpochSignature({ signed: rev, signer: { memberKey: m.key } })).toBe(true)
-    expect(await verifyEpochSignature({ signed: rev, signer: { memberKey: other.key } })).toBe(
-      false,
-    )
+    expect(
+      await verifyEpochSignature({
+        signed: rev,
+        signer: {
+          memberAuthorityKey: memberAuthorityKey(m.did),
+        },
+      }),
+    ).toBe(true)
+    expect(
+      await verifyEpochSignature({
+        signed: rev,
+        signer: {
+          memberAuthorityKey: memberAuthorityKey(other.did),
+        },
+      }),
+    ).toBe(false)
   })
 
   test('a root renew, remove and revoke carry no signer reference', async () => {
@@ -173,8 +185,22 @@ describe('builders', () => {
     const rmv = await createRemove({ signer: memberSigner, did, head, parents, add: 'B' })
     expect(ren.event).toMatchObject({ t: 'ren', add: 'B', lease: 5, by: 'A' })
     expect(rmv.event).toMatchObject({ t: 'rmv', add: 'B', by: 'A' })
-    expect(await verifyEpochSignature({ signed: ren, signer: { memberKey: m.key } })).toBe(true)
-    expect(await verifyEpochSignature({ signed: rmv, signer: { memberKey: m.key } })).toBe(true)
+    expect(
+      await verifyEpochSignature({
+        signed: ren,
+        signer: {
+          memberAuthorityKey: memberAuthorityKey(m.did),
+        },
+      }),
+    ).toBe(true)
+    expect(
+      await verifyEpochSignature({
+        signed: rmv,
+        signer: {
+          memberAuthorityKey: memberAuthorityKey(m.did),
+        },
+      }),
+    ).toBe(true)
   })
 
   test('parents are written sorted and deduplicated', async () => {
@@ -337,7 +363,12 @@ describe('verifyEpochSignature()', async () => {
 
   test('a root event does not verify under a member key, nor a member event under the root', async () => {
     expect(
-      await verifyEpochSignature({ signed: add, signer: { memberKey: head.keys[0] ?? '' } }),
+      await verifyEpochSignature({
+        signed: add,
+        signer: {
+          memberAuthorityKey: { ...decodeKey(head.keys[0] ?? ''), alg: 'ML-DSA-65-Ed25519' },
+        },
+      }),
     ).toBe(false)
     expect(await verifyEpochSignature({ signed: rev, signer: { rootKeys: [m.key] } })).toBe(false)
   })
@@ -346,12 +377,19 @@ describe('verifyEpochSignature()', async () => {
     const [sig] = rev.sigs
     expect(sig).toBeDefined()
     expect(
-      await verifyEpochSignature({ signed: { ...rev, sigs: [] }, signer: { memberKey: m.key } }),
+      await verifyEpochSignature({
+        signed: { ...rev, sigs: [] },
+        signer: {
+          memberAuthorityKey: memberAuthorityKey(m.did),
+        },
+      }),
     ).toBe(false)
     expect(
       await verifyEpochSignature({
         signed: { ...rev, sigs: [sig ?? '', sig ?? ''] },
-        signer: { memberKey: m.key },
+        signer: {
+          memberAuthorityKey: memberAuthorityKey(m.did),
+        },
       }),
     ).toBe(false)
   })
@@ -366,7 +404,12 @@ describe('verifyEpochSignature()', async () => {
       }),
     ).toBe(false)
     expect(
-      await verifyEpochSignature({ signed: { ...rev, sigs: many }, signer: { memberKey: m.key } }),
+      await verifyEpochSignature({
+        signed: { ...rev, sigs: many },
+        signer: {
+          memberAuthorityKey: memberAuthorityKey(m.did),
+        },
+      }),
     ).toBe(false)
   })
 
@@ -383,9 +426,14 @@ describe('verifyEpochSignature()', async () => {
       false,
     )
     const reparented = { ...rev, event: { ...rev.event, p: [digestOf('elsewhere')] } }
-    expect(await verifyEpochSignature({ signed: reparented, signer: { memberKey: m.key } })).toBe(
-      false,
-    )
+    expect(
+      await verifyEpochSignature({
+        signed: reparented,
+        signer: {
+          memberAuthorityKey: memberAuthorityKey(m.did),
+        },
+      }),
+    ).toBe(false)
   })
 
   test('is total on a body the canonicalizer cannot encode', async () => {
@@ -393,6 +441,13 @@ describe('verifyEpochSignature()', async () => {
     expect(await verifyEpochSignature({ signed: broken, signer: { rootKeys: head.keys } })).toBe(
       false,
     )
-    expect(await verifyEpochSignature({ signed: broken, signer: { memberKey: m.key } })).toBe(false)
+    expect(
+      await verifyEpochSignature({
+        signed: broken,
+        signer: {
+          memberAuthorityKey: memberAuthorityKey(m.did),
+        },
+      }),
+    ).toBe(false)
   })
 })

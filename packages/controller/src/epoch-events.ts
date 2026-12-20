@@ -1,4 +1,4 @@
-import type { CryptoOptions } from '@kokuin/token'
+import type { CryptoOptions, ResolvedSigningKey } from '@kokuin/token'
 
 import { canonicalBytes, isCanonicalizable } from './canonical.js'
 import { authorityPath, deriveKeyPair } from './derivation.js'
@@ -6,9 +6,11 @@ import { isKeyTarget, type SignedEvent, signEvent, verifySignatures } from './ev
 import type { KeyState } from './fold.js'
 import { encodeKey } from './keys.js'
 import { MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES } from './limits.js'
-import { MEMBER_PIN_ALGORITHMS } from './policy.js'
+import { CONTROLLER_SIGNING_ALGORITHMS } from './policy.js'
 
-export type EpochSignatureSigner = { rootKeys: Array<string> } | { memberKey: string }
+export type EpochSignatureSigner =
+  | { rootKeys: Array<string> }
+  | { memberAuthorityKey: ResolvedSigningKey }
 type BuildEventParams<TEvent extends EpochEvent> = Pick<TEvent, 't'> & {
   signer: EpochSigner
   options2: BuildBase
@@ -62,7 +64,7 @@ export type EpochEvent = AddEvent | RenewEvent | RemoveEvent | RevokeEvent
 
 export type EpochSigner =
   | { root: { seed: Uint8Array; profile: number } }
-  | { member: { privateKey: Uint8Array; add: string } }
+  | { member: { authorityPrivateKey: Uint8Array; add: string } }
 
 type BuildBase = CryptoOptions & { did: string; head: KeyState; parents: Array<string> }
 
@@ -108,7 +110,7 @@ async function buildEvent<TEvent extends EpochEvent>({
     }
     privateKey = pair.privateKey
   } else {
-    privateKey = signer.member.privateKey
+    privateKey = signer.member.authorityPrivateKey
   }
 
   const common: EpochEventCommon = {
@@ -127,11 +129,7 @@ async function buildEvent<TEvent extends EpochEvent>({
   } as TEvent
   const signed: SignedEvent<TEvent> = {
     event,
-    sigs: await signEvent(
-      event,
-      [{ alg: 'root' in signer ? 'ML-DSA-65-Ed25519' : 'EdDSA', privateKey }],
-      { crypto },
-    ),
+    sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey }], { crypto }),
   }
   if (!isEpochEventShape(signed)) {
     throw new Error(
@@ -291,14 +289,15 @@ export async function verifyEpochSignature({
     )
   }
   return (
+    signer.memberAuthorityKey.alg === 'ML-DSA-65-Ed25519' &&
     sigs.length === 1 &&
     typeof event.by === 'string' &&
     (await verifySignatures({
       ...options,
       event,
       sigs,
-      keys: [signer.memberKey],
-      signing: MEMBER_PIN_ALGORITHMS,
+      keys: [encodeKey(signer.memberAuthorityKey)],
+      signing: CONTROLLER_SIGNING_ALGORITHMS,
     }))
   )
 }

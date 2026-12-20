@@ -1,11 +1,13 @@
 import type * as Token from '@kokuin/token'
 import {
+  createSigningIdentityForDID,
+  type DIDMethodResolverResolveParams,
   type MethodRegistry,
   normalizeDID,
   randomIdentity,
-  resolveIssuerWithDoc,
   type SigningIdentity,
 } from '@kokuin/token'
+import { ed25519 } from '@noble/curves/ed25519.js'
 import { HLC } from '@sozai/hlc'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
@@ -42,12 +44,24 @@ const TEST_OP_KIND = 'test/record-op'
 
 const NOW = Date.now()
 
-const registry: MethodRegistry = [
-  {
-    method: 'key',
-    resolve: async ({ did, header }) => await resolveIssuerWithDoc({ iss: did, header }),
-  },
-]
+function resolvedIdentity() {
+  const privateKey = ed25519.utils.randomSecretKey()
+  const publicKey = ed25519.getPublicKey(privateKey)
+  const identity = createSigningIdentityForDID({
+    id: 'did:recordtest:writer',
+    alg: 'EdDSA',
+    privateKey,
+    publicKey,
+  })
+  const removed = new Set<string>()
+  const resolve = vi.fn(async ({ did }: DIDMethodResolverResolveParams) => {
+    if (removed.has(did)) throw new Error(`Key removed: ${did}`)
+    if (did !== identity.id) throw new Error(`Unknown DID: ${did}`)
+    return { alg: 'EdDSA' as const, publicKey }
+  })
+  const registry: MethodRegistry = [{ method: 'recordtest', resolve }]
+  return { identity, registry, resolve, removed }
+}
 
 async function makeRecord(
   identity: SigningIdentity,
@@ -113,11 +127,18 @@ describe('record op verification memo', () => {
   })
 
   test('another op kind, a refusal and a registry-resolved issuer are never answered from memory', async () => {
-    const record = await makeRecord(randomIdentity(), 'a')
+    const { identity, registry, resolve } = resolvedIdentity()
+    const record = await makeRecord(identity, 'a')
 
-    expect(await verifyRecordOp({ opJWT: record.opJWT, opKind: TEST_OP_KIND })).not.toBeNull()
-    expect(await verifyRecordOp({ opJWT: record.opJWT, opKind: 'test/other-kind' })).toBeNull()
-    expect(await verifyRecordOp({ opJWT: record.opJWT, opKind: 'test/other-kind' })).toBeNull()
+    expect(
+      await verifyRecordOp({ opJWT: record.opJWT, opKind: TEST_OP_KIND, methods: registry }),
+    ).not.toBeNull()
+    expect(
+      await verifyRecordOp({ opJWT: record.opJWT, opKind: 'test/other-kind', methods: registry }),
+    ).toBeNull()
+    expect(
+      await verifyRecordOp({ opJWT: record.opJWT, opKind: 'test/other-kind', methods: registry }),
+    ).toBeNull()
     expect(
       await verifyRecordOp({ opJWT: record.opJWT, opKind: TEST_OP_KIND, methods: registry }),
     ).not.toBeNull()
@@ -125,20 +146,23 @@ describe('record op verification memo', () => {
       await verifyRecordOp({ opJWT: record.opJWT, opKind: TEST_OP_KIND, methods: registry }),
     ).not.toBeNull()
     expect(verifications.count).toBe(5)
+    expect(resolve).toHaveBeenCalledTimes(5)
   })
 
   test('a scoped verifier checks each token once, whatever the issuer, and binds the record', async () => {
-    const record = await makeRecord(randomIdentity(), 'a')
+    const { identity, registry, resolve } = resolvedIdentity()
+    const record = await makeRecord(identity, 'a')
     const verify = createRecordVerifier({ opKind: TEST_OP_KIND, methods: registry })
 
     expect(await verify(record)).not.toBeNull()
     expect(await verify(record)).not.toBeNull()
     expect(await verify({ ...record, id: 'b' })).toBeNull()
     expect(verifications.count).toBe(1)
+    expect(resolve).toHaveBeenCalledTimes(1)
   })
 
   test('apply verifies a registry-resolved token once before the locks and once under them', async () => {
-    const identity = randomIdentity()
+    const { identity, registry, resolve } = resolvedIdentity()
     const records = await Promise.all(['a', 'b', 'c'].map(async (id) => makeRecord(identity, id)))
     const apply = async () => {
       return await applyRecordChunk({
@@ -168,27 +192,24 @@ describe('record op verification memo', () => {
 
     expect(await apply()).toEqual({ applied: 0, parked: [], rejected: [], conflicts: [] })
     expect(verifications.count).toBe(6)
+    expect(resolve).toHaveBeenCalledTimes(6)
     await apply()
     expect(verifications.count).toBe(12)
+    expect(resolve).toHaveBeenCalledTimes(12)
   })
 
   test('a resolved key removed between the pre-lock read and the lock is not honoured', async () => {
-    const removed = new Set<string>()
-    const rotating: MethodRegistry = [
-      {
-        method: 'key',
-        resolve: async ({ did, header }) => {
-          if (removed.has(did)) throw new Error(`Key removed: ${did}`)
-          return await resolveIssuerWithDoc({ iss: did, header })
-        },
-      },
-    ]
+    const { identity: writer, registry, resolve, removed } = resolvedIdentity()
     const owner = randomIdentity()
-    const writer = randomIdentity()
     const stored = await makeRecord(writer, 'a', { owner: normalizeDID(owner.id) })
     const incoming = await makeRecord(owner, 'a', { wallTime: NOW - 1000 })
     const store = storeOf([stored])
     store.lock = async () => {
+      expect(resolve).toHaveBeenCalledTimes(1)
+      await expect(resolve.mock.results[0]?.value).resolves.toEqual({
+        alg: 'EdDSA',
+        publicKey: writer.publicKey,
+      })
       removed.add(writer.id)
     }
     const result = await applyRecordChunk({
@@ -211,11 +232,14 @@ describe('record op verification memo', () => {
       nowMS: NOW,
       maxDriftMS: 60_000,
       receiveClock: () => {},
-      methods: rotating,
+      methods: registry,
       resolveController: async () => null,
       verifyCapability: async () => false,
     })
 
     expect(result).toEqual({ applied: 1, parked: [], rejected: [], conflicts: [] })
+    expect(resolve).toHaveBeenCalledTimes(2)
+    expect(resolve.mock.calls.map(([{ did }]) => did)).toEqual([writer.id, writer.id])
+    await expect(resolve.mock.results[1]?.value).rejects.toThrow(`Key removed: ${writer.id}`)
   })
 })

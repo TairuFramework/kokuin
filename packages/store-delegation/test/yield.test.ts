@@ -1,6 +1,6 @@
 import { HozonDB } from '@hozon/db'
 import { checkCapability, createCapability, createRevocationRecord } from '@kokuin/capability'
-import { randomIdentity, stringifyToken } from '@kokuin/token'
+import { stringifyToken } from '@kokuin/token'
 import type * as SozaiAsync from '@sozai/async'
 import { describe, expect, test, vi } from 'vitest'
 
@@ -11,6 +11,7 @@ import {
   VerifiedRevocationError,
 } from '../src/index.js'
 import type { StoreHarness } from './cases.js'
+import { deviceIdentity } from './device-fixture.js'
 
 const timers = vi.hoisted(() =>
   vi.fn((callback: () => void) => {
@@ -37,8 +38,8 @@ describe.each(backends())('stored revocation yield ($name)', (harness) => {
           try {
             db.register(delegationStoreDefinition)
             const store = await getDelegationStore(db)
-            const issuer = randomIdentity()
-            const holder = randomIdentity()
+            const issuer = await deviceIdentity()
+            const holder = await deviceIdentity()
             const jti = crypto.randomUUID()
             const now = Math.floor(Date.now() / 1000)
             const cap = await createCapability({
@@ -71,7 +72,7 @@ describe.each(backends())('stored revocation yield ($name)', (harness) => {
             )
             for (const revoked of [true, false]) {
               if (!revoked) {
-                const record = await issuer.signToken({
+                const record = await issuer.signAuthorityToken({
                   payload: { jti, rev: false, iat: now },
                   yield: false,
                 })

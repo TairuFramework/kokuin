@@ -1,6 +1,7 @@
+use kokuin_token::document::{Relationship, signing_keys_of};
 use std::collections::{HashMap, HashSet};
 
-use kokuin_token::{SignatureAlgorithm, did_key, multibase, normalize_did, peer4};
+use kokuin_token::{OrderedSet, document_denied, peer4};
 use serde_json::Value;
 
 use crate::canonical::digest_of_str;
@@ -14,57 +15,20 @@ pub const SNAPSHOT_MEMBER_KEY_IS_ROOT: &str = "snapshot member key is a root key
 pub const SNAPSHOT_MEMBER_DID_MISMATCH: &str = "snapshot member DID does not carry its key";
 pub const SNAPSHOT_DROPS_RETIRED_KEY: &str = "snapshot drops a retired key denial";
 
-type CarriedKey = (SignatureAlgorithm, Vec<u8>);
-
-fn signing_keys_of(did: &str) -> Option<Vec<CarriedKey>> {
-    if did.starts_with("did:key:") {
-        return did_key::decode(did).ok().map(|key| vec![key]);
-    }
-    if !peer4::is_peer4(did) || peer4::short_form(did).ok().as_deref() == Some(did) {
-        return None;
-    }
-    let doc = peer4::decode(did, None).ok()?.doc;
-    let mut keys = Vec::new();
-    for id in doc.authentication() {
-        let Some(method) = doc.verification_method(&Value::String(id.to_owned())) else {
-            continue;
-        };
-        if method.encode_utf16().count()
-            > did_key::max_encoded_key(kokuin_token::DID_SIGNING_ALGORITHMS)
-        {
-            continue;
-        }
-        let Ok(bytes) = multibase::decode(method) else {
-            continue;
-        };
-        if let Some(key) = did_key::algorithm_and_public_key(&bytes) {
-            keys.push(key);
-        }
-    }
-    Some(keys)
-}
-
 pub(crate) fn member_carries_key(did: &str, key: &str) -> bool {
     if !peer4::is_peer4(did) {
         return false;
     }
-    match signing_keys_of(did) {
+    match signing_keys_of(did, Relationship::Authentication) {
         Some(keys) => match keys.as_slice() {
-            [(algorithm, public_key)] if MEMBER_PIN_ALGORITHMS.contains(algorithm) => {
+            [carried] if MEMBER_PIN_ALGORITHMS.contains(&carried.alg) => {
                 matches!(try_decode_key_in(key, MEMBER_PIN_ALGORITHMS, &[]),
-                    Some((KeyAlgorithm::Signature(pinned), pin)) if pinned == *algorithm && pin == *public_key)
+                    Some((KeyAlgorithm::Signature(pinned), pin)) if pinned == carried.alg && pin == carried.public_key)
             }
             _ => false,
         },
         _ => false,
     }
-}
-
-pub(crate) fn denial_targets_member(entry: &str, member: &MemberEntry) -> bool {
-    if entry == key_target(&member.key) {
-        return true;
-    }
-    entry.starts_with("did:") && normalize_did(entry) == normalize_did(&member.did)
 }
 
 pub(crate) struct RootKeySet {
@@ -186,8 +150,7 @@ impl KeyTargets {
 
 impl KeyTargets {
     pub(crate) fn denies(&mut self, entry: &str, member: &MemberEntry) -> bool {
-        entry == self.target(&member.key)
-            || (entry.starts_with("did:") && normalize_did(entry) == normalize_did(&member.did))
+        document_denied(&[entry].into_iter().collect::<OrderedSet>(), &member.did)
     }
 
     pub(crate) fn names_root(&mut self, target: &str, state: &crate::fold::KeyState) -> bool {

@@ -205,7 +205,9 @@ test('refuses missing kid in current and historical token verification and Ed255
   const signer = createSigningIdentityForDID({ id: did, alg, ...pair })
   const token = await signer.signToken({ payload: { act: 'write' } })
   for (const historic of [false, true])
-    await expect(verifyToken({ token, methods: [resolver], historic })).rejects.toMatchObject({
+    await expect(
+      verifyToken({ payloadType: 'controller', token, methods: [resolver], historic }),
+    ).rejects.toMatchObject({
       name: 'IssuerKeyNotFoundError',
     })
   const privateKey = new Uint8Array(32).fill(5)
@@ -218,13 +220,13 @@ test('refuses missing kid in current and historical token verification and Ed255
     payload: { act: 'write' },
     header: { kid: keyTarget(inception.event.k[0] as string) },
   })
-  await expect(verifyToken({ token: forged, methods: [resolver] })).rejects.toThrow(
-    /header algorithm does not match/,
-  )
+  await expect(
+    verifyToken({ payloadType: 'controller', token: forged, methods: [resolver] }),
+  ).rejects.toThrow(/header algorithm does not match/)
   expect(encodeKey({ alg, publicKey: pair.publicKey })).toBe(inception.event.k[0])
 })
 
-test('member epoch signatures still require Ed25519 pins', async () => {
+test('member epoch signatures require composite authority keys', async () => {
   const inception = await createInception({ seed, profile })
   const did = didFromInception(inception.event)
   const folded = await foldLog({ did, input: { chain: [inception], events: [] } })
@@ -241,15 +243,14 @@ test('member epoch signatures still require Ed25519 pins', async () => {
   expect(
     await verifyEpochSignature({
       signed: { event, sigs: await signEvent(event, [{ alg, privateKey: pair.privateKey }]) },
-      signer: { memberKey: inception.event.k[0] as string },
+      signer: { memberAuthorityKey: { alg, publicKey: pair.publicKey } },
     }),
-  ).toBe(false)
+  ).toBe(true)
   const privateKey = new Uint8Array(32).fill(77)
-  const key = encodeKey({ alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) })
   expect(
     await verifyEpochSignature({
       signed: { event, sigs: await signEvent(event, [{ alg: 'EdDSA', privateKey }]) },
-      signer: { memberKey: key },
+      signer: { memberAuthorityKey: { alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) } },
     }),
-  ).toBe(true)
+  ).toBe(false)
 })

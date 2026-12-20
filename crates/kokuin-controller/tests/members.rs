@@ -26,10 +26,15 @@ fn member(fill: u8) -> Value {
     let (_, public) = xwing_derive_key_pair(&[fill; 32]).unwrap();
     let kem = encode_key(KeyAlgorithm::Agreement(AgreementAlgorithm::X_WING), &public);
     let signing = encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[fill; 32]);
+    let authority = encode_key(
+        KeyAlgorithm::Signature(Algorithm::Composite),
+        &kokuin_crypto::composite::public_key(&[9; 64]),
+    );
     let peer = peer4::encode(&json!({"@context": ["https://www.w3.org/ns/did/v1"],
         "verificationMethod": [{"id": "#key-0", "type": "Multikey", "publicKeyMultibase": signing},
-            {"id": "#key-1", "type": "Multikey", "publicKeyMultibase": kem}],
-        "authentication": ["#key-0"], "keyAgreement": ["#key-1"]}))
+            {"id": "#key-1", "type": "Multikey", "publicKeyMultibase": kem},
+            {"id": "#key-2", "type": "Multikey", "publicKeyMultibase": authority}],
+        "authentication": ["#key-0"], "keyAgreement": ["#key-1"], "assertionMethod": ["#key-2"]}))
     .unwrap();
     json!({"did": peer.long_form, "key": signing, "add": try_digest_of(&json!(fill)).unwrap(), "lease": 100})
 }

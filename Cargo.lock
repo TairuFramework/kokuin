@@ -802,6 +802,7 @@ dependencies = [
  "curve25519-dalek",
  "ed25519-dalek",
  "hex",
+ "hmac",
  "libcrux-ml-dsa",
  "p256",
  "serde_json",
@@ -815,7 +816,9 @@ name = "kokuin-crypto-ffi"
 version = "0.0.0"
 dependencies = [
  "cbindgen",
+ "hex",
  "kokuin-crypto",
+ "serde_json",
 ]
 
 [[package]]

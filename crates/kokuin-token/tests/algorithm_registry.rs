@@ -8,9 +8,35 @@ use kokuin_token::{
     ResolveIssuerHeader, ResolveIssuerParams, VerifyOptions, did_key, multibase, peer4,
     resolve_issuer, sign_token, stringify_token, verify_token,
 };
-use serde_json::{Map, json};
+use serde_json::{Map, Value, json};
 use sozai_codec::base64url;
 use test_algorithm::{TEST, TestSigner};
+
+fn with_device_keys(mut doc: Value) -> Value {
+    let fixtures: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/fixtures/device-documents.json"
+    ))
+    .unwrap();
+    let methods = doc["verificationMethod"].as_array_mut().unwrap();
+    for (index, method) in fixtures[0]["doc"]["verificationMethod"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .skip(1)
+        .enumerate()
+    {
+        let mut method = method.clone();
+        method["id"] = json!(if index == 0 {
+            "#device-kem"
+        } else {
+            "#device-authority"
+        });
+        methods.push(method);
+    }
+    doc["keyAgreement"] = json!(["#device-kem"]);
+    doc["assertionMethod"] = json!(["#device-authority"]);
+    doc
+}
 
 fn table() -> Vec<Algorithm> {
     SIGNATURE_ALGORITHMS
@@ -30,8 +56,10 @@ fn verifies_a_token_from_an_algorithm_in_the_test_table() {
     let table = table();
     let verified = verify_token(
         &token,
+        kokuin_token::PayloadType::Mutation,
         &VerifyOptions {
             algorithms: Some(&table),
+            methods: &[&signer],
             ..VerifyOptions::default()
         },
     )
@@ -46,9 +74,13 @@ fn refuses_the_test_algorithm_under_the_shipped_table() {
     let signed = sign_token(&signer, Map::new(), Map::new()).unwrap();
     let token = stringify_token(&signed).unwrap();
     assert_eq!(
-        verify_token(&token, &VerifyOptions::default())
-            .unwrap_err()
-            .to_string(),
+        verify_token(
+            &token,
+            kokuin_token::PayloadType::Mutation,
+            &VerifyOptions::default()
+        )
+        .unwrap_err()
+        .to_string(),
         "Unsupported signature algorithm"
     );
 }
@@ -73,55 +105,40 @@ fn caps_encoded_keys_at_the_table_maximum() {
         );
     }
     let signer = TestSigner::new(b"test seed");
-    let did = did_key::encode(TEST, &signer.public_key).unwrap();
-    assert_eq!(did.strip_prefix("did:key:").unwrap().len(), 72);
-    assert_eq!(
-        did_key::decode_in(&table, &did).unwrap(),
-        (TEST, signer.public_key.clone())
-    );
+    assert!(did_key::encode(TEST, &signer.public_key).is_err());
     let bytes = [TEST.descriptor().multicodec, &signer.public_key].concat();
     let encoded = multibase::encode(&bytes).unwrap();
-    let doc = json!({
+    let doc = with_device_keys(json!({
         "verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": encoded}],
         "authentication": ["#key"]
-    });
+    }));
     let forms = peer4::encode(&doc).unwrap();
     let header = ResolveIssuerHeader::default();
     let params = ResolveIssuerParams {
         algorithms: Some(&table),
         ..ResolveIssuerParams::default()
     };
-    let resolved = resolve_issuer(&forms.long_form, &header, &params).unwrap();
-    assert_eq!(resolved.alg, TEST);
-    assert_eq!(resolved.public_key, signer.public_key);
-    assert_eq!(
-        resolve_issuer(&forms.long_form, &header, &ResolveIssuerParams::default())
-            .unwrap_err()
-            .to_string(),
-        "Invalid verification method: key too large"
-    );
-    let short_key = &signer.public_key[..32];
-    let short_bytes = [TEST.descriptor().multicodec, short_key].concat();
-    let short_doc = json!({
-        "verificationMethod": [{
-            "id": "#key", "type": "Multikey",
-            "publicKeyMultibase": multibase::encode(&short_bytes).unwrap()
-        }],
-        "authentication": ["#key"]
-    });
-    let short_forms = peer4::encode(&short_doc).unwrap();
-    let resolved = resolve_issuer(&short_forms.long_form, &header, &params).unwrap();
-    assert_eq!(resolved.alg, TEST);
-    assert_eq!(resolved.public_key, short_key);
     assert_eq!(
         resolve_issuer(
-            &short_forms.long_form,
+            &forms.long_form,
+            kokuin_token::PayloadType::Mutation,
+            &header,
+            &params
+        )
+        .unwrap_err()
+        .to_string(),
+        "unknown-codec"
+    );
+    assert_eq!(
+        resolve_issuer(
+            &forms.long_form,
+            kokuin_token::PayloadType::Mutation,
             &header,
             &ResolveIssuerParams::default()
         )
         .unwrap_err()
         .to_string(),
-        "Unsupported verification method codec"
+        "unknown-codec"
     );
 }
 
@@ -148,10 +165,10 @@ fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
         .verifying_key()
         .to_bytes();
     let resolver = Resolver(key.to_vec());
-    let doc = json!({
+    let doc = with_device_keys(json!({
         "verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": multibase::encode(&[Algorithm::Ed25519.descriptor().multicodec, &key].concat()).unwrap()}],
         "authentication": ["#key"]
-    });
+    }));
     for iss in [
         did_key::encode(Algorithm::Ed25519, &key).unwrap(),
         peer4::encode(&doc).unwrap().long_form,
@@ -169,6 +186,7 @@ fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
         let methods: &[&dyn kokuin_token::DIDMethodResolver] = &[&resolver];
         let error = verify_token(
             &token,
+            kokuin_token::PayloadType::Mutation,
             &VerifyOptions {
                 methods,
                 ..Default::default()
@@ -186,11 +204,11 @@ fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
 #[test]
 fn refuses_a_did_key_that_carries_a_composite_key() {
     let key = kokuin_crypto::composite::public_key(&[9; 64]);
-    let did = did_key::encode(Algorithm::Composite, &key).unwrap();
-    assert_eq!(
-        did_key::decode_in(SIGNATURE_ALGORITHMS, &did).unwrap().1,
-        key
+    let did = format!(
+        "did:key:{}",
+        multibase::encode(&[Algorithm::Composite.descriptor().multicodec, &key].concat()).unwrap()
     );
+    assert!(did_key::decode_in(SIGNATURE_ALGORITHMS, &did).is_err());
     assert_eq!(
         did_key::decode(&did).unwrap_err().to_string(),
         "Invalid DID format: key too large"
@@ -199,34 +217,30 @@ fn refuses_a_did_key_that_carries_a_composite_key() {
 
 #[test]
 fn refuses_a_did_peer4_that_carries_a_composite_key() {
-    let key = kokuin_crypto::composite::public_key(&[9; 64]);
-    let encoded =
-        multibase::encode(&[Algorithm::Composite.descriptor().multicodec, &key].concat()).unwrap();
-    let doc = json!({"verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": encoded}], "authentication": ["#key"]});
+    let fixtures: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/fixtures/device-documents.json"
+    ))
+    .unwrap();
+    let mut doc = fixtures[0]["doc"].clone();
+    doc["authentication"] = json!(["#key-2"]);
+    doc["assertionMethod"] = json!(["#key-0"]);
     let forms = peer4::encode(&doc).unwrap();
-    assert_eq!(
-        resolve_issuer(
-            &forms.long_form,
-            &ResolveIssuerHeader::default(),
-            &ResolveIssuerParams {
-                algorithms: Some(SIGNATURE_ALGORITHMS),
-                ..Default::default()
-            }
-        )
-        .unwrap()
-        .public_key,
-        key
-    );
-    assert_eq!(
-        resolve_issuer(
-            &forms.long_form,
-            &ResolveIssuerHeader::default(),
-            &Default::default()
-        )
-        .unwrap_err()
-        .to_string(),
-        "Invalid verification method: key too large"
-    );
+    for algorithms in [None, Some(SIGNATURE_ALGORITHMS)] {
+        assert_eq!(
+            resolve_issuer(
+                &forms.long_form,
+                kokuin_token::PayloadType::Mutation,
+                &ResolveIssuerHeader::default(),
+                &ResolveIssuerParams {
+                    algorithms,
+                    ..Default::default()
+                }
+            )
+            .unwrap_err()
+            .to_string(),
+            "authentication"
+        );
+    }
 }
 
 #[test]
@@ -248,7 +262,7 @@ fn keeps_the_did_key_length_cap() {
 #[test]
 fn checks_did_key_lengths_per_algorithm() {
     let table = table();
-    for (algorithm, length) in [(Algorithm::Ed25519, 31), (Algorithm::Es256, 65), (TEST, 47)] {
+    for (algorithm, length) in [(Algorithm::Ed25519, 31), (Algorithm::Es256, 65)] {
         let did = did_key::encode(algorithm, &vec![1; length]).unwrap();
         let error = if algorithm == Algorithm::Es256 {
             let bytes = multibase::base58_decode(did.strip_prefix("did:key:z").unwrap()).unwrap();
@@ -274,7 +288,14 @@ fn checks_did_key_lengths_per_algorithm() {
         } else {
             did_key::decode_in(&table, &did).unwrap_err()
         };
-        assert_eq!(error.to_string(), "Invalid public key size");
+        assert_eq!(
+            error.to_string(),
+            if algorithm == Algorithm::Es256 {
+                "Invalid DID format: key too large"
+            } else {
+                "Invalid public key size"
+            }
+        );
     }
 }
 
@@ -317,14 +338,15 @@ fn enforces_each_codec_cap_in_a_mixed_registry() {
     );
     let encoded =
         multibase::encode(&[capped.descriptor().multicodec, &public_key].concat()).unwrap();
-    let forms = peer4::encode(&json!({
+    let forms = peer4::encode(&with_device_keys(json!({
         "verificationMethod": [{"id": "#sig", "type": "Multikey", "publicKeyMultibase": encoded}],
         "authentication": ["#sig"]
-    }))
+    })))
     .unwrap();
     assert_eq!(
         resolve_issuer(
             &forms.long_form,
+            kokuin_token::PayloadType::Mutation,
             &ResolveIssuerHeader::default(),
             &ResolveIssuerParams {
                 algorithms: Some(&algorithms),
@@ -338,55 +360,108 @@ fn enforces_each_codec_cap_in_a_mixed_registry() {
 }
 
 #[test]
-fn honours_supplied_full_tables_in_every_verification_entry_point() {
-    let seed = [9; 64];
-    let key = kokuin_crypto::composite::public_key(&seed);
-    let did = did_key::encode(Algorithm::Composite, &key).unwrap();
-    let encoded =
-        multibase::encode(&[Algorithm::Composite.descriptor().multicodec, &key].concat()).unwrap();
-    let forms = peer4::encode(&json!({
-        "verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": encoded}],
-        "authentication": ["#key"]
-    }))
+fn rejects_composite_did_key_in_every_verification_entry_point() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/fixtures/did-key-policy.json"
+    ))
+    .unwrap();
+    let iss = fixture["issuer"].as_str().unwrap();
+    let signed: kokuin_token::SignedToken = kokuin_token::decode_signed_token(&format!(
+        "{}.{}",
+        fixture["signed"]["data"].as_str().unwrap(),
+        fixture["signed"]["signature"].as_str().unwrap()
+    ))
     .unwrap();
     let rebuilt = SIGNATURE_ALGORITHMS.to_vec();
-    for iss in [did, forms.long_form] {
-        let header = base64url::encode(
-            json!({"typ": "JWT", "alg": "ML-DSA-65-Ed25519"})
-                .to_string()
-                .as_bytes(),
-        );
-        let payload = base64url::encode(json!({"iss": iss}).to_string().as_bytes());
-        let data = format!("{header}.{payload}");
-        let signature = kokuin_crypto::sign(Algorithm::Composite, &seed, data.as_bytes()).unwrap();
-        let token = format!("{data}.{}", base64url::encode(&signature));
-        assert!(
-            verify_token(&token, &VerifyOptions::default())
+    for table in [SIGNATURE_ALGORITHMS, rebuilt.as_slice()] {
+        for case in fixture["cases"].as_array().unwrap() {
+            let token = match case.as_str().unwrap() {
+                "raw" => format!("{}.{}", signed.data, signed.signature),
+                "signed" => stringify_token(&signed).unwrap(),
+                "verified" => {
+                    let verified = kokuin_token::VerifiedToken {
+                        verified_for: kokuin_token::PayloadType::Mutation,
+                        data: signed.data.clone(),
+                        header: signed.header.clone(),
+                        payload: signed.payload.clone(),
+                        signature: signed.signature.clone(),
+                        public_key: fixture["publicKey"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|v| u8::try_from(v.as_u64().unwrap()).unwrap())
+                            .collect(),
+                        alg: Algorithm::Composite,
+                    };
+                    format!("{}.{}", verified.data, verified.signature)
+                }
+                _ => panic!("Unknown fixture input"),
+            };
+            assert_eq!(
+                verify_token(
+                    &token,
+                    kokuin_token::PayloadType::Mutation,
+                    &VerifyOptions {
+                        algorithms: Some(table),
+                        ..Default::default()
+                    }
+                )
                 .unwrap_err()
-                .to_string()
-                .contains("key too large")
-        );
-        for table in [SIGNATURE_ALGORITHMS, rebuilt.as_slice()] {
-            let resolved = resolve_issuer(
-                &iss,
+                .to_string(),
+                fixture["error"].as_str().unwrap()
+            );
+        }
+        assert!(did_key::decode_in(table, iss).is_err());
+        assert!(
+            resolve_issuer(
+                iss,
+                kokuin_token::PayloadType::Mutation,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams {
                     algorithms: Some(table),
                     ..Default::default()
-                },
+                }
             )
-            .unwrap();
-            assert_eq!(resolved.public_key, key);
-            let verified = verify_token(
-                &token,
-                &VerifyOptions {
+            .is_err()
+        );
+    }
+    assert!(
+        did_key::encode(
+            Algorithm::Composite,
+            &kokuin_crypto::composite::public_key(&[9; 64])
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn keeps_full_table_support_for_valid_peer_documents() {
+    let fixtures: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/fixtures/device-documents.json"
+    ))
+    .unwrap();
+    let did = peer4::encode(&fixtures[0]["doc"]).unwrap().long_form;
+    let keys = kokuin_token::document::signing_keys_of(
+        &did,
+        kokuin_token::document::Relationship::AssertionMethod,
+    )
+    .unwrap();
+    assert_eq!(keys[0].alg, Algorithm::Composite);
+    let rebuilt = SIGNATURE_ALGORITHMS.to_vec();
+    for table in [SIGNATURE_ALGORITHMS, rebuilt.as_slice()] {
+        assert_eq!(
+            resolve_issuer(
+                &did,
+                kokuin_token::PayloadType::Mutation,
+                &ResolveIssuerHeader::default(),
+                &ResolveIssuerParams {
                     algorithms: Some(table),
                     ..Default::default()
-                },
+                }
             )
-            .unwrap();
-            assert_eq!(verified.public_key, key);
-            assert_eq!(verified.alg, Algorithm::Composite);
-        }
+            .unwrap()
+            .alg,
+            Algorithm::Ed25519
+        );
     }
 }

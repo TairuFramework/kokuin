@@ -1,4 +1,4 @@
-import { CODECS, type DIDDoc, encodeMultibase, encodePeer4, getPeer4ShortForm } from '@kokuin/token'
+import { CODECS, encodeMultibase, getPeer4ShortForm } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { describe, expect, test } from 'vitest'
@@ -41,7 +41,7 @@ import { ControllerFoldScope } from '../src/fold-scope.js'
 import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createDenialMatcher, denialTargetsMember } from '../src/members.js'
-import { memberDID } from './member-fixture.js'
+import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 type RenewParams = { signer: EpochSigner; target: string; lease: number; parents?: Array<string> }
 
@@ -65,12 +65,7 @@ function memberKeyPair(fill: number): KeyPair {
 }
 
 function peerDID(key: string): string {
-  const doc = {
-    '@context': ['https://www.w3.org/ns/did/v1'],
-    verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: key }],
-    authentication: ['#key-0'],
-  } as DIDDoc
-  return encodePeer4(doc).longForm
+  return memberDID(key)
 }
 
 function rootKeyAt(gen: number, seq: number): string {
@@ -120,9 +115,15 @@ const head = settled.head
 const epoch = head.epoch
 
 const root: EpochSigner = { root: { seed, profile } }
-const signerA: EpochSigner = { member: { privateKey: a.privateKey, add: memberA.add } }
-const signerB: EpochSigner = { member: { privateKey: b.privateKey, add: memberB.add } }
-const signerC: EpochSigner = { member: { privateKey: c.privateKey, add: memberC.add } }
+const signerA: EpochSigner = {
+  member: { authorityPrivateKey: memberAuthorityPrivateKey(a.key), add: memberA.add },
+}
+const signerB: EpochSigner = {
+  member: { authorityPrivateKey: memberAuthorityPrivateKey(b.key), add: memberB.add },
+}
+const signerC: EpochSigner = {
+  member: { authorityPrivateKey: memberAuthorityPrivateKey(c.key), add: memberC.add },
+}
 
 function digest(signed: SignedEvent<EpochEvent>): string {
   return digestOf(signed.event)
@@ -262,7 +263,10 @@ describe('adding a member', () => {
 
   test('a member cannot add a member', async () => {
     const rootAdd = await add(d)
-    const memberAdd = await signedBy({ ...rootAdd.event, by: memberA.add }, a.privateKey)
+    const memberAdd = await signedBy(
+      { ...rootAdd.event, by: memberA.add },
+      memberAuthorityPrivateKey(a.key),
+    )
     expect((await reasonsFor([memberAdd])).get(digest(memberAdd))).toBe(ADD_NOT_ROOT)
     expect((await folded([memberAdd])).head.members.has(digest(memberAdd))).toBe(false)
     expect((await reasonsFor([rootAdd])).size).toBe(0)
@@ -377,7 +381,9 @@ describe('renewing a member', () => {
   test('a member cannot renew itself, even through a second add of the same key', async () => {
     const addA = await add(d)
     const addB = await add({ did: peerDID(d.key), key: d.key })
-    const signerK: EpochSigner = { member: { privateKey: d.privateKey, add: digest(addA) } }
+    const signerK: EpochSigner = {
+      member: { authorityPrivateKey: memberAuthorityPrivateKey(d.key), add: digest(addA) },
+    }
     const renewal = await renew({
       signer: signerK,
       target: digest(addB),
@@ -425,7 +431,9 @@ describe('removing a member', () => {
   test('a member cannot remove itself through a second add of the same key', async () => {
     const addA = await add(d)
     const addB = await add({ did: peerDID(d.key), key: d.key })
-    const signerK: EpochSigner = { member: { privateKey: d.privateKey, add: digest(addA) } }
+    const signerK: EpochSigner = {
+      member: { authorityPrivateKey: memberAuthorityPrivateKey(d.key), add: digest(addA) },
+    }
     const removal = await remove(signerK, digest(addB), [digest(addA), digest(addB)])
     expect((await reasonsFor([addA, addB, removal])).get(digest(removal))).toBe(SELF_REMOVE)
   })

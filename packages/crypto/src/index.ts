@@ -15,8 +15,18 @@ export {
   signatureAlgorithms,
 } from './algorithms.js'
 export { assertUnsharedBytes } from './bytes.js'
-export type { CompositeSignParams, CompositeVerifyParams } from './composite.js'
-export { compositePublicKey, compositeSign, compositeVerify } from './composite.js'
+export type {
+  CompositeDeriveKeyPairParams,
+  CompositeKeyPair,
+  CompositeSignParams,
+  CompositeVerifyParams,
+} from './composite.js'
+export {
+  compositePublicKey,
+  compositeSign,
+  compositeVerify,
+  deriveCompositeKeyPair,
+} from './composite.js'
 export { blake3B32, blake3B64U, blake3Digest, type DigestParams } from './digest.js'
 export { nobleCrypto } from './noble.js'
 export type {

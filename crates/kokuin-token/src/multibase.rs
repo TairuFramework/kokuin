@@ -165,15 +165,18 @@ mod tests {
     #[test]
     fn base58_limits_and_letters() {
         assert_eq!(
-            base58_encode(&[1; 4099]),
+            base58_encode(&vec![1; MAX_ENCODE_BYTES + 1]),
             Err(TokenError::invalid("invalid length"))
         );
-        assert!(base58_encode(&[1; 4098]).is_ok());
+        assert!(base58_encode(&vec![1; MAX_ENCODE_BYTES]).is_ok());
         assert_eq!(
-            base58_decode(&"2".repeat(5657)),
+            base58_decode(&"2".repeat(MAX_DECODE_CHARS + 1)),
             Err(TokenError::invalid("invalid length"))
         );
-        assert_eq!(base58_decode(&"1".repeat(5656)).unwrap(), vec![0; 5656]);
+        assert_eq!(
+            base58_decode(&"1".repeat(MAX_DECODE_CHARS)).unwrap(),
+            vec![0; MAX_DECODE_CHARS]
+        );
         assert!(
             base58_decode("0")
                 .unwrap_err()

@@ -73,17 +73,23 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
 
     const stolen = await mintWithKeyAt({ did, gen: 0, seq: 0 })
     let error: unknown
-    const verified = await verifyToken({ token: stolen, methods: registry(log, did) }).catch(
-      (e) => {
-        error = e
-        return undefined
-      },
-    )
+    const verified = await verifyToken({
+      payloadType: 'controller',
+      token: stolen,
+      methods: registry(log, did),
+    }).catch((e) => {
+      error = e
+      return undefined
+    })
     expect(verified).toBeUndefined()
     expect((error as Error).message).toMatch(/kid names a key that is not current/)
 
     const live = await mintWithKeyAt({ did, gen: 0, seq: 2 })
-    const ok = await verifyToken({ token: live, methods: registry(log, did) })
+    const ok = await verifyToken({
+      payloadType: 'controller',
+      token: live,
+      methods: registry(log, did),
+    })
     expect(ok.payload.hello).toBe('world')
   })
 
@@ -100,7 +106,11 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const log = [icp, rot1]
     const stranger = await mintWithKeyAt({ did, gen: 0, seq: 0, keySeed: strangerSeed })
     let error: unknown
-    await verifyToken({ token: stranger, methods: registry(log, did) }).catch((e) => {
+    await verifyToken({
+      payloadType: 'controller',
+      token: stranger,
+      methods: registry(log, did),
+    }).catch((e) => {
       error = e
     })
     expect(error).toBeInstanceOf(Error)
@@ -120,6 +130,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const stolen = await mintWithKeyAt({ did, gen: 0, seq: 0 })
 
     await verifyToken({
+      payloadType: 'controller',
       token: stolen,
       methods: registry([icp, rot1], did),
       historic: true,
@@ -127,6 +138,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
 
     let error: unknown
     await verifyToken({
+      payloadType: 'controller',
       token: stolen,
       methods: registry([icp, rot1, reset], did),
       historic: true,
@@ -149,6 +161,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const stolen = await mintWithKeyAt({ did, gen: 0, seq: 0 })
     let error: unknown
     const verified = await verifyToken({
+      payloadType: 'controller',
       token: stolen,
       methods: registry([icp, rot1], did),
     }).catch((e) => {
@@ -180,6 +193,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
 
     const issued = await mintWithKeyAt({ did, gen: 0, seq: 0 })
     const verified = await verifyToken({
+      payloadType: 'controller',
       token: issued,
       methods: registry(log, did),
       historic: true,
@@ -189,6 +203,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const stranger = await mintWithKeyAt({ did, gen: 0, seq: 0, keySeed: strangerSeed })
     let error: unknown
     await verifyToken({
+      payloadType: 'controller',
       token: stranger,
       methods: registry(log, did),
       historic: true,
@@ -211,7 +226,12 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     })
     const stolen = await mintWithKeyAt({ did, gen: 0, seq: 0 })
     await expect(
-      verifyToken({ token: stolen, methods: registry([icp, rot1], did), historic: true }),
+      verifyToken({
+        payloadType: 'controller',
+        token: stolen,
+        methods: registry([icp, rot1], did),
+        historic: true,
+      }),
     ).rejects.toThrow(/kid names a key the controller has revoked/)
 
     const dropping = await createRotate({
@@ -223,6 +243,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     })
     await expect(
       verifyToken({
+        payloadType: 'controller',
         token: stolen,
         methods: registry([icp, rot1, dropping], did),
         historic: true,
@@ -238,6 +259,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     })
     await expect(
       verifyToken({
+        payloadType: 'controller',
         token: stolen,
         methods: registry([icp, rot1, keeping], did),
         historic: true,
@@ -245,7 +267,11 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     ).rejects.toThrow(/kid names a key the controller has revoked/)
     const live = await mintWithKeyAt({ did, gen: 0, seq: 2 })
     await expect(
-      verifyToken({ token: live, methods: registry([icp, rot1, keeping], did) }),
+      verifyToken({
+        payloadType: 'controller',
+        token: live,
+        methods: registry([icp, rot1, keeping], did),
+      }),
     ).resolves.toBeDefined()
   })
 })

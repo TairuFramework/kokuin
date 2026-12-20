@@ -199,7 +199,7 @@ describe('memoizeVerifier()', () => {
 
 describe('getVerifier()', () => {
   test('default EdDSA verifier is memoized', async () => {
-    const verify = getVerifier({ algorithm: 'EdDSA' })
+    const verify = getVerifier({ payloadType: 'mutation', algorithm: 'EdDSA' })
     const { publicKey, signature, message } = signed()
     await expect(verify({ signature, message, publicKey })).resolves.toBe(true)
     expect(verify({ signature, message, publicKey })).toBe(true)
@@ -211,7 +211,7 @@ describe('getVerifier()', () => {
     const publicKey = p256.getPublicKey(privateKey)
     const message = new TextEncoder().encode('hello')
     const signature = p256.sign(message, privateKey, { lowS: true })
-    const verify = getVerifier({ algorithm: 'ES256' })
+    const verify = getVerifier({ payloadType: 'mutation', algorithm: 'ES256' })
     await expect(verify({ signature, message, publicKey })).resolves.toBe(true)
     expect(verify({ signature, message, publicKey })).toBe(true)
     expect(p256Verify).toHaveBeenCalledTimes(1)
@@ -219,7 +219,11 @@ describe('getVerifier()', () => {
 
   test('a caller-supplied verifier bypasses the memo', () => {
     const custom = vi.fn(() => true)
-    const verify = getVerifier({ algorithm: 'EdDSA', verifiers: { EdDSA: custom } })
+    const verify = getVerifier({
+      payloadType: 'mutation',
+      algorithm: 'EdDSA',
+      verifiers: { EdDSA: custom },
+    })
     const { publicKey, signature, message } = signed()
     verify({ signature, message, publicKey })
     verify({ signature, message, publicKey })
@@ -230,13 +234,13 @@ describe('getVerifier()', () => {
   test('a memoized default success does not answer for a caller-supplied verifier', async () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { test: true } })
-    await verifyToken({ token })
+    await verifyToken({ payloadType: 'mutation', token })
     expect(verifiedSignatureMemoSize()).toBe(memoSize + 1)
 
     const rejecting = vi.fn(() => false)
-    await expect(verifyToken({ token, verifiers: { EdDSA: rejecting } })).rejects.toThrow(
-      'Invalid signature',
-    )
+    await expect(
+      verifyToken({ payloadType: 'mutation', token, verifiers: { EdDSA: rejecting } }),
+    ).rejects.toThrow('Invalid signature')
     expect(rejecting).toHaveBeenCalledTimes(1)
   })
 })
@@ -246,9 +250,9 @@ describe('verifyToken() with the memo', () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { test: true } })
     const copy = () => JSON.parse(JSON.stringify(token))
-    await verifyToken({ token: copy() })
-    await verifyToken({ token: copy() })
-    await verifyToken({ token: copy() })
+    await verifyToken({ payloadType: 'mutation', token: copy() })
+    await verifyToken({ payloadType: 'mutation', token: copy() })
+    await verifyToken({ payloadType: 'mutation', token: copy() })
     expect(ed25519Verify).toHaveBeenCalledTimes(1)
   })
 })
@@ -275,7 +279,7 @@ describe('cooperative yields', () => {
         firedAfter = done
       }, 0)
       for (const token of tokens) {
-        await verifyToken({ token: JSON.parse(JSON.stringify(token)) })
+        await verifyToken({ payloadType: 'mutation', token: JSON.parse(JSON.stringify(token)) })
         done++
       }
       expect(ed25519Verify).toHaveBeenCalledTimes(tokens.length)
@@ -363,13 +367,14 @@ test('resolves a did:kokuin issuer again for a verified token object', async () 
   const verify = vi.fn(nobleCrypto.verify)
   const crypto = { ...nobleCrypto, verify }
   const token = await verifyToken({
+    payloadType: 'mutation',
     token: await identity.signToken({ payload: {} }),
     methods,
     crypto,
   })
-  expect(await verifyToken({ token, methods, crypto })).toBe(token)
+  expect(await verifyToken({ payloadType: 'mutation', token, methods, crypto })).toBe(token)
   denied = true
-  await expect(verifyToken({ token, methods, crypto })).rejects.toBe(error)
+  await expect(verifyToken({ payloadType: 'mutation', token, methods, crypto })).rejects.toBe(error)
   expect(verify).toHaveBeenCalledTimes(1)
 })
 
@@ -440,6 +445,7 @@ test.each(['payload', 'signature', 'publicKey'] as const)(
       },
     ]
     const token = await verifyToken({
+      payloadType: 'mutation',
       token: await identity.signToken({ payload: { value: 'original' } }),
       methods,
     })
@@ -448,6 +454,8 @@ test.each(['payload', 'signature', 'publicKey'] as const)(
       else if (field === 'signature') token.signature = 'changed'
       else token.verifiedPublicKey.fill(0)
     }
-    await expect(verifyToken({ token, methods })).rejects.toThrow('Invalid token')
+    await expect(verifyToken({ payloadType: 'mutation', token, methods })).rejects.toThrow(
+      'Invalid token',
+    )
   },
 )

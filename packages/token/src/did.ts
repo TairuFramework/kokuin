@@ -1,8 +1,8 @@
 import {
-  agreementAlgorithms,
   SIGNATURE_ALGORITHM_DESCRIPTORS,
   type SignatureAlgorithmName,
   type SignatureAlgorithms,
+  signatureAlgorithms,
 } from '@kokuin/crypto'
 import { base58 } from '@scure/base'
 import { concatBytes } from '@sozai/bytes'
@@ -10,20 +10,43 @@ import { concatBytes } from '@sozai/bytes'
 import type { DIDResolver } from './cache.js'
 import { findMethodResolver, type MethodRegistry, type ResolvedSigningKey } from './method.js'
 import { decodeMultibase } from './multibase.js'
+import { type PayloadType, signerKind } from './payload-type.js'
 import type { DIDDoc, VerificationMethod } from './peer4.js'
 import {
   assertDocWithinMaxSize,
-  decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
   isPeer4,
+  type Relationship,
+  validateDeviceDocument,
+  validatedDevice,
   validatePeer4LongForm,
 } from './peer4.js'
-import { didSigningAlgorithms } from './policy.js'
+import { DID_SIGNING_ALGORITHMS, didSigningAlgorithms } from './policy.js'
 import type { DIDString } from './types.js'
 
 export type UnresolvableIssuerErrorParams = { message: string; options?: ErrorOptions }
 export type IssuerKeyNotFoundErrorParams = { message: string; options?: ErrorOptions }
+
+export type KeyRelationshipErrorParams = {
+  kid: string | undefined
+  payloadType: PayloadType
+  relationship: Relationship
+}
+
+export class KeyRelationshipError extends Error {
+  kid: string | undefined
+  payloadType: PayloadType
+  relationship: Relationship
+
+  constructor({ kid, payloadType, relationship }: KeyRelationshipErrorParams) {
+    super(`resolveIssuer: kid ${kid} is not an ${relationship} method`)
+    this.name = 'KeyRelationshipError'
+    this.kid = kid
+    this.payloadType = payloadType
+    this.relationship = relationship
+  }
+}
 
 export const CODECS = Object.fromEntries(
   SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ name, multicodec }) => [name, multicodec]),
@@ -62,7 +85,9 @@ export function getDIDForKey({
   publicKey,
   algorithms = didSigningAlgorithms,
 }: GetDIDForKeyParams): DIDString {
-  const descriptor = algorithms.get(alg)
+  if (!DID_SIGNING_ALGORITHMS.includes(alg)) throw new Error('Unsupported DID signature codec')
+  const descriptor = didSigningAlgorithms.get(alg)
+  if (algorithms.get(alg) == null) throw new Error('Unsupported DID signature codec')
   if (descriptor == null) throw new Error('Unsupported DID signature codec')
   return getDID({ codec: descriptor.multicodec, publicKey })
 }
@@ -75,11 +100,13 @@ export function readDIDKey({
 }: ReadDIDKeyParams): ResolvedSigningKey {
   if (!did.startsWith(PREFIX)) throw new Error('Invalid DID format')
   const encoded = did.slice(PREFIX.length)
-  if (encoded.length > algorithms.maxEncodedKey)
+  if (encoded.length > Math.min(algorithms.maxEncodedKey, didSigningAlgorithms.maxEncodedKey))
     throw new Error('Invalid DID format: key too large')
-  const split = algorithms.splitMulticodec(base58.decode(encoded))
+  const split = didSigningAlgorithms.splitMulticodec(base58.decode(encoded))
   if (split == null) throw new Error('Unsupported DID signature codec')
-  if (encoded.length > split.descriptor.maxEncodedKey)
+  const supplied = algorithms.get(split.descriptor.name)
+  if (supplied == null) throw new Error('Unsupported DID signature codec')
+  if (encoded.length > Math.min(split.descriptor.maxEncodedKey, supplied.maxEncodedKey))
     throw new Error('Invalid DID format: key too large')
   if (split.publicKey.length !== split.descriptor.didKeyLength)
     throw new Error('Invalid public key size')
@@ -167,7 +194,7 @@ export function isIssuerKeyNotFoundError(value: unknown): value is IssuerKeyNotF
   )
 }
 
-export type ResolveIssuerHeader = { kid?: string }
+export type ResolveIssuerHeader = { kid?: string; alg?: string; payloadType?: PayloadType }
 
 export type ResolveIssuerWithDocResult = {
   alg: SignatureAlgorithmName
@@ -179,6 +206,7 @@ export type ResolveIssuerMode = { historic?: boolean }
 
 export type ResolveIssuerParams = {
   iss: string
+  payloadType: PayloadType
   algorithms?: SignatureAlgorithms
   header?: ResolveIssuerHeader
   resolver?: DIDResolver
@@ -188,16 +216,32 @@ export type ResolveIssuerParams = {
 
 export async function resolveIssuerWithDoc({
   iss,
+  payloadType,
   header = {},
   resolver,
   methods,
   historic = false,
-  algorithms = didSigningAlgorithms,
+  algorithms = signatureAlgorithms,
 }: ResolveIssuerParams): Promise<ResolveIssuerWithDocResult> {
+  const kind = signerKind(payloadType)
+  header = { ...header, payloadType }
+  if (kind === 'controller' && !iss.startsWith('did:kokuin:'))
+    throw new Error('Controller payload requires a controller issuer')
   if (isPeer4(iss) && iss !== getPeer4ShortForm(iss)) {
     const { shortForm, doc } = validatePeer4LongForm(iss)
-    const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, algorithms)
+    const [alg, publicKey] = resolveKidOrAuth(doc, {
+      kid: header.kid,
+      alg: header.alg,
+      payloadType,
+      algorithms,
+    })
     return { alg, publicKey, peer4Doc: { shortForm, doc } }
+  }
+
+  if (iss.startsWith('did:key:')) {
+    if (kind !== 'write')
+      throw new Error('Authority payload requires a device or controller issuer')
+    return readDIDKey({ did: iss, algorithms })
   }
 
   if (methods != null) {
@@ -215,7 +259,11 @@ export async function resolveIssuerWithDoc({
             ? await methodResolver.resolveHistoric({ did: iss, header })
             : await methodResolver.resolve({ did: iss, header })
       } catch (cause) {
-        if (isIssuerKeyNotFoundError(cause) || isDIDDocumentMissingError(cause)) {
+        if (
+          cause instanceof KeyRelationshipError ||
+          isIssuerKeyNotFoundError(cause) ||
+          isDIDDocumentMissingError(cause)
+        ) {
           throw cause
         }
         // biome-ignore lint/style/useErrorCause: the params object forwards options.cause.
@@ -269,30 +317,30 @@ export async function resolveIssuerWithDoc({
     if (expected !== shortForm) {
       throw new UnresolvableIssuerError({ message: 'DIDResolver: short form/doc hash mismatch' })
     }
-    const [alg, publicKey] = resolveKidOrAuth(doc, header.kid, algorithms)
+    const [alg, publicKey] = resolveKidOrAuth(doc, {
+      kid: header.kid,
+      alg: header.alg,
+      payloadType,
+      algorithms,
+    })
     return { alg, publicKey, peer4Doc: { shortForm, doc } }
   }
 
-  if (!hasKeyPrefix(iss)) {
-    throw new UnresolvableIssuerError({ message: `Unknown DID: ${iss}` })
-  }
-  return readDIDKey({ did: iss, algorithms })
-}
-
-function hasKeyPrefix(did: string): boolean {
-  return did.startsWith(PREFIX)
+  throw new UnresolvableIssuerError({ message: `Unknown DID: ${iss}` })
 }
 
 export async function resolveIssuer({
   iss,
+  payloadType,
   header = {},
   resolver,
   methods,
   historic = false,
-  algorithms = didSigningAlgorithms,
+  algorithms = signatureAlgorithms,
 }: ResolveIssuerParams): Promise<[SignatureAlgorithmName, Uint8Array]> {
   const { alg, publicKey } = await resolveIssuerWithDoc({
     iss,
+    payloadType,
     header,
     resolver,
     methods,
@@ -302,36 +350,55 @@ export async function resolveIssuer({
   return [alg, publicKey]
 }
 
-export function resolveKidOrAuth(
-  doc: DIDDoc,
-  kid: string | undefined,
-  algorithms: SignatureAlgorithms,
-): [SignatureAlgorithmName, Uint8Array] {
-  if (kid == null) {
-    const firstAuth = doc.authentication?.[0]
-    if (firstAuth == null) {
-      throw new Error(
-        'resolveIssuer: did:peer:4 token missing kid and doc has no authentication entries',
-      )
-    }
-    return resolveKidFromDoc(doc, firstAuth, algorithms)
-  }
-  const method = (doc.verificationMethod as Array<VerificationMethod>).find((m) => m.id === kid)
-  if (method == null) {
-    throw new Error(`KidNotFound: ${kid}`)
-  }
-  const auth = doc.authentication
-  if (auth == null || !auth.includes(kid)) {
-    throw new Error(`resolveIssuer: kid ${kid} is not an authentication method`)
-  }
-  return resolveKidFromDoc(doc, kid, algorithms)
+export type ResolveKidOrAuthParams = {
+  kid?: string
+  payloadType: PayloadType
+  alg?: string
+  algorithms?: SignatureAlgorithms
 }
 
-function resolveKidFromDoc(
+export function resolveKidOrAuth(
   doc: DIDDoc,
-  kid: string,
-  algorithms: SignatureAlgorithms,
+  { kid, payloadType, alg: headerAlg, algorithms = signatureAlgorithms }: ResolveKidOrAuthParams,
 ): [SignatureAlgorithmName, Uint8Array] {
+  const device = validatedDevice(doc)
+  const kind = signerKind(payloadType)
+  if (kind === 'controller') throw new Error('Controller payload requires a controller issuer')
+  const relationship = kind === 'write' ? 'authentication' : 'assertionMethod'
+  if (kid != null && !doc.verificationMethod.some((method) => method.id === kid))
+    throw new Error(`KidNotFound: ${kid}`)
+  const fragment = kid ?? doc[relationship]?.[0]
+  if (fragment == null || !doc[relationship]?.includes(fragment)) {
+    throw new KeyRelationshipError({ kid: fragment, payloadType, relationship })
+  }
+  const resolved = resolveKidFromDoc({
+    doc,
+    kid: fragment,
+    algorithms,
+    key: kind === 'write' ? device.keys.write : device.keys.authority,
+    encoded: kind === 'write' ? device.writeEncoded : device.authorityEncoded,
+  })
+  if (headerAlg != null && headerAlg !== resolved[0]) {
+    throw new Error('Invalid token: header algorithm does not match issuer key')
+  }
+  return resolved
+}
+
+type ResolveKidParams = {
+  doc: DIDDoc
+  kid: string
+  algorithms: SignatureAlgorithms
+  key: ResolvedSigningKey
+  encoded: string
+}
+
+function resolveKidFromDoc({
+  doc,
+  kid,
+  algorithms,
+  key,
+  encoded,
+}: ResolveKidParams): [SignatureAlgorithmName, Uint8Array] {
   const method = (doc.verificationMethod as Array<VerificationMethod>).find((m) => m.id === kid)
   if (method == null) {
     throw new Error(`KidNotFound: ${kid}`)
@@ -339,9 +406,12 @@ function resolveKidFromDoc(
   if (method.publicKeyMultibase.length > algorithms.maxEncodedKey) {
     throw new Error('Invalid verification method: key too large')
   }
-  const bytes = decodeMultibase(method.publicKeyMultibase)
-  const split = algorithms.splitMulticodec(bytes)
-  if (split == null) {
+  const value = method.publicKeyMultibase
+  const split =
+    algorithms === signatureAlgorithms && value === encoded && typeof value === 'string'
+      ? { descriptor: algorithms.get(key.alg), publicKey: key.publicKey }
+      : algorithms.splitMulticodec(decodeMultibase(value))
+  if (split?.descriptor == null) {
     throw new Error('Unsupported verification method codec')
   }
   if (method.publicKeyMultibase.length > split.descriptor.maxEncodedKey) {
@@ -356,61 +426,23 @@ export function normalizeDID(did: string): string {
 
 export type AgreementKey = { alg: string; publicKey: Uint8Array; encoded: string }
 
-export function getAgreementKey(doc: DIDDoc): AgreementKey | null {
-  for (const fragment of doc.keyAgreement ?? []) {
-    const method = doc.verificationMethod.find((entry) => entry.id === fragment)
-    if (method == null || method.publicKeyMultibase.length > agreementAlgorithms.maxEncodedKey)
-      continue
-    let bytes: Uint8Array
-    try {
-      bytes = decodeMultibase(method.publicKeyMultibase)
-    } catch {
-      continue
-    }
-    const split = agreementAlgorithms.splitMulticodec(bytes)
-    if (split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey) continue
-    return {
-      alg: split.descriptor.name,
-      publicKey: new Uint8Array(split.publicKey),
-      encoded: method.publicKeyMultibase,
-    }
-  }
-  return null
+export function getAgreementKey(doc: DIDDoc): AgreementKey {
+  return validateDeviceDocument(doc).agreement
 }
 
-export type SigningKeysOfParams = { did: string; algorithms?: SignatureAlgorithms }
+export type SigningKeysOfParams = { did: string; relationship: Relationship }
 
-export function signingKeysOf(
-  input: string | SigningKeysOfParams,
-): Array<ResolvedSigningKey> | null {
-  const { did, algorithms = didSigningAlgorithms } =
-    typeof input === 'string' ? { did: input } : input
+export function signingKeysOf({
+  did,
+  relationship,
+}: SigningKeysOfParams): Array<ResolvedSigningKey> | null {
   if (did.startsWith('did:key:')) {
-    return [readDIDKey({ did, algorithms })]
+    return relationship === 'authentication' ? [readDIDKey({ did })] : null
   }
-  if (!isPeer4(did) || did === getPeer4ShortForm(did)) {
-    return null
-  }
-  const { doc } = decodePeer4({ longForm: did })
-  const keys: Array<ResolvedSigningKey> = []
-  for (const id of doc.authentication ?? []) {
-    const method = doc.verificationMethod.find((entry) => entry.id === id)
-    if (method == null || method.publicKeyMultibase.length > algorithms.maxEncodedKey) {
-      continue
-    }
-    let info: [SignatureAlgorithmName, Uint8Array] | null = null
-    try {
-      const split = algorithms.splitMulticodec(decodeMultibase(method.publicKeyMultibase))
-      info =
-        split == null || method.publicKeyMultibase.length > split.descriptor.maxEncodedKey
-          ? null
-          : [split.descriptor.name, new Uint8Array(split.publicKey)]
-    } catch {
-      continue
-    }
-    if (info != null) {
-      keys.push({ alg: info[0], publicKey: info[1] })
-    }
-  }
-  return keys
+  if (!isPeer4(did) || did === getPeer4ShortForm(did)) return null
+  const { doc } = validatePeer4LongForm(did)
+  const keys = validateDeviceDocument(doc)
+  if (relationship === 'authentication') return [keys.write]
+  if (relationship === 'assertionMethod') return [keys.authority]
+  return null
 }

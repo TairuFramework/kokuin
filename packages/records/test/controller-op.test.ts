@@ -93,10 +93,12 @@ test('a controller op is resolved again and refused after rotation and denial', 
     snapshot: { members: [], deny: [] },
   })
   setLog({ chain: [inception, rotated], events: [] })
-  await expect(verifyToken({ token: opJWT, methods: [method] })).rejects.toThrow(/not current/)
+  await expect(
+    verifyToken({ payloadType: 'controller', token: opJWT, methods: [method] }),
+  ).rejects.toThrow(/not current/)
   expect(await verifyRecordOp(params)).toBeNull()
   await expect(
-    verifyToken({ token: opJWT, methods: [method], historic: true }),
+    verifyToken({ payloadType: 'controller', token: opJWT, methods: [method], historic: true }),
   ).resolves.toMatchObject({ payload: { iss: identity.id } })
   const denied = await createRotate({
     seed,
@@ -106,9 +108,9 @@ test('a controller op is resolved again and refused after rotation and denial', 
     snapshot: { members: [], deny: [keyTarget(inception.event.k[0] as string)] },
   })
   setLog({ chain: [inception, rotated, denied], events: [] })
-  await expect(verifyToken({ token: opJWT, methods: [method], historic: true })).rejects.toThrow(
-    /has revoked/,
-  )
+  await expect(
+    verifyToken({ payloadType: 'controller', token: opJWT, methods: [method], historic: true }),
+  ).rejects.toThrow(/has revoked/)
   expect(await verifyRecordOp(params)).toBeNull()
 })
 
@@ -134,9 +136,9 @@ test('an EdDSA controller op signed by its real Ed25519 half is refused', async 
   expect(
     ed25519.verify(fromB64U(token.signature), fromUTF(token.data as string), signer.publicKey),
   ).toBe(true)
-  await expect(verifyToken({ token, methods: [method] })).rejects.toThrow(
-    /header algorithm does not match/,
-  )
+  await expect(
+    verifyToken({ payloadType: 'controller', token, methods: [method] }),
+  ).rejects.toThrow(/header algorithm does not match/)
   expect(
     await verifyRecordOp({ opJWT: stringifyToken(token), opKind, methods: [method] }),
   ).toBeNull()
@@ -158,8 +160,20 @@ test.each(['key', 'peer:4'] as const)(
     const id =
       method === 'key'
         ? randomIdentity().id
-        : (await createIdentity({ didMethod: 'peer:4', keys: [{ purpose: 'sig', alg: 'EdDSA' }] }))
-            .id
+        : (
+            await createIdentity({
+              didMethod: 'peer:4',
+              keys: [
+                { purpose: 'write', alg: 'EdDSA' },
+                { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+                {
+                  purpose: 'authority',
+                  alg: 'ML-DSA-65-Ed25519',
+                  privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+                },
+              ],
+            })
+          ).id
     const privateKey = new Uint8Array(64).fill(7)
     const signer = createSigningIdentityForDID({
       id,

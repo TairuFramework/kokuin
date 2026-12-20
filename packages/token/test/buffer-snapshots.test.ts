@@ -16,7 +16,7 @@ test.each(['signature', 'message', 'publicKey'] as const)(
     const message = Buffer.from('original message')
     const publicKey = Buffer.from(ed25519.getPublicKey(privateKey))
     const signature = Buffer.from(ed25519.sign(message, privateKey))
-    const pending = getVerifier({ algorithm: 'EdDSA' })({
+    const pending = getVerifier({ payloadType: 'mutation', algorithm: 'EdDSA' })({
       signature,
       message,
       publicKey,
@@ -33,7 +33,7 @@ test.each(['signature', 'data'] as const)(
     const token = await identity.signToken({ payload: { test: true } })
     const signature = Buffer.from(fromB64U(token.signature))
     const data = Buffer.from(token.data)
-    const pending = verifySignedPayload({ ...token, signature, data })
+    const pending = verifySignedPayload({ payloadType: 'mutation', ...token, signature, data })
     ;({ signature, data })[field].fill(0)
     await expect(pending).resolves.toEqual(identity.publicKey)
   },
@@ -46,13 +46,17 @@ test.each(['single-key', 'multi-key'] as const)(
     const identity =
       kind === 'single-key'
         ? createSigningIdentity({ privateKey })
-        : await createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA', privateKey }] })
+        : await createIdentity({ keys: [{ purpose: 'write', alg: 'EdDSA', privateKey }] })
     const pending = identity.signToken({ payload: { test: true } })
     privateKey.fill(0)
     const token = await pending
-    expect(ed25519.verify(fromB64U(token.signature), fromUTF(token.data), identity.publicKey)).toBe(
-      true,
-    )
+    expect(
+      ed25519.verify(
+        fromB64U(token.signature),
+        fromUTF(token.data),
+        'publicKey' in identity ? identity.publicKey : identity.writeKey.publicKey,
+      ),
+    ).toBe(true)
   },
 )
 
@@ -81,7 +85,7 @@ test('a replaced Buffer signature cannot poison the memo for a zero signature', 
   const token = await identity.signToken({ payload: { test: true } })
   const signature = Buffer.alloc(64)
   const message = fromUTF(token.data)
-  const pending = getVerifier({ algorithm: 'EdDSA' })({
+  const pending = getVerifier({ payloadType: 'mutation', algorithm: 'EdDSA' })({
     signature,
     message,
     publicKey: identity.publicKey,
@@ -90,9 +94,9 @@ test('a replaced Buffer signature cannot poison the memo for a zero signature', 
   const accepted = await pending
   const zero = Buffer.alloc(64)
   expect(ed25519.verify(zero, message, identity.publicKey)).toBe(false)
-  await expect(verifyToken({ token: { ...token, signature: toB64U(zero) } })).rejects.toThrow(
-    'Invalid signature',
-  )
+  await expect(
+    verifyToken({ payloadType: 'mutation', token: { ...token, signature: toB64U(zero) } }),
+  ).rejects.toThrow('Invalid signature')
   expect(accepted).toBe(false)
 })
 

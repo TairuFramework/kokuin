@@ -1,4 +1,4 @@
-export const DEFAULT_MAX_DOC_SIZE = 4 * 1024
+export const DEFAULT_MAX_DOC_SIZE = 5952
 export const JSON_MULTICODEC = new Uint8Array([0x80, 0x04])
 export const PEER4_PREFIX = 'did:peer:4'
 export const PEER4_MAX_HASH_ENCODED = 64

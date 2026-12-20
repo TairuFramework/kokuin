@@ -7,8 +7,30 @@ import { checkCapability, createCapability } from '../src/index.js'
 describe('self-contained peer:4 capability grants', () => {
   test('repeated owner grants to the same audience verify without a cache', async () => {
     const [owner, audience] = await Promise.all([
-      createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }], didMethod: 'peer:4' }),
-      createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }], didMethod: 'peer:4' }),
+      createIdentity({
+        keys: [
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
+        ],
+        didMethod: 'peer:4',
+      }),
+      createIdentity({
+        keys: [
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
+        ],
+        didMethod: 'peer:4',
+      }),
     ])
     const permission = { act: 'read', res: 'documents/*' }
     const payload = { sub: owner.id, aud: audience.id, ...permission }
@@ -28,9 +50,42 @@ describe('self-contained peer:4 capability grants', () => {
 
   test('repeated delegated grants to the same audience verify without a cache', async () => {
     const [owner, delegate, audience] = await Promise.all([
-      createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }], didMethod: 'peer:4' }),
-      createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }], didMethod: 'peer:4' }),
-      createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }], didMethod: 'peer:4' }),
+      createIdentity({
+        keys: [
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
+        ],
+        didMethod: 'peer:4',
+      }),
+      createIdentity({
+        keys: [
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
+        ],
+        didMethod: 'peer:4',
+      }),
+      createIdentity({
+        keys: [
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
+        ],
+        didMethod: 'peer:4',
+      }),
     ])
     const permission = { act: 'read', res: 'documents/*' }
     const parent = await createCapability({
@@ -59,9 +114,42 @@ describe('self-contained peer:4 capability grants', () => {
 
   test('repeated member grants to the same audience verify their signatures without a cache', async () => {
     const [owner, member, audience] = await Promise.all([
-      createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }], didMethod: 'peer:4' }),
-      createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }], didMethod: 'peer:4' }),
-      createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }], didMethod: 'peer:4' }),
+      createIdentity({
+        keys: [
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
+        ],
+        didMethod: 'peer:4',
+      }),
+      createIdentity({
+        keys: [
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
+        ],
+        didMethod: 'peer:4',
+      }),
+      createIdentity({
+        keys: [
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
+        ],
+        didMethod: 'peer:4',
+      }),
     ])
     const options = {
       signer: member,
@@ -79,7 +167,11 @@ describe('self-contained peer:4 capability grants', () => {
     const second = await createCapability(options)
 
     for (const grant of [first, second]) {
-      const verified = await verifyToken({ token: stringifyToken(grant), atTime: 150 })
+      const verified = await verifyToken({
+        payloadType: 'leaf-cap',
+        token: stringifyToken(grant),
+        atTime: 150,
+      })
 
       expect(verified.payload.iss).toBe(member.longForm)
       expect(verified.payload.mbr).toEqual(options.member)

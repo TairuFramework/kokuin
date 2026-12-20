@@ -10,7 +10,7 @@ use crate::json::{b64u_from_json, b64u_to_json, from_b64u};
 use crate::method::{DIDMethodResolver, ResolveIssuerHeader};
 use crate::resolve::{DIDResolver, ResolveIssuerParams, resolve_issuer};
 use crate::schema::validate_signed_payload;
-use crate::{SignatureAlgorithm, TokenError};
+use crate::{PayloadType, SignatureAlgorithm, SignerKind, TokenError};
 
 const FORMAT_ERROR: &str = "Invalid token format: expected 3 parts separated by dots";
 
@@ -44,6 +44,7 @@ pub struct VerifiedToken {
     pub payload: Map<String, Value>,
     pub signature: String,
     pub public_key: Vec<u8>,
+    pub verified_for: PayloadType,
     pub alg: SignatureAlgorithm,
 }
 
@@ -200,7 +201,11 @@ fn assert_audience_valid(
     }
 }
 
-pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<VerifiedToken, TokenError> {
+pub fn verify_token(
+    token: &str,
+    payload_type: PayloadType,
+    options: &VerifyOptions<'_>,
+) -> Result<VerifiedToken, TokenError> {
     let parts: Vec<&str> = token.split('.').collect();
     let [encoded_header, encoded_payload, signature] = parts[..] else {
         return Err(TokenError::invalid(FORMAT_ERROR));
@@ -251,6 +256,7 @@ pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<Verified
     };
     let resolved = resolve_issuer(
         iss,
+        payload_type,
         &issuer_header,
         &ResolveIssuerParams {
             algorithms: options.algorithms,
@@ -262,6 +268,18 @@ pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<Verified
     if alg != Some(resolved.alg.as_str()) {
         return Err(TokenError::invalid(
             "Invalid token: header algorithm does not match issuer key",
+        ));
+    }
+    if payload_type.signer() == SignerKind::Authority
+        && resolved.alg != SignatureAlgorithm::Composite
+    {
+        return Err(TokenError::invalid(
+            "Authority payload requires a composite signature",
+        ));
+    }
+    if payload_type.signer() == SignerKind::Write && resolved.alg == SignatureAlgorithm::Composite {
+        return Err(TokenError::invalid(
+            "Write payload requires a classical signature",
         ));
     }
     if !kokuin_crypto::verify(
@@ -284,6 +302,7 @@ pub fn verify_token(token: &str, options: &VerifyOptions<'_>) -> Result<Verified
         payload,
         signature: signature.to_owned(),
         public_key: resolved.public_key,
+        verified_for: payload_type,
         alg: resolved.alg,
     })
 }

@@ -1,13 +1,20 @@
 #![forbid(unsafe_code)]
 
 mod cache;
+pub mod denial;
 pub mod did_key;
+pub mod document;
+mod ordered;
+pub use denial::document_denied;
+pub use ordered::OrderedSet;
 mod error;
 mod json;
 mod method;
 pub mod multibase;
+pub mod payload_type;
 pub mod peer4;
 mod resolve;
+pub use payload_type::{PayloadType, SignerKind};
 mod schema;
 mod token;
 

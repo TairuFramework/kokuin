@@ -7,9 +7,11 @@ import { describe, expect, it, test, vi } from 'vitest'
 import { getAgreementKey } from '../src/did.js'
 import type { Identity, SigningIdentity } from '../src/identity.js'
 import {
+  createDeviceIdentity,
   createIdentity,
   createSigningIdentity,
   isKEMIdentity,
+  isOwnIdentity,
   isSigningIdentity,
   KEMKeyNotHeldError,
   randomIdentity,
@@ -22,10 +24,65 @@ describe('identity type guards', () => {
     const identity: SigningIdentity = {
       id: 'did:key:z123',
       alg: 'EdDSA',
-      publicKey: new Uint8Array(),
       signToken: async () => ({}) as never,
     }
     expect(isSigningIdentity(identity)).toBe(true)
+  })
+
+  test.each(['device', 'explicit'] as const)(
+    '%s three-key identity supports signing without being an own single-key identity',
+    async (builder) => {
+      const identity =
+        builder === 'device'
+          ? await createDeviceIdentity({
+              writeSeed: new Uint8Array(32).fill(1),
+              authoritySeed: new Uint8Array(32).fill(2),
+              agreementSeed: new Uint8Array(32).fill(3),
+            })
+          : await createIdentity({
+              keys: [
+                { purpose: 'write', alg: 'EdDSA' },
+                { purpose: 'authority', alg: 'ML-DSA-65-Ed25519' },
+                { purpose: 'kem', alg: 'X-Wing' },
+              ],
+              didMethod: 'peer:4',
+            })
+      expect(isSigningIdentity(identity)).toBe(true)
+      expect(isOwnIdentity(identity)).toBe(false)
+    },
+  )
+
+  test('single-key did:key identity passes both guards', () => {
+    const identity = randomIdentity()
+    expect(identity.id).toMatch(/^did:key:/)
+    expect(isSigningIdentity(identity)).toBe(true)
+    expect(isOwnIdentity(identity)).toBe(true)
+  })
+
+  test('rejects an identity without signToken', () => {
+    const identity = { id: 'did:key:z123' as const, alg: 'EdDSA', publicKey: new Uint8Array() }
+    expect(isSigningIdentity(identity)).toBe(false)
+  })
+
+  test('own identity requires both single-key fields', () => {
+    const identity = randomIdentity()
+    const { publicKey, ...withoutPublicKey } = identity
+    const { privateKey, ...withoutPrivateKey } = identity
+    expect(publicKey).toBeInstanceOf(Uint8Array)
+    expect(privateKey).toBeInstanceOf(Uint8Array)
+    expect(isOwnIdentity(withoutPublicKey)).toBe(false)
+    expect(isOwnIdentity(withoutPrivateKey)).toBe(false)
+  })
+
+  test('signing identity requires id, alg and a callable signToken', () => {
+    const identity = randomIdentity()
+    const { alg, ...withoutAlg } = identity
+    expect(alg).toBe('EdDSA')
+    expect(isSigningIdentity(withoutAlg)).toBe(false)
+    const nonCallable = { ...identity, signToken: true }
+    const invalidAlgorithm = { ...identity, alg: undefined }
+    expect(isSigningIdentity(nonCallable)).toBe(false)
+    expect(isSigningIdentity(invalidAlgorithm)).toBe(false)
   })
 
   test('isSigningIdentity returns false for plain identity', () => {
@@ -42,7 +99,7 @@ describe('createSigningIdentity', () => {
     expect(isSigningIdentity(identity)).toBe(true)
     const token = await identity.signToken({ payload: { test: true } })
     expect(token.payload.iss).toBe(identity.id)
-    const verified = await verifyToken({ token })
+    const verified = await verifyToken({ payloadType: 'mutation', token })
     expect(verified).toBeDefined()
   })
 
@@ -74,7 +131,15 @@ describe('randomIdentity', () => {
 describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
   it('uses long form on first token to a new aud, short form thereafter', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const aud = 'did:example:bob'
@@ -86,7 +151,15 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
 
   it('uses long form again for a different aud', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     await identity.signToken({ payload: { sub: identity.id, aud: 'did:example:bob' } })
@@ -96,7 +169,15 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
 
   it('uses long form when the payload has no aud', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const t = await identity.signToken({ payload: { sub: identity.id } })
@@ -105,7 +186,15 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
 
   it('uses long form when aud is an array rather than a single DID', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const t = await identity.signToken({ payload: { sub: identity.id, aud: ['did:example:bob'] } })
@@ -114,7 +203,15 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
 
   it('an audience-less token does not consume first contact for a later aud', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     await identity.signToken({ payload: { sub: identity.id } })
@@ -124,7 +221,15 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
 
   it('embedLongForm:false still forces short form on an audience-less payload', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const t = await identity.signToken({
@@ -137,17 +242,30 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
   it('an audience-less token from a multi-key identity verifies with no resolver and no cache', async () => {
     const identity = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     const t = await identity.signToken({ payload: { sub: identity.id } })
-    await expect(verifyToken({ token: t })).resolves.toBeDefined()
+    await expect(verifyToken({ payloadType: 'mutation', token: t })).resolves.toBeDefined()
   })
 
   it('embedLongForm:true forces long form even on repeat aud', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const aud = 'did:example:bob'
@@ -161,7 +279,15 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
 
   it('embedLongForm:false forces short form even on first contact', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const t = await identity.signToken({
@@ -173,11 +299,27 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
 
   it('treats long-form and short-form of the same peer4 aud as the same peer (sentTo normalization)', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const peerIdentity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
       didMethod: 'peer:4',
     })
     const peerLong = peerIdentity.longForm
@@ -192,7 +334,7 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
 
   it('did:key identities always use short form (longForm === did)', async () => {
     const identity = await createIdentity({
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [{ purpose: 'write', alg: 'EdDSA' }],
       didMethod: 'key',
     })
     const t1 = await identity.signToken({ payload: { sub: identity.id, aud: 'did:example:bob' } })
@@ -207,7 +349,7 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
 
 it('names its algorithm on every signing identity', async () => {
   const signing = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
-  const multi = await createIdentity({ keys: [{ purpose: 'sig', alg: 'EdDSA' }] })
+  const multi = await createIdentity({ keys: [{ purpose: 'write', alg: 'EdDSA' }] })
   for (const identity of [signing, multi]) {
     expect(identity.alg).toBe('EdDSA')
     expect((await identity.signToken({ payload: {} })).header.alg).toBe(identity.alg)
@@ -218,8 +360,13 @@ function xwingIdentity(seed = 2) {
   return createIdentity({
     didMethod: 'peer:4',
     keys: [
-      { purpose: 'sig', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(1) },
+      { purpose: 'write', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(1) },
       { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(seed) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
     ],
   })
 }
@@ -253,10 +400,10 @@ test('peer:4 X-Wing document stays under DEFAULT_MAX_DOC_SIZE', async () => {
   expect(fromUTF(canonicalStringify(identity.doc)).length).toBeLessThan(DEFAULT_MAX_DOC_SIZE)
 })
 
-test('isKEMIdentity is false for an identity without an X-Wing key', async () => {
+test('isKEMIdentity is false for a did:key identity', async () => {
   const identity = await createIdentity({
-    didMethod: 'peer:4',
-    keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+    didMethod: 'key',
+    keys: [{ purpose: 'write', alg: 'EdDSA' }],
   })
   expect(isKEMIdentity(identity)).toBe(false)
 })
@@ -279,8 +426,13 @@ test('routes X-Wing derivation and decapsulation through the identity provider',
   const identity = await createIdentity({
     crypto: { ...nobleCrypto, xwingDeriveKeyPair: derive, xwingDecapsulate: decapsulate },
     keys: [
-      { purpose: 'sig', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(1) },
+      { purpose: 'write', alg: 'EdDSA', privateKey: new Uint8Array(32).fill(1) },
       { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(2) },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
     ],
   })
   const key = getAgreementKey(identity.doc)
@@ -298,8 +450,13 @@ test('uses noble X-Wing operations when the identity provider lacks them', async
   const identity = await createIdentity({
     crypto: { ...nobleCrypto, xwingDeriveKeyPair: undefined, xwingDecapsulate: undefined },
     keys: [
-      { purpose: 'sig', alg: 'EdDSA' },
+      { purpose: 'write', alg: 'EdDSA' },
       { purpose: 'kem', alg: 'X-Wing' },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
     ],
   })
   const key = getAgreementKey(identity.doc)

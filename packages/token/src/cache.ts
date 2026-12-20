@@ -29,7 +29,8 @@ export function createInMemoryDIDCache(options: CreateInMemoryDIDCacheOptions = 
 
   return {
     get(shortForm) {
-      return docs.get(shortForm)
+      const doc = docs.get(shortForm)
+      return doc === undefined ? undefined : structuredClone(doc)
     },
     set({ shortForm, doc }) {
       if (!isPeer4(shortForm)) {
@@ -40,11 +41,12 @@ export function createInMemoryDIDCache(options: CreateInMemoryDIDCacheOptions = 
       } catch (err) {
         return Promise.reject(err)
       }
-      const expected = encodePeer4(doc).shortForm
+      const copy = structuredClone(doc)
+      const expected = encodePeer4(copy).shortForm
       if (expected !== shortForm) {
         return Promise.reject(new Error('DIDCache: short form/doc hash mismatch'))
       }
-      docs.set(shortForm, doc)
+      docs.set(shortForm, copy)
       return Promise.resolve()
     },
   }

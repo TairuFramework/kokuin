@@ -120,3 +120,19 @@ describe('wrapEnvelope / unwrapEnvelope', () => {
     await expect(unwrapEnvelope({ message: 'a', ...{} })).rejects.toThrow('Invalid envelope format')
   })
 })
+
+test('every signed envelope carries the peer issuer for the same audience', async () => {
+  const signer = await createKEMRecipient()
+  const recipient = await createKEMRecipient()
+  const encrypter = createTokenEncrypter({ recipient: recipient.longForm })
+  for (const mode of ['jws', 'jws-in-jwe'] as const) {
+    for (const sequence of [1, 2]) {
+      const payload = { aud: recipient.id, sequence }
+      const message = await wrapEnvelope({ mode, signer, encrypter, payload })
+      await expect.soft(unwrapEnvelope({ message, decrypter: recipient })).resolves.toMatchObject({
+        mode,
+        payload: { ...payload, iss: signer.longForm },
+      })
+    }
+  }
+})

@@ -1,6 +1,5 @@
 import {
   findMethodResolver,
-  MEMBER_PIN_ALGORITHMS,
   type ResolvedMember,
   type ResolvedSigningKey,
   signingKeysOf,
@@ -43,7 +42,7 @@ export function isMemberClaim(value: unknown): value is MemberClaim {
 function carriesExactly(iss: string, pinned: ResolvedSigningKey): boolean {
   let keys: Array<ResolvedSigningKey> | null
   try {
-    keys = signingKeysOf(iss)
+    keys = signingKeysOf({ did: iss, relationship: 'assertionMethod' })
   } catch {
     return false
   }
@@ -54,7 +53,7 @@ function carriesExactly(iss: string, pinned: ResolvedSigningKey): boolean {
   return (
     key != null &&
     key.alg === pinned.alg &&
-    MEMBER_PIN_ALGORITHMS.includes(key.alg) &&
+    key.alg === 'ML-DSA-65-Ed25519' &&
     equalBytes(key.publicKey, pinned.publicKey)
   )
 }
@@ -89,7 +88,7 @@ export async function assertMemberRoot({
     throw new Error(`${MEMBER_GRANT_NOT_MEMBER}: ${iss}`, { cause })
   }
 
-  if (!carriesExactly(iss, member.key)) {
+  if (!carriesExactly(iss, member.authorityKey)) {
     throw new Error(`${MEMBER_GRANT_KEY_MISMATCH}: ${iss}`)
   }
 

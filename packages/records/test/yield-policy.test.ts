@@ -206,7 +206,7 @@ test('apply forwards its policy to capability verification hooks', async () => {
     const f = await fixture()
     const verifyCapability = vi.fn(
       async (options: { tokens: ReadonlyArray<string>; yield?: boolean }) => {
-        await verifyToken({ token: f.signed.opJWT, yield: options.yield })
+        await verifyToken({ payloadType: 'mutation', token: f.signed.opJWT, yield: options.yield })
         return true
       },
     )

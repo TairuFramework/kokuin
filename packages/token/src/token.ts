@@ -6,7 +6,7 @@ import {
 } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
-import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
+import { b64uToJSON } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
 import { assertType, isType } from '@sozai/schema'
 
@@ -14,6 +14,7 @@ import type { DIDCache, DIDCacheGet, DIDCacheSet, DIDResolver } from './cache.js
 import { resolveIssuerWithDoc } from './did.js'
 import type { CryptoOptions, SigningIdentity, YieldOptions } from './identity.js'
 import type { DIDMethodResolver, MethodRegistry } from './method.js'
+import { type PayloadType, signerKind } from './payload-type.js'
 import {
   createSignedHeaderValidator,
   type SignatureAlgorithm,
@@ -23,6 +24,7 @@ import {
 } from './schemas.js'
 import { assertTimeClaimsValid, type TimeValidationOptions } from './time.js'
 import type { DIDString, SignedToken, Token, UnsignedToken, VerifiedToken } from './types.js'
+import { getVerifiableData, matchesVerifiableData } from './utils.js'
 import { getVerifier, type Verifiers } from './verifier.js'
 
 type SamePolicyParams = { known: Provenance; policy: VerificationPolicy; iss: unknown }
@@ -51,6 +53,7 @@ type MethodPolicy = Pick<DIDMethodResolver, 'method' | 'resolve' | 'resolveHisto
 }
 
 type VerificationPolicy = {
+  payloadType: PayloadType
   algorithms: SignatureAlgorithms | undefined
   crypto: CryptoProvider
   verifiers: Verifiers
@@ -71,6 +74,7 @@ const provenance = new WeakMap<object, Provenance>()
 
 function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
   return {
+    payloadType: options.payloadType,
     algorithms: options.algorithms,
     crypto: options.crypto ?? nobleCrypto,
     verifiers: { ...options.verifiers },
@@ -93,6 +97,7 @@ function capturePolicy(options: VerifyTokenOptions): VerificationPolicy {
 function samePolicy({ known, policy, iss }: SamePolicyParams): boolean {
   const prior = known.policy
   return (
+    prior.payloadType === policy.payloadType &&
     prior.algorithms === undefined &&
     policy.algorithms === undefined &&
     prior.crypto === policy.crypto &&
@@ -119,6 +124,7 @@ function samePolicy({ known, policy, iss }: SamePolicyParams): boolean {
 export type VerifyTokenOptions = TimeValidationOptions &
   CryptoOptions &
   YieldOptions & {
+    payloadType: PayloadType
     algorithms?: SignatureAlgorithms
     verifiers?: Verifiers
     resolver?: DIDResolver
@@ -165,6 +171,7 @@ export type VerifySignedPayloadInput<
     payload: Payload
     header: { alg?: string; kid?: string }
     data: Uint8Array | string
+    payloadType: PayloadType
     algorithms?: SignatureAlgorithms
     verifiers?: Verifiers
     resolver?: DIDResolver
@@ -203,7 +210,8 @@ async function verifySignedPayloadWithPolicy<
         }
   const { alg, publicKey, peer4Doc } = await resolveIssuerWithDoc({
     iss: payload.iss,
-    header: { kid: header.kid },
+    payloadType: input.payloadType,
+    header: { kid: header.kid, alg: header.alg },
     resolver: effectiveResolver,
     methods,
     historic,
@@ -212,7 +220,14 @@ async function verifySignedPayloadWithPolicy<
   if (header.alg !== alg) {
     throw new Error('Invalid token: header algorithm does not match issuer key')
   }
-  const verify = getVerifier({ algorithm: alg, algorithms, verifiers, crypto, yield: input.yield })
+  const verify = getVerifier({
+    payloadType: input.payloadType,
+    algorithm: alg,
+    algorithms,
+    verifiers,
+    crypto,
+    yield: input.yield,
+  })
   const key = new Uint8Array(publicKey)
   const verified = await verify({ signature, message, publicKey: key })
   if (!verified) {
@@ -295,7 +310,7 @@ export type SignTokenParams<
   Payload extends Record<string, unknown>,
   Header extends Record<string, unknown>,
 > = {
-  signer: SigningIdentity
+  signer: Pick<SigningIdentity, 'id' | 'signToken'>
   token: Token<Payload, Header>
   algorithms?: SignatureAlgorithms
 } & YieldOptions
@@ -309,6 +324,13 @@ export async function signToken<
   algorithms = signatureAlgorithms,
   ...options
 }: SignTokenParams<Payload, Header>): Promise<SignedToken<Payload, Header>> {
+  if (
+    createTokenGuards({ algorithms }).isSignedToken(token) &&
+    token.header.alg === 'ML-DSA-65-Ed25519' &&
+    !token.payload.iss.startsWith('did:kokuin:')
+  ) {
+    throw new Error('Write signing cannot reuse an authority token')
+  }
   return createTokenGuards({ algorithms }).isSignedToken(token)
     ? (token as SignedToken<Payload, Header>)
     : ((await signer.signToken({
@@ -316,35 +338,6 @@ export async function signToken<
         header: token.header,
         ...options,
       })) as SignedToken<Payload, Header>)
-}
-
-function matchesVerifiableData(token: SignedToken<Record<string, unknown>>, data: string): boolean {
-  if (data === `${b64uFromJSON(token.header)}.${b64uFromJSON(token.payload)}`) {
-    return true
-  }
-  const [headerPart, payloadPart, extra] = data.split('.')
-  if (headerPart === undefined || payloadPart === undefined || extra !== undefined) {
-    return false
-  }
-  try {
-    return (
-      canonicalStringify(b64uToJSON(headerPart)) === canonicalStringify(token.header) &&
-      canonicalStringify(b64uToJSON(payloadPart)) === canonicalStringify(token.payload)
-    )
-  } catch {
-    return false
-  }
-}
-
-function getVerifiableData(token: SignedToken<Record<string, unknown>>): string {
-  const data = token.data
-  if (data == null) {
-    return `${b64uFromJSON(token.header)}.${b64uFromJSON(token.payload)}`
-  }
-  if (typeof data === 'string' && matchesVerifiableData(token, data)) {
-    return data
-  }
-  throw new Error('Invalid token: data does not match header and payload')
 }
 
 function assertVerifiedDataUnchanged(token: SignedToken<Record<string, unknown>>): void {
@@ -356,10 +349,12 @@ function assertVerifiedDataUnchanged(token: SignedToken<Record<string, unknown>>
 
 async function verifyTokenInner<Payload extends Record<string, unknown> = Record<string, unknown>>(
   token: Token<Payload> | string,
-  options: VerifyTokenOptions = {},
+  options: VerifyTokenOptions,
 ): Promise<Token<Payload>> {
+  signerKind(options.payloadType)
   const policy = capturePolicy(options)
   const {
+    payloadType,
     crypto,
     algorithms: suppliedAlgorithms,
     verifiers,
@@ -391,13 +386,15 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       guards.isVerifiedToken(token) &&
       known !== undefined &&
       samePolicy({ known, policy, iss: token.payload.iss }) &&
+      token.verifiedFor === payloadType &&
       known.signature === token.signature &&
       known.publicKey === toB64U(token.verifiedPublicKey) &&
       !(historic !== true && historicallyVerifiedTokens.has(token))
     ) {
-      if (token.payload.iss.startsWith('did:kokuin:')) {
+      if (token.payload.iss.startsWith('did:kokuin:') || token.payload.iss.startsWith('did:key:')) {
         const resolved = await resolveIssuerWithDoc({
           iss: token.payload.iss,
+          payloadType,
           header: token.header,
           methods,
           historic,
@@ -433,6 +430,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
         payload: b64uToJSON<Payload>(payloadPart),
       }
       const { publicKey: verifiedPublicKey, alg } = await verifySignedPayloadWithPolicy({
+        payloadType,
         signature: fromB64U(snapshot.signature),
         payload: snapshot.payload,
         header: snapshot.header as { alg?: string; kid?: string },
@@ -451,7 +449,12 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
         ...timeOptions,
       })
       assertAudienceValid(snapshot.payload as Record<string, unknown>, audience)
-      const result = { ...snapshot, data, verifiedPublicKey } as Token<Payload>
+      const result = {
+        ...snapshot,
+        data,
+        verifiedFor: payloadType,
+        verifiedPublicKey,
+      } as Token<Payload>
       verifiedTokens.add(result)
       verifiedTokenData.set(result, data)
       provenance.set(result, {
@@ -497,6 +500,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     const payload = b64uToJSON<Payload>(encodedPayload)
     const data = `${encodedHeader}.${encodedPayload}`
     const { publicKey: verifiedPublicKey, alg } = await verifySignedPayloadWithPolicy({
+      payloadType,
       signature: fromB64U(signature),
       payload,
       header: header as { alg?: string; kid?: string },
@@ -517,6 +521,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       header,
       payload,
       signature,
+      verifiedFor: payloadType,
       verifiedPublicKey,
     } as Token<Payload>
     verifiedTokens.add(result)

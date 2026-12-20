@@ -1248,8 +1248,13 @@ export function coordinatorCases(harness: StoreHarness): void {
       if (original === undefined) throw new Error('Missing key')
       const survivor = await createIdentity({
         keys: [
-          { purpose: 'sig', alg: 'EdDSA' },
+          { purpose: 'write', alg: 'EdDSA' },
           { purpose: 'kem', alg: 'X-Wing' },
+          {
+            purpose: 'authority',
+            alg: 'ML-DSA-65-Ed25519',
+            privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+          },
         ],
       })
       f.documents.set(survivor.id, survivor.longForm)
@@ -1485,8 +1490,13 @@ export function coordinatorCases(harness: StoreHarness): void {
         const identity = await createIdentity({
           didMethod: 'peer:4',
           keys: [
-            { purpose: 'sig', alg: 'EdDSA' },
+            { purpose: 'write', alg: 'EdDSA' },
             { purpose: 'kem', alg: 'X-Wing' },
+            {
+              purpose: 'authority',
+              alg: 'ML-DSA-65-Ed25519',
+              privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+            },
           ],
         })
         const f = await fixture(mode, identity)

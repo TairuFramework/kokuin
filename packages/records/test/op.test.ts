@@ -11,7 +11,6 @@ import {
   verifyToken,
 } from '@kokuin/token'
 import { p256 } from '@noble/curves/nist.js'
-import { blake3 } from '@noble/hashes/blake3.js'
 import { b64uFromUTF, fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
 import { HLC } from '@sozai/hlc'
 import { canonicalStringify } from '@sozai/json'
@@ -25,7 +24,6 @@ import {
   RECORD_OP_ALGORITHMS,
   type RecordClaim,
   RecordClaimError,
-  rangeLeaf,
   recordClaimDigest,
   recordPayloadDigest,
   recordPayloadMatches,
@@ -37,7 +35,7 @@ import {
 
 const TEST_OP_KIND = 'test/record-op'
 
-type TestIdentity = SigningIdentity
+type TestIdentity = Pick<SigningIdentity, 'id' | 'signToken'>
 
 async function liveClaim(identity: TestIdentity, payload: Uint8Array): Promise<RecordClaim> {
   return {
@@ -304,70 +302,18 @@ describe('signRecordOp / verifyRecordOp', () => {
     expect(verified?.claim.owner).toBe(normalizeDID(victim.id))
   })
 
-  test('one issuer with two signing keys produces two distinct range holders', async () => {
-    const identity = await createIdentity({
-      didMethod: 'peer:4',
-      keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
-        { purpose: 'sig', alg: 'EdDSA' },
-      ],
-    })
-    const claim = await liveClaim(identity, new Uint8Array([1]))
-    const encoded = toB64U(canonicalRecordClaim(claim))
-    const copies = await Promise.all(
-      ['#key-0', '#key-1'].map(async (kid) => {
-        const opJWT = stringifyToken(
-          await identity.signToken({
-            payload: { kind: TEST_OP_KIND, claim: encoded },
-            embedLongForm: false,
-            kid,
-          }),
-        )
-        return {
-          type: claim.type,
-          id: claim.id,
-          owner: claim.owner,
-          hlc: claim.hlc,
-          payload: new Uint8Array([1]),
-          opJWT,
-          opHash: toB64U(blake3(fromUTF(`${opJWT.length}:${opJWT}`), { dkLen: 32 })),
-        }
+  test('a device refuses a second write signing key', async () => {
+    await expect(
+      createIdentity({
+        didMethod: 'peer:4',
+        keys: [
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'write', alg: 'EdDSA' },
+          { purpose: 'kem', alg: 'X-Wing' },
+          { purpose: 'authority', alg: 'ML-DSA-65-Ed25519' },
+        ],
       }),
-    )
-    expect(
-      (
-        await verifySignedRecord({
-          record: copies[0] as SignedRecord,
-          opKind: TEST_OP_KIND,
-          methods: [createPeer4DocumentMethod({ load: async () => identity.longForm })],
-        })
-      )?.issuer,
-    ).toBe(claim.owner)
-    expect(
-      (
-        await verifySignedRecord({
-          record: copies[1] as SignedRecord,
-          opKind: TEST_OP_KIND,
-          methods: [createPeer4DocumentMethod({ load: async () => identity.longForm })],
-        })
-      )?.issuer,
-    ).toBe(claim.owner)
-    const base = {
-      key: { type: claim.type, owner: claim.owner, id: claim.id },
-      decisionHLC: claim.hlc,
-      contentDigest: await recordClaimDigest({ claim }),
-    }
-    const first = await rangeLeaf({
-      decision: { ...base, copies: [copies[0] as SignedRecord] },
-      policy: { kind: 'lww' },
-    })
-    const second = await rangeLeaf({
-      decision: { ...base, copies: [copies[1] as SignedRecord] },
-      policy: { kind: 'lww' },
-    })
-    const both = await rangeLeaf({ decision: { ...base, copies }, policy: { kind: 'lww' } })
-    expect(first?.opHash).not.toBe(second?.opHash)
-    expect(both?.signers).toHaveLength(2)
+    ).rejects.toThrow('method-count')
   })
 
   test('refuses to sign a malformed claim', async () => {
@@ -409,7 +355,15 @@ describe('signRecordOp / verifyRecordOp', () => {
   test('an owner has one spelling: a long-form peer:4 owner is refused', async () => {
     const peer4 = await createIdentity({
       didMethod: 'peer:4',
-      keys: [{ purpose: 'sig', alg: 'EdDSA' }],
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
     })
     expect(peer4.longForm).not.toBe(peer4.id)
     expect(normalizeDID(peer4.longForm)).toBe(peer4.id)
@@ -740,13 +694,26 @@ test('refuses a record op whose header names an algorithm outside the record op 
   )
   const data = `${header}.${payload}`
   const opJWT = `${data}.${toB64U(p256.sign(fromUTF(data), privateKey))}`
-  expect(await verifyToken({ token: opJWT })).toHaveProperty('verifiedPublicKey')
+  expect(await verifyToken({ payloadType: 'mutation', token: opJWT })).toHaveProperty(
+    'verifiedPublicKey',
+  )
   expect(await verifyRecordOp({ opJWT, opKind: TEST_OP_KIND })).toBeNull()
 })
 
 describe('peer4 document record ops', () => {
   const peerIdentity = () =>
-    createIdentity({ didMethod: 'peer:4', keys: [{ purpose: 'sig', alg: 'EdDSA' }] })
+    createIdentity({
+      didMethod: 'peer:4',
+      keys: [
+        { purpose: 'write', alg: 'EdDSA' },
+        { purpose: 'kem', alg: 'X-Wing', privateKey: new Uint8Array(32).fill(41) },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
+      ],
+    })
 
   test('record op issuer is the short form', async () => {
     const identity = await peerIdentity()

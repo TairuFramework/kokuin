@@ -15,14 +15,15 @@ import {
   decodeSignedToken,
   IssuerKeyNotFoundError,
   isDIDDocumentMissingError,
+  type KeySigningIdentity,
   normalizeDID,
-  randomIdentity,
   randomPrivateKey,
   type SigningIdentity,
   stringifyToken,
   UnresolvableIssuerError,
 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { b64uFromJSON } from '@sozai/json'
 import { describe, expect, test } from 'vitest'
 
 import { type CapabilityPayload, checkDelegationChain, createCapability } from '../src/index.js'
@@ -32,6 +33,7 @@ import {
   createRevocationRecord,
   type RevocationRecord,
 } from '../src/revocation.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 const profileDID = 'did:kokuin:zTestProfile' as DIDString
 
@@ -72,11 +74,11 @@ describe('revocation', () => {
     const signer = randomIdentity()
     const other = randomIdentity()
     const backend = createMemoryRevocationBackend()
-    expect(await backend.get({ jti: 'some-jti', issuer: signer.id })).toBeUndefined()
+    expect(await backend.get({ jti: 'some-jti', issuer: normalizeDID(signer.id) })).toBeUndefined()
     const record = await createRevocationRecord({ signer, jti: 'some-jti' })
     await backend.add(record)
-    expect(await backend.get({ jti: 'some-jti', issuer: signer.id })).toBeDefined()
-    expect(await backend.get({ jti: 'some-jti', issuer: other.id })).toBeUndefined()
+    expect(await backend.get({ jti: 'some-jti', issuer: normalizeDID(signer.id) })).toBeDefined()
+    expect(await backend.get({ jti: 'some-jti', issuer: normalizeDID(other.id) })).toBeUndefined()
   })
 
   test('add rejects a record with a forged signature', async () => {
@@ -85,7 +87,7 @@ describe('revocation', () => {
     const record = await createRevocationRecord({ signer, jti: 'cap-1' })
     const forged = { ...record, signature: 'AAAA' }
     await expect(backend.add(forged)).rejects.toThrow()
-    expect(await backend.get({ jti: 'cap-1', issuer: signer.id })).toBeUndefined()
+    expect(await backend.get({ jti: 'cap-1', issuer: normalizeDID(signer.id) })).toBeUndefined()
   })
 
   test('createRevocationChecker returns a VerifyTokenHook', () => {
@@ -370,8 +372,13 @@ describe('revocation', () => {
   test('a did:peer:4 signer produces a revocation record a cold verifier can check', async () => {
     const signer = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     const record = await createRevocationRecord({ signer, jti: 'cap-peer4' })
@@ -395,7 +402,7 @@ describe('revocation', () => {
       'revoked',
     )
 
-    const shortFormRecord = (await signer.signToken({
+    const shortFormRecord = (await signer.signAuthorityToken({
       payload: { jti: 'cap-peer4-short', rev: true, iat: Math.floor(Date.now() / 1000) },
       embedLongForm: false,
     })) as RevocationRecord
@@ -409,11 +416,16 @@ describe('revocation', () => {
   }> {
     const signer = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
-    const record = (await signer.signToken({
+    const record = (await signer.signAuthorityToken({
       payload: { jti, rev: true, iat: Math.floor(Date.now() / 1000) },
       embedLongForm: false,
     })) as RevocationRecord
@@ -573,8 +585,13 @@ describe('revocation', () => {
 
     const other = await createIdentity({
       keys: [
-        { purpose: 'sig', alg: 'EdDSA' },
+        { purpose: 'write', alg: 'EdDSA' },
         { purpose: 'kem', alg: 'X-Wing' },
+        {
+          purpose: 'authority',
+          alg: 'ML-DSA-65-Ed25519',
+          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+        },
       ],
     })
     const lying = createRevocationChecker({
@@ -686,14 +703,12 @@ describe('revocation', () => {
     })
 
     const genuine = await createRevocationRecord({ signer: issuer, jti: 'cap-unrelated' })
-    const tampered = {
-      ...genuine,
-      payload: { ...genuine.payload, iss: madeUpDID },
-      signature: 'AAAA',
-    }
+    const payload = { ...genuine.payload, iss: madeUpDID }
     const hostile: RevocationRecord = {
-      ...tampered,
-      data: stringifyToken(tampered).split('.').slice(0, 2).join('.'),
+      ...genuine,
+      payload,
+      signature: 'AAAA',
+      data: `${b64uFromJSON(genuine.header)}.${b64uFromJSON(payload)}`,
     }
     const hostileBackend = {
       async add() {},
@@ -753,7 +768,7 @@ describe('revocation', () => {
 
   const currentKid = '#zCurrentKey'
 
-  function buildKidProfile(identity: SigningIdentity): DIDMethodResolver {
+  function buildKidProfile(identity: KeySigningIdentity): DIDMethodResolver {
     return {
       method: 'kokuin',
       resolve: async ({ did, header }) => {

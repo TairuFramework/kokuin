@@ -6,10 +6,11 @@ import {
   didFromInception,
   keyTarget,
 } from '@kokuin/controller'
-import { type MethodRegistry, randomIdentity, stringifyToken, verifyToken } from '@kokuin/token'
+import { type MethodRegistry, stringifyToken, verifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { checkCapability, createCapability, now } from '../src/index.js'
+import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 
 describe('a rotated-away authority key, at the capability path', () => {
   test('can it mint a fresh capability granting itself everything?', async () => {
@@ -52,7 +53,7 @@ describe('a rotated-away authority key, at the capability path', () => {
 
     let tokenVerified = true
     try {
-      await verifyToken({ token: raw, methods })
+      await verifyToken({ payloadType: 'controller', token: raw, methods })
     } catch {
       tokenVerified = false
     }

@@ -13,3 +13,7 @@ kokuin-crypto = { path = "../kokuin-crypto" }
 
 [build-dependencies]
 cbindgen = "=0.29.4"
+
+[dev-dependencies]
+hex.workspace = true
+serde_json.workspace = true

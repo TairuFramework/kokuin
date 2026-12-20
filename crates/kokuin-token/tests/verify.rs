@@ -61,7 +61,7 @@ fn token(signer: &Signer, payload: Value) -> String {
 }
 
 fn error(token: &str, options: &VerifyOptions<'_>) -> TokenError {
-    verify_token(token, options).unwrap_err()
+    verify_token(token, kokuin_token::PayloadType::Mutation, options).unwrap_err()
 }
 
 struct FixedMethod {
@@ -126,7 +126,13 @@ fn injected_method_current_and_historic_keys() {
         ..current
     };
     assert_eq!(
-        verify_token(&signed_by_old, &historic).unwrap().public_key,
+        verify_token(
+            &signed_by_old,
+            kokuin_token::PayloadType::Mutation,
+            &historic
+        )
+        .unwrap()
+        .public_key,
         public_key(old)
     );
 
@@ -183,14 +189,13 @@ fn injected_method_errors_keep_their_category() {
 fn peer4_identity(seed: [u8; 32]) -> (Value, peer4::Peer4) {
     let mut key = vec![0xed, 0x01];
     key.extend(public_key(seed));
-    let doc = json!({
-        "verificationMethod": [{
-            "id": "#key-0",
-            "type": "Multikey",
-            "publicKeyMultibase": kokuin_token::multibase::encode(&key).unwrap(),
-        }],
-        "authentication": ["#key-0"],
-    });
+    let fixtures: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/fixtures/device-documents.json"
+    ))
+    .unwrap();
+    let mut doc = fixtures[0]["doc"].clone();
+    doc["verificationMethod"][0]["publicKeyMultibase"] =
+        json!(kokuin_token::multibase::encode(&key).unwrap());
     let forms = peer4::encode(&doc).unwrap();
     (doc, forms)
 }
@@ -209,11 +214,13 @@ fn cache_learns_long_form_documents_only_after_verification() {
     assert!(cache.get(&forms.short_form).is_none());
 
     let long = token(&Signer::with_id(seed, &forms.long_form), json!({}));
-    verify_token(&long, &options).unwrap();
+    verify_token(&long, kokuin_token::PayloadType::Mutation, &options).unwrap();
     assert_eq!(cache.get(&forms.short_form), Some(doc));
     let short = token(&Signer::with_id(seed, &forms.short_form), json!({}));
     assert_eq!(
-        verify_token(&short, &options).unwrap().public_key,
+        verify_token(&short, kokuin_token::PayloadType::Mutation, &options)
+            .unwrap()
+            .public_key,
         public_key(seed)
     );
 }
@@ -229,14 +236,14 @@ fn time_and_audience_claims() {
         at_time: Some(time),
         ..VerifyOptions::default()
     };
-    assert!(verify_token(&signed, &at(75.0)).is_ok());
+    assert!(verify_token(&signed, kokuin_token::PayloadType::Mutation, &at(75.0)).is_ok());
     assert_eq!(error(&signed, &at(101.0)).to_string(), "Token expired");
     assert_eq!(error(&signed, &at(49.0)).to_string(), "Token not yet valid");
     let tolerant = VerifyOptions {
         clock_tolerance: 2.0,
         ..at(101.0)
     };
-    assert!(verify_token(&signed, &tolerant).is_ok());
+    assert!(verify_token(&signed, kokuin_token::PayloadType::Mutation, &tolerant).is_ok());
 
     let other: [&str; 1] = ["did:example:b"];
     let options = VerifyOptions {
@@ -410,7 +417,7 @@ fn deep_resolver_document_is_unresolvable_on_a_small_stack() {
                 resolver: Some(&resolver),
                 ..VerifyOptions::default()
             };
-            verify_token(&signed, &options).map(|_| ())
+            verify_token(&signed, kokuin_token::PayloadType::Mutation, &options).map(|_| ())
         })
         .unwrap()
         .join()

@@ -9,6 +9,7 @@ import type { VerifyItem } from '@kokuin/crypto'
 import {
   assertUnsharedBytes,
   type CryptoProvider,
+  deriveCompositeKeyPair,
   nobleCrypto,
   type SignatureAlgorithmName,
   signatureAlgorithms,
@@ -108,6 +109,9 @@ function verifyOne({ alg, signature, message, publicKey }: VerifyOneParams): Pro
 }
 
 export const nodeCrypto: CryptoProvider = {
+  async compositeDeriveKeyPair(params) {
+    return deriveCompositeKeyPair(params)
+  },
   async sign({ alg, privateKey: seed, message }) {
     return sign({ alg, seed, message })
   },

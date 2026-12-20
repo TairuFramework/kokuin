@@ -9,8 +9,8 @@ import * as token from '@kokuin/token'
 import { encodeMultibase } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { blake3 } from '@noble/hashes/blake3.js'
-import { base64urlnopad } from '@scure/base'
 import { concatBytes } from '@sozai/bytes'
+import { toB64U } from '@sozai/codec'
 import { expect, test, vi } from 'vitest'
 
 import { canonicalBytes } from '../src/canonical.js'
@@ -28,6 +28,7 @@ import { decodeKey, encodeKey, tryDecodeKey, tryDecodeKeyIn } from '../src/keys.
 import { memberCarriesKey } from '../src/members.js'
 import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from '../src/policy.js'
 import { memberFrom, signingKeyFrom } from '../src/state-resolver.js'
+import { memberAuthorityKey, memberDID } from './member-fixture.js'
 
 const algorithms = createSignatureAlgorithms([
   ...signatureAlgorithms.descriptors,
@@ -109,9 +110,7 @@ test('refuses keys outside the role policy', async () => {
   const value = encodeMultibase(concatBytes([new Uint8Array([0x80, 0x24]), new Uint8Array(33)]))
   expect(tryDecodeKey(value)).toBeUndefined()
   expect(() => decodeKey(value)).toThrow(`Unrecognised key encoding: ${value}`)
-  const sigs = [
-    base64urlnopad.encode(testBlake3Sign({ seed: testSeed, message: canonicalBytes(body) })),
-  ]
+  const sigs = [toB64U(testBlake3Sign({ seed: testSeed, message: canonicalBytes(body) }))]
   expect(await verifySignatures({ event: body, sigs, keys: [testKey], crypto, algorithms })).toBe(
     false,
   )
@@ -144,9 +143,7 @@ test('refuses an event whose k holds keys of two algorithms', async () => {
     ['EdDSA', 2],
     ['X-TEST-BLAKE3', 1],
   ])
-  expect(sigs[1]).toBe(
-    base64urlnopad.encode(testBlake3Sign({ seed: testSeed, message: canonicalBytes(event) })),
-  )
+  expect(sigs[1]).toBe(toB64U(testBlake3Sign({ seed: testSeed, message: canonicalBytes(event) })))
   const params = { event, keys, signing, crypto, algorithms }
   expect(await verifySignatures({ ...params, sigs })).toBe(false)
   expect(await verifySignatures({ ...params, sigs: sigs.slice(1) })).toBe(false)
@@ -171,7 +168,9 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
   const folded = await foldLog({ did, input: { chain: [signed], events: [] } })
   if (!folded.ok) throw new Error(folded.reason)
   const head = { ...folded.head, members: new Map(folded.head.members) }
-  const query = { did: 'did:key:member', add: 'member-add', gen: 0 }
+  const publicKey = ed25519.getPublicKey(privateKey)
+  const key = encodeKey({ alg: 'EdDSA', publicKey })
+  const query = { did: memberDID(key), add: 'member-add', gen: 0 }
   const agreement = encodeKey({ alg: 'X-Wing', publicKey: new Uint8Array(1216).fill(3) })
   const es256 = encodeMultibase(
     concatBytes([new Uint8Array([0x80, 0x24]), new Uint8Array(33).fill(2)]),
@@ -179,7 +178,7 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
   for (const [key, message] of [
     [
       agreement,
-      `Controller ${did} did:key:member is not an effective management member: pinned key is not Ed25519: X-Wing`,
+      `Controller ${did} ${query.did} is not an effective management member: pinned key is not Ed25519: X-Wing`,
     ],
     [es256, `Unrecognised key encoding: ${es256}`],
     [testKey, `Unrecognised key encoding: ${testKey}`],
@@ -195,8 +194,6 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
     })
     expect(() => memberFrom(did, head, query)).toThrow(message)
   }
-  const publicKey = ed25519.getPublicKey(privateKey)
-  const key = encodeKey({ alg: 'EdDSA', publicKey })
   head.members.set(query.add, {
     ...query,
     key,
@@ -205,7 +202,8 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
     removed: false,
   })
   expect(memberFrom(did, head, query)).toEqual({
-    key: { alg: 'EdDSA', publicKey },
+    leafKey: { alg: 'EdDSA', publicKey },
+    authorityKey: memberAuthorityKey(query.did),
     lease: 1000,
   })
   expect(memberCarriesKey(`did:key:${key}`, key)).toBe(false)

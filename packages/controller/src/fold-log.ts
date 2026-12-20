@@ -1,3 +1,5 @@
+import { documentDenied } from '@kokuin/token'
+
 import { digestOf, isCanonicalizable } from './canonical.js'
 import {
   type InceptionEvent,
@@ -10,12 +12,7 @@ import {
   verifyRotate,
 } from './events.js'
 import { foldEpochResultWithTarget } from './fold-epoch.js'
-import {
-  createDenialMatcherWithTarget,
-  createKeyTarget,
-  ROTATE_NEEDS_SNAPSHOT,
-  validateSnapshot,
-} from './fold-members.js'
+import { createKeyTarget, ROTATE_NEEDS_SNAPSHOT, validateSnapshot } from './fold-members.js'
 import type { ControllerFoldOptions } from './fold-types.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log-shape.js'
@@ -200,11 +197,10 @@ async function stepEvent({
       }
     }
 
-    const matches = createDenialMatcherWithTarget({ target })
     const members = new Map<string, MemberState>()
     for (const { did: memberDID, key, add, lease } of snapshot.members) {
       const entry: MemberEntry = { did: memberDID, key, add, lease }
-      const denied = snapshot.deny.some((denial) => matches(denial, entry))
+      const denied = documentDenied({ deny: new Set(snapshot.deny), did: memberDID })
       members.set(add, { ...entry, removed: false, effective: !denied })
     }
     const memberTombstones = new Map<string, MemberEntry>()

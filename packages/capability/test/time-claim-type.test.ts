@@ -1,9 +1,4 @@
-import {
-  createSigningIdentity,
-  decodeSignedToken,
-  type SigningIdentity,
-  stringifyToken,
-} from '@kokuin/token'
+import { decodeSignedToken, type SigningIdentity, stringifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -14,6 +9,7 @@ import {
   checkCapability,
   checkDelegationChain,
 } from '../src/index.js'
+import { authorityIdentity as createSigningIdentity } from './authority-fixture.js'
 
 const T = 1_800_000_000
 const HOUR = 3600
