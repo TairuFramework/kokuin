@@ -14,7 +14,7 @@ test('compact encoding retains noncanonical signed bytes and rejects changed obj
   const token = { header, payload, data, signature }
   expect(stringifyToken(token)).toBe(`${data}.${signature}`)
   await expect(
-    verifyToken({ token: decodeSignedToken(stringifyToken(token)), payloadType: 'rpc' }),
+    verifyToken({ token: decodeSignedToken(stringifyToken(token)), keyPurpose: 'write' }),
   ).resolves.toHaveProperty('data', data)
   expect(() => stringifyToken({ ...token, header: { ...header, kid: '#changed' } })).toThrow(
     'data does not match',

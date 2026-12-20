@@ -6,6 +6,20 @@
 npm install @kokuin/token
 ```
 
+## Signing key purpose
+
+Pass `keyPurpose` to `verifyToken`, `verifySignedPayload`, `getVerifier`, `resolveIssuer` and `resolveIssuerWithDoc`.
+Choose the purpose from the operation being verified. A verified token records the choice in `verifiedFor`.
+
+| Purpose | did:key | Device | Controller |
+| --- | --- | --- | --- |
+| `write` | EdDSA or ES256 | EdDSA authentication key | Rejected |
+| `authority` | Rejected | Hybrid assertionMethod key | Hybrid controller key |
+
+Use `isKeyDID`, `isDeviceDID`, `isShortDeviceDID` and `isControllerDID` to recognize DID forms.
+These helpers check prefixes. Use document validation or key decoding to validate the content.
+`encodePublicKey({ alg, publicKey })` returns the multibase text including the multicodec.
+
 ## Cooperative yields
 
 `YieldOptions` exports `{ yield?: boolean }`. Omit it or pass `true` to retain cooperative yielding.
@@ -13,7 +27,7 @@ Pass `yield: false` per call when the caller manages scheduling, such as within 
 
 ```ts
 const signed = await identity.signToken({ payload, yield: false })
-const verified = await verifyToken({ token: signed, yield: false })
+const verified = await verifyToken({ keyPurpose: 'write', token: signed, yield: false })
 ```
 
 The option is accepted by signing identities' `signToken`, the exported `signToken`, `verifyToken`, `verifySignedPayload`, and `getVerifier`.

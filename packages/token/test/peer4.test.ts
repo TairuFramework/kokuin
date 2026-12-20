@@ -10,7 +10,7 @@ import {
   decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
-  isPeer4,
+  isDeviceDID,
   PEER4_DECODE_MEMO_SIZE,
   validateDIDDoc,
   validatePeer4LongForm,
@@ -320,15 +320,15 @@ describe('decodePeer4 bounds', () => {
   })
 })
 
-describe('isPeer4 / getPeer4ShortForm', () => {
+describe('isDeviceDID / getPeer4ShortForm', () => {
   it('detects peer:4 DIDs', () => {
-    expect(isPeer4('did:peer:4zAbc')).toBe(true)
-    expect(isPeer4('did:key:z6Mk')).toBe(false)
+    expect(isDeviceDID('did:peer:4zAbc')).toBe(true)
+    expect(isDeviceDID('did:key:z6Mk')).toBe(false)
   })
 
   it('rejects did:peer:4 without z prefix on hash', () => {
-    expect(isPeer4('did:peer:40foo')).toBe(false)
-    expect(isPeer4('did:peer:4')).toBe(false)
+    expect(isDeviceDID('did:peer:40foo')).toBe(false)
+    expect(isDeviceDID('did:peer:4')).toBe(false)
   })
 
   it('extracts the short form from a long form', () => {

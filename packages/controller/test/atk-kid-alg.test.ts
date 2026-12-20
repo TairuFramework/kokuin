@@ -80,7 +80,7 @@ async function attempt(
 ): Promise<string> {
   try {
     await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: signRaw(privateKey, header, payload),
       methods: registryFor(log),
     })
@@ -266,7 +266,7 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
     let malleableResult: string
     try {
       await verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token: `${data}.${b64uBytes(malleable)}`,
         methods,
       })
@@ -274,7 +274,7 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
     } catch (error) {
       malleableResult = error instanceof Error ? error.message : String(error)
     }
-    await verifyToken({ payloadType: 'controller', token: `${data}.${b64uBytes(sig)}`, methods })
+    await verifyToken({ keyPurpose: 'authority', token: `${data}.${b64uBytes(sig)}`, methods })
 
     expect(wrongKey).not.toBe('ACCEPTED')
     expect(malleableResult, 'S+L malleability').not.toBe('ACCEPTED')

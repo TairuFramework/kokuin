@@ -75,7 +75,7 @@ impl DIDCache for InMemoryDIDCache {
     }
 
     fn set(&self, short_form: &str, doc: &Value) -> Result<(), TokenError> {
-        if !peer4::is_peer4(short_form) {
+        if !peer4::is_device_did(short_form) {
             return Err(TokenError::invalid(
                 "DIDCache: short form must be a did:peer:4 identifier",
             ));

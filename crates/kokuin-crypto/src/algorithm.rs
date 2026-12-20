@@ -8,7 +8,14 @@ use crate::{CryptoError, composite, ed25519, p256};
 pub type VerifyFn = fn(signature: &[u8], message: &[u8], public_key: &[u8]) -> bool;
 pub type SignFn = fn(seed: &[u8], message: &[u8]) -> Result<Vec<u8>, CryptoError>;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Security {
+    Classical,
+    PostQuantum,
+    Hybrid,
+}
 pub struct SignatureDescriptor {
+    pub security: Security,
     pub jose: &'static str,
     pub multicodec: &'static [u8],
     pub private_key_length: usize,
@@ -22,6 +29,7 @@ pub struct SignatureDescriptor {
 }
 
 static ED25519: SignatureDescriptor = SignatureDescriptor {
+    security: Security::Classical,
     jose: "EdDSA",
     multicodec: &[0xed, 0x01],
     private_key_length: 32,
@@ -35,6 +43,7 @@ static ED25519: SignatureDescriptor = SignatureDescriptor {
 };
 
 static ES256: SignatureDescriptor = SignatureDescriptor {
+    security: Security::Classical,
     jose: "ES256",
     multicodec: &[0x80, 0x24],
     private_key_length: 32,
@@ -48,6 +57,7 @@ static ES256: SignatureDescriptor = SignatureDescriptor {
 };
 
 static COMPOSITE: SignatureDescriptor = SignatureDescriptor {
+    security: Security::Hybrid,
     jose: "ML-DSA-65-Ed25519",
     multicodec: &[0x82, 0x80, 0xc0, 0x01],
     private_key_length: 64,
@@ -67,6 +77,25 @@ static COMPOSITE: SignatureDescriptor = SignatureDescriptor {
 pub struct Algorithm(&'static SignatureDescriptor);
 
 impl Algorithm {
+    pub fn security(self) -> Security {
+        SIGNATURE_ALGORITHMS
+            .iter()
+            .find(|alg| **alg == self)
+            .copied()
+            .unwrap_or(self)
+            .descriptor()
+            .security
+    }
+    pub fn is_classical(self) -> bool {
+        self.security() == Security::Classical
+    }
+    pub fn is_post_quantum(self) -> bool {
+        self.security() == Security::PostQuantum
+    }
+    pub fn is_hybrid(self) -> bool {
+        self.security() == Security::Hybrid
+    }
+
     #[allow(non_upper_case_globals)]
     pub const Ed25519: Algorithm = Algorithm::new(&ED25519);
     #[allow(non_upper_case_globals)]
@@ -108,6 +137,7 @@ impl fmt::Debug for Algorithm {
 }
 
 pub struct AgreementDescriptor {
+    pub security: Security,
     pub name: &'static str,
     pub multicodec: &'static [u8],
     pub public_key_length: usize,
@@ -115,6 +145,7 @@ pub struct AgreementDescriptor {
 }
 
 static X_WING: AgreementDescriptor = AgreementDescriptor {
+    security: Security::Hybrid,
     name: "X-Wing",
     multicodec: &[0x81, 0x80, 0xc0, 0x01],
     public_key_length: 1216,
@@ -125,6 +156,25 @@ static X_WING: AgreementDescriptor = AgreementDescriptor {
 pub struct AgreementAlgorithm(&'static AgreementDescriptor);
 
 impl AgreementAlgorithm {
+    pub fn security(self) -> Security {
+        AGREEMENT_ALGORITHMS
+            .iter()
+            .find(|alg| **alg == self)
+            .copied()
+            .unwrap_or(self)
+            .descriptor()
+            .security
+    }
+    pub fn is_classical(self) -> bool {
+        self.security() == Security::Classical
+    }
+    pub fn is_post_quantum(self) -> bool {
+        self.security() == Security::PostQuantum
+    }
+    pub fn is_hybrid(self) -> bool {
+        self.security() == Security::Hybrid
+    }
+
     pub const X_WING: AgreementAlgorithm = AgreementAlgorithm::new(&X_WING);
 
     pub const fn new(descriptor: &'static AgreementDescriptor) -> Self {

@@ -99,10 +99,10 @@ describe('a key the profile has revoked', () => {
   test('ROW 1 — verifyToken, head-only: refused, and refused as "not current"', async () => {
     const token = await mint(thief, holder.id)
     const before = await outcome(() =>
-      verifyToken({ payloadType: 'controller', token, methods: registry(rotated) }),
+      verifyToken({ keyPurpose: 'authority', token, methods: registry(rotated) }),
     )
     const after = await outcome(() =>
-      verifyToken({ payloadType: 'controller', token, methods: registry(revoked) }),
+      verifyToken({ keyPurpose: 'authority', token, methods: registry(revoked) }),
     )
     expect(before).toMatch(/not current/)
     expect(after).toMatch(/not current/)
@@ -112,7 +112,7 @@ describe('a key the profile has revoked', () => {
     const token = await mint(thief, holder.id)
     const before = await outcome(() => {
       return verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: registry(rotated),
         historic: true,
@@ -120,7 +120,7 @@ describe('a key the profile has revoked', () => {
     })
     const after = await outcome(() => {
       return verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: registry(revoked),
         historic: true,

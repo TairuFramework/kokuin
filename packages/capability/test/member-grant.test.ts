@@ -162,9 +162,8 @@ const grant = async (overrides: Claims = {}, signer = m.signer) => {
 }
 
 async function payloadOf(raw: string): Promise<CapabilityPayload> {
-  return (
-    await verifyToken<CapabilityPayload>({ payloadType: 'member-grant', token: raw, atTime: T })
-  ).payload
+  return (await verifyToken<CapabilityPayload>({ keyPurpose: 'authority', token: raw, atTime: T }))
+    .payload
 }
 
 function rawPayloadOf(raw: string): CapabilityPayload {

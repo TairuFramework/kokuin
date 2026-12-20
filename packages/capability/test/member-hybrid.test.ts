@@ -14,7 +14,7 @@ for (const c of fixture.grants)
     const run = async () => {
       const { payload } = await verifyToken<CapabilityPayload>({
         token: c.token,
-        payloadType: 'member-grant',
+        keyPurpose: 'authority',
         atTime: 1_800_000_000,
       })
       const resolver = createControllerResolver({

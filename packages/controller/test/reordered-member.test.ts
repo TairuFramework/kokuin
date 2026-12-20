@@ -47,7 +47,7 @@ test('the fold rejects a reordered member document with a matching pin', async (
 
 test('the same member grant has neither a resolvable issuer nor a usable authority key', async () => {
   await expect(
-    verifyToken({ token: grant, payloadType: 'member-grant', atTime: 1800000001 }),
+    verifyToken({ token: grant, keyPurpose: 'authority', atTime: 1800000001 }),
   ).rejects.toThrow(/Non-canonical/)
   expect(() => signingKeysOf({ did: payload.iss, relationship: 'assertionMethod' })).toThrow(
     /Non-canonical/,

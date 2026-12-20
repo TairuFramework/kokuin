@@ -14,9 +14,9 @@ test('resolves the algorithm and public key published under the controller polic
   })
   const encoded = icp.event.k[0]
   if (encoded === undefined) throw new Error('Missing inception signing key')
-  expect(await resolver.resolve({ did, header: { kid: keyTarget(encoded) } })).toEqual(
-    decodeKey(encoded),
-  )
+  expect(
+    await resolver.resolve({ did, header: { keyPurpose: 'authority', kid: keyTarget(encoded) } }),
+  ).toEqual(decodeKey(encoded))
 })
 
 test('resolveAgreementKey returns the current X-Wing ka only', async () => {

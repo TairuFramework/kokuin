@@ -18,7 +18,7 @@ describe('createBrowserIdentity', () => {
     const identity = await createBrowserIdentity(await generateKeyRecord())
     const token = await identity.signToken({ payload: { aud: 'did:key:zSomeone', sub: 'test' } })
     expect(token.header.alg).toBe('EdDSA')
-    const verified = await verifyToken({ payloadType: 'mutation', token })
+    const verified = await verifyToken({ keyPurpose: 'write', token })
     expect(verified.payload.iss).toBe(identity.id)
   })
 
@@ -83,7 +83,7 @@ describe('createLegacyES256Identity', () => {
     for (let i = 0; i < 8; i++) {
       const token = await identity.signToken({ payload: { sub: `test-${i}` } })
       expect(token.header.alg).toBe('ES256')
-      await expect(verifyToken({ payloadType: 'mutation', token })).resolves.toBeDefined()
+      await expect(verifyToken({ keyPurpose: 'write', token })).resolves.toBeDefined()
     }
   })
 })
@@ -104,7 +104,7 @@ test('WebCrypto signs both algorithms without provider signing', async () => {
     const legacy = await createLegacyES256Identity(pair)
     for (const signer of [identity, legacy])
       await verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         token: await signer.signToken({ payload: { sub: 'retained' } }),
       })
     expect(subtleSign).toHaveBeenCalledTimes(2)

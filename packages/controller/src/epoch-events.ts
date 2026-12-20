@@ -1,4 +1,5 @@
 import type { CryptoOptions, ResolvedSigningKey } from '@kokuin/token'
+import { DEVICE_AUTHORITY_ALGORITHM } from '@kokuin/token'
 
 import { canonicalBytes, isCanonicalizable } from './canonical.js'
 import { authorityPath, deriveKeyPair } from './derivation.js'
@@ -6,7 +7,7 @@ import { isKeyTarget, type SignedEvent, signEvent, verifySignatures } from './ev
 import type { KeyState } from './fold.js'
 import { encodeKey } from './keys.js'
 import { MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES } from './limits.js'
-import { CONTROLLER_SIGNING_ALGORITHMS } from './policy.js'
+import { CONTROLLER_SIGNING_ALGORITHM, CONTROLLER_SIGNING_ALGORITHMS } from './policy.js'
 
 export type EpochSignatureSigner =
   | { rootKeys: Array<string> }
@@ -99,9 +100,9 @@ async function buildEvent<TEvent extends EpochEvent>({
     const pair = deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen: head.keyGen, seq: head.keySeq }),
-      alg: 'ML-DSA-65-Ed25519',
+      alg: CONTROLLER_SIGNING_ALGORITHM,
     })
-    const derived = encodeKey({ publicKey: pair.publicKey, alg: 'ML-DSA-65-Ed25519' })
+    const derived = encodeKey({ publicKey: pair.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })
     if (!(head.keys.length === 1 && head.keys[0] === derived)) {
       throw new Error(
         `Epoch event: the key at (gen ${head.keyGen}, seq ${head.keySeq}) is not the head's only ` +
@@ -129,7 +130,7 @@ async function buildEvent<TEvent extends EpochEvent>({
   } as TEvent
   const signed: SignedEvent<TEvent> = {
     event,
-    sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey }], { crypto }),
+    sigs: await signEvent(event, [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey }], { crypto }),
   }
   if (!isEpochEventShape(signed)) {
     throw new Error(
@@ -289,7 +290,7 @@ export async function verifyEpochSignature({
     )
   }
   return (
-    signer.memberAuthorityKey.alg === 'ML-DSA-65-Ed25519' &&
+    signer.memberAuthorityKey.alg === DEVICE_AUTHORITY_ALGORITHM &&
     sigs.length === 1 &&
     typeof event.by === 'string' &&
     (await verifySignatures({

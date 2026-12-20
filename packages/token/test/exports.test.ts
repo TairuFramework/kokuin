@@ -17,7 +17,7 @@ describe('package exports', () => {
     'verifyMultihash',
     'encodePeer4',
     'decodePeer4',
-    'isPeer4',
+    'isDeviceDID',
     'getPeer4ShortForm',
     'validateDIDDoc',
     'createInMemoryDIDCache',
@@ -91,7 +91,5 @@ it('creates a full identity with signing capability only', async () => {
   expect(identity).not.toHaveProperty('agreeKey')
   expect(token.isKEMIdentity(identity)).toBe(false)
   const signed = await identity.signToken({ payload: { test: true } })
-  expect((await token.verifyToken({ payloadType: 'mutation', token: signed })).payload.test).toBe(
-    true,
-  )
+  expect((await token.verifyToken({ keyPurpose: 'write', token: signed })).payload.test).toBe(true)
 })

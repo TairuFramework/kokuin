@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::ControllerError;
 use crate::canonical::{dismantle, within_input_depth};
 use crate::epoch::EpochLimits;
-use crate::events::DID_PREFIX;
+
 use crate::history::{LogStore, authoritative_log};
 use crate::js::prop;
 use crate::keys::{KeyAlgorithm, decode_key};
@@ -60,7 +60,7 @@ impl ControllerResolver {
 
     fn compute_view(&self, did: &str) -> Result<FoldedView, ControllerError> {
         let unknown = || ControllerError::plain(format!("Unknown DID: {did}"));
-        if !did.starts_with(DID_PREFIX) {
+        if !kokuin_token::is_controller_did(did) {
             return Err(unknown());
         }
         let log = match (self.load_log)(did).map_err(ControllerError::plain)? {

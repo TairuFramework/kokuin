@@ -1,4 +1,4 @@
-use crate::{PayloadType, SignerKind};
+use crate::KeyPurpose;
 use kokuin_crypto::SIGNATURE_ALGORITHMS;
 
 use serde_json::Value;
@@ -37,28 +37,25 @@ fn from_method(error: MethodError) -> TokenError {
 
 pub fn resolve_issuer(
     iss: &str,
-    payload_type: PayloadType,
+    key_purpose: KeyPurpose,
     header: &ResolveIssuerHeader,
     params: &ResolveIssuerParams<'_>,
 ) -> Result<ResolvedIssuer, TokenError> {
     let table = params.algorithms.unwrap_or(SIGNATURE_ALGORITHMS);
-    if payload_type.signer() == SignerKind::Controller && !iss.starts_with("did:kokuin:") {
-        return Err(TokenError::invalid(
-            "Controller payload requires a controller issuer",
-        ));
+    if key_purpose == KeyPurpose::Write && crate::is_controller_did(iss) {
+        return Err(TokenError::invalid("Controller has no write key"));
     }
-    if peer4::is_peer4(iss) && iss != peer4::short_form(iss)? {
+    if peer4::is_device_did(iss) && !crate::is_short_device_did(iss) {
         let (short_form, doc) = peer4::validate_long_form(iss)?;
-        let (alg, public_key) =
-            resolve_kid_or_auth(table, &doc, header.kid.as_ref(), payload_type)?;
+        let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref(), key_purpose)?;
         return Ok(ResolvedIssuer {
             alg,
             public_key,
             peer4_doc: Some((short_form, doc)),
         });
     }
-    if iss.starts_with("did:key:") {
-        if payload_type.signer() != SignerKind::Write {
+    if crate::is_key_did(iss) {
+        if key_purpose != KeyPurpose::Write {
             return Err(TokenError::invalid(
                 "Authority payload requires a device or controller issuer",
             ));
@@ -82,6 +79,11 @@ pub fn resolve_issuer(
             method.resolve(iss, header)
         }
         .map_err(from_method)?;
+        if crate::is_controller_did(iss) && !resolved.alg.is_hybrid() {
+            return Err(TokenError::invalid(
+                "Authority payload requires a composite signature",
+            ));
+        }
         return Ok(ResolvedIssuer {
             alg: resolved.alg,
             public_key: resolved.public_key,
@@ -89,7 +91,7 @@ pub fn resolve_issuer(
         });
     }
 
-    if peer4::is_peer4(iss) {
+    if peer4::is_device_did(iss) {
         let short_form = peer4::short_form(iss)?;
         let unknown = || TokenError::UnresolvableIssuer(format!("Unknown DID: {short_form}"));
         let Some(resolver) = params.resolver else {
@@ -111,8 +113,7 @@ pub fn resolve_issuer(
             ));
         }
         let doc = DIDDoc::new(doc).map_err(unusable)?;
-        let (alg, public_key) =
-            resolve_kid_or_auth(table, &doc, header.kid.as_ref(), payload_type)?;
+        let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref(), key_purpose)?;
         return Ok(ResolvedIssuer {
             alg,
             public_key,
@@ -150,17 +151,12 @@ fn resolve_kid_or_auth(
     table: &[SignatureAlgorithm],
     doc: &DIDDoc,
     kid: Option<&Value>,
-    payload_type: PayloadType,
+    key_purpose: KeyPurpose,
 ) -> Result<(SignatureAlgorithm, Vec<u8>), TokenError> {
     crate::document::validate_device_document(doc.as_value())?;
-    let relationship = match payload_type.signer() {
-        SignerKind::Write => "authentication",
-        SignerKind::Authority => "assertionMethod",
-        SignerKind::Controller => {
-            return Err(TokenError::invalid(
-                "Controller payload requires a controller issuer",
-            ));
-        }
+    let relationship = match key_purpose {
+        KeyPurpose::Write => "authentication",
+        KeyPurpose::Authority => "assertionMethod",
     };
     let refs = doc.as_value()[relationship].as_array().unwrap();
     let kid = kid.unwrap_or(&refs[0]);

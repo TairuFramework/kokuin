@@ -16,7 +16,7 @@ pub const SNAPSHOT_MEMBER_DID_MISMATCH: &str = "snapshot member DID does not car
 pub const SNAPSHOT_DROPS_RETIRED_KEY: &str = "snapshot drops a retired key denial";
 
 pub(crate) fn member_carries_key(did: &str, key: &str) -> bool {
-    if !peer4::is_peer4(did) {
+    if !peer4::is_device_did(did) {
         return false;
     }
     match signing_keys_of(did, Relationship::Authentication) {

@@ -212,7 +212,11 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
   for (const encoded of [es256, testKey, agreement]) {
     head.keys = [encoded]
     expect(() =>
-      signingKeyFrom({ did, view: { ...folded, head }, header: { kid: keyTarget(encoded) } }),
+      signingKeyFrom({
+        did,
+        view: { ...folded, head },
+        header: { keyPurpose: 'authority', kid: keyTarget(encoded) },
+      }),
     ).toThrow(
       encoded === agreement
         ? `Controller ${did} signing key is not a signature algorithm: X-Wing`

@@ -71,7 +71,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
     const token = await tokenFrom([inception])
 
     const verified = await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token,
       methods: [resolverFor([inception, rotate])],
       historic: true,
@@ -86,7 +86,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
 
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: [resolverFor([inception, rotate, rotateAgain])],
         historic: true,
@@ -99,7 +99,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
 
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: [resolverFor([inception, rotate, rotateAgain])],
         historic: true,
@@ -119,7 +119,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
 
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: [resolverFor([inception, rotate, revoke])],
         historic: true,
@@ -129,10 +129,14 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
 
   test('current and historic resolution require kid', async () => {
     const resolver = resolverFor([inception, rotate])
-    await expect(resolver.resolve({ did, header: {} })).rejects.toMatchObject({
+    await expect(
+      resolver.resolve({ did, header: { keyPurpose: 'authority' } }),
+    ).rejects.toMatchObject({
       name: 'IssuerKeyNotFoundError',
     })
-    await expect(historicOf(resolver)({ did, header: {} })).rejects.toMatchObject({
+    await expect(
+      historicOf(resolver)({ did, header: { keyPurpose: 'authority' } }),
+    ).rejects.toMatchObject({
       name: 'IssuerKeyNotFoundError',
     })
   })
@@ -144,7 +148,7 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
 
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: [resolverFor([inception, rotate])],
       }),
@@ -154,7 +158,7 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
   test('the rejection is an IssuerKeyNotFoundError, like every other bad `kid`', async () => {
     const token = await tokenFrom([inception])
     const error = await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token,
       methods: [resolverFor([inception, rotate])],
     }).then(
@@ -169,7 +173,7 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
     const token = await tokenFrom([inception])
 
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [resolverFor([inception])] }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [resolverFor([inception])] }),
     ).resolves.toMatchObject({ payload: { iss: did } })
   })
 
@@ -179,10 +183,10 @@ describe('a rotate retires the key for new issuance — plain `resolve`', () => 
     const token = await tokenFrom([inception])
 
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [stripped], historic: true }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [stripped], historic: true }),
     ).rejects.toThrow(/cannot resolve historic keys/)
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [stripped] }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [stripped] }),
     ).resolves.toMatchObject({
       payload: { iss: did },
     })
@@ -195,7 +199,7 @@ describe('a reset discards the prior generation', () => {
 
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: [resolverFor([inception, reset])],
         historic: true,
@@ -206,7 +210,7 @@ describe('a reset discards the prior generation', () => {
   test('the rejection is an IssuerKeyNotFoundError, not an unresolvable issuer', async () => {
     const token = await tokenFrom([inception])
     const error = await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token,
       methods: [resolverFor([inception, reset])],
       historic: true,
@@ -222,7 +226,7 @@ describe('a reset discards the prior generation', () => {
 
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: [resolverFor([inception, rotate, reset])],
         historic: true,
@@ -235,7 +239,7 @@ describe('a reset discards the prior generation', () => {
     const token = await tokenFrom(log)
 
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [resolverFor(log)] }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [resolverFor(log)] }),
     ).resolves.toMatchObject({
       payload: { iss: did },
     })
@@ -250,17 +254,20 @@ describe('a kid naming a key this profile never published', () => {
     })
     const resolver = resolverFor([inception, rotate])
 
-    await expect(resolver.resolve({ did, header: { kid: keyTarget(stranger) } })).rejects.toThrow(
-      /kid names a key that is not current/,
-    )
     await expect(
-      historicOf(resolver)({ did, header: { kid: keyTarget(stranger) } }),
+      resolver.resolve({ did, header: { keyPurpose: 'authority', kid: keyTarget(stranger) } }),
+    ).rejects.toThrow(/kid names a key that is not current/)
+    await expect(
+      historicOf(resolver)({ did, header: { keyPurpose: 'authority', kid: keyTarget(stranger) } }),
     ).rejects.toThrow(/kid names a key outside the current generation/)
   })
 
   test('a bare key without the leading `#` is still not a second spelling', async () => {
     await expect(
-      resolverFor([inception, rotate]).resolve({ did, header: { kid: inception.event.k[0] } }),
+      resolverFor([inception, rotate]).resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: inception.event.k[0] },
+      }),
     ).rejects.toThrow(/kid is not a key fragment/)
   })
 })
@@ -340,14 +347,20 @@ describe('the accepted key set is exactly the current generation`s', () => {
 
   for (const key of currentGeneration) {
     test(`resolveHistoric resolves ${key.slice(0, 12)}… (current generation)`, async () => {
-      const resolved = await resolveHistoric({ did, header: { kid: keyTarget(key) } })
+      const resolved = await resolveHistoric({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(key) },
+      })
       expect(encodeKey({ publicKey: resolved.publicKey, alg: 'ML-DSA-65-Ed25519' })).toBe(key)
     })
   }
 
   for (const key of supersededGeneration) {
     test(`resolveHistoric rejects ${key.slice(0, 12)}… (superseded generation)`, async () => {
-      const error = await resolveHistoric({ did, header: { kid: keyTarget(key) } }).then(
+      const error = await resolveHistoric({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(key) },
+      }).then(
         () => undefined,
         (cause: unknown) => cause,
       )
@@ -359,7 +372,7 @@ describe('the accepted key set is exactly the current generation`s', () => {
   for (const key of currentGeneration.slice(0, -1)) {
     test(`resolve rejects ${key.slice(0, 12)}… (rotated away, same generation)`, async () => {
       const error = await interleavedResolver
-        .resolve({ did, header: { kid: keyTarget(key) } })
+        .resolve({ did, header: { keyPurpose: 'authority', kid: keyTarget(key) } })
         .then(
           () => undefined,
           (cause: unknown) => cause,
@@ -372,22 +385,27 @@ describe('the accepted key set is exactly the current generation`s', () => {
   test('resolve accepts the head`s own key', async () => {
     const resolved = await interleavedResolver.resolve({
       did,
-      header: { kid: keyTarget(keyAt(1, 2)) },
+      header: { keyPurpose: 'authority', kid: keyTarget(keyAt(1, 2)) },
     })
     expect(encodeKey({ publicKey: resolved.publicKey, alg: 'ML-DSA-65-Ed25519' })).toBe(keyAt(1, 2))
   })
 
   test('a key from the *next* derivation index (pre-committed, never published) is rejected', async () => {
-    await expect(resolveHistoric({ did, header: { kid: keyTarget(keyAt(1, 3)) } })).rejects.toThrow(
-      /outside the current generation/,
-    )
     await expect(
-      interleavedResolver.resolve({ did, header: { kid: keyTarget(keyAt(1, 3)) } }),
+      resolveHistoric({ did, header: { keyPurpose: 'authority', kid: keyTarget(keyAt(1, 3)) } }),
+    ).rejects.toThrow(/outside the current generation/)
+    await expect(
+      interleavedResolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(keyAt(1, 3)) },
+      }),
     ).rejects.toThrow(/not current/)
   })
 
   test('refuses a missing kid after a reset', async () => {
-    await expect(interleavedResolver.resolve({ did, header: {} })).rejects.toMatchObject({
+    await expect(
+      interleavedResolver.resolve({ did, header: { keyPurpose: 'authority' } }),
+    ).rejects.toMatchObject({
       name: 'IssuerKeyNotFoundError',
     })
   })
@@ -398,7 +416,7 @@ describe('real tokens across the boundary', () => {
     for (const cut of [1, 2, 3, 4]) {
       const token = await tokenFrom(interleaved.slice(0, cut))
       const error = await verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: [interleavedResolver],
         historic: true,
@@ -416,7 +434,7 @@ describe('real tokens across the boundary', () => {
       const token = await tokenFrom(interleaved.slice(0, cut))
       await expect(
         verifyToken({
-          payloadType: 'controller',
+          keyPurpose: 'authority',
           token,
           methods: [interleavedResolver],
           historic: true,
@@ -430,7 +448,7 @@ describe('real tokens across the boundary', () => {
     for (const cut of [5, 6]) {
       const token = await tokenFrom(interleaved.slice(0, cut))
       const error = await verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: [interleavedResolver],
       }).then(
@@ -441,7 +459,7 @@ describe('real tokens across the boundary', () => {
     }
     const head = await tokenFrom(interleaved)
     await expect(
-      verifyToken({ payloadType: 'controller', token: head, methods: [interleavedResolver] }),
+      verifyToken({ keyPurpose: 'authority', token: head, methods: [interleavedResolver] }),
     ).resolves.toMatchObject({
       payload: { iss: did },
     })

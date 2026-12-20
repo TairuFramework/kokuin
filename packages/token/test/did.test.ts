@@ -139,7 +139,7 @@ describe('resolveIssuerWithDoc() resolver doc bound', () => {
     const shortForm = 'did:peer:4zQmNotTheMatchingHash'
     const resolver = async () => bigDoc as never
     await expect(
-      resolveIssuerWithDoc({ payloadType: 'mutation', iss: shortForm, header: {}, resolver }),
+      resolveIssuerWithDoc({ keyPurpose: 'write', iss: shortForm, header: {}, resolver }),
     ).rejects.toThrow('did:peer:4 resolver doc too large')
   })
 
@@ -160,7 +160,7 @@ describe('resolveIssuerWithDoc() resolver doc bound', () => {
     )
     const resolver = async () => doc
     await expect(
-      resolveIssuerWithDoc({ payloadType: 'mutation', iss: shortForm, header: {}, resolver }),
+      resolveIssuerWithDoc({ keyPurpose: 'write', iss: shortForm, header: {}, resolver }),
     ).resolves.toBeDefined()
   })
 })
@@ -198,7 +198,7 @@ test('enforces the matching signature codec cap with a larger algorithm in the r
     }),
   )
   await expect(
-    resolveIssuerWithDoc({ payloadType: 'mutation', iss: longForm, algorithms }),
+    resolveIssuerWithDoc({ keyPurpose: 'write', iss: longForm, algorithms }),
   ).rejects.toThrow('key too large')
   expect(signingKeysOf({ did: longForm, relationship: 'authentication' })).toEqual([
     { alg: 'EdDSA', publicKey },

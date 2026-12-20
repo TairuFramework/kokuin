@@ -282,7 +282,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
       })
       const capRaw = stringifyToken(cap)
       const verified = await verifyToken<CapabilityPayload>({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token: capRaw,
         methods: [goodResolver],
         historic: true,

@@ -112,7 +112,7 @@ export function createMemoryRevocationBackend(options?: RevocationOptions): Revo
   return {
     async add(record: RevocationRecord): Promise<void> {
       const verified = await verifyToken<RevocationClaims>({
-        payloadType: record.payload.iss.startsWith('did:kokuin:') ? 'controller' : 'cap-revocation',
+        keyPurpose: 'authority',
         ...verifyOptions(captured),
         token: record,
       }).catch((error: unknown) => {
@@ -182,7 +182,7 @@ export function createRevocationChecker({
     let verified: RevocationRecord
     try {
       verified = await verifyToken<RevocationClaims>({
-        payloadType: record.payload.iss.startsWith('did:kokuin:') ? 'controller' : 'cap-revocation',
+        keyPurpose: 'authority',
         ...verifyOptions(captured),
         yield: yieldPolicy ?? captured.yield,
         token: record,

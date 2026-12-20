@@ -47,7 +47,7 @@ const signed = await signToken({ signer: identity, token: unsigned })
 const tokenString = stringifyToken(signed)
 
 // Verify — public key is embedded in the DID, no key distribution required
-const verified = await verifyToken({ token: tokenString })
+const verified = await verifyToken({ keyPurpose: 'write', token: tokenString })
 console.log(verified.payload.iss) // identity.id (the issuer DID)
 console.log(verified.payload.sub) // 'user-123'
 ```
@@ -429,7 +429,7 @@ identity.id // the did:kokuin: DID, not a did:key:
 const token = await signToken({ signer: identity, token: createUnsignedToken({ payload: { hello: 'world' } }) })
 
 const resolver = createControllerResolver({ loadLog: async () => log })
-const verified = await verifyToken({ token, methods: [resolver] })
+const verified = await verifyToken({ token, keyPurpose: 'authority', methods: [resolver] })
 verified.payload.iss // === did
 ```
 
@@ -533,7 +533,7 @@ any claim whose subject is the profile rather than a device
   makes a `rotate` actually retire a leaked authority key — a stolen key stops minting verifiable
   tokens at the next rotate, not at the next reset. `resolveHistoric` accepts any key that was
   authoritative at some position **within the current generation**, and is reached only through
-  `verifyToken({ token, historic: true })`. Use it for material the profile issued in the past — an
+  `verifyToken({ token, keyPurpose: 'authority', historic: true })`. Use it for material the profile issued in the past — an
   already-issued capability, a revocation record — which a routine rotate must not invalidate,
   including copies held by third parties who cannot know a rotation happened. A `reset` invalidates
   even those: it bumps the generation, and every key from the prior one stops resolving under either

@@ -241,7 +241,7 @@ async function resolveCase(name: string, params: ResolveInput): Promise<GoldenCa
     switch (call.method) {
       case 'resolve':
       case 'resolveHistoric': {
-        const header = call.header as { kid?: string }
+        const header = { ...(call.header as { kid?: string }), keyPurpose: 'authority' as const }
         const key =
           call.method === 'resolve'
             ? await resolver.resolve({ did, header })
@@ -322,7 +322,7 @@ async function tokenCase(name: string, params: TokenInput): Promise<GoldenCase> 
   let expected: Json
   try {
     const verified = await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: input.token,
       methods: [resolver],
       historic: input.historic,

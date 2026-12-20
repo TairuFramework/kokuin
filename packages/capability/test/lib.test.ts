@@ -1,4 +1,5 @@
 import { encodeKey } from '@kokuin/controller'
+import { compositePublicKey, deriveCompositeKeyPair } from '@kokuin/crypto'
 import type {
   DIDMethodResolverResolveHistoricParams,
   DIDMethodResolverResolveParams,
@@ -16,7 +17,6 @@ import {
   stringifyToken,
   verifyToken,
 } from '@kokuin/token'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test, vi } from 'vitest'
 
 import {
@@ -959,7 +959,7 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
         res: 'foo',
       } as Record<string, unknown>,
     })
-    const branded = await verifyToken({ payloadType: 'leaf-cap', token: signed })
+    const branded = await verifyToken({ keyPurpose: 'authority', token: signed })
     Object.assign(branded.payload, payload)
     return branded
   }
@@ -1305,10 +1305,10 @@ describe('createCapability() - delegation validation (C-03)', () => {
 
   test('delegates from a did:kokuin: root when methods is provided, and fails without it', async () => {
     const profileDID = 'did:kokuin:zTestProfile' as DIDString
-    const signingPrivateKey = randomPrivateKey()
+    const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
     const root = createSigningIdentityForDID({
-      alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(signingPrivateKey),
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey: compositePublicKey(signingPrivateKey),
       id: profileDID,
       privateKey: signingPrivateKey,
     })
@@ -1318,13 +1318,13 @@ describe('createCapability() - delegation validation (C-03)', () => {
         if (did !== profileDID) {
           throw new Error(`Unknown DID: ${did}`)
         }
-        return { alg: 'EdDSA', publicKey: root.publicKey }
+        return { alg: 'ML-DSA-65-Ed25519', publicKey: root.publicKey }
       },
       resolveHistoric: async ({ did }: DIDMethodResolverResolveHistoricParams) => {
         if (did !== profileDID) {
           throw new Error(`Unknown DID: ${did}`)
         }
-        return { alg: 'EdDSA', publicKey: root.publicKey }
+        return { alg: 'ML-DSA-65-Ed25519', publicKey: root.publicKey }
       },
     }
     const bob = randomIdentity()

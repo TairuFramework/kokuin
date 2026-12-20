@@ -163,12 +163,18 @@ describe('held memory', async () => {
       loadLog: async () => loaded.log,
       history: store,
     })
-    await resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } })
+    await resolver.resolve({
+      did,
+      header: { keyPurpose: 'authority', kid: keyTarget(head.keys[0] as string) },
+    })
     const before = await store.get(did)
     const forgeries = Array.from({ length: MAX_FAILED_SIGNATURES + 1 }, (_, i) => forged(i))
     loaded.log = { chain, events: [await revoke('did:key:zThree'), ...forgeries] }
     await expect(
-      resolver.resolve({ did, header: { kid: keyTarget(head.keys[0] as string) } }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(head.keys[0] as string) },
+      }),
     ).rejects.toThrow(TOO_MANY_FAILED_SIGNATURES)
     expect(await store.get(did)).toBe(before)
   })

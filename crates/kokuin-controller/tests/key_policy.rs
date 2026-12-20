@@ -15,6 +15,7 @@ fn test_verify(signature: &[u8], message: &[u8], public_key: &[u8]) -> bool {
 }
 
 static TEST_BLAKE3: SignatureDescriptor = SignatureDescriptor {
+    security: kokuin_crypto::Security::Classical,
     jose: "X-TEST-BLAKE3",
     multicodec: &[0x80, 0x80, 0xc0, 0x01],
     private_key_length: 32,

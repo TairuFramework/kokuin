@@ -65,6 +65,7 @@ test('registers a test descriptor without enabling it in the shipped table', () 
     didKeyLength: 48,
     verifyKeyLengths: [48],
     signatureLength: 96,
+    security: 'classical' as const,
     maxEncodedKey: 80,
     abiID: 0x7f00,
     signs: false,
@@ -106,6 +107,7 @@ test('refuses duplicate names and equal or overlapping codecs in either order', 
     name: 'test',
     multicodec: new Uint8Array([0x81, 0x80, 0xc0, 0x01, 0x00]),
     publicKeyLength: 48,
+    security: 'classical' as const,
     maxEncodedKey: 80,
   }
   expect(() => createAgreementAlgorithms([...AGREEMENT_ALGORITHM_DESCRIPTORS, agreement])).toThrow(
@@ -209,6 +211,7 @@ test('X-Wing descriptor encodes and decodes a 1216-byte key', () => {
     name: 'X-Wing',
     multicodec: new Uint8Array([0x81, 0x80, 0xc0, 0x01]),
     publicKeyLength: 1216,
+    security: 'hybrid',
     maxEncodedKey: 1668,
   })
   if (descriptor == null) throw new Error('missing X-Wing descriptor')

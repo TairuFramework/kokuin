@@ -34,7 +34,7 @@ test('decodes each selected signing key once in a memoized fold', async () => {
   const expected = decodeKey(current).publicKey
   const loaded = digestControllerLog({ chain: [inception, rotation], events: [] })
   const resolver = createControllerResolver({ loadLog: async () => loaded })
-  const params = { did, header: { kid: keyTarget(current) } }
+  const params = { did, header: { keyPurpose: 'authority' as const, kid: keyTarget(current) } }
   const first = await resolver.resolve(params)
   expect(first.publicKey).toEqual(expected)
   first.publicKey.fill(0)
@@ -44,7 +44,7 @@ test('decodes each selected signing key once in a memoized fold', async () => {
   expect(second.publicKey).toEqual(expected)
   expect(token.decodeMultibase).not.toHaveBeenCalled()
 
-  const old = { did, header: { kid: keyTarget(historic) } }
+  const old = { did, header: { keyPurpose: 'authority' as const, kid: keyTarget(historic) } }
   const resolveHistoric = resolver.resolveHistoric
   if (resolveHistoric === undefined) throw new Error('missing historic resolver')
   await resolveHistoric(old)

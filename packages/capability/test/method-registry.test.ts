@@ -1,3 +1,4 @@
+import { compositePublicKey, deriveCompositeKeyPair } from '@kokuin/crypto'
 import type {
   DIDMethodResolverResolveHistoricParams,
   DIDMethodResolverResolveParams,
@@ -10,7 +11,6 @@ import {
   type SigningIdentity,
   stringifyToken,
 } from '@kokuin/token'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import { checkCapability, checkDelegationChain } from '../src/index.js'
@@ -19,10 +19,10 @@ import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 const profileDID = 'did:kokuin:zTestProfile' as DIDString
 
 function buildProfile(): { identity: SigningIdentity; resolver: DIDMethodResolver } {
-  const signingPrivateKey = randomPrivateKey()
+  const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
   const identity = createSigningIdentityForDID({
-    alg: 'EdDSA',
-    publicKey: ed25519.getPublicKey(signingPrivateKey),
+    alg: 'ML-DSA-65-Ed25519',
+    publicKey: compositePublicKey(signingPrivateKey),
     id: profileDID,
     privateKey: signingPrivateKey,
   })
@@ -32,13 +32,13 @@ function buildProfile(): { identity: SigningIdentity; resolver: DIDMethodResolve
       if (did !== profileDID) {
         throw new Error(`Unknown DID: ${did}`)
       }
-      return { alg: 'EdDSA', publicKey: identity.publicKey }
+      return { alg: 'ML-DSA-65-Ed25519', publicKey: identity.publicKey }
     },
     resolveHistoric: async ({ did }: DIDMethodResolverResolveHistoricParams) => {
       if (did !== profileDID) {
         throw new Error(`Unknown DID: ${did}`)
       }
-      return { alg: 'EdDSA', publicKey: identity.publicKey }
+      return { alg: 'ML-DSA-65-Ed25519', publicKey: identity.publicKey }
     },
   }
   return { identity, resolver }

@@ -483,7 +483,7 @@ describe('accepted limits, pinned so that changing them has to be deliberate', (
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
     await expect(
-      verifyToken({ payloadType: 'mutation', token: stringifyToken(token), methods }),
+      verifyToken({ keyPurpose: 'write', token: stringifyToken(token), methods }),
     ).resolves.toMatchObject({
       payload: { iss: device.id },
     })

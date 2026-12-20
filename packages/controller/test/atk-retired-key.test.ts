@@ -74,7 +74,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const stolen = await mintWithKeyAt({ did, gen: 0, seq: 0 })
     let error: unknown
     const verified = await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: stolen,
       methods: registry(log, did),
     }).catch((e) => {
@@ -86,7 +86,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
 
     const live = await mintWithKeyAt({ did, gen: 0, seq: 2 })
     const ok = await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: live,
       methods: registry(log, did),
     })
@@ -107,7 +107,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const stranger = await mintWithKeyAt({ did, gen: 0, seq: 0, keySeed: strangerSeed })
     let error: unknown
     await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: stranger,
       methods: registry(log, did),
     }).catch((e) => {
@@ -130,7 +130,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const stolen = await mintWithKeyAt({ did, gen: 0, seq: 0 })
 
     await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: stolen,
       methods: registry([icp, rot1], did),
       historic: true,
@@ -138,7 +138,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
 
     let error: unknown
     await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: stolen,
       methods: registry([icp, rot1, reset], did),
       historic: true,
@@ -161,7 +161,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const stolen = await mintWithKeyAt({ did, gen: 0, seq: 0 })
     let error: unknown
     const verified = await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: stolen,
       methods: registry([icp, rot1], did),
     }).catch((e) => {
@@ -193,7 +193,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
 
     const issued = await mintWithKeyAt({ did, gen: 0, seq: 0 })
     const verified = await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: issued,
       methods: registry(log, did),
       historic: true,
@@ -203,7 +203,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const stranger = await mintWithKeyAt({ did, gen: 0, seq: 0, keySeed: strangerSeed })
     let error: unknown
     await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: stranger,
       methods: registry(log, did),
       historic: true,
@@ -227,7 +227,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const stolen = await mintWithKeyAt({ did, gen: 0, seq: 0 })
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token: stolen,
         methods: registry([icp, rot1], did),
         historic: true,
@@ -243,7 +243,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     })
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token: stolen,
         methods: registry([icp, rot1, dropping], did),
         historic: true,
@@ -259,7 +259,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     })
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token: stolen,
         methods: registry([icp, rot1, keeping], did),
         historic: true,
@@ -268,7 +268,7 @@ describe('ATTACK: does a rotate retire a compromised signing key?', () => {
     const live = await mintWithKeyAt({ did, gen: 0, seq: 2 })
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token: live,
         methods: registry([icp, rot1, keeping], did),
       }),

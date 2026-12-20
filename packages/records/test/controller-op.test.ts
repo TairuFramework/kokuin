@@ -94,11 +94,11 @@ test('a controller op is resolved again and refused after rotation and denial', 
   })
   setLog({ chain: [inception, rotated], events: [] })
   await expect(
-    verifyToken({ payloadType: 'controller', token: opJWT, methods: [method] }),
+    verifyToken({ keyPurpose: 'authority', token: opJWT, methods: [method] }),
   ).rejects.toThrow(/not current/)
   expect(await verifyRecordOp(params)).toBeNull()
   await expect(
-    verifyToken({ payloadType: 'controller', token: opJWT, methods: [method], historic: true }),
+    verifyToken({ keyPurpose: 'authority', token: opJWT, methods: [method], historic: true }),
   ).resolves.toMatchObject({ payload: { iss: identity.id } })
   const denied = await createRotate({
     seed,
@@ -109,7 +109,7 @@ test('a controller op is resolved again and refused after rotation and denial', 
   })
   setLog({ chain: [inception, rotated, denied], events: [] })
   await expect(
-    verifyToken({ payloadType: 'controller', token: opJWT, methods: [method], historic: true }),
+    verifyToken({ keyPurpose: 'authority', token: opJWT, methods: [method], historic: true }),
   ).rejects.toThrow(/has revoked/)
   expect(await verifyRecordOp(params)).toBeNull()
 })
@@ -136,9 +136,9 @@ test('an EdDSA controller op signed by its real Ed25519 half is refused', async 
   expect(
     ed25519.verify(fromB64U(token.signature), fromUTF(token.data as string), signer.publicKey),
   ).toBe(true)
-  await expect(
-    verifyToken({ payloadType: 'controller', token, methods: [method] }),
-  ).rejects.toThrow(/header algorithm does not match/)
+  await expect(verifyToken({ keyPurpose: 'authority', token, methods: [method] })).rejects.toThrow(
+    /header algorithm does not match/,
+  )
   expect(
     await verifyRecordOp({ opJWT: stringifyToken(token), opKind, methods: [method] }),
   ).toBeNull()

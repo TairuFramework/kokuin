@@ -117,7 +117,7 @@ import { createSigningIdentity, verifyToken } from '@kokuin/token'
 
 const identity = createSigningIdentity({ privateKey: seed, crypto: nobleCrypto })
 const signed = await identity.signToken({ payload: { aud: serviceDID } })
-const verified = await verifyToken({ token: signed, crypto: nobleCrypto, audience: serviceDID })
+const verified = await verifyToken({ keyPurpose: 'write', token: signed, crypto: nobleCrypto, audience: serviceDID })
 ```
 
 `CryptoOptions` is exported from token and contains `crypto?: CryptoProvider`.

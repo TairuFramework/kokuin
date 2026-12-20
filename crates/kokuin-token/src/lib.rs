@@ -11,10 +11,21 @@ mod error;
 mod json;
 mod method;
 pub mod multibase;
-pub mod payload_type;
+mod public_key;
+pub use public_key::{KeyAlgorithm, encode_public_key};
 pub mod peer4;
 mod resolve;
-pub use payload_type::{PayloadType, SignerKind};
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyPurpose {
+    Write,
+    Authority,
+}
+mod identifiers;
+use identifiers::KEY_DID_PREFIX;
+pub use identifiers::{
+    CONTROLLER_DID_PREFIX, assert_controller_did, assert_device_did, assert_key_did,
+    is_controller_did, is_device_did, is_key_did, is_peer_did, is_short_device_did,
+};
 mod schema;
 mod token;
 
@@ -36,7 +47,12 @@ pub use token::{
 
 pub type SignatureAlgorithm = kokuin_crypto::Algorithm;
 
-pub const MEMBER_PIN_ALGORITHMS: &[SignatureAlgorithm] = &[SignatureAlgorithm::Ed25519];
+pub const DEVICE_WRITE_ALGORITHM: SignatureAlgorithm = SignatureAlgorithm::Ed25519;
+pub const DEVICE_AUTHORITY_ALGORITHM: SignatureAlgorithm = SignatureAlgorithm::Composite;
+pub const DEVICE_AGREEMENT_ALGORITHM: AgreementAlgorithm = AgreementAlgorithm::X_WING;
+const DID_ES256_ALGORITHM: SignatureAlgorithm = SignatureAlgorithm::Es256;
+
+pub const MEMBER_PIN_ALGORITHMS: &[SignatureAlgorithm] = &[DEVICE_WRITE_ALGORITHM];
 
 pub const DID_SIGNING_ALGORITHMS: &[SignatureAlgorithm] =
-    &[SignatureAlgorithm::Ed25519, SignatureAlgorithm::Es256];
+    &[DEVICE_WRITE_ALGORITHM, DID_ES256_ALGORITHM];

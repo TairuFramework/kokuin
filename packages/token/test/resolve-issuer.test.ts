@@ -23,7 +23,7 @@ describe('resolveIssuer', () => {
     const priv = ed25519.utils.randomSecretKey()
     const pub = ed25519.getPublicKey(priv)
     const did = getDID({ codec: CODECS.EdDSA, publicKey: pub })
-    const [alg, key] = await resolveIssuer({ payloadType: 'mutation', iss: did })
+    const [alg, key] = await resolveIssuer({ keyPurpose: 'write', iss: did })
     expect(alg).toBe('EdDSA')
     expect(key).toEqual(pub)
   })
@@ -47,7 +47,7 @@ describe('resolveIssuer', () => {
     await cache.set({ shortForm, doc })
     const resolver = (did: string) => cache.get(did)
     const [alg, key] = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: shortForm,
       header: { kid: '#key-0' },
       resolver,
@@ -59,7 +59,7 @@ describe('resolveIssuer', () => {
   it('identifies a missing peer:4 short-form document', async () => {
     await expect(
       resolveIssuer({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         iss: 'did:peer:4zAAAAA',
         header: { kid: '#key-0' },
         resolver: () => undefined,
@@ -84,7 +84,7 @@ describe('resolveIssuer', () => {
     )
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     const [alg, key] = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: shortForm,
       header: {},
       resolver,
@@ -111,7 +111,7 @@ describe('resolveIssuer', () => {
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     await expect(
       resolveIssuer({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         iss: shortForm,
         header: { kid: '#missing' },
         resolver,
@@ -124,14 +124,14 @@ describe('resolveIssuer', () => {
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     await expect(
       resolveIssuer({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         iss: shortForm,
         header: { kid: '#key-2' },
         resolver,
       }),
     ).rejects.toThrow(/not an authentication method/)
     const [alg] = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: shortForm,
       header: { kid: '#key-0' },
       resolver,
@@ -160,7 +160,7 @@ describe('resolveIssuer', () => {
       return undefined
     }
     const [alg, key] = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: longForm,
       header: { kid: '#key-0' },
       resolver,
@@ -186,7 +186,7 @@ describe('resolveIssuer', () => {
       }),
     )
     const [alg, key] = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: longForm,
       header: { kid: '#key-0' },
     })
@@ -212,7 +212,7 @@ describe('resolveIssuerWithDoc', () => {
       }),
     )
     const result = await resolveIssuerWithDoc({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: longForm,
       header: { kid: '#key-0' },
     })
@@ -238,7 +238,7 @@ describe('resolveIssuerWithDoc', () => {
     )
     const resolver = (did: string) => (did === shortForm ? doc : undefined)
     const result = await resolveIssuerWithDoc({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: shortForm,
       header: { kid: '#key-0' },
       resolver,
@@ -264,7 +264,7 @@ describe('resolveIssuerWithDoc', () => {
     }
     await expect(
       resolveIssuerWithDoc({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         iss: fakeShortForm,
         header: { kid: '#key-0' },
         resolver,
@@ -274,7 +274,7 @@ describe('resolveIssuerWithDoc', () => {
 
   it('classifies a resolver that throws exactly like one that returns nothing', async () => {
     const thrown = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: 'did:peer:4zAAAAA',
       header: { kid: '#key-0' },
       resolver: () => {
@@ -285,7 +285,7 @@ describe('resolveIssuerWithDoc', () => {
     expect((thrown as UnresolvableIssuerError).cause).toBeInstanceOf(Error)
 
     const empty = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: 'did:peer:4zAAAAA',
       header: { kid: '#key-0' },
       resolver: () => undefined,
@@ -310,7 +310,7 @@ describe('resolveIssuerWithDoc', () => {
       })
     }
     const thrown = await resolveIssuerWithDoc({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: 'did:peer:4zAAAAAAAAAAAAAAAAAAAAAA',
       header: { kid: '#key-0' },
       resolver,
@@ -348,7 +348,7 @@ describe('resolveIssuerWithDoc', () => {
       }
     }
     const thrown = await resolveIssuerWithDoc({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: shortForm,
       header: { kid: '#key-0' },
       resolver,
@@ -360,7 +360,7 @@ describe('resolveIssuerWithDoc', () => {
   it('types a resolver doc that fails the document schema as unresolvable', async () => {
     const resolver = () => ({ verificationMethod: [] }) as unknown as DIDDoc
     const thrown = await resolveIssuerWithDoc({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: 'did:peer:4zAAAAAAAAAAAAAAAAAAAAAA',
       header: { kid: '#key-0' },
       resolver,
@@ -378,7 +378,7 @@ describe('resolveIssuerWithDoc', () => {
       })
     }
     const thrown = await resolveIssuerWithDoc({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: 'did:peer:4zAAAAAAAAAAAAAAAAAAAAAA',
       header: { kid: '#key-0' },
       resolver,
@@ -402,7 +402,7 @@ describe('resolveIssuerWithDoc', () => {
     ]
 
     const keyNotFound = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'authority',
       iss: did,
       header: { kid: '#nope' },
       resolver: undefined,
@@ -413,7 +413,7 @@ describe('resolveIssuerWithDoc', () => {
     expect((keyNotFound as Error).message).toBe('no such key: #nope')
 
     const unresolvable = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'authority',
       iss: did,
       header: {},
       resolver: undefined,
@@ -432,7 +432,7 @@ describe('resolveIssuerWithDoc', () => {
 
   it('brands the error so a duplicated copy of this package still matches', async () => {
     const thrown = await resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: 'did:example:nobody',
     }).catch((error: unknown) => error)
     expect(isUnresolvableIssuerError(thrown)).toBe(true)

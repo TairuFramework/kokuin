@@ -272,15 +272,12 @@ export function resolverOver(load: (did: string) => Promise<FoldedView>): Contro
         }))
         .sort((a, b) => (a.did < b.did ? -1 : a.did > b.did ? 1 : 0))
     },
-    async resolve({
-      did,
-      header = {},
-    }: DIDMethodResolverResolveParams): Promise<ResolvedSigningKey> {
+    async resolve({ did, header }: DIDMethodResolverResolveParams): Promise<ResolvedSigningKey> {
       return signingKeyFrom({ did, view: await live(did), header })
     },
     async resolveHistoric({
       did,
-      header = {},
+      header,
     }: DIDMethodResolverResolveHistoricParams): Promise<ResolvedSigningKey> {
       return signingKeyFrom({ did, view: await live(did), header, historic: true })
     },

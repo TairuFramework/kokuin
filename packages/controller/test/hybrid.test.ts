@@ -206,7 +206,7 @@ test('refuses missing kid in current and historical token verification and Ed255
   const token = await signer.signToken({ payload: { act: 'write' } })
   for (const historic of [false, true])
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [resolver], historic }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [resolver], historic }),
     ).rejects.toMatchObject({
       name: 'IssuerKeyNotFoundError',
     })
@@ -221,7 +221,7 @@ test('refuses missing kid in current and historical token verification and Ed255
     header: { kid: keyTarget(inception.event.k[0] as string) },
   })
   await expect(
-    verifyToken({ payloadType: 'controller', token: forged, methods: [resolver] }),
+    verifyToken({ keyPurpose: 'authority', token: forged, methods: [resolver] }),
   ).rejects.toThrow(/header algorithm does not match/)
   expect(encodeKey({ alg, publicKey: pair.publicKey })).toBe(inception.event.k[0])
 })

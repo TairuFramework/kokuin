@@ -2,10 +2,8 @@ use crate::DID_SIGNING_ALGORITHMS;
 
 pub use kokuin_crypto::max_encoded_key;
 
-use crate::multibase::{base58_decode, base58_encode, js_length};
+use crate::multibase::{base58_decode, js_length};
 use crate::{SignatureAlgorithm, TokenError};
-
-const PREFIX: &str = "did:key:z";
 
 pub fn codec(algorithm: SignatureAlgorithm) -> &'static [u8] {
     algorithm.descriptor().multicodec
@@ -33,9 +31,11 @@ pub fn encode(algorithm: SignatureAlgorithm, public_key: &[u8]) -> Result<String
     else {
         return Err(TokenError::invalid("Unsupported DID signature codec"));
     };
-    let mut bytes = codec(*classical).to_vec();
-    bytes.extend_from_slice(public_key);
-    Ok(format!("{PREFIX}{}", base58_encode(&bytes)?))
+    Ok(format!(
+        "{}{}",
+        crate::KEY_DID_PREFIX,
+        crate::encode_public_key(crate::KeyAlgorithm::Signature(*classical), public_key)?
+    ))
 }
 
 pub fn decode(did: &str) -> Result<(SignatureAlgorithm, Vec<u8>), TokenError> {
@@ -46,7 +46,10 @@ pub fn decode_in(
     table: &[SignatureAlgorithm],
     did: &str,
 ) -> Result<(SignatureAlgorithm, Vec<u8>), TokenError> {
-    let Some(encoded) = did.strip_prefix(PREFIX) else {
+    let Some(encoded) = did
+        .strip_prefix(crate::KEY_DID_PREFIX)
+        .and_then(|key| key.strip_prefix('z'))
+    else {
         return Err(TokenError::invalid("Invalid DID format"));
     };
     if js_length(encoded) > max_encoded_key(table).min(max_encoded_key(DID_SIGNING_ALGORITHMS)) {
@@ -90,7 +93,10 @@ mod tests {
             error(&encode(SignatureAlgorithm::Ed25519, &[1; 31]).unwrap()),
             "Invalid public key size"
         );
-        let unknown = format!("did:key:z{}", base58_encode(&[0xec, 0x01, 1, 2]).unwrap());
+        let unknown = format!(
+            "did:key:z{}",
+            crate::multibase::base58_encode(&[0xec, 0x01, 1, 2]).unwrap()
+        );
         assert_eq!(error(&unknown), "Unsupported DID signature codec");
         assert_eq!(
             encode(

@@ -35,7 +35,7 @@ describe('HDKeyStore as IdentityProvider', () => {
     const token = await identity.signToken({ payload: { data: 'test' } })
     expect(token.payload.iss).toBe(identity.id)
     const verified = await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token: `${token.data}.${token.signature}`,
     })
     expect(verified.payload.data).toBe('test')

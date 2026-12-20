@@ -253,7 +253,7 @@ fn token_case(input: &Value) -> Result<Value, String> {
     Ok(
         match verify_token(
             str_of(input, "token")?,
-            kokuin_token::PayloadType::Controller,
+            kokuin_token::KeyPurpose::Authority,
             &options,
         ) {
             Ok(verified) => json!({

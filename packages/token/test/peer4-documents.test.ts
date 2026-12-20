@@ -53,7 +53,7 @@ test('document method resolves a short-form issuer from the loader', async () =>
   expect(method.method).toBe('peer')
   for (const historic of [false, true]) {
     const verified = await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token,
       methods: [method],
       historic,
@@ -62,14 +62,16 @@ test('document method resolves a short-form issuer from the loader', async () =>
   }
   expect(load).toHaveBeenCalledWith(identity.id)
   await expect(
-    method.resolve({ did: identity.id, header: { payloadType: 'mutation' } }),
+    method.resolve({ did: identity.id, header: { keyPurpose: 'write' } }),
   ).resolves.toEqual(
     await method.resolve({
       did: identity.id,
-      header: { ...token.header, payloadType: 'mutation' },
+      header: { ...token.header, keyPurpose: 'write' },
     }),
   )
-  await expect(method.resolve({ did: identity.id, header: { kid: '#absent' } })).rejects.toThrow()
+  await expect(
+    method.resolve({ did: identity.id, header: { keyPurpose: 'write', kid: '#absent' } }),
+  ).rejects.toThrow()
 })
 
 test('document method throws DIDDocumentMissingError when the loader has nothing', async () => {
@@ -77,7 +79,7 @@ test('document method throws DIDDocumentMissingError when the loader has nothing
   const token = await identity.signToken({ payload: {}, embedLongForm: false })
   await expect(
     verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token,
       methods: [createPeer4DocumentMethod({ load: async () => undefined })],
     }),
@@ -100,7 +102,7 @@ test('document method rejects a non-canonical stored long form', async () => {
   if (vector === undefined) throw new Error('Missing vector')
   await expect(
     resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: vector.shortForm,
       methods: [createPeer4DocumentMethod({ load: async () => vector.longForm })],
     }),
@@ -115,7 +117,7 @@ test('document method rejects a document for another short form', async () => {
   const other = await peerIdentity()
   await expect(
     resolveIssuer({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       iss: identity.id,
       methods: [createPeer4DocumentMethod({ load: async () => other.longForm })],
     }),
@@ -127,7 +129,7 @@ test('long-form issuer verifies without consulting the method', async () => {
   const token = await identity.signToken({ payload: {}, embedLongForm: true })
   const load = vi.fn(async () => undefined)
   const verified = await verifyToken({
-    payloadType: 'mutation',
+    keyPurpose: 'write',
     token,
     methods: [createPeer4DocumentMethod({ load })],
   })
@@ -139,14 +141,14 @@ test('verified peer4 tokens remain self-certifying when the registered method ch
   const identity = await peerIdentity()
   const token = await identity.signToken({ payload: {}, embedLongForm: false })
   const verified = await verifyToken({
-    payloadType: 'mutation',
+    keyPurpose: 'write',
     token,
     methods: [createPeer4DocumentMethod({ load: async () => identity.longForm })],
   })
   const load = vi.fn(async () => undefined)
   expect(
     await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token: verified,
       methods: [createPeer4DocumentMethod({ load })],
     }),
@@ -158,7 +160,7 @@ test('legacy resolver misses identify the missing short-form document', async ()
   const identity = await peerIdentity()
   const token = await identity.signToken({ payload: {}, embedLongForm: false })
   await expect(
-    verifyToken({ payloadType: 'mutation', token, resolver: async () => undefined }),
+    verifyToken({ keyPurpose: 'write', token, resolver: async () => undefined }),
   ).rejects.toSatisfy(
     (error: unknown) =>
       isDIDDocumentMissingError(error) &&
@@ -170,7 +172,7 @@ test('legacy resolver misses identify the missing short-form document', async ()
 test('a short-form issuer without a resolver retains the generic resolution error', async () => {
   const identity = await peerIdentity()
   const token = await identity.signToken({ payload: {}, embedLongForm: false })
-  await expect(verifyToken({ payloadType: 'mutation', token })).rejects.toSatisfy(
+  await expect(verifyToken({ keyPurpose: 'write', token })).rejects.toSatisfy(
     (error: unknown) => isUnresolvableIssuerError(error) && !isDIDDocumentMissingError(error),
   )
 })

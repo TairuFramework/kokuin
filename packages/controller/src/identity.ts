@@ -14,6 +14,7 @@ import { didFromInception, type InceptionEvent, keyTarget, type SignedEvent } fr
 import type { KeyState } from './fold.js'
 import { encodeKey } from './keys.js'
 import { type ControllerLog, isControllerLog, MALFORMED_LOG } from './log.js'
+import { CONTROLLER_AGREEMENT_ALGORITHM, CONTROLLER_SIGNING_ALGORITHM } from './policy.js'
 import { currentState } from './state.js'
 
 export type ControllerIdentity = KeySigningIdentity & KEMIdentity
@@ -75,7 +76,7 @@ function identityForKey({
     throw new Error(`Controller ${did} has no signing key`)
   }
 
-  const key = encodeKey({ publicKey, alg: 'ML-DSA-65-Ed25519' })
+  const key = encodeKey({ publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })
   if (!state.keys.includes(key)) {
     throw new Error(`${CONTEXT}: ${mismatch} of ${did}`)
   }
@@ -83,7 +84,7 @@ function identityForKey({
   return withKid(
     createSigningIdentityForDID({
       id: did,
-      alg: 'ML-DSA-65-Ed25519',
+      alg: CONTROLLER_SIGNING_ALGORITHM,
       publicKey,
       privateKey,
       crypto,
@@ -113,7 +114,7 @@ export function identityForState({
     deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen: state.keyGen, seq: state.keySeq }),
-      alg: 'ML-DSA-65-Ed25519',
+      alg: CONTROLLER_SIGNING_ALGORITHM,
     })
   const signing = identityForKey({
     privateKey: authority.privateKey,
@@ -128,9 +129,9 @@ export function identityForState({
     deriveKeyPair({
       seed,
       path: agreementPath({ profile, gen: state.keyGen, seq: state.keySeq }),
-      alg: 'X-Wing',
+      alg: CONTROLLER_AGREEMENT_ALGORITHM,
     })
-  const encoded = encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })
+  const encoded = encodeKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })
   if (!state.agreement.includes(encoded)) {
     throw new Error(
       `${CONTEXT}: derived agreement key is not one of the current agreement keys of ${did}`,
@@ -148,13 +149,15 @@ export function identityForState({
       const pair = deriveKeyPair({
         seed,
         path: agreementPath({ profile, gen: record.keyGen, seq: record.keySeq }),
-        alg: 'X-Wing',
+        alg: CONTROLLER_AGREEMENT_ALGORITHM,
       })
       const derived =
         crypto?.xwingDeriveKeyPair === undefined
           ? xwing.keygen(pair.privateKey)
           : await crypto.xwingDeriveKeyPair({ seed: pair.privateKey })
-      if (encodeKey({ alg: 'X-Wing', publicKey: derived.publicKey }) !== key) {
+      if (
+        encodeKey({ alg: CONTROLLER_AGREEMENT_ALGORITHM, publicKey: derived.publicKey }) !== key
+      ) {
         throw new Error(`${CONTEXT}: derived agreement key does not match published key of ${did}`)
       }
       return crypto?.xwingDecapsulate === undefined

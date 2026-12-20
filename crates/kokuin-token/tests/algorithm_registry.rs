@@ -56,7 +56,7 @@ fn verifies_a_token_from_an_algorithm_in_the_test_table() {
     let table = table();
     let verified = verify_token(
         &token,
-        kokuin_token::PayloadType::Mutation,
+        kokuin_token::KeyPurpose::Write,
         &VerifyOptions {
             algorithms: Some(&table),
             methods: &[&signer],
@@ -76,7 +76,7 @@ fn refuses_the_test_algorithm_under_the_shipped_table() {
     assert_eq!(
         verify_token(
             &token,
-            kokuin_token::PayloadType::Mutation,
+            kokuin_token::KeyPurpose::Write,
             &VerifyOptions::default()
         )
         .unwrap_err()
@@ -121,7 +121,7 @@ fn caps_encoded_keys_at_the_table_maximum() {
     assert_eq!(
         resolve_issuer(
             &forms.long_form,
-            kokuin_token::PayloadType::Mutation,
+            kokuin_token::KeyPurpose::Write,
             &header,
             &params
         )
@@ -132,7 +132,7 @@ fn caps_encoded_keys_at_the_table_maximum() {
     assert_eq!(
         resolve_issuer(
             &forms.long_form,
-            kokuin_token::PayloadType::Mutation,
+            kokuin_token::KeyPurpose::Write,
             &header,
             &ResolveIssuerParams::default()
         )
@@ -155,7 +155,7 @@ fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
             _: &ResolveIssuerHeader,
         ) -> Result<kokuin_token::ResolvedSigningKey, kokuin_token::MethodError> {
             Ok(kokuin_token::ResolvedSigningKey {
-                alg: Algorithm::Ed25519,
+                alg: Algorithm::Composite,
                 public_key: self.0.clone(),
             })
         }
@@ -164,7 +164,7 @@ fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
     let key = ed25519_dalek::SigningKey::from_bytes(&seed)
         .verifying_key()
         .to_bytes();
-    let resolver = Resolver(key.to_vec());
+    let resolver = Resolver(kokuin_crypto::composite::public_key(&[7; 64]).to_vec());
     let doc = with_device_keys(json!({
         "verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": multibase::encode(&[Algorithm::Ed25519.descriptor().multicodec, &key].concat()).unwrap()}],
         "authentication": ["#key"]
@@ -186,7 +186,11 @@ fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
         let methods: &[&dyn kokuin_token::DIDMethodResolver] = &[&resolver];
         let error = verify_token(
             &token,
-            kokuin_token::PayloadType::Mutation,
+            if kokuin_token::is_controller_did(&iss) {
+                kokuin_token::KeyPurpose::Authority
+            } else {
+                kokuin_token::KeyPurpose::Write
+            },
             &VerifyOptions {
                 methods,
                 ..Default::default()
@@ -229,7 +233,7 @@ fn refuses_a_did_peer4_that_carries_a_composite_key() {
         assert_eq!(
             resolve_issuer(
                 &forms.long_form,
-                kokuin_token::PayloadType::Mutation,
+                kokuin_token::KeyPurpose::Write,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams {
                     algorithms,
@@ -302,6 +306,7 @@ fn checks_did_key_lengths_per_algorithm() {
 #[test]
 fn agreement_algorithm_identity_uses_name() {
     static SAME_NAME: AgreementDescriptor = AgreementDescriptor {
+        security: kokuin_crypto::Security::Classical,
         name: "X-Wing",
         multicodec: &[0xff],
         public_key_length: 99,
@@ -346,7 +351,7 @@ fn enforces_each_codec_cap_in_a_mixed_registry() {
     assert_eq!(
         resolve_issuer(
             &forms.long_form,
-            kokuin_token::PayloadType::Mutation,
+            kokuin_token::KeyPurpose::Write,
             &ResolveIssuerHeader::default(),
             &ResolveIssuerParams {
                 algorithms: Some(&algorithms),
@@ -380,7 +385,7 @@ fn rejects_composite_did_key_in_every_verification_entry_point() {
                 "signed" => stringify_token(&signed).unwrap(),
                 "verified" => {
                     let verified = kokuin_token::VerifiedToken {
-                        verified_for: kokuin_token::PayloadType::Mutation,
+                        verified_for: kokuin_token::KeyPurpose::Write,
                         data: signed.data.clone(),
                         header: signed.header.clone(),
                         payload: signed.payload.clone(),
@@ -400,7 +405,7 @@ fn rejects_composite_did_key_in_every_verification_entry_point() {
             assert_eq!(
                 verify_token(
                     &token,
-                    kokuin_token::PayloadType::Mutation,
+                    kokuin_token::KeyPurpose::Write,
                     &VerifyOptions {
                         algorithms: Some(table),
                         ..Default::default()
@@ -415,7 +420,7 @@ fn rejects_composite_did_key_in_every_verification_entry_point() {
         assert!(
             resolve_issuer(
                 iss,
-                kokuin_token::PayloadType::Mutation,
+                kokuin_token::KeyPurpose::Write,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams {
                     algorithms: Some(table),
@@ -452,7 +457,7 @@ fn keeps_full_table_support_for_valid_peer_documents() {
         assert_eq!(
             resolve_issuer(
                 &did,
-                kokuin_token::PayloadType::Mutation,
+                kokuin_token::KeyPurpose::Write,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams {
                     algorithms: Some(table),

@@ -148,7 +148,7 @@ fn reordered_member_grant() {
         at_time: Some(1_800_000_001.0),
         ..Default::default()
     };
-    let error = kokuin_token::verify_token(grant, kokuin_token::PayloadType::MemberGrant, &options)
+    let error = kokuin_token::verify_token(grant, kokuin_token::KeyPurpose::Authority, &options)
         .unwrap_err();
     assert!(error.to_string().contains("Non-canonical"));
     for relationship in [Relationship::Authentication, Relationship::AssertionMethod] {

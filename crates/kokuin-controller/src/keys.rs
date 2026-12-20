@@ -3,45 +3,18 @@ use kokuin_token::multibase;
 
 use crate::policy::CONTROLLER_AGREEMENT_ALGORITHMS;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeyAlgorithm {
-    Signature(Algorithm),
-    Agreement(AgreementAlgorithm),
-}
-
-impl KeyAlgorithm {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Signature(algorithm) => algorithm.as_str(),
-            Self::Agreement(algorithm) => algorithm.as_str(),
-        }
-    }
-
-    fn codec(self) -> &'static [u8] {
-        match self {
-            Self::Signature(algorithm) => algorithm.descriptor().multicodec,
-            Self::Agreement(algorithm) => algorithm.descriptor().multicodec,
-        }
-    }
-
-    fn key_length(self) -> usize {
-        match self {
-            Self::Signature(algorithm) => algorithm.descriptor().did_key_length,
-            Self::Agreement(algorithm) => algorithm.descriptor().public_key_length,
-        }
-    }
-}
-
+pub use kokuin_token::KeyAlgorithm;
 pub fn encode_key(alg: KeyAlgorithm, public_key: &[u8]) -> String {
-    let mut bytes = alg.codec().to_vec();
-    bytes.extend_from_slice(public_key);
-    multibase::encode(&bytes).unwrap_or_default()
+    kokuin_token::encode_public_key(alg, public_key).unwrap_or_default()
 }
 
 pub fn try_decode_key(value: &str) -> Option<(KeyAlgorithm, Vec<u8>)> {
     try_decode_key_in(
         value,
-        &[Algorithm::Composite, Algorithm::Ed25519],
+        &[
+            kokuin_token::DEVICE_AUTHORITY_ALGORITHM,
+            kokuin_token::DEVICE_WRITE_ALGORITHM,
+        ],
         CONTROLLER_AGREEMENT_ALGORITHMS,
     )
 }

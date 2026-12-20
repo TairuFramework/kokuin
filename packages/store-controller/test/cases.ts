@@ -226,7 +226,7 @@ export function controllerStoreCases(
     })
     const resolved = await resolver.resolve({
       did,
-      header: { kid },
+      header: { keyPurpose: 'authority', kid },
     })
 
     expect(resolved.alg).toBe('ML-DSA-65-Ed25519')
@@ -658,11 +658,11 @@ export function controllerStoreCases(
     })
     await resolver.resolve({
       did,
-      header: { kid },
+      header: { keyPurpose: 'authority', kid },
     })
     await resolver.resolve({
       did,
-      header: { kid },
+      header: { keyPurpose: 'authority', kid },
     })
     expect(await stampOf(did)).toBeNull()
   })
@@ -931,7 +931,7 @@ export function controllerStoreCases(
     await expect(
       resolver.resolve({
         did: 'did:kokuin:unknown',
-        header: {},
+        header: { keyPurpose: 'authority' },
       }),
     ).rejects.toThrow(/Unknown DID/)
   })

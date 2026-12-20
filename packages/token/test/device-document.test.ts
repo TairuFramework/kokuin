@@ -72,7 +72,7 @@ describe('device documents', () => {
     const shortForm = longForm.slice(0, longForm.indexOf(':', 10))
     await expect(
       resolveIssuer({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         iss: shortForm,
         resolver: async () => malformed.doc,
       }),

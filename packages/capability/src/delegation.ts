@@ -3,7 +3,6 @@ import { normalizeDID, type SignedHeader, type SignedPayload, verifyToken } from
 import { assertAudienceNotRevoked } from './audience.js'
 import { assertMemberRoot, isMemberClaim } from './member.js'
 import { assertValidPattern, hasPermission, isStringOrStringArray } from './patterns.js'
-import { capabilityPayloadType } from './payload-type.js'
 import { type CapabilitySigner, signAuthorityPayload } from './signer.js'
 import {
   assertNonExpired,
@@ -102,7 +101,7 @@ export async function createCapability<
   }
 
   const parent = await verifyToken<CapabilityPayload>({
-    payloadType: capabilityPayloadType(capturedOptions.parentCapability),
+    keyPurpose: 'authority',
     token: capturedOptions.parentCapability,
     atTime: capturedOptions.atTime,
     yield: capturedOptions.yield,
@@ -224,7 +223,7 @@ export async function checkDelegationChain({
   }
   assertTokenLink(head)
   const next = await verifyToken<CapabilityPayload>({
-    payloadType: capabilityPayloadType(head),
+    keyPurpose: 'authority',
     token: head,
     atTime,
     yield: options?.yield,
@@ -322,7 +321,7 @@ export async function checkCapability({
   }
   assertTokenLink(head)
   const capability = await verifyToken<CapabilityPayload>({
-    payloadType: capabilityPayloadType(head),
+    keyPurpose: 'authority',
     token: head,
     atTime: time,
     yield: options?.yield,

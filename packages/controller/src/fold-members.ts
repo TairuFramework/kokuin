@@ -1,4 +1,4 @@
-import { documentDenied, type ResolvedSigningKey, signingKeysOf } from '@kokuin/token'
+import { documentDenied, isDeviceDID, type ResolvedSigningKey, signingKeysOf } from '@kokuin/token'
 import { equalBytes } from '@sozai/bytes'
 
 import { digestOf } from './canonical.js'
@@ -25,7 +25,7 @@ export const SNAPSHOT_MEMBER_DID_MISMATCH = 'snapshot member DID does not carry 
 export const SNAPSHOT_DROPS_RETIRED_KEY = 'snapshot drops a retired key denial'
 
 export function memberCarriesKey(did: string, key: string): boolean {
-  if (!did.startsWith('did:peer:4')) return false
+  if (!isDeviceDID(did)) return false
   let keys: Array<ResolvedSigningKey> | null
   try {
     keys = signingKeysOf({ did, relationship: 'authentication' })

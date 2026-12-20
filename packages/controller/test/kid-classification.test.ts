@@ -44,7 +44,7 @@ describe('classification of a kid naming a key the issuer does not have', () => 
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
     const kokuin = await thrownBy(
       verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'authority',
         token: forgeToken(did, keyTarget(strangerKey())),
         methods: [resolver],
       }),
@@ -63,7 +63,7 @@ describe('classification of a kid naming a key the issuer does not have', () => 
       didMethod: 'peer:4',
     })
     const peer4 = await thrownBy(
-      verifyToken({ payloadType: 'mutation', token: forgeToken(peer.longForm, '#nope') }),
+      verifyToken({ keyPurpose: 'write', token: forgeToken(peer.longForm, '#nope') }),
     )
 
     expect((peer4 as Error).message).toMatch(/KidNotFound/)
@@ -81,7 +81,9 @@ describe('classification of a kid naming a key the issuer does not have', () => 
     })
     for (const resolve of [resolver.resolve, resolver.resolveHistoric]) {
       if (resolve === undefined) throw new Error('historic resolver missing')
-      const error = await thrownBy(resolve({ did, header: { kid: `#${inception.event.k[0]}` } }))
+      const error = await thrownBy(
+        resolve({ did, header: { keyPurpose: 'authority', kid: `#${inception.event.k[0]}` } }),
+      )
       expect(isIssuerKeyNotFoundError(error)).toBe(true)
     }
   })
@@ -99,7 +101,7 @@ describe('classification of a kid naming a key the issuer does not have', () => 
 
     const thrown = await thrownBy(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token: forgeToken(did, controllerKey),
         methods: [resolver],
       }),
@@ -122,7 +124,7 @@ describe('classification of a kid naming a key the issuer does not have', () => 
     expect(
       isUnresolvableIssuerError(
         await thrownBy(
-          verifyToken({ payloadType: 'controller', token: forgeToken(did), methods: [unknown] }),
+          verifyToken({ keyPurpose: 'authority', token: forgeToken(did), methods: [unknown] }),
         ),
       ),
     ).toBe(true)
@@ -130,7 +132,7 @@ describe('classification of a kid naming a key the issuer does not have', () => 
       isUnresolvableIssuerError(
         await thrownBy(
           verifyToken({
-            payloadType: 'controller',
+            keyPurpose: 'authority',
             token: forgeToken(did, '#z6Mkanything'),
             methods: [unknown],
           }),
@@ -143,7 +145,7 @@ describe('classification of a kid naming a key the issuer does not have', () => 
       isUnresolvableIssuerError(
         await thrownBy(
           verifyToken({
-            payloadType: 'controller',
+            keyPurpose: 'authority',
             token: forgeToken('did:kokuin:zWRONG'),
             methods: [wrongLog],
           }),

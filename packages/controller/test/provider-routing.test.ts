@@ -155,7 +155,10 @@ test('provider failures escape verification and folds unchanged and remain retry
   })
   for (let i = 0; i < 2; i++)
     await expect(
-      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+      }),
     ).rejects.toBe(sentinel)
   expect(await history.get(did)).toBeUndefined()
   expect(p.verified).toHaveLength(4)
@@ -179,7 +182,10 @@ for (const failure of [false, new Error('provider failed')]) {
           history,
           loadLog: async () => structuredClone(log),
         })
-        await first.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
+        await first.resolve({
+          did,
+          header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+        })
         expect(permissive.verified.length).toBeGreaterThan(0)
         const resolver = createControllerResolver({
           ...rejecting,
@@ -188,13 +194,22 @@ for (const failure of [false, new Error('provider failed')]) {
         })
         const view = frozen ? resolver.frozen() : resolver
         const outcomes = await Promise.allSettled([
-          view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
-          view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+          view.resolve({
+            did,
+            header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+          }),
+          view.resolve({
+            did,
+            header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+          }),
         ])
         expect(outcomes.map((result) => result.status)).toEqual(['rejected', 'rejected'])
         expect(rejecting.verified).toHaveLength(1)
         await expect(
-          view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+          view.resolve({
+            did,
+            header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+          }),
         ).rejects.toThrow()
         expect(rejecting.verified).toHaveLength(2)
         const second = createControllerResolver({
@@ -203,7 +218,10 @@ for (const failure of [false, new Error('provider failed')]) {
           loadLog: async () => structuredClone(log),
         })
         await expect(
-          second.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+          second.resolve({
+            did,
+            header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+          }),
         ).rejects.toThrow()
         expect(rejecting.verified).toHaveLength(3)
       })
@@ -484,7 +502,10 @@ test('memo keys, persisted logs and folded state share the authenticated snapsho
     history,
     loadLog: async () => loaded,
   })
-  const pending = resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
+  const pending = resolver.resolve({
+    did,
+    header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+  })
   await p.waiting
   const mutable = loaded.chain[0]
   if (mutable === undefined) throw new Error('missing inception fixture')
@@ -502,7 +523,10 @@ test('memo keys, persisted logs and folded state share the authenticated snapsho
   loaded = structuredClone(pristine)
   const second = createControllerResolver({ crypto: p.crypto, loadLog: async () => loaded })
   expect(
-    await second.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+    await second.resolve({
+      did,
+      header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+    }),
   ).toEqual({
     alg: 'ML-DSA-65-Ed25519',
     publicKey: expectedKey,

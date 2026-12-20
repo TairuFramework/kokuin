@@ -29,7 +29,7 @@ describe('sign and verify', () => {
   test('EdDSA round-trip via identity', async () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { test: true } })
-    const verified = await verifyToken({ payloadType: 'mutation', token })
+    const verified = await verifyToken({ keyPurpose: 'write', token })
     expect(verified.payload.test).toBe(true)
     expect((verified.payload as Record<string, unknown>).iss).toBe(identity.id)
   })
@@ -39,26 +39,26 @@ describe('sign and verify', () => {
     const token = await identity.signToken({ payload: { aud: 'did:key:service-a' } })
 
     await expect(
-      verifyToken({ payloadType: 'mutation', token, audience: 'did:key:service-a' }),
+      verifyToken({ keyPurpose: 'write', token, audience: 'did:key:service-a' }),
     ).resolves.toBeDefined()
     await expect(
       verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         token,
         audience: ['did:key:other', 'did:key:service-a'],
       }),
     ).resolves.toBeDefined()
-    await expect(verifyToken({ payloadType: 'mutation', token })).resolves.toBeDefined()
+    await expect(verifyToken({ keyPurpose: 'write', token })).resolves.toBeDefined()
     await expect(
-      verifyToken({ payloadType: 'mutation', token, audience: 'did:key:service-b' }),
+      verifyToken({ keyPurpose: 'write', token, audience: 'did:key:service-b' }),
     ).rejects.toThrow(/audience/)
 
     const noAud = await identity.signToken({ payload: { test: true } })
     await expect(
-      verifyToken({ payloadType: 'mutation', token: noAud, audience: 'did:key:service-a' }),
+      verifyToken({ keyPurpose: 'write', token: noAud, audience: 'did:key:service-a' }),
     ).rejects.toThrow(/audience/)
 
-    await expect(verifyToken({ payloadType: 'mutation', token, audience: [] })).rejects.toThrow(
+    await expect(verifyToken({ keyPurpose: 'write', token, audience: [] })).rejects.toThrow(
       /audience/,
     )
   })
@@ -67,7 +67,7 @@ describe('sign and verify', () => {
     const unsigned = { header: { typ: 'JWT', alg: 'none' }, payload: { aud: 'did:key:service-a' } }
     await expect(
       verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         token: unsigned as never,
         audience: 'did:key:service-a',
       }),
@@ -77,18 +77,18 @@ describe('sign and verify', () => {
     const payload = Buffer.from(JSON.stringify({ aud: 'did:key:service-a' })).toString('base64url')
     await expect(
       verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         token: `${header}.${payload}.`,
         audience: 'did:key:service-a',
       }),
     ).rejects.toThrow(/requires a signed token/)
 
-    await expect(
-      verifyToken({ payloadType: 'mutation', token: unsigned as never }),
-    ).rejects.toThrow(/unsigned tokens rejected/)
+    await expect(verifyToken({ keyPurpose: 'write', token: unsigned as never })).rejects.toThrow(
+      /unsigned tokens rejected/,
+    )
 
     await expect(
-      verifyToken({ payloadType: 'mutation', token: unsigned as never, allowUnsigned: true }),
+      verifyToken({ keyPurpose: 'write', token: unsigned as never, allowUnsigned: true }),
     ).resolves.toBeDefined()
   })
 
@@ -97,7 +97,7 @@ describe('sign and verify', () => {
     const publicKey = ed25519.getPublicKey(privateKey)
     const message = new Uint8Array([1, 2, 3])
     const signature = ed25519.sign(message, privateKey)
-    const verify = getVerifier({ payloadType: 'mutation', algorithm: 'EdDSA' })
+    const verify = getVerifier({ keyPurpose: 'write', algorithm: 'EdDSA' })
     const verified = await verify({ signature, message, publicKey })
     expect(verified).toBe(true)
     const failed = await verify({
@@ -112,7 +112,7 @@ describe('sign and verify', () => {
     const { publicKey, secretKey } = p256.keygen()
     const message = new Uint8Array([1, 2, 3])
     const signature = p256.sign(message, secretKey)
-    const verify = getVerifier({ payloadType: 'mutation', algorithm: 'ES256' })
+    const verify = getVerifier({ keyPurpose: 'write', algorithm: 'ES256' })
     const verified = await verify({ signature, message, publicKey })
     expect(verified).toBe(true)
     const failed = await verify({
@@ -125,7 +125,7 @@ describe('sign and verify', () => {
 
   test('ES256 rejects malleable high-S signatures', async () => {
     const { publicKey, secretKey } = p256.keygen()
-    const verify = getVerifier({ payloadType: 'mutation', algorithm: 'ES256' })
+    const verify = getVerifier({ keyPurpose: 'write', algorithm: 'ES256' })
     for (let i = 0; i < 256; i++) {
       const message = new TextEncoder().encode(`malleability-${i}`)
       const lowS = p256.sign(message, secretKey, { lowS: true })

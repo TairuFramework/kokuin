@@ -14,6 +14,7 @@ export type {
   KeyRelationshipErrorParams,
   ReadDIDKeyParams,
   ResolveIssuerParams,
+  ResolveKidOrAuthParams,
   SigningKeysOfParams,
   UnresolvableIssuerErrorParams,
 } from './did.js'
@@ -37,9 +38,23 @@ export {
   readDIDKey,
   resolveIssuer,
   resolveIssuerWithDoc,
+  resolveKidOrAuth,
   signingKeysOf,
   UnresolvableIssuerError,
 } from './did.js'
+export {
+  assertControllerDID,
+  assertDeviceDID,
+  assertKeyDID,
+  CONTROLLER_DID_PREFIX,
+  type ControllerDID,
+  type DeviceDID,
+  isControllerDID,
+  isKeyDID,
+  isPeerDID,
+  isShortDeviceDID,
+  type KeyDID,
+} from './identifiers.js'
 export type {
   CreateFullIdentityParams,
   CreateSigningIdentityForDIDParams,
@@ -80,6 +95,7 @@ export {
   type SignTokenOptions,
   type YieldOptions,
 } from './identity.js'
+export type { SigningKeyPurpose } from './key-purpose.js'
 export type { KeyEntry, KeyStore, MutableKeyEntry } from './keystore.js'
 export type {
   DIDMethodResolverResolveHistoricParams,
@@ -106,7 +122,6 @@ export {
   multihashSHA256,
   verifyMultihash,
 } from './multibase.js'
-export { PAYLOAD_SIGNER, type PayloadType, type SignerKind } from './payload-type.js'
 export type { DecodePeer4Params } from './peer4.js'
 export {
   type DecodePeer4Options,
@@ -115,7 +130,7 @@ export {
   decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
-  isPeer4,
+  isDeviceDID,
   MalformedDocumentError,
   type MalformedDocumentReason,
   type Relationship,
@@ -126,7 +141,14 @@ export {
 } from './peer4.js'
 export { createPeer4DocumentMethod, type Peer4DocumentLoader } from './peer4-documents.js'
 export { MAX_PEER4_LONG_FORM_LENGTH } from './peer4-limits.js'
-export { DID_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS } from './policy.js'
+export {
+  DEVICE_AGREEMENT_ALGORITHM,
+  DEVICE_AUTHORITY_ALGORITHM,
+  DEVICE_WRITE_ALGORITHM,
+  DID_SIGNING_ALGORITHMS,
+  MEMBER_PIN_ALGORITHMS,
+} from './policy.js'
+export { type EncodePublicKeyParams, encodePublicKey } from './public-key.js'
 export {
   type CreateSignedHeaderValidatorParams,
   capabilitySchema,

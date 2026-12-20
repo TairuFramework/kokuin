@@ -148,7 +148,7 @@ fn verify_epoch_signature(signed: &Value, signer: &EpochSigner<'_>) -> bool {
         EpochSigner::Member(key) => {
             sigs.len() == 1
                 && is_string(prop(event, "by"))
-                && key.alg == kokuin_token::SignatureAlgorithm::Composite
+                && key.alg == kokuin_token::DEVICE_AUTHORITY_ALGORITHM
                 && verify_signatures(
                     event,
                     sigs,

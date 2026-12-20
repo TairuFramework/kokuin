@@ -53,7 +53,7 @@ describe('a rotated-away authority key, at the capability path', () => {
 
     let tokenVerified = true
     try {
-      await verifyToken({ payloadType: 'controller', token: raw, methods })
+      await verifyToken({ keyPurpose: 'authority', token: raw, methods })
     } catch {
       tokenVerified = false
     }

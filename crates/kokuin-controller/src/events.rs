@@ -7,7 +7,7 @@ use crate::js::{is_safe_integer, prop, prop_is, strict_eq_number, to_number};
 use crate::keys::{KeyAlgorithm, try_decode_key_in};
 use crate::policy::{CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS};
 
-pub const DID_PREFIX: &str = "did:kokuin:";
+pub use kokuin_token::CONTROLLER_DID_PREFIX as DID_PREFIX;
 
 pub const KEY_TARGET_PREFIX: &str = "#";
 

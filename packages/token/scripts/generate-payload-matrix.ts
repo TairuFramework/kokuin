@@ -1,8 +1,10 @@
 import { writeFile } from 'node:fs/promises'
 import { nobleCrypto } from '@kokuin/crypto'
+import { p256 } from '@noble/curves/nist.js'
 import { fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON } from '@sozai/json'
 
+import { getDIDForKey } from '../src/did.ts'
 import { createDeviceIdentity, createSigningIdentity } from '../src/identity.ts'
 
 const device = await createDeviceIdentity({
@@ -30,33 +32,22 @@ async function token({
   const data = `${b64uFromJSON(header)}.${b64uFromJSON({ iss, value: 'matrix' })}`
   return `${data}.${toB64U(await nobleCrypto.sign({ alg: key.alg, privateKey: key.privateKey, message: fromUTF(data) }))}`
 }
-const rows = [
-  ['mutation', 'write'],
-  ['custody-receipt', 'write'],
-  ['rpc', 'write'],
-  ['space-envelope', 'write'],
-  ['record-op', 'write'],
-  ['jwe-wrapper', 'write'],
-  ['leaf-cap', 'authority'],
-  ['join-cap', 'authority'],
-  ['handoff-grant', 'authority'],
-  ['access-default', 'authority'],
-  ['access-grant', 'authority'],
-  ['vault-grantor', 'authority'],
-  ['vault-manifest', 'authority'],
-  ['ledger-entry', 'authority'],
-  ['agent-cap', 'authority'],
-  ['cap-revocation', 'authority'],
-  ['recovery', 'authority'],
-  ['member-epoch', 'authority'],
-  ['member-grant', 'authority'],
-  ['controller', 'controller'],
-].map(([payloadType, signer]) => ({ payloadType, signer }))
+const key = new Uint8Array(32).fill(8)
+const header = { typ: 'JWT', alg: 'ES256' }
+function signES256(iss: string): string {
+  const data = `${b64uFromJSON(header)}.${b64uFromJSON({ iss })}`
+  const signature = p256.sign(fromUTF(data), key, { format: 'compact', prehash: true, lowS: true })
+  return `${data}.${toB64U(signature)}`
+}
+const controllerDID = 'did:kokuin:matrix'
 const fixture = {
   seeds: { write: 31, authority: 32, agreement: 33, classical: 34 },
   doc: device.doc,
   controllerPublicKey: toB64U(authority.publicKey),
   tokens: {
+    es: signES256(getDIDForKey({ alg: 'ES256', publicKey: p256.getPublicKey(key) })),
+    esController: signES256(controllerDID),
+    edController: await token({ key: device.writeKey, iss: controllerDID }),
     write: await token({ key: device.writeKey, kid: device.writeKey.fragment }),
     authority: await token({ key: authority, kid: authority.fragment }),
     wrongKid: await token({ key: authority, kid: device.writeKey.fragment }),
@@ -75,9 +66,8 @@ const fixture = {
     noKidWrite: await token({ key: device.writeKey }),
     noKidAuthority: await token({ key: authority }),
     classical: `${classicalToken.data}.${classicalToken.signature}`,
-    controller: await token({ key: authority, kid: '#controller', iss: 'did:kokuin:matrix' }),
+    controller: await token({ key: authority, kid: '#controller', iss: controllerDID }),
   },
-  rows,
 }
 await writeFile(
   new URL('../test/fixtures/payload-matrix.json', import.meta.url),

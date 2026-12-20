@@ -1,3 +1,4 @@
+import { compositePublicKey, deriveCompositeKeyPair } from '@kokuin/crypto'
 import type {
   DIDMethodResolverResolveHistoricParams,
   DIDMethodResolverResolveParams,
@@ -22,7 +23,6 @@ import {
   stringifyToken,
   UnresolvableIssuerError,
 } from '@kokuin/token'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import { b64uFromJSON } from '@sozai/json'
 import { describe, expect, test } from 'vitest'
 
@@ -38,10 +38,10 @@ import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 const profileDID = 'did:kokuin:zTestProfile' as DIDString
 
 function buildProfile(): { identity: SigningIdentity; resolver: DIDMethodResolver } {
-  const signingPrivateKey = randomPrivateKey()
+  const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
   const identity = createSigningIdentityForDID({
-    alg: 'EdDSA',
-    publicKey: ed25519.getPublicKey(signingPrivateKey),
+    alg: 'ML-DSA-65-Ed25519',
+    publicKey: compositePublicKey(signingPrivateKey),
     id: profileDID,
     privateKey: signingPrivateKey,
   })
@@ -51,13 +51,13 @@ function buildProfile(): { identity: SigningIdentity; resolver: DIDMethodResolve
       if (did !== profileDID) {
         throw new Error(`Unknown DID: ${did}`)
       }
-      return { alg: 'EdDSA', publicKey: identity.publicKey }
+      return { alg: 'ML-DSA-65-Ed25519', publicKey: identity.publicKey }
     },
     resolveHistoric: async ({ did }: DIDMethodResolverResolveHistoricParams) => {
       if (did !== profileDID) {
         throw new Error(`Unknown DID: ${did}`)
       }
-      return { alg: 'EdDSA', publicKey: identity.publicKey }
+      return { alg: 'ML-DSA-65-Ed25519', publicKey: identity.publicKey }
     },
   }
   return { identity, resolver }
@@ -139,10 +139,10 @@ describe('revocation', () => {
   })
 
   test('a record signed by a key the issuer has denied still revokes', async () => {
-    const signingPrivateKey = randomPrivateKey()
+    const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
     const identity = createSigningIdentityForDID({
-      alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(signingPrivateKey),
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey: compositePublicKey(signingPrivateKey),
       id: profileDID,
       privateKey: signingPrivateKey,
     })
@@ -157,7 +157,7 @@ describe('revocation', () => {
           message: `kid names a key the controller does not hold: ${header.kid}`,
         })
       }
-      return { alg: 'EdDSA' as const, publicKey: identity.publicKey }
+      return { alg: 'ML-DSA-65-Ed25519' as const, publicKey: identity.publicKey }
     }
     const resolver: DIDMethodResolver = {
       method: 'kokuin',
@@ -722,10 +722,10 @@ describe('revocation', () => {
       checker({ token: capability, raw: stringifyToken(capability) }),
     ).resolves.toBeUndefined()
 
-    const signingPrivateKey = randomPrivateKey()
+    const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
     const madeUpIdentity = createSigningIdentityForDID({
-      alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(signingPrivateKey),
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey: compositePublicKey(signingPrivateKey),
       id: madeUpDID,
       privateKey: signingPrivateKey,
     })
@@ -780,7 +780,7 @@ describe('revocation', () => {
             message: `Controller ${did} kid names a key outside the current generation: `,
           })
         }
-        return { alg: 'EdDSA' as const, publicKey: identity.publicKey }
+        return { alg: 'ML-DSA-65-Ed25519' as const, publicKey: identity.publicKey }
       },
       resolveHistoric: async ({ did, header }) => {
         if (did !== profileDID) {
@@ -791,16 +791,16 @@ describe('revocation', () => {
             message: `Controller ${did} kid names a key outside the current generation: `,
           })
         }
-        return { alg: 'EdDSA' as const, publicKey: identity.publicKey }
+        return { alg: 'ML-DSA-65-Ed25519' as const, publicKey: identity.publicKey }
       },
     }
   }
 
   test('a fabricated record with an invented kid does not deny the capability', async () => {
-    const signingPrivateKey = randomPrivateKey()
+    const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
     const root = createSigningIdentityForDID({
-      alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(signingPrivateKey),
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey: compositePublicKey(signingPrivateKey),
       id: profileDID,
       privateKey: signingPrivateKey,
     })
@@ -817,7 +817,7 @@ describe('revocation', () => {
     })
 
     const fabricated = {
-      header: { typ: 'JWT', alg: 'EdDSA', kid: '#zInventedByTheBackend' },
+      header: { typ: 'JWT', alg: 'ML-DSA-65-Ed25519', kid: '#zInventedByTheBackend' },
       payload: {
         iss: profileDID,
         jti: 'cap-kid-dos',
@@ -843,7 +843,10 @@ describe('revocation', () => {
       checker({ token: capability, raw: stringifyToken(capability) }),
     ).resolves.toBeUndefined()
 
-    const noKid = { ...fabricated, header: { typ: 'JWT', alg: 'EdDSA' } } as RevocationRecord
+    const noKid = {
+      ...fabricated,
+      header: { typ: 'JWT', alg: 'ML-DSA-65-Ed25519' },
+    } as RevocationRecord
     const noKidChecker = createRevocationChecker({
       backend: hostile(noKid),
       methods: [resolver],
@@ -859,17 +862,17 @@ describe('revocation', () => {
   })
 
   test('a genuine record under a retired key does not deny a capability reusing its jti', async () => {
-    const retiredPrivateKey = randomPrivateKey()
+    const retiredPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
     const retired = createSigningIdentityForDID({
-      alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(retiredPrivateKey),
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey: compositePublicKey(retiredPrivateKey),
       id: profileDID,
       privateKey: retiredPrivateKey,
     })
-    const currentPrivateKey = randomPrivateKey()
+    const currentPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
     const current = createSigningIdentityForDID({
-      alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(currentPrivateKey),
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey: compositePublicKey(currentPrivateKey),
       id: profileDID,
       privateKey: currentPrivateKey,
     })
@@ -1020,10 +1023,10 @@ describe('revocation', () => {
       const deniedKid = '#zLeakedAuthorityKey'
 
       function deniedKeyProfile() {
-        const signingPrivateKey = randomPrivateKey()
+        const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
         const identity = createSigningIdentityForDID({
-          alg: 'EdDSA',
-          publicKey: ed25519.getPublicKey(signingPrivateKey),
+          alg: 'ML-DSA-65-Ed25519',
+          publicKey: compositePublicKey(signingPrivateKey),
           id: profileDID,
           privateKey: signingPrivateKey,
         })
@@ -1036,7 +1039,7 @@ describe('revocation', () => {
               message: 'kid names a key the controller does not hold',
             })
           }
-          return { alg: 'EdDSA' as const, publicKey: identity.publicKey }
+          return { alg: 'ML-DSA-65-Ed25519' as const, publicKey: identity.publicKey }
         }
         const resolver: DIDMethodResolver = {
           method: 'kokuin',
@@ -1088,10 +1091,10 @@ describe('revocation', () => {
     })
 
     test('an unresolvable own issuer with a record about another jti is not a fault', async () => {
-      const signingPrivateKey = randomPrivateKey()
+      const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
       const root = createSigningIdentityForDID({
-        alg: 'EdDSA',
-        publicKey: ed25519.getPublicKey(signingPrivateKey),
+        alg: 'ML-DSA-65-Ed25519',
+        publicKey: compositePublicKey(signingPrivateKey),
         id: profileDID,
         privateKey: signingPrivateKey,
       })
@@ -1154,7 +1157,9 @@ describe('revocation', () => {
     ['absent', undefined],
   ] as const) {
     test(`a token whose iss is ${label} is refused before the backend is asked`, async () => {
-      const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT' })).toString('base64url')
+      const header = Buffer.from(JSON.stringify({ alg: 'ML-DSA-65-Ed25519', typ: 'JWT' })).toString(
+        'base64url',
+      )
       const payload = Buffer.from(
         JSON.stringify({
           iss,

@@ -6,6 +6,7 @@ import { b64uToJSON, canonicalStringify } from '@sozai/json'
 import { createValidator, type FromSchema, isType, type Schema } from '@sozai/schema'
 
 import { UnresolvableIssuerError } from './did.js'
+import { isDeviceDID } from './identifiers.js'
 import type { ResolvedAgreementKey, ResolvedSigningKey } from './method.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256, verifyMultihash } from './multibase.js'
 import {
@@ -15,6 +16,11 @@ import {
   PEER4_MAX_HASH_ENCODED,
   PEER4_PREFIX,
 } from './peer4-limits.js'
+import {
+  DEVICE_AGREEMENT_ALGORITHM,
+  DEVICE_AUTHORITY_ALGORITHM,
+  DEVICE_WRITE_ALGORITHM,
+} from './policy.js'
 import type { DIDString } from './types.js'
 
 /** @internal */
@@ -153,9 +159,10 @@ export function validatedDevice(doc: DIDDoc): ValidatedDevice {
   const write = keyFor('authentication').material
   const authority = keyFor('assertionMethod').material
   const { material: agreement, encoded } = keyFor('keyAgreement')
-  if (write.alg !== 'EdDSA') throw new MalformedDocumentError('authentication')
-  if (authority.alg !== 'ML-DSA-65-Ed25519') throw new MalformedDocumentError('assertionMethod')
-  if (agreement.alg !== 'X-Wing') throw new MalformedDocumentError('keyAgreement')
+  if (write.alg !== DEVICE_WRITE_ALGORITHM) throw new MalformedDocumentError('authentication')
+  if (authority.alg !== DEVICE_AUTHORITY_ALGORITHM)
+    throw new MalformedDocumentError('assertionMethod')
+  if (agreement.alg !== DEVICE_AGREEMENT_ALGORITHM) throw new MalformedDocumentError('keyAgreement')
   if (equalBytes(write.publicKey, authority.publicKey.subarray(1952)))
     throw new MalformedDocumentError('reused-write-key')
   if (known === undefined && content !== undefined) {
@@ -168,10 +175,10 @@ export function validatedDevice(doc: DIDDoc): ValidatedDevice {
     writeEncoded: write.source,
     authorityEncoded: authority.source,
     keys: {
-      write: { alg: 'EdDSA', publicKey: write.publicKey.slice() },
-      authority: { alg: 'ML-DSA-65-Ed25519', publicKey: authority.publicKey.slice() },
+      write: { alg: DEVICE_WRITE_ALGORITHM, publicKey: write.publicKey.slice() },
+      authority: { alg: DEVICE_AUTHORITY_ALGORITHM, publicKey: authority.publicKey.slice() },
       agreement: {
-        alg: 'X-Wing',
+        alg: DEVICE_AGREEMENT_ALGORITHM,
         publicKey: agreement.publicKey.slice(),
         encoded,
       },
@@ -255,12 +262,10 @@ export function assertDocWithinMaxSize(doc: DIDDoc, maxSize: number = DEFAULT_MA
   }
 }
 
-export function isPeer4(value: unknown): value is string {
-  return typeof value === 'string' && value.startsWith(`${PEER4_PREFIX}z`)
-}
+export { isDeviceDID } from './identifiers.js'
 
 export function getPeer4ShortForm(did: string): string {
-  if (!isPeer4(did)) {
+  if (!isDeviceDID(did)) {
     throw new Error('Invalid did:peer:4 identifier')
   }
   const sep = did.indexOf(':', PEER4_PREFIX.length)
@@ -278,7 +283,7 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
   shortForm: string
   doc: DIDDoc
 } {
-  if (!isPeer4(longForm)) {
+  if (!isDeviceDID(longForm)) {
     throw new Error('Invalid did:peer:4 identifier')
   }
   const sep = longForm.indexOf(':', PEER4_PREFIX.length)

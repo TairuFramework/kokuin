@@ -109,10 +109,10 @@ for (const alg of ['EdDSA', 'ES256'] as const) {
       }
       const input = serialized ? `${token.data}.${token.signature}` : token
       yieldSpy.mockClear()
-      const disabled = await verifyToken({ payloadType: 'mutation', token: input, yield: false })
+      const disabled = await verifyToken({ keyPurpose: 'write', token: input, yield: false })
       expect(yieldSpy).not.toHaveBeenCalled()
 
-      const normal = await verifyToken({ payloadType: 'mutation', token: input })
+      const normal = await verifyToken({ keyPurpose: 'write', token: input })
       expect(yieldSpy).toHaveBeenCalledTimes(1)
       expect(disabled).toEqual(normal)
       for (const policy of [{ yield: false }, {}]) {
@@ -120,7 +120,7 @@ for (const alg of ['EdDSA', 'ES256'] as const) {
         const invalid = { ...token, signature: toB64U(new Uint8Array(64)) }
         await expect(
           verifyToken({
-            payloadType: 'mutation',
+            keyPurpose: 'write',
             token: serialized ? `${invalid.data}.${invalid.signature}` : invalid,
             ...policy,
           }),
@@ -141,14 +141,14 @@ test('raw payload and verifier entry points accept the yield policy', async () =
     payload: token.payload,
   }
   yieldSpy.mockClear()
-  expect(await verifySignedPayload({ payloadType: 'mutation', ...input, yield: false })).toEqual(
+  expect(await verifySignedPayload({ keyPurpose: 'write', ...input, yield: false })).toEqual(
     identity.publicKey,
   )
   expect(yieldSpy).not.toHaveBeenCalled()
 
   const verifierToken = await identity.signToken({ payload: { action: 'verify' }, yield: false })
   expect(
-    await getVerifier({ payloadType: 'mutation', algorithm: 'EdDSA', yield: false })({
+    await getVerifier({ keyPurpose: 'write', algorithm: 'EdDSA', yield: false })({
       signature: fromB64U(verifierToken.signature),
       message: fromUTF(verifierToken.data),
       publicKey: identity.publicKey,
@@ -158,7 +158,7 @@ test('raw payload and verifier entry points accept the yield policy', async () =
 
   const normal = await identity.signToken({ payload: { action: 'normal' }, yield: false })
   await verifySignedPayload({
-    payloadType: 'mutation',
+    keyPurpose: 'write',
     ...normal,
     signature: fromB64U(normal.signature),
   })
@@ -179,13 +179,12 @@ for (const serialized of [false, true]) {
       })
       let normalFinished = false
       const startNormal = () => {
-        return verifyToken({ payloadType: 'mutation', token: input }).then((result) => {
+        return verifyToken({ keyPurpose: 'write', token: input }).then((result) => {
           normalFinished = true
           return result
         })
       }
-      const startDisabled = () =>
-        verifyToken({ payloadType: 'mutation', token: input, yield: false })
+      const startDisabled = () => verifyToken({ keyPurpose: 'write', token: input, yield: false })
       const first = disabledFirst ? startDisabled() : startNormal()
       const second = disabledFirst ? startNormal() : startDisabled()
       const normal = disabledFirst ? second : first
@@ -222,7 +221,7 @@ for (const policy of [{ yield: false }, {}]) {
     const payload = { ...token.payload, iss: wrong.id }
     const data = `${b64uFromJSON(token.header)}.${b64uFromJSON(payload)}`
     await expect(
-      verifyToken({ payloadType: 'mutation', token: { ...token, payload, data }, ...policy }),
+      verifyToken({ keyPurpose: 'write', token: { ...token, payload, data }, ...policy }),
     ).rejects.toThrow('Invalid signature')
   })
 }
@@ -232,21 +231,21 @@ for (const policy of [{ yield: false }, { yield: true }, {}]) {
     const identity = createSigningIdentity({ privateKey })
     const token = await identity.signToken({ payload: { aud: identity.id, exp: 200 } })
     yieldSpy.mockClear()
-    const verified = await verifyToken({ payloadType: 'mutation', token, atTime: 100, ...policy })
+    const verified = await verifyToken({ keyPurpose: 'write', token, atTime: 100, ...policy })
     expect(yieldSpy).toHaveBeenCalledTimes(policy.yield === false ? 0 : 1)
     yieldSpy.mockClear()
-    expect(await verifyToken({ payloadType: 'mutation', token, atTime: 100, ...policy })).toEqual(
+    expect(await verifyToken({ keyPurpose: 'write', token, atTime: 100, ...policy })).toEqual(
       verified,
     )
     expect(
-      await verifyToken({ payloadType: 'mutation', token: verified, atTime: 100, ...policy }),
+      await verifyToken({ keyPurpose: 'write', token: verified, atTime: 100, ...policy }),
     ).toBe(verified)
     await expect(
-      verifyToken({ payloadType: 'mutation', token: verified, atTime: 201, ...policy }),
+      verifyToken({ keyPurpose: 'write', token: verified, atTime: 201, ...policy }),
     ).rejects.toThrow('Token expired')
     await expect(
       verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         token: verified,
         atTime: 100,
         audience: 'did:key:other',

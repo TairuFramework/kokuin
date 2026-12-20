@@ -1,6 +1,6 @@
 import { LRUCache } from '@sozai/cache'
 
-import { assertDocWithinMaxSize, type DIDDoc, encodePeer4, isPeer4 } from './peer4.js'
+import { assertDocWithinMaxSize, type DIDDoc, encodePeer4, isDeviceDID } from './peer4.js'
 
 export type DIDResolver = (did: string) => DIDDoc | undefined | Promise<DIDDoc | undefined>
 
@@ -33,7 +33,7 @@ export function createInMemoryDIDCache(options: CreateInMemoryDIDCacheOptions = 
       return doc === undefined ? undefined : structuredClone(doc)
     },
     set({ shortForm, doc }) {
-      if (!isPeer4(shortForm)) {
+      if (!isDeviceDID(shortForm)) {
         return Promise.reject(new Error('DIDCache: short form must be a did:peer:4 identifier'))
       }
       try {
