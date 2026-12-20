@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use kokuin_token::document::{Relationship, signing_keys_of};
 use kokuin_token::{
-    MemberQuery, ResolveIssuerHeader, ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember,
-    ResolvedSigningKey, document_denied, normalize_did,
+    KeyAlgorithm, MemberQuery, ResolveIssuerHeader, ResolvedAgreementKey, ResolvedHistoricMember,
+    ResolvedMember, ResolvedSigningKey, document_denied, normalize_did,
 };
 use serde_json::Value;
 
@@ -11,7 +11,7 @@ use crate::ControllerError;
 use crate::events::key_target;
 use crate::fold::{KeyState, MemberState};
 use crate::js::number_string;
-use crate::keys::{KeyAlgorithm, decode_key, try_decode_key_in};
+use crate::keys::{decode_key, try_decode_key_in};
 use crate::policy::{
     CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS,
 };

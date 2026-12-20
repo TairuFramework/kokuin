@@ -1,5 +1,10 @@
 import { compositePublicKey } from '@kokuin/crypto'
-import { createSigningIdentityForDID, stringifyToken, verifyToken } from '@kokuin/token'
+import {
+  createSigningIdentityForDID,
+  encodePublicKey,
+  stringifyToken,
+  verifyToken,
+} from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
@@ -11,7 +16,6 @@ import {
   keyTarget,
   type SignedEvent,
 } from '../src/events.js'
-import { encodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
 
 type MintWithKeyAtParams = {
@@ -46,7 +50,9 @@ async function mintWithKeyAt({ did, gen, seq, keySeed = seed }: MintWithKeyAtPar
   })
   const token = await identity.signToken({
     payload: { hello: 'world' },
-    header: { kid: keyTarget(encodeKey({ publicKey: pair.publicKey, alg: 'ML-DSA-65-Ed25519' })) },
+    header: {
+      kid: keyTarget(encodePublicKey({ publicKey: pair.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+    },
   })
   return stringifyToken(token)
 }

@@ -1,4 +1,5 @@
 import type { DIDMethodResolver } from '@kokuin/token'
+import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -20,7 +21,6 @@ import { clearFoldMemo } from '../src/fold-memo.js'
 import type * as historyModule from '../src/history.js'
 import * as history from '../src/history.js'
 import { createMemoryLogStore, LOG_NOT_AUTHORITATIVE } from '../src/history.js'
-import { encodeKey } from '../src/keys.js'
 import {
   type ControllerLog,
   type DigestedControllerLog,
@@ -57,7 +57,10 @@ const icp = await createInception({ seed, profile })
 const did = didFromInception(icp.event)
 
 const memberPrivateKey = new Uint8Array(32).fill(23)
-const memberKey = encodeKey({ publicKey: ed25519.getPublicKey(memberPrivateKey), alg: 'EdDSA' })
+const memberKey = encodePublicKey({
+  publicKey: ed25519.getPublicKey(memberPrivateKey),
+  alg: 'EdDSA',
+})
 const member: MemberEntry = {
   did: memberDID(memberKey),
   key: memberKey,

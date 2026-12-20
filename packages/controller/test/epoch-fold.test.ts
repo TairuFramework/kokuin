@@ -1,3 +1,5 @@
+import { encodePublicKey } from '@kokuin/token'
+
 import { keyTarget } from '../src/events.js'
 import type { MemberState } from '../src/fold.js'
 import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
@@ -51,7 +53,6 @@ import {
 } from '../src/events.js'
 import { type FoldResult, foldLog, type KeyState } from '../src/fold.js'
 import { ControllerFoldScope } from '../src/fold-scope.js'
-import { encodeKey } from '../src/keys.js'
 import { MAX_EPOCH_EVENTS, MAX_LOG_EVENTS } from '../src/limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from '../src/log.js'
 
@@ -74,7 +75,7 @@ const did = didFromInception(inception.event)
 
 function memberKeyPair(fill: number): { privateKey: Uint8Array; key: string; did: string } {
   const privateKey = new Uint8Array(32).fill(fill)
-  const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
+  const key = encodePublicKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
   return { privateKey, key, did: memberDID(key) }
 }
 

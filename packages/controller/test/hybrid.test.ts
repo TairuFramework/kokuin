@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import * as crypto from '@kokuin/crypto'
-import { createSigningIdentityForDID, verifyToken } from '@kokuin/token'
+import { createSigningIdentityForDID, encodePublicKey, verifyToken } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test, vi } from 'vitest'
 
@@ -21,7 +21,6 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createMemoryLogStore, type LogStore } from '../src/history.js'
-import { encodeKey } from '../src/keys.js'
 import { provideControllerIdentity } from '../src/keystore-identity.js'
 import { createControllerResolver } from '../src/resolver.js'
 
@@ -110,7 +109,7 @@ test.each(['new profile', 'sequence 1', 'later sequence', 'reset', 'concurrent w
         logStore,
       })
       expect(identity.id).toBe(did)
-      expect(encodeKey({ alg, publicKey: identity.publicKey })).toBe(
+      expect(encodePublicKey({ alg, publicKey: identity.publicKey })).toBe(
         (head === 'new profile' ? inception : chain.at(-1))?.event.k[0],
       )
       const expected =
@@ -223,7 +222,7 @@ test('refuses missing kid in current and historical token verification and Ed255
   await expect(
     verifyToken({ keyPurpose: 'authority', token: forged, methods: [resolver] }),
   ).rejects.toThrow(/header algorithm does not match/)
-  expect(encodeKey({ alg, publicKey: pair.publicKey })).toBe(inception.event.k[0])
+  expect(encodePublicKey({ alg, publicKey: pair.publicKey })).toBe(inception.event.k[0])
 })
 
 test('member epoch signatures require composite authority keys', async () => {

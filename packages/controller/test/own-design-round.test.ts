@@ -1,4 +1,4 @@
-import { stringifyToken, verifyToken } from '@kokuin/token'
+import { encodePublicKey, stringifyToken, verifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -15,7 +15,6 @@ import {
 import { foldLog, MAX_SKIPPED_SLACK, snapshotOf, TOO_MANY_UNKNOWN_EVENTS } from '../src/fold.js'
 import { createMemoryLogStore, LOG_NOT_AUTHORITATIVE } from '../src/history.js'
 import { createControllerIdentityWithKey } from '../src/identity.js'
-import { encodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { resolveBranches } from '../src/supersede.js'
 import { memberDID } from './member-fixture.js'
@@ -177,7 +176,7 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
   test('snapshotOf keeps what a hand-written snapshot loses', async () => {
     const { inception, did } = await build()
     const peer = 'did:key:zPeer'
-    const memberKey = encodeKey({
+    const memberKey = encodePublicKey({
       publicKey: deriveKeyPair({
         seed: new Uint8Array(32).fill(12),
         path: authorityPath({ profile: 0, gen: 0, seq: 0 }),

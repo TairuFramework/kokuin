@@ -3,6 +3,7 @@ import {
   createUnsignedToken,
   type DIDMethodResolver,
   type DIDMethodResolverResolveHistoricParams,
+  encodePublicKey,
   isIssuerKeyNotFoundError,
   isUnresolvableIssuerError,
   signToken,
@@ -22,7 +23,6 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createControllerIdentity } from '../src/identity.js'
-import { encodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
@@ -248,7 +248,7 @@ describe('a reset discards the prior generation', () => {
 
 describe('a kid naming a key this profile never published', () => {
   test('is rejected by both members, never resolved to the head key', async () => {
-    const stranger = encodeKey({
+    const stranger = encodePublicKey({
       publicKey: compositePublicKey(new Uint8Array(64).fill(9)),
       alg: 'ML-DSA-65-Ed25519',
     })
@@ -295,7 +295,7 @@ function historicOf(resolver: DIDMethodResolver) {
 const resolveHistoric = historicOf(interleavedResolver)
 
 const keyAt = (gen: number, seq: number) => {
-  return encodeKey({
+  return encodePublicKey({
     publicKey: deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen, seq }),
@@ -351,7 +351,7 @@ describe('the accepted key set is exactly the current generation`s', () => {
         did,
         header: { keyPurpose: 'authority', kid: keyTarget(key) },
       })
-      expect(encodeKey({ publicKey: resolved.publicKey, alg: 'ML-DSA-65-Ed25519' })).toBe(key)
+      expect(encodePublicKey({ publicKey: resolved.publicKey, alg: 'ML-DSA-65-Ed25519' })).toBe(key)
     })
   }
 
@@ -387,7 +387,9 @@ describe('the accepted key set is exactly the current generation`s', () => {
       did,
       header: { keyPurpose: 'authority', kid: keyTarget(keyAt(1, 2)) },
     })
-    expect(encodeKey({ publicKey: resolved.publicKey, alg: 'ML-DSA-65-Ed25519' })).toBe(keyAt(1, 2))
+    expect(encodePublicKey({ publicKey: resolved.publicKey, alg: 'ML-DSA-65-Ed25519' })).toBe(
+      keyAt(1, 2),
+    )
   })
 
   test('a key from the *next* derivation index (pre-committed, never published) is rejected', async () => {

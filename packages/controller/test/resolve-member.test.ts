@@ -1,5 +1,6 @@
 import {
   type DIDMethodResolver,
+  encodePublicKey,
   getPeer4ShortForm,
   isIssuerKeyNotFoundError,
   type MemberQuery,
@@ -26,7 +27,6 @@ import {
 } from '../src/events.js'
 import { foldLog, type KeyState, snapshotOf } from '../src/fold.js'
 import { createMemoryLogStore } from '../src/history.js'
-import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import {
   type ControllerResolver,
@@ -64,7 +64,7 @@ type Member = { privateKey: Uint8Array; key: string; did: string }
 
 function memberOf(fill: number): Member {
   const privateKey = new Uint8Array(32).fill(fill)
-  const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
+  const key = encodePublicKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
   return { privateKey, key, did: memberDID(key) }
 }
 

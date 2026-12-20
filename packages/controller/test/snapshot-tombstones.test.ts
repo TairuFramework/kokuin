@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -14,14 +15,13 @@ import {
   verifyReset,
 } from '../src/events.js'
 import { foldLog, RESET_HAS_TOMBSTONES, snapshotOf } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 import { SNAPSHOT_MALFORMED, SNAPSHOT_MEMBER_DID_MISMATCH } from '../src/members.js'
 import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
 const icp = await createInception({ seed, profile: 0 })
 const did = didFromInception(icp.event)
-const key = encodeKey({
+const key = encodePublicKey({
   publicKey: deriveKeyPair({
     seed: new Uint8Array(32).fill(31),
     path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
@@ -148,7 +148,7 @@ describe('snapshot removed incarnations', () => {
       [[], [entry, entry]],
       [[], {}],
       [[], [{ ...entry, lease: -1 }]],
-      [[], [{ ...entry, key: encodeKey({ publicKey: new Uint8Array(32), alg: 'X-Wing' }) }]],
+      [[], [{ ...entry, key: encodePublicKey({ publicKey: new Uint8Array(32), alg: 'X-Wing' }) }]],
     ] as Array<[Array<MemberEntry>, unknown]>) {
       expect(await folded(members, removed)).toMatchObject({
         ok: false,

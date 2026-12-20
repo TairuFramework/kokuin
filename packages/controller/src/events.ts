@@ -7,11 +7,12 @@ import {
   type VerifyItem,
 } from '@kokuin/crypto'
 import {
+  CONTROLLER_DID_PREFIX,
   type CryptoOptions,
-  CONTROLLER_DID_PREFIX as DID_PREFIX,
   type DIDString,
   decodeMultibase,
   encodeMultibase,
+  encodePublicKey,
 } from '@kokuin/token'
 import { blake3 } from '@noble/hashes/blake3.js'
 import { LRUCache } from '@sozai/cache'
@@ -27,7 +28,7 @@ import {
   recoveryPath,
 } from './derivation.js'
 import type { EpochEventCommon } from './epoch-events.js'
-import { encodeKey, tryDecodeKeyIn } from './keys.js'
+import { tryDecodeKeyIn } from './keys.js'
 import {
   CONTROLLER_AGREEMENT_ALGORITHM,
   CONTROLLER_AGREEMENT_ALGORITHMS,
@@ -48,8 +49,6 @@ export type CreateResetParams = {
   gen: number
   snapshot?: StateSnapshot
 } & CryptoOptions
-
-export { DID_PREFIX }
 
 export type EventType = 'icp' | 'rot'
 
@@ -284,18 +283,22 @@ export function inceptionMaterial({ seed, profile }: DidForParams): InceptionMat
     g: 0,
     s: 0,
     crit: true,
-    k: [encodeKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
-    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM }))],
+    k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
+    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
+    n: [
+      digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
+    ],
     kt: 1,
     nt: 1,
-    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
+    r: digestOf(
+      encodePublicKey({ publicKey: recovery.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM }),
+    ),
   }
   return { event, current, next, recovery, agreement }
 }
 
 export function didFromInception(event: InceptionEvent): DIDString {
-  return `${DID_PREFIX}${digestOf(event)}`
+  return `${CONTROLLER_DID_PREFIX}${digestOf(event)}`
 }
 
 export type DidForParams = { seed: Uint8Array; profile: number }
@@ -429,7 +432,10 @@ export async function createRotate({
     alg: CONTROLLER_AGREEMENT_ALGORITHM,
   })
 
-  const revealed = encodeKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })
+  const revealed = encodePublicKey({
+    publicKey: current.publicKey,
+    alg: CONTROLLER_SIGNING_ALGORITHM,
+  })
   if (digestOf(revealed) !== committed[0]) {
     throw new Error(
       `createRotate: the key at (gen ${gen}, seq ${seq}) is not the one the prior event ` +
@@ -445,9 +451,11 @@ export async function createRotate({
     s: seq,
     p: digestOf(prior),
     crit: true,
-    k: [encodeKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
-    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM }))],
+    k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
+    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
+    n: [
+      digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
+    ],
     kt: 1,
     nt: 1,
     a: seal,
@@ -553,9 +561,11 @@ export async function createReset({
     s: 0,
     p: digestOf(inception),
     crit: true,
-    k: [encodeKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
-    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM }))],
+    k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
+    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
+    n: [
+      digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
+    ],
     kt: 1,
     nt: 1,
   }
@@ -573,7 +583,10 @@ export async function createReset({
       [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: recovery.privateKey }],
       options,
     ),
-    recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM }),
+    recoveryKey: encodePublicKey({
+      publicKey: recovery.publicKey,
+      alg: CONTROLLER_SIGNING_ALGORITHM,
+    }),
   }
 }
 

@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
@@ -12,7 +13,6 @@ import {
   signEvent,
 } from '../src/events.js'
 import { foldLog, keyStateAt } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
@@ -82,7 +82,7 @@ describe('foldLog()', () => {
     if (!genuine.ok) return
     expect(at(genuine.states, 0).keySeq).toBe(0)
     expect(at(genuine.states, 0).keys).toEqual([
-      encodeKey({ publicKey: authorityKey.publicKey, alg: 'ML-DSA-65-Ed25519' }),
+      encodePublicKey({ publicKey: authorityKey.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     ])
   })
 
@@ -204,7 +204,7 @@ describe('foldLog() and a revoke naming a key', () => {
 
   test('a rotation refuses a snapshot denying its next commitment or recovery key', async () => {
     const { did, icp, rot } = await build()
-    const committedKey = encodeKey({
+    const committedKey = encodePublicKey({
       publicKey: deriveKeyPair({
         seed,
         path: authorityPath({ profile: 0, gen: 0, seq: 3 }),

@@ -2,7 +2,13 @@ import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compositeSign } from '@kokuin/crypto'
 import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
-import { type DIDDoc, encodePeer4, type MemberQuery, verifyToken } from '@kokuin/token'
+import {
+  type DIDDoc,
+  encodePeer4,
+  encodePublicKey,
+  type MemberQuery,
+  verifyToken,
+} from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
@@ -22,7 +28,6 @@ import {
 import { type FoldResult, foldLog, type KeyState } from '../src/fold.js'
 import { ControllerFoldScope } from '../src/fold-scope.js'
 import { authoritativeLogWithin, createMemoryLogStore } from '../src/history.js'
-import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolverWithin } from '../src/resolver.js'
 import { createSubjectRevoke, subjectRevokeIndices } from '../src/subject-revoke.js'
@@ -46,8 +51,8 @@ async function peer(name: string): Promise<Peer> {
     alg: 'EdDSA',
   })
   return {
-    did: memberDID(encodeKey({ publicKey, alg: 'EdDSA' })),
-    key: encodeKey({ publicKey, alg: 'EdDSA' }),
+    did: memberDID(encodePublicKey({ publicKey, alg: 'EdDSA' })),
+    key: encodePublicKey({ publicKey, alg: 'EdDSA' }),
     privateKey,
   }
 }
@@ -61,7 +66,7 @@ function rootKey(gen: number, seq: number) {
 }
 
 function rootEncoded(gen: number, seq: number): string {
-  return encodeKey({ publicKey: rootKey(gen, seq).publicKey, alg: 'ML-DSA-65-Ed25519' })
+  return encodePublicKey({ publicKey: rootKey(gen, seq).publicKey, alg: 'ML-DSA-65-Ed25519' })
 }
 
 function hex(bytes: Uint8Array): string {
@@ -1180,7 +1185,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   const peer4 = peerOf([d4.key])
   const peer4Short = peer4.slice(0, peer4.indexOf(':', 'did:peer:4'.length))
   const oddKey = (length: number) =>
-    encodeKey({ publicKey: new Uint8Array(length).fill(5), alg: 'EdDSA' })
+    encodePublicKey({ publicKey: new Uint8Array(length).fill(5), alg: 'EdDSA' })
   expect(oddKey(40).length).toBeLessThanOrEqual(64)
   expect(oddKey(48).length).toBeGreaterThan(64)
   const peerAdd = (memberDID: string, parents: Array<string> = [epoch0], key = d4.key) =>
@@ -1387,7 +1392,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     )
   }
   const classicalPrivate = new Uint8Array(32).fill(73)
-  const classicalKey = encodeKey({
+  const classicalKey = encodePublicKey({
     alg: 'EdDSA',
     publicKey: ed25519.getPublicKey(classicalPrivate),
   })

@@ -5,6 +5,7 @@ import {
   type SignItem,
   type VerifyItem,
 } from '@kokuin/crypto'
+import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha512 } from '@noble/hashes/sha2.js'
 import { concatBytes } from '@noble/hashes/utils.js'
@@ -31,7 +32,6 @@ import { foldLog } from '../src/fold.js'
 import { clearFoldMemo } from '../src/fold-memo.js'
 import { authoritativeLog, createMemoryLogStore } from '../src/history.js'
 import { createControllerIdentity, createControllerIdentityWithKey } from '../src/identity.js'
-import { encodeKey } from '../src/keys.js'
 import { provideControllerIdentity } from '../src/keystore-identity.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import type { ControllerLog } from '../src/log.js'
@@ -293,7 +293,7 @@ test('refuses multiple root signatures before calling the provider', async () =>
   const icp = await createInception({ seed, profile: 0 })
   const privateKeys = Array.from({ length: 17 }, (_, index) => new Uint8Array(64).fill(index + 1))
   const keys = privateKeys.map((key) =>
-    encodeKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
+    encodePublicKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
   )
   const sigs = await signEvent(
     icp.event,
@@ -316,7 +316,7 @@ test('all controller builders and identity signers retain the selected provider'
   if (!folded.ok) throw new Error(folded.reason)
   const base = { crypto: p.crypto, did, head: folded.head, parents: [folded.head.epoch] }
   const signer = { root: { seed, profile: 0 } }
-  const key = encodeKey({
+  const key = encodePublicKey({
     publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(2)),
     alg: 'EdDSA',
   })
@@ -405,7 +405,7 @@ test('default controller verification refuses message-independent small-order fo
   const identityPoint = new Uint8Array(32)
   identityPoint[0] = 1
   publicKey.set(identityPoint, 1952)
-  const event = { ...icp.event, k: [encodeKey({ publicKey, alg: 'ML-DSA-65-Ed25519' })] }
+  const event = { ...icp.event, k: [encodePublicKey({ publicKey, alg: 'ML-DSA-65-Ed25519' })] }
   const [signed] = await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey }])
   if (signed === undefined) throw new Error('missing signature')
   const signature = fromB64U(signed)
@@ -585,7 +585,7 @@ for (const invalidFirst of [true, false]) {
     const icp = await createInception({ seed, profile: 0 })
     const privateKeys = Array.from({ length: 16 }, (_, index) => new Uint8Array(64).fill(index + 1))
     const keys = privateKeys.map((key) =>
-      encodeKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
+      encodePublicKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
     )
     const sigs = await signEvent(
       icp.event,

@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
@@ -14,7 +15,7 @@ import {
 } from '../src/epoch-events.js'
 import { createInception, createRotate, didFromInception, type SignedEvent } from '../src/events.js'
 import { foldLog, type KeyState, snapshotOf } from '../src/fold.js'
-import { decodeKey, encodeKey } from '../src/keys.js'
+import { decodeKey } from '../src/keys.js'
 import {
   DEFAULT_LEASE_SECONDS,
   MAX_EVENT_BYTES,
@@ -42,7 +43,7 @@ async function headOf(events: Array<SignedEvent>): Promise<KeyState> {
 
 function memberKeyPair(): { privateKey: Uint8Array; key: string; did: string } {
   const privateKey = ed25519.utils.randomSecretKey()
-  const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
+  const key = encodePublicKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
   return { privateKey, key, did: memberDID(key) }
 }
 

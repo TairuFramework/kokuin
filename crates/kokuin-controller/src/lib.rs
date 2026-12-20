@@ -29,7 +29,7 @@ pub use epoch::{
 };
 pub use error::ControllerError;
 pub use events::{
-    DID_PREFIX, KEY_TARGET_PREFIX, MemberEntry, did_from_inception, is_key_target, key_target,
+    KEY_TARGET_PREFIX, MemberEntry, did_from_inception, is_key_target, key_target,
     verify_signatures,
 };
 pub use fold::{
@@ -37,7 +37,7 @@ pub use fold::{
     RESET_HAS_TOMBSTONES, TOO_MANY_UNKNOWN_EVENTS, fold_controller_log, fold_log, key_state_at,
 };
 pub use history::{AuthoritativeLog, LogStore, LogUpdate, MemoryLogStore, authoritative_log};
-pub use keys::{KeyAlgorithm, encode_key, try_decode_key, try_decode_key_in};
+pub use keys::{encode_key, try_decode_key, try_decode_key_in};
 pub use limits::{
     DEFAULT_LEASE_SECONDS, MAX_EPOCH_EVENTS, MAX_EVENT_BYTES, MAX_EVENT_PARENTS,
     MAX_EVENT_SIGNATURES, MAX_FAILED_SIGNATURES, MAX_LOG_EVENTS,

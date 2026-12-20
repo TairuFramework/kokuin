@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -16,7 +17,6 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { authoritativeLog, createMemoryLogStore } from '../src/history.js'
-import { encodeKey } from '../src/keys.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
@@ -40,7 +40,7 @@ const inception = await createInception({ seed, profile })
 const did = didFromInception(inception.event)
 
 const memberSecret = new Uint8Array(32).fill(21)
-const memberKey = encodeKey({ publicKey: ed25519.getPublicKey(memberSecret), alg: 'EdDSA' })
+const memberKey = encodePublicKey({ publicKey: ed25519.getPublicKey(memberSecret), alg: 'EdDSA' })
 const member: MemberEntry = {
   did: memberDID(memberKey),
   key: memberKey,

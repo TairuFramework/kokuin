@@ -3,11 +3,12 @@ import {
   createIdentity,
   decodeMultibase,
   encodePeer4,
+  encodePublicKey,
   type ResolvedSigningKey,
   signingKeysOf,
 } from '@kokuin/token'
 
-import { decodeKey, encodeKey, tryDecodeKey } from '../src/keys.js'
+import { decodeKey, tryDecodeKey } from '../src/keys.js'
 
 const template = await createIdentity({
   keys: [
@@ -43,7 +44,7 @@ export function memberDID(key: string): string {
         : index === 2
           ? {
               ...method,
-              publicKeyMultibase: encodeKey({
+              publicKeyMultibase: encodePublicKey({
                 alg: 'ML-DSA-65-Ed25519',
                 publicKey: deriveCompositeKeyPair({ seed: decodeKey(key).publicKey }).publicKey,
               }),
@@ -71,7 +72,7 @@ export async function createMember(fill: number): Promise<MemberFixture> {
   })
   return {
     did: identity.longForm,
-    key: encodeKey({ alg: 'EdDSA', publicKey: identity.writeKey.publicKey }),
+    key: encodePublicKey({ alg: 'EdDSA', publicKey: identity.writeKey.publicKey }),
     privateKey,
   }
 }

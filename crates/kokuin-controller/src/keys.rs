@@ -1,9 +1,8 @@
 use kokuin_crypto::{AgreementAlgorithm, Algorithm};
-use kokuin_token::multibase;
+use kokuin_token::{KeyAlgorithm, multibase};
 
 use crate::policy::CONTROLLER_AGREEMENT_ALGORITHMS;
 
-pub use kokuin_token::KeyAlgorithm;
 pub fn encode_key(alg: KeyAlgorithm, public_key: &[u8]) -> String {
     kokuin_token::encode_public_key(alg, public_key).unwrap_or_default()
 }

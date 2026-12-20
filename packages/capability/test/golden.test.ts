@@ -16,7 +16,6 @@ import {
   type EpochEvent,
   type EpochSigner,
   type EventCommon,
-  encodeKey,
   foldLog,
   isControllerLog,
   type KeyState,
@@ -40,6 +39,7 @@ import {
   decodePeer4,
   decodeSignedToken,
   encodePeer4,
+  encodePublicKey,
   getDID,
   getPeer4ShortForm,
   type MethodRegistry,
@@ -965,7 +965,7 @@ async function memberCases(): Promise<Array<Case>> {
   const makeMember = async (index: string, form: 'key' | 'peer' = 'peer'): Promise<Member> => {
     const privateKey = await peers.entry(index).provideAsync()
     const plain = createSigningIdentity({ privateKey })
-    const encoded = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
+    const encoded = encodePublicKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
     if (form === 'key') {
       return { signer: plain, key: encoded, did: plain.id }
     }
@@ -2432,7 +2432,7 @@ async function unitMemberCases(): Promise<Array<Case>> {
   const memberOf = (fill: number, form: 'key' | 'peer' = 'peer'): Member => {
     const privateKey = new Uint8Array(32).fill(fill)
     const plain = createSigningIdentity({ privateKey })
-    const encoded = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
+    const encoded = encodePublicKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
     if (form === 'key') {
       return { signer: plain, key: encoded, did: plain.id }
     }

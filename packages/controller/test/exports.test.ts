@@ -25,8 +25,6 @@ describe('public surface', () => {
       'isKeyTarget',
       'KEY_TARGET_PREFIX',
       'didFromInception',
-      'DID_PREFIX',
-      'encodeKey',
       'decodeKey',
       'tryDecodeKey',
       'verifyInception',

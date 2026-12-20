@@ -5,6 +5,7 @@ import type {
   ControllerImplementation,
 } from '@kokuin/controller-conformance'
 import { runControllerConformance } from '@kokuin/controller-conformance'
+import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
@@ -27,7 +28,6 @@ import {
   signEvent,
 } from '../src/events.js'
 import { foldLog, type KeyState } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 import { enumerateProfiles } from '../src/profiles.js'
 import { resolveBranches } from '../src/supersede.js'
 import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
@@ -56,7 +56,7 @@ function authorityPrivateKey({ seed, profile, gen, seq }: AuthorityPrivateKeyPar
 
 function memberKeyPair(): { privateKey: Uint8Array; key: string; did: string } {
   const privateKey = ed25519.utils.randomSecretKey()
-  const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
+  const key = encodePublicKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
   return { privateKey: memberAuthorityPrivateKey(key), key, did: memberDID(key) }
 }
 

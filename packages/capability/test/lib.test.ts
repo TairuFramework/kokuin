@@ -1,4 +1,3 @@
-import { encodeKey } from '@kokuin/controller'
 import { compositePublicKey, deriveCompositeKeyPair } from '@kokuin/crypto'
 import type {
   DIDMethodResolverResolveHistoricParams,
@@ -13,6 +12,7 @@ import {
   type DIDResolver,
   type DIDString,
   decodePeer4,
+  encodePublicKey,
   randomPrivateKey,
   stringifyToken,
   verifyToken,
@@ -1926,7 +1926,7 @@ describe('audienceConfirmation()', () => {
   test('encodes the key exactly as a controller log encodes `k`', () => {
     const { publicKey } = randomIdentity()
     expect(audienceConfirmation({ alg: 'EdDSA', publicKey })).toEqual({
-      kid: encodeKey({ publicKey, alg: 'EdDSA' }),
+      kid: encodePublicKey({ publicKey, alg: 'EdDSA' }),
     })
   })
 

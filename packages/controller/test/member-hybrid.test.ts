@@ -1,5 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { createIdentity, createSigningIdentityForDID, stringifyToken } from '@kokuin/token'
+import {
+  createIdentity,
+  createSigningIdentityForDID,
+  encodePublicKey,
+  stringifyToken,
+} from '@kokuin/token'
 import { expect, test } from 'vitest'
 
 import { canonicalBytes, digestOf } from '../src/canonical.js'
@@ -7,7 +12,6 @@ import { foldEpochDetailed } from '../src/epoch.js'
 import { createAdd, type EpochEvent } from '../src/epoch-events.js'
 import { createInception, didFromInception, signEvent } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 import { MAX_EVENT_BYTES } from '../src/limits.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
@@ -29,7 +33,7 @@ const icp = await createInception({ seed, profile: 0 })
 const did = didFromInception(icp.event)
 const initial = await foldLog({ did, input: { chain: [icp], events: [] } })
 if (!initial.ok) throw new Error(initial.reason)
-const key = encodeKey({ alg: 'EdDSA', publicKey: member.writeKey.publicKey })
+const key = encodePublicKey({ alg: 'EdDSA', publicKey: member.writeKey.publicKey })
 const added = await createAdd({
   seed,
   profile: 0,
@@ -49,7 +53,7 @@ const other = await createIdentity({
   ],
 })
 second.did = other.longForm
-second.key = encodeKey({ alg: 'EdDSA', publicKey: other.writeKey.publicKey })
+second.key = encodePublicKey({ alg: 'EdDSA', publicKey: other.writeKey.publicKey })
 const secondAdded = await createAdd({
   seed,
   profile: 0,

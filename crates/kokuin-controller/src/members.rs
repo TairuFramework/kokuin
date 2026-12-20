@@ -1,12 +1,12 @@
 use kokuin_token::document::{Relationship, signing_keys_of};
 use std::collections::{HashMap, HashSet};
 
-use kokuin_token::{OrderedSet, document_denied, peer4};
+use kokuin_token::{KeyAlgorithm, OrderedSet, document_denied, peer4};
 use serde_json::Value;
 
 use crate::canonical::digest_of_str;
 use crate::events::{MemberEntry, is_key_target, key_list, key_target, member_entry};
-use crate::keys::{KeyAlgorithm, try_decode_key_in};
+use crate::keys::try_decode_key_in;
 use crate::policy::MEMBER_PIN_ALGORITHMS;
 
 pub const ROTATE_NEEDS_SNAPSHOT: &str = "rotate carries no state snapshot";

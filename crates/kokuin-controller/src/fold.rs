@@ -456,8 +456,9 @@ mod work_tests {
 
     #[test]
     fn retained_members_stay_effective_with_multiple_unrelated_denials() {
-        use crate::keys::{KeyAlgorithm, encode_key};
+        use crate::keys::encode_key;
         use kokuin_crypto::{AgreementAlgorithm, Algorithm, composite};
+        use kokuin_token::KeyAlgorithm;
         use serde_json::json;
         use sozai_codec::base64url;
 

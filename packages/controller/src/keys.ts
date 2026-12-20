@@ -11,10 +11,6 @@ import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from '
 
 export type KeyAlgorithm = SignatureAlgorithmName | AgreementAlgorithmName
 export type TaggedKey = { alg: KeyAlgorithm; publicKey: Uint8Array }
-export {
-  type EncodePublicKeyParams as EncodeKeyParams,
-  encodePublicKey as encodeKey,
-} from '@kokuin/token'
 export type TryDecodeKeyInParams = {
   value: string
   signing: ReadonlyArray<SignatureAlgorithmName>

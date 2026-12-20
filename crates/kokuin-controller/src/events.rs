@@ -1,13 +1,12 @@
 use kokuin_crypto::Algorithm;
+use kokuin_token::{CONTROLLER_DID_PREFIX, KeyAlgorithm};
 use serde_json::Value;
 use sozai_codec::base64url;
 
 use crate::canonical::{canonical_text, digest_of, digest_of_str};
 use crate::js::{is_safe_integer, prop, prop_is, strict_eq_number, to_number};
-use crate::keys::{KeyAlgorithm, try_decode_key_in};
+use crate::keys::try_decode_key_in;
 use crate::policy::{CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS};
-
-pub use kokuin_token::CONTROLLER_DID_PREFIX as DID_PREFIX;
 
 pub const KEY_TARGET_PREFIX: &str = "#";
 
@@ -37,7 +36,7 @@ pub fn is_key_target(value: &str) -> bool {
 }
 
 pub fn did_from_inception(event: &Value) -> String {
-    format!("{DID_PREFIX}{}", digest_of(event))
+    format!("{CONTROLLER_DID_PREFIX}{}", digest_of(event))
 }
 
 pub(crate) fn key_list(value: Option<&Value>) -> Option<Vec<String>> {

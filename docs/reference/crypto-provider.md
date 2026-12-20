@@ -513,6 +513,16 @@ Constructors now take one named object. Existing zero-argument constructors rema
 
 `VaultSecretUnverifiableParams` names the existing `UnverifiableWrapping` constructor object without changing its shape.
 
+## Encoding controller keys
+
+Import `encodePublicKey` and `EncodePublicKeyParams` from `@kokuin/token`.
+
+```ts
+import { encodePublicKey } from '@kokuin/token'
+
+const encoded = encodePublicKey({ alg, publicKey })
+```
+
 ## Complete flat params migration
 
 Each listed API takes one object. Existing options types remain exported, with their fields at the top level.
@@ -540,7 +550,6 @@ Single-argument and zero-argument APIs retain their calling convention.
 | `controller.foldLog` | `FoldLogParams` | `foldLog(did: string, input: ControllerLog, options: CryptoOptions = {})` |
 | `controller.keyStateAt` | `KeyStateAtParams` | `keyStateAt(result: FoldResult, position: number)` |
 | `controller.snapshotOf` | `SnapshotOfParams` | `snapshotOf(state: KeyState, drop: { deny?: Iterable<string>; members?: Iterable<string> } = {})` |
-| `controller.encodeKey` | `EncodeKeyParams` | `encodeKey(publicKey: Uint8Array, alg: KeyAlgorithm)` |
 | `controller.epochHeads` | `EpochHeadsParams` | `epochHeads(did: string, log: ControllerLog, options: CryptoOptions = {})` |
 | `controller.pruneLog` | `PruneLogParams` | `pruneLog(did: string, input: ControllerLog, options: CryptoOptions = {})` |
 | `controller.enumerateProfiles` | `EnumerateProfilesParams` | `enumerateProfiles(seed: Uint8Array, count: number)` |

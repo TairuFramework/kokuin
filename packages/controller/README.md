@@ -6,6 +6,20 @@
 npm install @kokuin/controller
 ```
 
+## Public keys and controller DIDs
+
+Use `encodePublicKey({ alg, publicKey })` to encode a tagged key.
+Use `isControllerDID` for prefix checks and `CONTROLLER_DID_PREFIX` to construct a DID.
+
+```ts
+import {
+  CONTROLLER_DID_PREFIX,
+  type EncodePublicKeyParams,
+  encodePublicKey,
+  isControllerDID,
+} from '@kokuin/token'
+```
+
 ## Crypto provider migration to 0.7.0
 
 Signing, verification, folding, history, log helpers, subject revocation and controller identity construction now return Promises.
@@ -55,7 +69,6 @@ Additional APIs use the same flat params convention.
 | `foldLog` | `FoldLogParams` | `foldLog(did: string, input: ControllerLog, options: CryptoOptions = {})` |
 | `keyStateAt` | `KeyStateAtParams` | `keyStateAt(result: FoldResult, position: number)` |
 | `snapshotOf` | `SnapshotOfParams` | `snapshotOf(state: KeyState, drop: { deny?: Iterable<string>; members?: Iterable<string> } = {})` |
-| `encodeKey` | `EncodeKeyParams` | `encodeKey(publicKey: Uint8Array, alg: KeyAlgorithm)` |
 | `epochHeads` | `EpochHeadsParams` | `epochHeads(did: string, log: ControllerLog, options: CryptoOptions = {})` |
 | `pruneLog` | `PruneLogParams` | `pruneLog(did: string, input: ControllerLog, options: CryptoOptions = {})` |
 | `enumerateProfiles` | `EnumerateProfilesParams` | `enumerateProfiles(seed: Uint8Array, count: number)` |

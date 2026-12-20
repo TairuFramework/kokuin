@@ -5,6 +5,7 @@ import type {
   DIDMethodResolverResolveParams,
 } from '@kokuin/token'
 import {
+  CONTROLLER_DID_PREFIX,
   type DIDMethodResolver,
   documentDenied,
   IssuerKeyNotFoundError,
@@ -18,7 +19,7 @@ import {
   signingKeysOf,
 } from '@kokuin/token'
 
-import { DID_PREFIX, keyTarget } from './events.js'
+import { keyTarget } from './events.js'
 import type { KeyState } from './fold.js'
 import { decodeKey, tryDecodeKeyIn } from './keys.js'
 import {
@@ -33,7 +34,7 @@ type HeadSigningKeyParams = { did: string; head: KeyState; kid?: string }
 
 type HistoricSigningKeyParams = { did: string; view: FoldedView; kid?: string }
 
-export const DID_METHOD = DID_PREFIX.slice('did:'.length, -1)
+export const DID_METHOD = CONTROLLER_DID_PREFIX.slice('did:'.length, -1)
 
 export type FoldedView = { states: Array<KeyState>; head: KeyState }
 

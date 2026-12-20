@@ -11,7 +11,6 @@ import {
   digestOf,
   type EpochEvent,
   type EpochSigner,
-  encodeKey,
   foldLog,
   type KeyState,
   keyTarget,
@@ -25,6 +24,7 @@ import {
   type DIDMethodResolver,
   decodePeer4,
   encodePeer4,
+  encodePublicKey,
   getPeer4ShortForm,
   type MethodRegistry,
   type SigningIdentity,
@@ -91,7 +91,7 @@ function peerDID(key: string): string {
 function memberOf(fill: number): Member {
   const privateKey = new Uint8Array(32).fill(fill)
   const plain = createSigningIdentity({ privateKey })
-  const key = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
+  const key = encodePublicKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
   const signer = authorityIdentity({ privateKey })
   return { signer, key, did: signer.id }
 }

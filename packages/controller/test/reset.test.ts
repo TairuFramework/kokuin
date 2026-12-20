@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -12,7 +13,6 @@ import {
   verifyRotate,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 
 const seed = new Uint8Array(32).fill(1)
 
@@ -293,7 +293,7 @@ describe('the recovery commitment is fixed at inception', () => {
     )
     const recovery = deriveKeyPair({ seed, path: recoveryPath(0), alg: 'ML-DSA-65-Ed25519' })
     expect(inception.event.r).toBe(
-      digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      digestOf(encodePublicKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     )
   })
 })

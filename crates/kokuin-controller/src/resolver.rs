@@ -4,8 +4,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use kokuin_token::{
-    DIDMethodResolver, MemberQuery, MethodError, ResolveIssuerHeader, ResolvedAgreementKey,
-    ResolvedHistoricMember, ResolvedMember, ResolvedSigningKey,
+    DIDMethodResolver, KeyAlgorithm, MemberQuery, MethodError, ResolveIssuerHeader,
+    ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember, ResolvedSigningKey,
 };
 use serde_json::Value;
 
@@ -15,7 +15,7 @@ use crate::epoch::EpochLimits;
 
 use crate::history::{LogStore, authoritative_log};
 use crate::js::prop;
-use crate::keys::{KeyAlgorithm, decode_key};
+use crate::keys::decode_key;
 use crate::log::MALFORMED_LOG;
 use crate::state_resolver::{
     DID_METHOD, EPOCH_SATURATED, FoldedView, agreement_keys_from, deny_set_from,
@@ -299,8 +299,9 @@ mod tests {
 
     #[test]
     fn decodes_each_selected_signing_key_once_in_a_frozen_fold() {
-        use crate::keys::{DECODE_CALLS, KeyAlgorithm, encode_key};
+        use crate::keys::{DECODE_CALLS, encode_key};
         use kokuin_crypto::{AgreementAlgorithm, Algorithm, composite};
+        use kokuin_token::KeyAlgorithm;
         use sozai_codec::base64url;
         use sozai_json::canonical;
 

@@ -1,11 +1,10 @@
 import type { CryptoOptions, ResolvedSigningKey } from '@kokuin/token'
-import { AUTHORITY_KEY_ALGORITHM } from '@kokuin/token'
+import { AUTHORITY_KEY_ALGORITHM, encodePublicKey } from '@kokuin/token'
 
 import { canonicalBytes, isCanonicalizable } from './canonical.js'
 import { authorityPath, deriveKeyPair } from './derivation.js'
 import { isKeyTarget, type SignedEvent, signEvent, verifySignatures } from './events.js'
 import type { KeyState } from './fold.js'
-import { encodeKey } from './keys.js'
 import { MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES } from './limits.js'
 import { CONTROLLER_SIGNING_ALGORITHM, CONTROLLER_SIGNING_ALGORITHMS } from './policy.js'
 
@@ -102,7 +101,10 @@ async function buildEvent<TEvent extends EpochEvent>({
       path: authorityPath({ profile, gen: head.keyGen, seq: head.keySeq }),
       alg: CONTROLLER_SIGNING_ALGORITHM,
     })
-    const derived = encodeKey({ publicKey: pair.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })
+    const derived = encodePublicKey({
+      publicKey: pair.publicKey,
+      alg: CONTROLLER_SIGNING_ALGORITHM,
+    })
     if (!(head.keys.length === 1 && head.keys[0] === derived)) {
       throw new Error(
         `Epoch event: the key at (gen ${head.keyGen}, seq ${head.keySeq}) is not the head's only ` +
@@ -297,7 +299,7 @@ export async function verifyEpochSignature({
       ...options,
       event,
       sigs,
-      keys: [encodeKey(signer.memberAuthorityKey)],
+      keys: [encodePublicKey(signer.memberAuthorityKey)],
       signing: CONTROLLER_SIGNING_ALGORITHMS,
     }))
   )

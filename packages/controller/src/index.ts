@@ -63,7 +63,6 @@ export {
   createInception,
   createReset,
   createRotate,
-  DID_PREFIX,
   didFor,
   didFromInception,
   type EventCommon,
@@ -119,10 +118,9 @@ export {
   createControllerIdentity,
   createControllerIdentityWithKey,
 } from './identity.js'
-export type { EncodeKeyParams, TryDecodeKeyInParams } from './keys.js'
+export type { TryDecodeKeyInParams } from './keys.js'
 export {
   decodeKey,
-  encodeKey,
   type KeyAlgorithm,
   type TaggedKey,
   tryDecodeKey,
