@@ -1,5 +1,13 @@
 # @kokuin/capability
 
+## 0.9.2
+
+### Patch Changes
+
+- Require an explicit payload type for verification and enforce device signing relationships. Recheck cached token objects when their payload type changes, use authority keys for capability grants and revocations, and classify record operations and signed JWE wrappers at their verification entry points.
+
+- Allow callers to omit the long-form issuer document from self-rooted capabilities; verifiers must resolve the short-form issuer.
+
 ## 0.9.1
 
 ### Patch Changes

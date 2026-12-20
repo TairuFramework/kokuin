@@ -1,5 +1,21 @@
 # @kokuin/crypto-napi
 
+## 0.9.2
+
+### Patch Changes
+
+- Complete the coordinated hybrid device identity upgrade across identity providers, delegation stores and vault callers. Align callers and conformance tests with three-key device documents, explicit payload types and separate write and authority signing keys.
+
+- Updated dependencies:
+  - @kokuin/crypto-napi-darwin-arm64@0.9.2
+  - @kokuin/crypto-napi-darwin-x64@0.9.2
+  - @kokuin/crypto-napi-linux-arm64-gnu@0.9.2
+  - @kokuin/crypto-napi-linux-arm64-musl@0.9.2
+  - @kokuin/crypto-napi-linux-x64-gnu@0.9.2
+  - @kokuin/crypto-napi-linux-x64-musl@0.9.2
+  - @kokuin/crypto-napi-win32-arm64-msvc@0.9.2
+  - @kokuin/crypto-napi-win32-x64-msvc@0.9.2
+
 ## 0.9.1
 
 ### Patch Changes

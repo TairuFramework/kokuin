@@ -1,5 +1,11 @@
 # @kokuin/browser
 
+## 0.9.1
+
+### Patch Changes
+
+- Complete the coordinated hybrid device identity upgrade across identity providers, delegation stores and vault callers. Align callers and conformance tests with three-key device documents, explicit payload types and separate write and authority signing keys.
+
 ## 0.9.0
 
 ### Minor Changes

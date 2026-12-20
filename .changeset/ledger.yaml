@@ -18,6 +18,10 @@
   dir: packages/browser
   intents:
     - xwing-key-agreement
+"@kokuin/browser@0.9.1":
+  dir: packages/browser
+  intents:
+    - hybrid-device-callers
 "@kokuin/capability@0.2.2":
   dir: packages/capability
   intents:
@@ -84,6 +88,11 @@
   dir: packages/capability
   intents:
     - token-header-algorithm
+"@kokuin/capability@0.9.2":
+  dir: packages/capability
+  intents:
+    - payload-type-rule
+    - short-form-self-rooted-capability
 "@kokuin/controller-conformance@0.1.1":
   dir: packages/controller-conformance
   intents:
@@ -158,6 +167,10 @@
   dir: packages/controller
   intents:
     - digest-cache
+"@kokuin/controller@0.9.5":
+  dir: packages/controller
+  intents:
+    - hybrid-member-authority
 "@kokuin/crypto-conformance@0.1.1":
   dir: packages/crypto-conformance
   intents:
@@ -207,6 +220,10 @@
   dir: packages/crypto-napi
   intents:
     - composite-signatures
+"@kokuin/crypto-napi@0.9.2":
+  dir: packages/crypto-napi
+  intents:
+    - hybrid-device-callers
 "@kokuin/crypto-native@0.7.0":
   dir: packages/crypto-native
   intents:
@@ -228,6 +245,10 @@
   dir: packages/crypto-native
   intents:
     - composite-signatures
+"@kokuin/crypto-native@0.9.2":
+  dir: packages/crypto-native
+  intents:
+    - composite-derive
 "@kokuin/crypto-node@0.7.0":
   dir: packages/crypto-node
   intents:
@@ -248,6 +269,10 @@
   dir: packages/crypto-node
   intents:
     - composite-signatures
+"@kokuin/crypto-node@0.9.2":
+  dir: packages/crypto-node
+  intents:
+    - composite-derive
 "@kokuin/crypto@0.7.0":
   dir: packages/crypto
   intents:
@@ -281,6 +306,10 @@
   dir: packages/crypto
   intents:
     - blake3-digest-helper
+"@kokuin/crypto@0.9.4":
+  dir: packages/crypto
+  intents:
+    - composite-derive
 "@kokuin/deterministic@0.2.4":
   dir: packages/deterministic
   intents:
@@ -297,6 +326,10 @@
   dir: packages/deterministic
   intents:
     - hybrid-controllers
+"@kokuin/deterministic@0.9.2":
+  dir: packages/deterministic
+  intents:
+    - hybrid-device-callers
 "@kokuin/electron@0.4.4":
   dir: packages/electron
   intents:
@@ -345,6 +378,11 @@
   dir: packages/jwe
   intents:
     - xwing-key-agreement
+"@kokuin/jwe@0.9.1":
+  dir: packages/jwe
+  intents:
+    - canonical-member-keys
+    - payload-type-rule
 "@kokuin/keystore-conformance@0.1.1":
   dir: packages/keystore-conformance
   intents:
@@ -377,6 +415,10 @@
   dir: packages/ledger-device
   intents:
     - hybrid-controllers
+"@kokuin/ledger-device@0.9.2":
+  dir: packages/ledger-device
+  intents:
+    - hybrid-device-callers
 "@kokuin/node@0.4.0":
   dir: packages/node
   intents:
@@ -491,6 +533,10 @@
   dir: packages/records
   intents:
     - blake3-digest-helper
+"@kokuin/records@0.9.4":
+  dir: packages/records
+  intents:
+    - payload-type-rule
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -554,6 +600,10 @@
   dir: packages/store-delegation
   intents:
     - xwing-key-agreement
+"@kokuin/store-delegation@0.9.1":
+  dir: packages/store-delegation
+  intents:
+    - hybrid-device-callers
 "@kokuin/store-vault@0.1.1":
   dir: packages/store-vault
   intents:
@@ -607,6 +657,10 @@
   dir: packages/store-vault
   intents:
     - xwing-key-agreement
+"@kokuin/store-vault@0.9.1":
+  dir: packages/store-vault
+  intents:
+    - hybrid-device-callers
 "@kokuin/token@0.4.0":
   dir: packages/token
   intents:
@@ -670,6 +724,16 @@
   dir: packages/token
   intents:
     - sozai-cache
+"@kokuin/token@0.9.3":
+  dir: packages/token
+  intents:
+    - base58-decode-speed
+    - canonical-member-keys
+    - compact-signed-bytes
+    - hybrid-device-document
+    - key-relationship-error
+    - payload-type-rule
+    - peer4-canonical-validation
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:
@@ -692,3 +756,7 @@
   dir: packages/vault
   intents:
     - blake3-digest-helper
+"@kokuin/vault@0.9.2":
+  dir: packages/vault
+  intents:
+    - hybrid-device-callers

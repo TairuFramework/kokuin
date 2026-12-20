@@ -1,5 +1,13 @@
 # @kokuin/jwe
 
+## 0.9.1
+
+### Patch Changes
+
+- Member keys are read only from canonical long-form documents, as token issuers already were. The in-memory DID cache stores and returns copies, the key denial cache keeps only valid identifiers, and signed envelopes always carry the sender's long form.
+
+- Require an explicit payload type for verification and enforce device signing relationships. Recheck cached token objects when their payload type changes, use authority keys for capability grants and revocations, and classify record operations and signed JWE wrappers at their verification entry points.
+
 ## 0.9.0
 
 ### Minor Changes

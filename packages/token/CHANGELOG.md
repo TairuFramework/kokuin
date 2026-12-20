@@ -1,5 +1,25 @@
 # @kokuin/token
 
+## 0.9.3
+
+### Patch Changes
+
+- Speed up base58 decoding with a precomputed digit table, balanced BigInt construction and unsigned 32-bit byte extraction. Avoid BigInt hexadecimal conversion on Hermes while preserving encodings, limits and invalid-character errors.
+
+- Member keys are read only from canonical long-form documents, as token issuers already were. The in-memory DID cache stores and returns copies, the key denial cache keeps only valid identifiers, and signed envelopes always carry the sender's long form.
+
+- Preserve the exact validated signing input when stringifying signed tokens, including noncanonical JSON encodings. Reject token objects whose content no longer matches their signing input.
+
+- Require three-key peer device documents with separate Ed25519 write, composite authority and X-Wing agreement keys. Add device identity creation and relationship-specific key lookup, and raise the document and derived base58 limits from measured hybrid documents.
+
+  Recognize signing identities by id, algorithm and signToken without requiring a top-level public key, while own single-key identities still require both public and private keys.
+
+- Export a dedicated key relationship error and preserve it through issuer resolution.
+
+- Require an explicit payload type for verification and enforce device signing relationships. Recheck cached token objects when their payload type changes, use authority keys for capability grants and revocations, and classify record operations and signed JWE wrappers at their verification entry points.
+
+- Reuse successful canonical validation for an exact did:peer:4 long form while its decoded document remains cached.
+
 ## 0.9.2
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @kokuin/crypto-node
 
+## 0.9.2
+
+### Patch Changes
+
+- Add deterministic ML-DSA-65-Ed25519 key derivation from a 32-byte seed (HKDF-SHA256), with an optional compositeDeriveKeyPair provider operation in the Node and native providers.
+
 ## 0.9.1
 
 ### Patch Changes

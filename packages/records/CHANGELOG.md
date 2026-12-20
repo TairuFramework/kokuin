@@ -1,5 +1,11 @@
 # @kokuin/records
 
+## 0.9.4
+
+### Patch Changes
+
+- Require an explicit payload type for verification and enforce device signing relationships. Recheck cached token objects when their payload type changes, use authority keys for capability grants and revocations, and classify record operations and signed JWE wrappers at their verification entry points.
+
 ## 0.9.3
 
 ### Patch Changes
