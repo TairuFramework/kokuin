@@ -928,6 +928,9 @@ importers:
       '@kokuin/crypto':
         specifier: workspace:^
         version: link:../crypto
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.5.0
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
