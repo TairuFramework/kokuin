@@ -217,7 +217,7 @@ describe('the requester picks what to fetch from a leaf list', () => {
     ).toEqual([])
   })
 
-  test('fetches a re-added device op newer than an old survivor reissue', async () => {
+  test('fetches a re-added peer op newer than an old survivor reissue', async () => {
     const reissue = {
       ...held,
       issuer: 'did:key:survivor',
@@ -227,7 +227,7 @@ describe('the requester picks what to fetch from a leaf list', () => {
     const readded = {
       ...held,
       issuer: 'did:key:removed',
-      opHash: hashOf('readded-device-op'),
+      opHash: hashOf('readded-peer-op'),
       order: orderAt(6),
     }
     expect(await fetched([reissue], [readded])).toEqual([

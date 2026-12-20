@@ -177,7 +177,7 @@ fn keeps_member_pins_ed25519_only() {
     assert_eq!(MEMBER_PIN_ALGORITHMS, &[Algorithm::Ed25519]);
     assert_eq!(MEMBER_PIN_ALGORITHMS, kokuin_token::MEMBER_PIN_ALGORITHMS);
     let fixtures: Value = serde_json::from_str(include_str!(
-        "../../../packages/token/test/fixtures/device-documents.json"
+        "../../../packages/token/test/fixtures/multi-key-documents.json"
     ))
     .unwrap();
     let mut doc = fixtures[0]["doc"].clone();

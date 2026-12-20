@@ -2,9 +2,9 @@ import { LRUCache } from '@sozai/cache'
 import { canonicalStringify } from '@sozai/json'
 
 import { normalizeDID, readDIDKey } from './did.js'
-import { hasDIDPrefix, isKeyDID, isShortDeviceDID, KEY_DID_PREFIX } from './identifiers.js'
+import { hasDIDPrefix, isKeyDID, isShortPeer4DID, KEY_DID_PREFIX } from './identifiers.js'
 import { encodeMultibase, multihashSHA256 } from './multibase.js'
-import { decodePeer4, isDeviceDID } from './peer4.js'
+import { decodePeer4, isPeer4DID } from './peer4.js'
 import {
   getPeer4MaxEncodedDocLength,
   PEER4_MAX_HASH_ENCODED,
@@ -26,7 +26,7 @@ function documentTargets(did: string): ReadonlySet<string> | null {
   if (singleKey) {
     if (did.length > KEY_DID_PREFIX.length + 1 + didSigningAlgorithms.maxEncodedKey) return null
   } else {
-    if (!isDeviceDID(did)) return new Set()
+    if (!isPeer4DID(did)) return new Set()
     const separator = did.indexOf(':', PEER4_PREFIX.length)
     if (separator === -1) return new Set()
     if (
@@ -58,7 +58,7 @@ export function documentDenied({ deny, did }: DocumentDeniedParams): boolean {
   for (const entry of deny) {
     if (hasDIDPrefix(entry) && normalizeDID(entry) === canonical) return true
   }
-  if (isShortDeviceDID(did)) {
+  if (isShortPeer4DID(did)) {
     return [...deny].some((entry) => entry.startsWith('#'))
   }
   const keys = documentTargets(did)

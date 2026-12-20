@@ -193,7 +193,7 @@ async function checkCapability(params: CheckCapabilityParams): Promise<void>
 
 ## Grants issued by management members
 
-A `did:kokuin:` subject keeps a management tier in its own log (see [./controller.md](./controller.md#management-members)): a few devices, each admitted by a root add that pins one Ed25519 key, with a lease end. Any of them can mint **edge grants** for the subject — capabilities with `sub` = the profile DID and `iss` = the member's DID — without the root key. Such a grant is a chain root with the same power as one the profile signs itself. It confers no management power: membership comes only from a root add in the log, never from a capability, so a holder copying `mbr` onto a root of its own is simply not a member.
+A `did:kokuin:` subject keeps a management tier in its own log (see [./controller.md](./controller.md#management-members)): a few peers, each admitted by a root add that pins one Ed25519 key, with a lease end. Any of them can mint **edge grants** for the subject — capabilities with `sub` = the profile DID and `iss` = the member's DID — without the root key. Such a grant is a chain root with the same power as one the profile signs itself. It confers no management power: membership comes only from a root add in the log, never from a capability, so a holder copying `mbr` onto a root of its own is simply not a member.
 
 ### Minting
 

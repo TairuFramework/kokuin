@@ -245,7 +245,7 @@ describe('keyStateAt()', () => {
     expect(keyStateAt({ result, position: 1 })?.keys).toEqual(rot.event.k)
   })
 
-  test('a device denied later is not denied at an earlier position', async () => {
+  test('a peer denied later is not denied at an earlier position', async () => {
     const { did, icp, rot, denying } = await build()
     const result = await foldLog({ did, input: { chain: [icp, rot, denying], events: [] } })
     expect(keyStateAt({ result, position: 1 })?.deny.has(stolen)).toBe(false)

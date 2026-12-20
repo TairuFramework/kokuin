@@ -5,35 +5,35 @@ import { type FoldResult, foldLog, snapshotOf } from './fold.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
 import { snapshotLog } from './log-snapshot.js'
 
-type FoldDeviceChainParams = {
+type FoldSubjectChainParams = {
   did: string
   input: Array<SignedEvent>
   options?: ControllerFoldOptions
 }
 
-export type DeviceRevokeIndicesParams = {
+export type SubjectRevokeIndicesParams = {
   did: string
   chain: Array<SignedEvent>
   subject: string
 } & ControllerFoldOptions
-export type DeviceRevokeIndexParams = {
+export type SubjectRevokeIndexParams = {
   did: string
   chain: Array<SignedEvent>
   subject: string
 } & ControllerFoldOptions
 
-async function foldDeviceChain({
+async function foldSubjectChain({
   did,
   input,
   options = {},
-}: FoldDeviceChainParams): Promise<FoldResult> {
+}: FoldSubjectChainParams): Promise<FoldResult> {
   const chain = snapshotLog({ chain: input, events: [] }).chain
   const folded = await foldLog({ ...options, did, input: { chain, events: [] } })
   if (!folded.ok) return folded
   const index = chain.findIndex(({ event }, index) => event.t !== (index === 0 ? 'icp' : 'rot'))
   return index === -1
     ? folded
-    : { ok: false, reason: 'device revoke requires a root-only chain', index }
+    : { ok: false, reason: 'subject revoke requires a root-only chain', index }
 }
 
 function deniesSubject(deny: ReadonlySet<string>, subject: string): boolean {
@@ -41,14 +41,14 @@ function deniesSubject(deny: ReadonlySet<string>, subject: string): boolean {
   return [...deny].some((entry) => normalizeDID(entry) === canonical)
 }
 
-export async function deviceRevokeIndices({
+export async function subjectRevokeIndices({
   did,
   chain: suppliedChain,
   subject,
   ...options
-}: DeviceRevokeIndicesParams): Promise<Array<number>> {
+}: SubjectRevokeIndicesParams): Promise<Array<number>> {
   const chain = snapshotLog({ chain: suppliedChain, events: [] }).chain
-  const folded = await foldDeviceChain({ did, input: chain, options })
+  const folded = await foldSubjectChain({ did, input: chain, options })
   if (!folded.ok) return []
   const indices: Array<number> = []
   for (let index = 1; index < chain.length; index++) {
@@ -68,16 +68,16 @@ export async function deviceRevokeIndices({
   return indices
 }
 
-export async function deviceRevokeIndex({
+export async function subjectRevokeIndex({
   did,
   chain,
   subject,
   ...options
-}: DeviceRevokeIndexParams): Promise<number | undefined> {
-  return (await deviceRevokeIndices({ ...options, did, chain, subject }))[0]
+}: SubjectRevokeIndexParams): Promise<number | undefined> {
+  return (await subjectRevokeIndices({ ...options, did, chain, subject }))[0]
 }
 
-export type CreateDeviceRevokeParams = ControllerFoldOptions & {
+export type CreateSubjectRevokeParams = ControllerFoldOptions & {
   seed: Uint8Array
   profile: number
   did: string
@@ -85,7 +85,7 @@ export type CreateDeviceRevokeParams = ControllerFoldOptions & {
   subject: string
 }
 
-export async function createDeviceRevoke({
+export async function createSubjectRevoke({
   seed,
   profile,
   did,
@@ -93,13 +93,13 @@ export async function createDeviceRevoke({
   subject,
   crypto,
   foldScope,
-}: CreateDeviceRevokeParams): Promise<SignedEvent> {
+}: CreateSubjectRevokeParams): Promise<SignedEvent> {
   chain = snapshotLog({ chain, events: [] }).chain
-  const folded = await foldDeviceChain({ did, input: chain, options: { crypto, foldScope } })
+  const folded = await foldSubjectChain({ did, input: chain, options: { crypto, foldScope } })
   if (!folded.ok) throw new Error(folded.reason)
   const head = folded.head
   if (deniesSubject(head.deny, subject))
-    throw new Error('createDeviceRevoke: subject already denied')
+    throw new Error('createSubjectRevoke: subject already denied')
   const prior = chain.at(-1)
   if (prior == null) throw new Error('Missing controller head')
   return await createRotate({

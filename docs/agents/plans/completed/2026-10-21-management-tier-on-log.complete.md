@@ -9,8 +9,8 @@ test 66/66 (controller 714, capability 212, store-controller 19), biome clean.
 
 ## Goal
 
-The root signer (Ledger or cold mnemonic) comes out only for setup, for adding a management device,
-for settlement and for recovery. Day to day, a few **management devices** mint grants for edge
+The root signer (Ledger or cold mnemonic) comes out only for setup, for adding a management peer,
+for settlement and for recovery. Day to day, a few **management peers** mint grants for edge
 agents, revoke them, and renew each other. This replaces the capability-authorised revoke. That
 revoke was checked against the clock, so once its capability expired every log containing it stopped
 folding (`REVOKE_NOT_AUTHORISED`). The DID became unresolvable to newcomers, and a truncated prefix

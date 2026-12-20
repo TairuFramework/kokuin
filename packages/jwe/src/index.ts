@@ -1,17 +1,17 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import {
+  AGREEMENT_KEY_ALGORITHM,
   type AgreementKey,
   createUnsignedToken,
-  DEVICE_AGREEMENT_ALGORITHM,
   type DIDMethodResolver,
   decodePeer4,
   findMethodResolver,
   getAgreementKey,
   getPeer4ShortForm,
   isControllerDID,
-  isDeviceDID,
   isKEMIdentity,
-  isShortDeviceDID,
+  isPeer4DID,
+  isShortPeer4DID,
   isUnsignedToken,
   type KEMIdentity,
   type MethodRegistry,
@@ -46,19 +46,19 @@ export type EncapsulateToParams = {
 }
 
 function resolveXWingPeer(recipient: string): AgreementKey {
-  if (!isDeviceDID(recipient)) {
+  if (!isPeer4DID(recipient)) {
     throw new Error(
       `Cannot encrypt to ${recipient}: requires a long-form did:peer:4 X-Wing recipient`,
     )
   }
-  if (isShortDeviceDID(recipient)) {
+  if (isShortPeer4DID(recipient)) {
     throw new Error(
       `Cannot encrypt to a did:peer:4 short form: ${recipient}. Pass the long form, which carries the document.`,
     )
   }
   const { doc } = decodePeer4({ longForm: recipient })
   const key = getAgreementKey(doc)
-  if (key == null || key.alg !== DEVICE_AGREEMENT_ALGORITHM) {
+  if (key == null || key.alg !== AGREEMENT_KEY_ALGORITHM) {
     throw new Error(`Recipient publishes no X-Wing keyAgreement key: ${recipient}`)
   }
   return key
@@ -73,7 +73,7 @@ async function resolveXWingRecipient({
     throw new Error(`Cannot encrypt to ${recipient}: no resolver supporting key agreement`)
   }
   const keys = await methods.resolveAgreementKey(recipient)
-  const key = keys.find((entry) => entry.alg === DEVICE_AGREEMENT_ALGORITHM)
+  const key = keys.find((entry) => entry.alg === AGREEMENT_KEY_ALGORITHM)
   if (key == null || key.publicKey.length !== 1216 || !key.encoded) {
     throw new Error(`Cannot encrypt to ${recipient}: no supported X-Wing key agreement key`)
   }
@@ -162,7 +162,7 @@ export async function createTokenEncrypterAsync({
   const key = await resolveXWingRecipient({ recipient, methods: resolver })
   return createHPKEEncrypter({
     key,
-    recipientID: isDeviceDID(recipient) ? getPeer4ShortForm(recipient) : recipient,
+    recipientID: isPeer4DID(recipient) ? getPeer4ShortForm(recipient) : recipient,
     crypto,
   })
 }

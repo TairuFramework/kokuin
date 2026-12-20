@@ -240,9 +240,9 @@ async function wrappingFor({ w, keyID, version, recipient }: WrappingForParams) 
 }
 
 const RULES: Record<string, ReadonlyArray<VisibilityRule>> = {
-  [KEY]: ['ownerDevices', 'keyHolder'],
+  [KEY]: ['owner', 'keyHolder'],
   [BRANCH]: ['keyHolder'],
-  [WRAPPING]: ['recipient', 'ownerDevices'],
+  [WRAPPING]: ['recipient', 'owner'],
   [ENTRY]: ['keyHolder'],
   [MANIFEST]: ['recipient'],
   [REVOCATION]: ['keyHolder'],
@@ -349,8 +349,8 @@ test('a proof below the responder current key version earns no entries', async (
   expect(await visibleTo({ record: entry, rules: ['keyHolder'], ctx: currentCtx })).toBe(true)
 })
 
-describe('ownerDevices', () => {
-  test('the owner device and a device acting for the owner see the owner rows', async () => {
+describe('owner', () => {
+  test('the owner peer and a peer acting for the owner see the owner rows', async () => {
     const w = world()
     const { store } = memoryStore()
     const key = await makeRecord({
@@ -362,14 +362,14 @@ describe('ownerDevices', () => {
     expect(
       await visibleTo({
         record: key,
-        rules: ['ownerDevices'],
+        rules: ['owner'],
         ctx: contextFor(w, { peerDID: w.owner.id }, { store }),
       }),
     ).toBe(true)
     const delegated = contextFor(w, { peerDID: w.b.id, controllerDID: w.ownerDID }, { store })
-    expect(await visibleTo({ record: key, rules: ['ownerDevices'], ctx: delegated })).toBe(true)
+    expect(await visibleTo({ record: key, rules: ['owner'], ctx: delegated })).toBe(true)
     const other = contextFor(w, { peerDID: w.b.id, controllerDID: w.cDID }, { store })
-    expect(await visibleTo({ record: key, rules: ['ownerDevices'], ctx: other })).toBe(false)
+    expect(await visibleTo({ record: key, rules: ['owner'], ctx: other })).toBe(false)
   })
 })
 
@@ -1193,7 +1193,7 @@ describe('owner offline', () => {
     expect(atB.writes).toEqual([])
   })
 
-  test('an owner device holding every wrapping serves each recipient only its own', async () => {
+  test('an owner peer holding every wrapping serves each recipient only its own', async () => {
     const w = world()
     const one = await keyRecords(w, 'key-1', 3)
     const bWrapping = await wrappingFor({ w, keyID: 'key-1', version: 3, recipient: w.bDID })
@@ -1342,7 +1342,7 @@ describe('the responder filters before it answers', () => {
     })
     const tampered = { ...key, owner: w.bDID }
     const ctx = contextFor(w, { peerDID: w.b.id }, { store })
-    expect(await visibleTo({ record: tampered, rules: ['ownerDevices'], ctx })).toBe(false)
+    expect(await visibleTo({ record: tampered, rules: ['owner'], ctx })).toBe(false)
   })
 })
 

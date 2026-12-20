@@ -23,18 +23,18 @@ export function assertKeyDID(did: string): asserts did is KeyDID {
   if (!isKeyDID(did)) throw new Error('Invalid key DID')
 }
 
-export type DeviceDID = `${typeof PEER4_PREFIX}${string}`
+export type Peer4DID = `${typeof PEER4_PREFIX}${string}`
 
-export function isDeviceDID(did: unknown): did is DeviceDID {
+export function isPeer4DID(did: unknown): did is Peer4DID {
   return typeof did === 'string' && did.startsWith(`${PEER4_PREFIX}z`)
 }
 
-export function assertDeviceDID(did: string): asserts did is DeviceDID {
-  if (!isDeviceDID(did)) throw new Error('Invalid device DID')
+export function assertPeer4DID(did: string): asserts did is Peer4DID {
+  if (!isPeer4DID(did)) throw new Error('Invalid did:peer:4 DID')
 }
 
-export function isShortDeviceDID(did: string): boolean {
-  return isDeviceDID(did) && did.indexOf(':', PEER4_PREFIX.length) === -1
+export function isShortPeer4DID(did: string): boolean {
+  return isPeer4DID(did) && did.indexOf(':', PEER4_PREFIX.length) === -1
 }
 
 export function isPeerDID(did: string): boolean {

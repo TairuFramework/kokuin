@@ -10,7 +10,7 @@ import {
 import { type DIDMethodResolver, findMethodResolver } from '../src/method.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
-import { withDeviceKeys } from './device-fixture.js'
+import { withMultiKeySet } from './multi-key-fixture.js'
 
 const publicKey = new Uint8Array(32).fill(7)
 
@@ -212,7 +212,7 @@ describe('resolveIssuerWithDoc() with an injected method', () => {
     taggedPub.set(embeddedPub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
     const { longForm } = encodePeer4(
-      withDeviceKeys({
+      withMultiKeySet({
         '@context': ['https://www.w3.org/ns/did/v1'],
         verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
         authentication: ['#key-0'],

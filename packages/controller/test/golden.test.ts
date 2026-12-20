@@ -8,7 +8,6 @@ import { expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
 import { authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
-import { createDeviceRevoke, deviceRevokeIndices } from '../src/device-revoke.js'
 import { foldEpochDetailed } from '../src/epoch.js'
 import { createAdd, createRemove, createRenew, createRevoke } from '../src/epoch-events.js'
 import {
@@ -26,6 +25,7 @@ import { authoritativeLogWithin, createMemoryLogStore } from '../src/history.js'
 import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolverWithin } from '../src/resolver.js'
+import { createSubjectRevoke, subjectRevokeIndices } from '../src/subject-revoke.js'
 import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 const file = fileURLToPath(new URL('./golden/controller.json', import.meta.url))
@@ -35,13 +35,13 @@ const profile = 0
 const LEASE = 1_800_000_000
 
 type Json = unknown
-type Device = { did: string; key: string; privateKey: Uint8Array }
+type Peer = { did: string; key: string; privateKey: Uint8Array }
 
-const deviceSeed = new Uint8Array(32).fill(9)
+const peerSeed = new Uint8Array(32).fill(9)
 
-async function device(name: string): Promise<Device> {
+async function peer(name: string): Promise<Peer> {
   const { privateKey, publicKey } = deriveKeyPair({
-    seed: deviceSeed,
+    seed: peerSeed,
     path: `m/44'/876'/${name}'`,
     alg: 'EdDSA',
   })
@@ -365,9 +365,9 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     snapshot: { members: [], deny: [keyTarget(rootEncoded(0, 0))] },
   })
   const reset = await createReset({ seed, profile, gen: 1 })
-  const d1 = await device('1')
-  const d2 = await device('2')
-  const d3 = await device('3')
+  const d1 = await peer('1')
+  const d2 = await peer('2')
+  const d3 = await peer('3')
 
   cases.push(await foldCase('genesis: inception only', did, { chain: [icp], events: [] }))
   cases.push(
@@ -505,7 +505,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   const head0 = await foldLog({ did, input: { chain: [icp], events: [] } })
   if (!head0.ok) throw new Error('inception does not fold')
   const base = { did, head: head0.head }
-  const add = (member: Device, parents: Array<string>) =>
+  const add = (member: Peer, parents: Array<string>) =>
     createAdd({
       ...base,
       parents,
@@ -539,25 +539,25 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     signer: root,
     target: keyTarget('zSomeRetiredKey'),
   })
-  const deviceEvents = [add1, add2, add3, rev2, renew2, remove3, revKey]
+  const peerEvents = [add1, add2, add3, rev2, renew2, remove3, revKey]
   cases.push(
-    await epochCase('epoch: device adds, renew, remove and revoke', {
+    await epochCase('epoch: peer adds, renew, remove and revoke', {
       did,
       chain: [icp],
-      events: deviceEvents,
+      events: peerEvents,
     }),
   )
   cases.push(
     await epochCase('epoch: presentation order and duplicates do not matter', {
       did,
       chain: [icp],
-      events: [...deviceEvents].reverse().concat([add1, rev2]),
+      events: [...peerEvents].reverse().concat([add1, rev2]),
     }),
   )
   cases.push(
-    await foldCase('fold: chain with the device epoch', did, {
+    await foldCase('fold: chain with the peer epoch', did, {
       chain: [icp],
-      events: deviceEvents,
+      events: peerEvents,
     }),
   )
 
@@ -700,7 +700,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
   )
 
   const epochHead = await foldLog({ did, input: { chain: [icp], events: [add1, add2, rev2] } })
-  if (!epochHead.ok) throw new Error('device epoch does not fold')
+  if (!epochHead.ok) throw new Error('peer epoch does not fold')
   const settle = await createRotate({
     seed,
     profile,
@@ -935,59 +935,59 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     ['resolveDenySet: chain and epoch denials', rotated, { method: 'resolveDenySet' }],
     [
       'resolveDenySet: epoch denials',
-      { chain: [icp], events: deviceEvents },
+      { chain: [icp], events: peerEvents },
       { method: 'resolveDenySet' },
     ],
     ['resolveAgreementKey: head agreement key', rotated, { method: 'resolveAgreementKey' }],
   ]
-  const deviceLog = { chain: [icp], events: deviceEvents }
-  const member = (who: Device, addDigest: string, gen = 0): MemberQuery => {
+  const memberLog = { chain: [icp], events: peerEvents }
+  const member = (who: Peer, addDigest: string, gen = 0): MemberQuery => {
     return { did: who.did, add: addDigest, gen }
   }
   resolveCalls.push(
     [
       'resolveMember: effective member',
-      deviceLog,
+      memberLog,
       { method: 'resolveMember', member: member(d1, a1) },
     ],
     [
       'resolveMember: denied member',
-      deviceLog,
+      memberLog,
       { method: 'resolveMember', member: member(d2, a2) },
     ],
     [
       'resolveMember: removed member',
-      deviceLog,
+      memberLog,
       { method: 'resolveMember', member: member(d3, a3) },
     ],
     [
       'resolveMember: another generation',
-      deviceLog,
+      memberLog,
       { method: 'resolveMember', member: member(d1, a1, 1) },
     ],
     [
       'resolveMember: incarnation of another DID',
-      deviceLog,
+      memberLog,
       { method: 'resolveMember', member: member(d3, a1) },
     ],
     [
       'resolveMember: unknown incarnation',
-      deviceLog,
+      memberLog,
       { method: 'resolveMember', member: member(d1, 'zNoSuchAdd') },
     ],
     [
       'resolveMemberHistoric: effective member',
-      deviceLog,
+      memberLog,
       { method: 'resolveMemberHistoric', member: member(d1, a1) },
     ],
     [
       'resolveMemberHistoric: removed member',
-      deviceLog,
+      memberLog,
       { method: 'resolveMemberHistoric', member: member(d3, a3) },
     ],
     [
       'resolveMemberHistoric: denied member',
-      deviceLog,
+      memberLog,
       { method: 'resolveMemberHistoric', member: member(d2, a2) },
     ],
     [
@@ -1072,7 +1072,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     cases.push(await tokenCase(name, { token, logs: logs(log), historic }))
   }
 
-  const deviceRevoke = await createDeviceRevoke({
+  const subjectRevoke = await createSubjectRevoke({
     seed,
     profile,
     did,
@@ -1083,7 +1083,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     seed,
     profile,
     did,
-    prior: deviceRevoke.event,
+    prior: subjectRevoke.event,
     snapshot: { members: [], deny: [d1.did] },
   })
   const cleared = await createRotate({
@@ -1093,26 +1093,26 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     prior: afterRevoke.event,
     snapshot: empty,
   })
-  const again = await createDeviceRevoke({
+  const again = await createSubjectRevoke({
     seed,
     profile,
     did,
-    chain: [icp, deviceRevoke, afterRevoke, cleared],
+    chain: [icp, subjectRevoke, afterRevoke, cleared],
     subject: d1.did,
   })
   for (const [name, chain] of [
-    ['device revoke: first revoke', [icp, deviceRevoke, afterRevoke]],
+    ['subject revoke: first revoke', [icp, subjectRevoke, afterRevoke]],
     [
-      'device revoke: revoked, cleared and revoked again',
-      [icp, deviceRevoke, afterRevoke, cleared, again],
+      'subject revoke: revoked, cleared and revoked again',
+      [icp, subjectRevoke, afterRevoke, cleared, again],
     ],
-    ['device revoke: invalid chain', [icp, rot2]],
+    ['subject revoke: invalid chain', [icp, rot2]],
   ] as Array<[string, Array<SignedEvent>]>) {
     const input = json({ did, chain, subject: d1.did })
     cases.push({
       name,
-      input: { kind: 'deviceRevoke', ...input },
-      expected: await deviceRevokeIndices(input),
+      input: { kind: 'subjectRevoke', ...input },
+      expected: await subjectRevokeIndices(input),
     })
   }
   const rotatedOnce = await foldLog({ did, input: { chain: [icp, rot1], events: [] } })
@@ -1176,7 +1176,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     const [key] = keys
     return keys.length === 1 && key != null ? memberDID(key) : encodePeer4(peerDoc(keys)).longForm
   }
-  const d4 = await device('4')
+  const d4 = await peer('4')
   const peer4 = peerOf([d4.key])
   const peer4Short = peer4.slice(0, peer4.indexOf(':', 'did:peer:4'.length))
   const oddKey = (length: number) =>

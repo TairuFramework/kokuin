@@ -11,7 +11,7 @@ import { foldLog } from '../src/fold.js'
 import { resolveBranches } from '../src/supersede.js'
 
 const seed = new Uint8Array(32).fill(1)
-const deviceX = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
+const peerX = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 
 function fromWire(json: string): unknown {
   return JSON.parse(json)
@@ -78,7 +78,7 @@ describe('ATTACK: a non-finite number reaches `canonicalBytes` and breaks fold t
     if (head === undefined) throw new Error('fixture')
     const raw = `{"event":{"v":1,"t":"rev","i":${JSON.stringify(did)},"g":0,"s":1,"p":${JSON.stringify(
       head.digest,
-    )},"crit":true,"x":${JSON.stringify(deviceX)},"junk":JUNK},"sigs":["AAAA"]}`
+    )},"crit":true,"x":${JSON.stringify(peerX)},"junk":JUNK},"sigs":["AAAA"]}`
     const wire = fromWire(raw.replace('JUNK', '1e400')) as SignedEvent
 
     let thrown: unknown

@@ -11,7 +11,7 @@ import { foldLog } from '../src/fold.js'
 import { resolveBranches } from '../src/supersede.js'
 
 const seed = new Uint8Array(32).fill(1)
-const deviceX = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
+const peerX = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 
 async function build() {
   const icp = await createInception({ seed, profile: 0 })
@@ -28,7 +28,7 @@ async function build() {
     profile: 0,
     did,
     prior: rot.event,
-    snapshot: { members: [], deny: [deviceX] },
+    snapshot: { members: [], deny: [peerX] },
   })
   return { icp, did, rot, denying, honest: [icp, rot, denying] }
 }

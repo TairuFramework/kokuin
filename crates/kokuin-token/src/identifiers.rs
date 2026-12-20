@@ -14,13 +14,13 @@ pub fn is_key_did(did: &str) -> bool {
 pub fn is_peer_did(did: &str) -> bool {
     did.starts_with("did:peer:")
 }
-pub use crate::peer4::{is_device_did, is_short_device_did};
+pub use crate::peer4::{is_peer4_did, is_short_peer4_did};
 
-pub fn assert_device_did(did: &str) -> Result<(), TokenError> {
-    if is_device_did(did) {
+pub fn assert_peer4_did(did: &str) -> Result<(), TokenError> {
+    if is_peer4_did(did) {
         Ok(())
     } else {
-        Err(TokenError::invalid("Invalid device DID"))
+        Err(TokenError::invalid("Invalid did:peer:4 DID"))
     }
 }
 

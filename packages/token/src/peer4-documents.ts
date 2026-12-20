@@ -1,5 +1,5 @@
 import { DIDDocumentMissingError, resolveKidOrAuth, UnresolvableIssuerError } from './did.js'
-import { isShortDeviceDID } from './identifiers.js'
+import { isShortPeer4DID } from './identifiers.js'
 import type {
   DIDMethodResolver,
   DIDMethodResolverResolveParams,
@@ -18,7 +18,7 @@ export function createPeer4DocumentMethod({
     did,
     header,
   }: DIDMethodResolverResolveParams): Promise<ResolvedSigningKey> => {
-    if (!isShortDeviceDID(did)) {
+    if (!isShortPeer4DID(did)) {
       throw new UnresolvableIssuerError({ message: `Expected did:peer:4 short form: ${did}` })
     }
     const longForm = await load(did)

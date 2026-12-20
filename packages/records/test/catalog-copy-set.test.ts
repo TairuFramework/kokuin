@@ -435,26 +435,26 @@ describe('owner-qualified decisions and signed copies', () => {
       await decisionFor(malloryWrapping),
     ])
     expect(await verifyHolderProof({ proof, ctx: context(wrongWrapping.store) })).toBe(true)
-    const device = randomIdentity()
-    const deviceWrapping = await signed(device, wrappingKey, {
+    const peer = randomIdentity()
+    const localWrapping = await signed(peer, wrappingKey, {
       hlc: proof.hlc,
       meta: { keyID: 'key', keyVersion: 3, recipient: readerDID },
     })
     const alternateCopy = memoryStore([
       await decisionFor(aliceBranch),
-      await decisionFor(deviceWrapping),
+      await decisionFor(localWrapping),
     ])
     expect(await verifyHolderProof({ proof, ctx: context(alternateCopy.store) })).toBe(true)
   })
 
   test('equalDecisionUsesContentDigestNotSigningTime', async () => {
     const alice = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
     const key: RecordKey = { type: TYPE, owner: normalizeDID(alice.id), id: 'equal' }
     const hlc = stamp(alice)
     const low = await signed(alice, key, { hlc, payload: new Uint8Array([1]) })
     const high = await signed(alice, key, { hlc, payload: new Uint8Array([2]) })
-    const resignedHigh = await signed(device, key, { hlc, payload: new Uint8Array([2]) })
+    const resignedHigh = await signed(peer, key, { hlc, payload: new Uint8Array([2]) })
     expect(records.recordDecisionDigest).toBeTypeOf('function')
     const lowDigest = await records.recordDecisionDigest({ record: low, opKind: TEST_OP_KIND })
     const highDigest = await records.recordDecisionDigest({ record: high, opKind: TEST_OP_KIND })
@@ -462,8 +462,8 @@ describe('owner-qualified decisions and signed copies', () => {
       highDigest,
     )
     const versionedOriginal = await signed(alice, key, { hlc, meta: { version: hlc } })
-    const versionedResigned = await signed(device, key, {
-      hlc: stamp(device, 1),
+    const versionedResigned = await signed(peer, key, {
+      hlc: stamp(peer, 1),
       meta: { version: hlc },
     })
     expect(
@@ -482,7 +482,7 @@ describe('owner-qualified decisions and signed copies', () => {
         store: memory.store,
         types: [definition()],
         overrides: {
-          resolveController: async (did) => (did === normalizeDID(device.id) ? key.owner : null),
+          resolveController: async (did) => (did === normalizeDID(peer.id) ? key.owner : null),
         },
       })
       expect(memory.read(key)?.contentDigest).toBe(
@@ -529,10 +529,10 @@ describe('owner-qualified decisions and signed copies', () => {
 
   test('resignedCopyChangesSignerSetLeaf', async () => {
     const alice = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
     const key: RecordKey = { type: TYPE, owner: normalizeDID(alice.id), id: 'resigned' }
     const hlc = stamp(alice)
-    const old = await signed(device, key, { hlc })
+    const old = await signed(peer, key, { hlc })
     const replacement = await signed(alice, key, { hlc })
     const oldDecision = await decisionFor(old)
     const both: RecordDecision = { ...oldDecision, copies: [old, replacement] }
@@ -558,7 +558,7 @@ describe('owner-qualified decisions and signed copies', () => {
       store: memory.store,
       types: [definition()],
       overrides: {
-        resolveController: async (did) => (did === normalizeDID(device.id) ? key.owner : null),
+        resolveController: async (did) => (did === normalizeDID(peer.id) ? key.owner : null),
       },
     })
     expect(
@@ -572,10 +572,10 @@ describe('owner-qualified decisions and signed copies', () => {
 
   test('oldCopyPrunedOnlyAfterReplacement', async () => {
     const alice = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
     const key: RecordKey = { type: TYPE, owner: normalizeDID(alice.id), id: 'recover' }
     const hlc = stamp(alice)
-    const old = await signed(device, key, { hlc })
+    const old = await signed(peer, key, { hlc })
     const replacement = await signed(alice, key, { hlc })
     const memory = memoryStore([await decisionFor(old)])
     expect(memory.restart().read(key)?.copies).toEqual([old])
@@ -590,7 +590,7 @@ describe('owner-qualified decisions and signed copies', () => {
     })
     expect(memory.read(key)?.copies).toEqual([replacement])
     expect(memory.restart().read(key)?.copies).toEqual([replacement])
-    expect(memory.pruned).toEqual([{ key, signerDID: normalizeDID(device.id) }])
+    expect(memory.pruned).toEqual([{ key, signerDID: normalizeDID(peer.id) }])
   })
 
   test('statelessContentRefusalRejectsOnlyTheRefusedRecord', async () => {
@@ -630,7 +630,7 @@ describe('owner-qualified decisions and signed copies', () => {
         types: [
           definition({
             authorize: async ({ op: _op, ctx }) => {
-              await ctx.resolveController('device')
+              await ctx.resolveController('peer')
               return true
             },
           }),

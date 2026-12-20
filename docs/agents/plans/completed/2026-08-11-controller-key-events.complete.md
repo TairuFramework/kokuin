@@ -6,9 +6,9 @@
 
 ## Goal
 
-A profile identifier that survives key rotation, device theft and total device loss: one stable DID
+A profile identifier that survives key rotation, key theft and loss of all local keys: one stable DID
 per profile, several concurrent keys, rotation and revocation including recovery from a stolen
-device key, offline verifiability, and algorithm agility so ML-DSA / ML-KEM arrive without moving
+peer key, offline verifiability, and algorithm agility so ML-DSA / ML-KEM arrive without moving
 the identifier. Added during design: a restored mnemonic reproduces the DID with no other input,
 and the seed is needed for rare ceremonies only — nothing on the daily path requires it.
 
@@ -55,14 +55,14 @@ Key decisions worth keeping:
   can read it as the digest it claims to be. It is deliberately not surfaced in `KeyState` — it
   belongs to a position, and the events are in the caller's hands already.
 - **Three custody tiers.** Root seed (Ledger or cold mnemonic) may rotate, reset, clear the deny set
-  and mint the management capability. The management capability is hot and long-lived, mints device
+  and mint the management capability. The management capability is hot and long-lived, mints peer
   capabilities, and holds **no key-event authority beyond `revoke`** — it cannot rotate, cannot
-  reset, cannot touch the key set. That preserves the pre-rotation guarantee: a stolen device cannot
-  take over the identity, which handing a device the profile sub-seed would have voided.
+  reset, cannot touch the key set. That preserves the pre-rotation guarantee: a stolen peer cannot
+  take over the identity, which handing a peer the profile sub-seed would have voided.
 - **`revoke` is the one exception**, because revocation is the fail-safe direction. Requiring the
   Ledger to revoke a stolen phone is a compromise you cannot undo without the hardware in hand, at
   exactly the moment speed matters. The cost is that a thief holding the management capability can
-  revoke your other devices; the remedy is a cold `rotate` clearing the deny set, with `reset` as
+  revoke your other peers; the remedy is a cold `rotate` clearing the deny set, with `reset` as
   the backstop.
 - **Deterministic inception is load-bearing.** It gives three things at once: the DID regenerates
   from the mnemonic alone, profiles are enumerable by index for the cold recovery picker, and
@@ -75,12 +75,12 @@ Key decisions worth keeping:
   non-reproducible rotation needs its 32-byte head digest alongside the mnemonic.
 - **Two recovery guarantees, kept distinct.** _Control_ recovery (can this profile keep signing and
   rotating?) needs the mnemonic plus, where the log holds non-reproducible events, the head digest
-  and `seq`; it survives total device loss, because the recovery-key commitment lives in the
+  and `seq`; it survives loss of all local keys, because the recovery-key commitment lives in the
   deterministic inception and the root can always author a superseding `reset` with no log at all.
   _Provability_ recovery (can it prove its key history to a stranger, offline?) needs the full log
-  and does not survive total device loss. Retrieval is not a recovery path: a user who lost every
-  device holds no MLS leaf and is authorised to retrieve nothing.
-- **Delegation depth capped at 4**, down from 20 — three links (management → device → connector)
+  and does not survive loss of all local keys. Retrieval is not a recovery path: a user who lost every
+  peer holds no MLS leaf and is authorised to retrieve nothing.
+- **Delegation depth capped at 4**, down from 20 — three links (management → peer → connector)
   plus headroom. Lowering a default can only reject chains, never accept new ones.
 - **The resolver interface is not optional.** `@kokuin/controller` depends on `@kokuin/token` for
   signing, so token resolving `iss` by importing the fold would be a cycle. An injected
@@ -140,7 +140,7 @@ fully carried:
   which the revocation checker swallows, silently un-revoking, on the one path that must never fail
   open. The cost, demonstrated in `packages/capability/test/zzown-historic-mint.test.ts`, was that a
   leaked, since-rotated authority key could mint a _fresh_ `act: '*', res: '*'` capability naming a
-  device the thief controlled. Rotation cannot be the fix without breaking the promise that a rotate
+  peer the thief controlled. Rotation cannot be the fix without breaking the promise that a rotate
   does not invalidate already-issued material, so retirement is explicit: a `rev` target spelled
   `#<the multibase key exactly as it appears in `k`>` — the `kid` spelling, in the same deny set,
   where the two forms cannot collide. Enforcement lives in `signingKeyFrom`, through which every
@@ -177,7 +177,7 @@ fully carried:
   the denial-of-service case is still ignored.
 - **Adopted profiles are out of scope, and the field reserved for them is gone.** A rotate used to
   carry an optional `r`, described as a co-signature-gated recovery-commitment update and held for a
-  device-generated profile that later adopts an HD-derived authority key. Nothing implemented the
+  peer-generated profile that later adopts an HD-derived authority key. Nothing implemented the
   co-signature: the fold accepted any `r` from an ordinary rotate, `verifyReset` checked
   `inception.r` regardless, and `KeyState.recovery` reported a key that could not author a reset.
   A field written, digested, and read by nothing is a trap in an effectively frozen wire format, so
@@ -188,12 +188,12 @@ fully carried:
   carries no index for the same reason. Adoption, if it ever lands, needs a new event type or a
   version bump rather than this member. Such a profile sits at no derivation path either way, so it
   is invisible to the cold picker and outside the pure-mnemonic recovery guarantee.
-- **The deny set governs devices through capabilities and rosters, never bare tokens** — resolved as
+- **The deny set governs peers through capabilities and rosters, never bare tokens** — resolved as
   an invariant on 2026-08-15, closing `next/2026-08-11-deny-set-for-plain-tokens.md`. A `rev` naming a
-  device DID is enforced by `@kokuin/capability` on every capability whose `aud` it names; a plain
-  token signed by a device's own `did:key`/`did:peer` resolves through that method, which knows
+  peer DID is enforced by `@kokuin/capability` on every capability whose `aud` it names; a plain
+  token signed by a peer's own `did:key`/`did:peer` resolves through that method, which knows
   nothing of any profile, so nothing consults the profile's deny set. That is by design, not a gap: a
-  device's authority under a profile _is_ the capability the profile issued or the roster membership
+  peer's authority under a profile _is_ the capability the profile issued or the roster membership
   its group maintains, never a bare signature — enkaku authorizes through `checkCapability`, kumiai
   through MLS roster removal. There is deliberately no bare-token-under-a-profile path, so revocation
   has nothing to miss; adding one would need a subject supplied to `verifyToken` and an
@@ -201,7 +201,7 @@ fully carried:
   walks. The self-issued invocation case (`iss === sub`) is decided the same way: a `jti` revocation
   against a self-grant is inapplicable — you do not revoke your own intrinsic authority with a
   delegation-revocation record — while the audience deny-set check still runs on that branch, so a
-  revoked device is caught. Stated in `docs/reference/security.md` under "What the deny set governs".
+  revoked peer is caught. Stated in `docs/reference/security.md` under "What the deny set governs".
 - **Cross-group duplicity is detectable, not preventable.** Detection still needs a member of both
   groups, an external witness, or a public mirror.
 - **Unanchored capabilities remain backdatable** — `cap.iat` is author-supplied.
@@ -214,7 +214,7 @@ fully carried:
 - **Post-quantum token size** is a first-order constraint: ML-DSA-65 takes tokens from ~200 bytes to
   ~7 KB, and every ledger entry is a signed token.
 - **Profile granularity** defaults to coarse personas. Per-group profiles maximise unlinkability but
-  fragment ownership and scale ceremony cost as profiles × devices.
+  fragment ownership and scale ceremony cost as profiles × peers.
 
 ## What the execution actually cost, and why
 
@@ -224,7 +224,7 @@ Six real defects, every one found by **building the attack** and none by reading
   of the DID to a property of an unauthenticated header field.
 - `cap`-bearing revokes never had their signatures read at all. The log is public, so anyone able to
   resolve the DID could lift the capability out of it, chain a revoke with empty `sigs`, and have it
-  fold — against a wildcard management capability, denying every device on the profile.
+  fold — against a wildcard management capability, denying every peer on the profile.
 - No log could rotate after its first revoke, taking the "cold rotate clears the deny set" rung of
   the recovery ladder with it. A revoke advances the sequence without establishing a key, and two
   places disagreed about which number a rotate derives at.
@@ -254,7 +254,7 @@ review, and `kigu:complete`. Everything above was already true when they were fo
 - **Attenuation at the last hop was a no-op.** `checkCapability` was handed a capability but treated
   it as an invocation, spreading the request over its own `act`/`res` and checking it against the
   _parent_. A narrowed sub-capability wielded the full parent grant.
-- **The presented capability's `aud` never reached the deny set**, so a revoked device kept
+- **The presented capability's `aud` never reached the deny set**, so a revoked peer kept
   authoring capability-authorised revokes through one level of delegation.
 - **Duplicity detection was off for the management tier.** `resolveBranches` filtered branches
   through the _sync_ fold, which fails closed on a `cap`-bearing revoke, so any profile that used
@@ -290,7 +290,7 @@ construction, all pinned in `packages/controller/test/zzown-design-round.test.ts
   digest and carries no signature; 500 of them folded clean and produced 502 states. Bounded against
   the log's own real length plus `MAX_SKIPPED_SLACK`.
 - **A deny snapshot silently un-revoked.** `d` replaces the accumulated set, so a caller writing one
-  entry meaning "also deny this" dropped every device denial and every retired key with it. Renamed
+  entry meaning "also deny this" dropped every peer denial and every retired key with it. Renamed
   to `denySnapshot`, with `pruneDenySet(state, drop)` to build one from the fold's own answer.
 - **Signing as a profile required the root seed**, contradicting the tier rule on the busiest path
   in the system. `createControllerIdentityWithKey` takes the current authority private key — the

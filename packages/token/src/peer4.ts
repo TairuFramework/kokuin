@@ -6,7 +6,7 @@ import { b64uToJSON, canonicalStringify } from '@sozai/json'
 import { createValidator, type FromSchema, isType, type Schema } from '@sozai/schema'
 
 import { UnresolvableIssuerError } from './did.js'
-import { isDeviceDID } from './identifiers.js'
+import { isPeer4DID } from './identifiers.js'
 import type { ResolvedAgreementKey, ResolvedSigningKey } from './method.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256, verifyMultihash } from './multibase.js'
 import {
@@ -16,11 +16,7 @@ import {
   PEER4_MAX_HASH_ENCODED,
   PEER4_PREFIX,
 } from './peer4-limits.js'
-import {
-  DEVICE_AGREEMENT_ALGORITHM,
-  DEVICE_AUTHORITY_ALGORITHM,
-  DEVICE_WRITE_ALGORITHM,
-} from './policy.js'
+import { AGREEMENT_KEY_ALGORITHM, AUTHORITY_KEY_ALGORITHM, WRITE_KEY_ALGORITHM } from './policy.js'
 import type { DIDString } from './types.js'
 
 /** @internal */
@@ -68,7 +64,7 @@ export function validateDIDDoc(value: unknown): value is DIDDoc {
 }
 
 export type Relationship = 'authentication' | 'assertionMethod' | 'keyAgreement'
-export type DeviceKeys = {
+export type MultiKeySet = {
   write: ResolvedSigningKey
   authority: ResolvedSigningKey
   agreement: ResolvedAgreementKey
@@ -101,14 +97,18 @@ export class MalformedDocumentError extends Error {
 
 type KeyMaterial = { alg: string; publicKey: Uint8Array; source: string; maxEncodedKey: number }
 type DecodedKey = { material: KeyMaterial; encoded: string }
-type ValidatedDevice = { keys: DeviceKeys; writeEncoded: string; authorityEncoded: string }
+type ValidatedMultiKeyDocument = {
+  keys: MultiKeySet
+  writeEncoded: string
+  authorityEncoded: string
+}
 
-export function validateDeviceDocument(doc: DIDDoc): DeviceKeys {
-  return validatedDevice(doc).keys
+export function validateMultiKeyDocument(doc: DIDDoc): MultiKeySet {
+  return validatedMultiKeyDocument(doc).keys
 }
 
 /** @internal */
-export function validatedDevice(doc: DIDDoc): ValidatedDevice {
+export function validatedMultiKeyDocument(doc: DIDDoc): ValidatedMultiKeyDocument {
   if (!validateDIDDoc(doc)) throw new MalformedDocumentError('schema')
   if (doc.verificationMethod.length !== 3) throw new MalformedDocumentError('method-count')
   const methods = new Map(doc.verificationMethod.map((method) => [method.id, method]))
@@ -140,12 +140,12 @@ export function validatedDevice(doc: DIDDoc): ValidatedDevice {
   )
     ? canonicalStringify(strings)
     : undefined
-  const known = content === undefined ? undefined : deviceMemo.get(content)
+  const known = content === undefined ? undefined : documentMemo.get(content)
   const decoded = new Map<string, DecodedKey>()
   for (const method of doc.verificationMethod) {
     if (method.type !== 'Multikey') throw new MalformedDocumentError('method-type')
     const encoded = method.publicKeyMultibase
-    const key = known?.get(encoded) ?? decodeDeviceKey(encoded)
+    const key = known?.get(encoded) ?? decodeDocumentKey(encoded)
     if (method.publicKeyMultibase.length > key.maxEncodedKey)
       throw new MalformedDocumentError('key-length')
     decoded.set(method.id, { material: key, encoded: method.publicKeyMultibase })
@@ -159,26 +159,25 @@ export function validatedDevice(doc: DIDDoc): ValidatedDevice {
   const write = keyFor('authentication').material
   const authority = keyFor('assertionMethod').material
   const { material: agreement, encoded } = keyFor('keyAgreement')
-  if (write.alg !== DEVICE_WRITE_ALGORITHM) throw new MalformedDocumentError('authentication')
-  if (authority.alg !== DEVICE_AUTHORITY_ALGORITHM)
-    throw new MalformedDocumentError('assertionMethod')
-  if (agreement.alg !== DEVICE_AGREEMENT_ALGORITHM) throw new MalformedDocumentError('keyAgreement')
+  if (write.alg !== WRITE_KEY_ALGORITHM) throw new MalformedDocumentError('authentication')
+  if (authority.alg !== AUTHORITY_KEY_ALGORITHM) throw new MalformedDocumentError('assertionMethod')
+  if (agreement.alg !== AGREEMENT_KEY_ALGORITHM) throw new MalformedDocumentError('keyAgreement')
   if (equalBytes(write.publicKey, authority.publicKey.subarray(1952)))
     throw new MalformedDocumentError('reused-write-key')
   if (known === undefined && content !== undefined) {
     const materials = [write, authority, agreement]
     if (materials.every((key) => encodedKeys.has(key.source))) {
-      deviceMemo.set(content, new Map(materials.map((key) => [key.source, key])))
+      documentMemo.set(content, new Map(materials.map((key) => [key.source, key])))
     }
   }
   return {
     writeEncoded: write.source,
     authorityEncoded: authority.source,
     keys: {
-      write: { alg: DEVICE_WRITE_ALGORITHM, publicKey: write.publicKey.slice() },
-      authority: { alg: DEVICE_AUTHORITY_ALGORITHM, publicKey: authority.publicKey.slice() },
+      write: { alg: WRITE_KEY_ALGORITHM, publicKey: write.publicKey.slice() },
+      authority: { alg: AUTHORITY_KEY_ALGORITHM, publicKey: authority.publicKey.slice() },
       agreement: {
-        alg: DEVICE_AGREEMENT_ALGORITHM,
+        alg: AGREEMENT_KEY_ALGORITHM,
         publicKey: agreement.publicKey.slice(),
         encoded,
       },
@@ -186,7 +185,7 @@ export function validatedDevice(doc: DIDDoc): ValidatedDevice {
   }
 }
 
-function decodeDeviceKey(encoded: string): KeyMaterial {
+function decodeDocumentKey(encoded: string): KeyMaterial {
   let bytes: Uint8Array
   try {
     bytes = decodeMultibase(encoded)
@@ -223,7 +222,7 @@ const MIN_VERIFICATION_METHOD_BYTES = 40
 
 export const PEER4_DECODE_MEMO_SIZE = 512
 
-const deviceMemo = new LRUCache<string, Map<string, KeyMaterial>>({
+const documentMemo = new LRUCache<string, Map<string, KeyMaterial>>({
   maxEntries: PEER4_DECODE_MEMO_SIZE,
 })
 const encodeMemo = new LRUCache<string, { longForm: DIDString; shortForm: DIDString }>({
@@ -262,10 +261,10 @@ export function assertDocWithinMaxSize(doc: DIDDoc, maxSize: number = DEFAULT_MA
   }
 }
 
-export { isDeviceDID } from './identifiers.js'
+export { isPeer4DID } from './identifiers.js'
 
 export function getPeer4ShortForm(did: string): string {
-  if (!isDeviceDID(did)) {
+  if (!isPeer4DID(did)) {
     throw new Error('Invalid did:peer:4 identifier')
   }
   const sep = did.indexOf(':', PEER4_PREFIX.length)
@@ -283,7 +282,7 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
   shortForm: string
   doc: DIDDoc
 } {
-  if (!isDeviceDID(longForm)) {
+  if (!isPeer4DID(longForm)) {
     throw new Error('Invalid did:peer:4 identifier')
   }
   const sep = longForm.indexOf(':', PEER4_PREFIX.length)
@@ -330,7 +329,7 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
     throw new Error('did:peer:4 doc failed schema validation')
   }
 
-  validateDeviceDocument(doc)
+  validateMultiKeyDocument(doc)
   const shortForm = `${PEER4_PREFIX}${hashEncoded}`
   rememberPeer4Decode(longForm, {
     canonicalVerified: false,
@@ -344,7 +343,7 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
 /** @internal */
 export function clearPeer4DecodeMemo(): void {
   peer4DecodeMemo.clear()
-  deviceMemo.clear()
+  documentMemo.clear()
   encodeMemo.clear()
 }
 

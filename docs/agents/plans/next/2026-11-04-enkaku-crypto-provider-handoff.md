@@ -95,9 +95,9 @@ Public APIs with two or more arguments take one flat params object. Options fiel
 | `epochHeads` | `EpochHeadsParams` | `Promise<Array<string>>` |
 | `mergeLogs` | `{ did, left, right, crypto? }` | `Promise<ControllerLog>` |
 | `pruneLog` | `PruneLogParams` | `Promise<ControllerLog>` |
-| `deviceRevokeIndices` | `{ did, chain, subject, crypto? }` | `Promise<Array<number>>` |
-| `deviceRevokeIndex` | `{ did, chain, subject, crypto? }` | `Promise<number \| undefined>` |
-| `createDeviceRevoke` | `CreateDeviceRevokeParams` including `crypto?` | `Promise<SignedEvent>` |
+| `subjectRevokeIndices` | `{ did, chain, subject, crypto? }` | `Promise<Array<number>>` |
+| `subjectRevokeIndex` | `{ did, chain, subject, crypto? }` | `Promise<number \| undefined>` |
+| `createSubjectRevoke` | `CreateSubjectRevokeParams` including `crypto?` | `Promise<SignedEvent>` |
 | `createControllerIdentity` | `{ seed, profile, log, crypto? }` | `Promise<FullIdentity>` |
 | `createControllerIdentityWithKey` | `{ privateKey, log, crypto? }` | `Promise<SigningIdentity>` |
 
@@ -265,8 +265,8 @@ Verification uses `verify({ alg, signature, message, publicKey })` across all pr
 | `mergeLogs` | `MergeLogsParams` | `did, left, right, crypto?` |
 | `verifySignatures` | `VerifySignaturesParams` | `event, sigs, keys, crypto?` |
 | `createReset` | `CreateResetParams` | `seed, profile, gen, snapshot?, crypto?` |
-| `deviceRevokeIndices` | `DeviceRevokeIndicesParams` | `did, chain, subject, crypto?` |
-| `deviceRevokeIndex` | `DeviceRevokeIndexParams` | `did, chain, subject, crypto?` |
+| `subjectRevokeIndices` | `SubjectRevokeIndicesParams` | `did, chain, subject, crypto?` |
+| `subjectRevokeIndex` | `SubjectRevokeIndexParams` | `did, chain, subject, crypto?` |
 
 ### @kokuin/controller-conformance
 
@@ -435,7 +435,7 @@ Single-argument and zero-argument APIs retain their calling convention.
 | `capability.isMatch` | `IsMatchParams` | `isMatch(expected: string, actual: string)` |
 | `capability.createRevocationChecker` | `CreateRevocationCheckerParams` | `createRevocationChecker(backend: RevocationBackend, options?: RevocationOptions)` |
 | `capability.createRevocationRecord` | `CreateRevocationRecordParams` | `createRevocationRecord(signer: SigningIdentity, jti: string)` |
-| `capability.assertDeviceCapabilityPolicy` | `AssertDeviceCapabilityPolicyParams` | `assertDeviceCapabilityPolicy(payload: { exp?: number }, options: DeviceCapabilityPolicyOptions = {})` |
+| `capability.assertCapabilityLifetimePolicy` | `AssertCapabilityLifetimePolicyParams` | `assertCapabilityLifetimePolicy(payload: { exp?: number }, options: CapabilityLifetimePolicyOptions = {})` |
 | `capability.assertNonExpired` | `AssertNonExpiredParams` | `assertNonExpired(payload: { exp?: number }, atTime?: number)` |
 | `capability.assertValidIssuedAt` | `AssertValidIssuedAtParams` | `assertValidIssuedAt(payload: { iat?: number }, atTime?: number)` |
 | `capability.assertValidNotBefore` | `AssertValidNotBeforeParams` | `assertValidNotBefore(payload: { nbf?: number }, atTime?: number)` |

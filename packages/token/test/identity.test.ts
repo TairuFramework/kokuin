@@ -7,8 +7,8 @@ import { describe, expect, it, test, vi } from 'vitest'
 import { getAgreementKey } from '../src/did.js'
 import type { Identity, SigningIdentity } from '../src/identity.js'
 import {
-  createDeviceIdentity,
   createIdentity,
+  createMultiKeyIdentity,
   createSigningIdentity,
   isKEMIdentity,
   isOwnIdentity,
@@ -29,12 +29,12 @@ describe('identity type guards', () => {
     expect(isSigningIdentity(identity)).toBe(true)
   })
 
-  test.each(['device', 'explicit'] as const)(
+  test.each(['peer', 'explicit'] as const)(
     '%s three-key identity supports signing without being an own single-key identity',
     async (builder) => {
       const identity =
-        builder === 'device'
-          ? await createDeviceIdentity({
+        builder === 'peer'
+          ? await createMultiKeyIdentity({
               writeSeed: new Uint8Array(32).fill(1),
               authoritySeed: new Uint8Array(32).fill(2),
               agreementSeed: new Uint8Array(32).fill(3),

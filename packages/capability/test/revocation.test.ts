@@ -316,13 +316,13 @@ describe('revocation', () => {
     const checker = createRevocationChecker({ backend })
 
     const root = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
 
     const delegation = await createCapability({
       signer: root,
       payload: {
         sub: root.id,
-        aud: device.id,
+        aud: peer.id,
         act: '*',
         res: '*',
         jti: 'delegation-1',
@@ -330,7 +330,7 @@ describe('revocation', () => {
     })
 
     const subDelegation = await createCapability({
-      signer: device,
+      signer: peer,
       payload: {
         sub: root.id,
         aud: 'did:key:service',

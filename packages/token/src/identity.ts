@@ -15,12 +15,8 @@ import { withSpan } from '@sozai/otel'
 
 import { getDIDForKey, normalizeDID } from './did.js'
 import type { SigningKeyPurpose } from './key-purpose.js'
-import { type DIDDoc, encodePeer4, isDeviceDID, validateDeviceDocument } from './peer4.js'
-import {
-  DEVICE_AGREEMENT_ALGORITHM,
-  DEVICE_AUTHORITY_ALGORITHM,
-  DEVICE_WRITE_ALGORITHM,
-} from './policy.js'
+import { type DIDDoc, encodePeer4, isPeer4DID, validateMultiKeyDocument } from './peer4.js'
+import { AGREEMENT_KEY_ALGORITHM, AUTHORITY_KEY_ALGORITHM, WRITE_KEY_ALGORITHM } from './policy.js'
 import { encodePublicKey } from './public-key.js'
 import type { SignedHeader } from './schemas.js'
 import type { DIDString, SignedToken } from './types.js'
@@ -101,7 +97,7 @@ export function isKEMIdentity(value: unknown): value is KEMIdentity {
             'purpose' in key &&
             key.purpose === 'kem' &&
             'alg' in key &&
-            key.alg === DEVICE_AGREEMENT_ALGORITHM,
+            key.alg === AGREEMENT_KEY_ALGORITHM,
         )))
   )
 }
@@ -216,8 +212,8 @@ export function createSigningIdentity({
 }: CreateSigningIdentityParams): KeySigningIdentity {
   const publicKey = ed25519.getPublicKey(privateKey)
   return buildSigningIdentity({
-    alg: DEVICE_WRITE_ALGORITHM,
-    id: getDIDForKey({ alg: DEVICE_WRITE_ALGORITHM, publicKey }),
+    alg: WRITE_KEY_ALGORITHM,
+    id: getDIDForKey({ alg: WRITE_KEY_ALGORITHM, publicKey }),
     privateKey,
     publicKey,
     crypto: options.crypto ?? nobleCrypto,
@@ -239,9 +235,9 @@ export function randomIdentity(options: CryptoOptions = {}): OwnIdentity {
 
 export type KeyPurpose = SigningKeyPurpose | 'kem'
 export type KeyAlg =
-  | typeof DEVICE_WRITE_ALGORITHM
-  | typeof DEVICE_AUTHORITY_ALGORITHM
-  | typeof DEVICE_AGREEMENT_ALGORITHM
+  | typeof WRITE_KEY_ALGORITHM
+  | typeof AUTHORITY_KEY_ALGORITHM
+  | typeof AGREEMENT_KEY_ALGORITHM
 
 export type IdentityKeySpec = {
   purpose: KeyPurpose
@@ -314,8 +310,8 @@ async function generateKeyPair({
   }
 }
 
-function usesDeviceWriteAlgorithm(spec: IdentityKeySpec): boolean {
-  return spec.alg === DEVICE_WRITE_ALGORITHM
+function usesWriteKeyAlgorithm(spec: IdentityKeySpec): boolean {
+  return spec.alg === WRITE_KEY_ALGORITHM
 }
 
 function chooseMethod(input: CreateIdentityInput): 'key' | 'peer:4' {
@@ -325,7 +321,7 @@ function chooseMethod(input: CreateIdentityInput): 'key' | 'peer:4' {
       if (firstKey === undefined || rest.length > 0) {
         throw new Error('IdentityError.InvalidMethod: did:key requires exactly one key')
       }
-      if (!usesDeviceWriteAlgorithm(firstKey)) {
+      if (!usesWriteKeyAlgorithm(firstKey)) {
         throw new Error('IdentityError.InvalidMethod: did:key requires a classical algorithm')
       }
       if (firstKey.purpose !== 'write') {
@@ -338,7 +334,7 @@ function chooseMethod(input: CreateIdentityInput): 'key' | 'peer:4' {
   if (
     firstKey !== undefined &&
     rest.length === 0 &&
-    usesDeviceWriteAlgorithm(firstKey) &&
+    usesWriteKeyAlgorithm(firstKey) &&
     firstKey.purpose === 'write'
   ) {
     return 'key'
@@ -393,13 +389,13 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
   if (primarySig == null) {
     throw new Error('createIdentity requires at least one signing key')
   }
-  if (primarySig.alg !== DEVICE_WRITE_ALGORITHM) throw new Error('Write key must be EdDSA')
-  const writeKey: SignerKey = { ...primarySig, alg: DEVICE_WRITE_ALGORITHM }
+  if (primarySig.alg !== WRITE_KEY_ALGORITHM) throw new Error('Write key must be EdDSA')
+  const writeKey: SignerKey = { ...primarySig, alg: WRITE_KEY_ALGORITHM }
   const authority = keys.find((key) => key.purpose === 'authority')
   const authorityKey: SignerKey | null =
-    authority == null ? null : { ...authority, alg: DEVICE_AUTHORITY_ALGORITHM }
+    authority == null ? null : { ...authority, alg: AUTHORITY_KEY_ALGORITHM }
   const sentTo = new Set<string>()
-  const isPeer = isDeviceDID(id)
+  const isPeer = isPeer4DID(id)
 
   function pickIss(
     payload: Record<string, unknown>,
@@ -460,7 +456,7 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     const held = keys.find(
       (entry) =>
         entry.purpose === 'kem' &&
-        entry.alg === DEVICE_AGREEMENT_ALGORITHM &&
+        entry.alg === AGREEMENT_KEY_ALGORITHM &&
         encodePublicKey(entry) === key,
     )
     if (held == null) throw new KEMKeyNotHeldError()
@@ -502,7 +498,7 @@ export async function createIdentity(
     if (k === undefined) {
       throw new Error('createIdentity requires at least one key')
     }
-    const id = getDIDForKey({ alg: DEVICE_WRITE_ALGORITHM, publicKey: k.publicKey })
+    const id = getDIDForKey({ alg: WRITE_KEY_ALGORITHM, publicKey: k.publicKey })
     const doc: DIDDoc = {
       '@context': ['https://www.w3.org/ns/did/v1'],
       verificationMethod: [
@@ -524,7 +520,7 @@ export async function createIdentity(
   }
 
   const doc = buildDoc(keys)
-  validateDeviceDocument(doc)
+  validateMultiKeyDocument(doc)
   const { longForm, shortForm } = encodePeer4(doc)
   return buildIdentity({
     id: shortForm,
@@ -535,40 +531,40 @@ export async function createIdentity(
   })
 }
 
-export type CreateDeviceIdentityParams = {
+export type CreateMultiKeyIdentityParams = {
   writeSeed: Uint8Array
   authoritySeed: Uint8Array
   agreementSeed: Uint8Array
 } & CryptoOptions
 
-export async function createDeviceIdentity({
+export async function createMultiKeyIdentity({
   writeSeed,
   authoritySeed,
   agreementSeed,
   crypto = nobleCrypto,
-}: CreateDeviceIdentityParams): Promise<MultiKeyIdentity> {
+}: CreateMultiKeyIdentityParams): Promise<MultiKeyIdentity> {
   for (const seed of [writeSeed, authoritySeed, agreementSeed]) {
-    if (seed.length !== 32) throw new Error('Device seeds must be 32 bytes')
+    if (seed.length !== 32) throw new Error('Multi-key identity seeds must be 32 bytes')
   }
   const authority = await (crypto.compositeDeriveKeyPair?.({ seed: authoritySeed }) ??
     deriveCompositeKeyPair({ seed: authoritySeed }))
   const write = await generateKeyPair({
-    alg: DEVICE_WRITE_ALGORITHM,
+    alg: WRITE_KEY_ALGORITHM,
     providedPrivate: writeSeed,
     crypto,
   })
   const agreement = await generateKeyPair({
-    alg: DEVICE_AGREEMENT_ALGORITHM,
+    alg: AGREEMENT_KEY_ALGORITHM,
     providedPrivate: agreementSeed,
     crypto,
   })
   const keys: Array<ResolvedKey> = [
-    { ...write, alg: DEVICE_WRITE_ALGORITHM, purpose: 'write', fragment: '#key-0' },
-    { ...agreement, alg: DEVICE_AGREEMENT_ALGORITHM, purpose: 'kem', fragment: '#key-1' },
-    { ...authority, alg: DEVICE_AUTHORITY_ALGORITHM, purpose: 'authority', fragment: '#key-2' },
+    { ...write, alg: WRITE_KEY_ALGORITHM, purpose: 'write', fragment: '#key-0' },
+    { ...agreement, alg: AGREEMENT_KEY_ALGORITHM, purpose: 'kem', fragment: '#key-1' },
+    { ...authority, alg: AUTHORITY_KEY_ALGORITHM, purpose: 'authority', fragment: '#key-2' },
   ]
   const doc = buildDoc(keys)
-  validateDeviceDocument(doc)
+  validateMultiKeyDocument(doc)
   const { longForm, shortForm: id } = encodePeer4(doc)
   return buildIdentity({ id, longForm, doc, keys, crypto })
 }

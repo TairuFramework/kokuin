@@ -32,8 +32,8 @@ const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
 }
 
 const seed = new Uint8Array(32).fill(7)
-const device = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
-const D1 = device
+const peer = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
+const D1 = peer
 const D2 = 'did:key:z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG'
 const D3 = 'did:key:z6MkfriQZgZXhtFA6kFHzuvhLHGRDDNzGRxeLnpKmZzHwUXR'
 
@@ -113,7 +113,7 @@ describe('a rotate keeps everything the profile has issued verifiable — under 
       profile: 0,
       did,
       prior: rotate.event,
-      snapshot: { members: [], deny: [device] },
+      snapshot: { members: [], deny: [peer] },
     })
     const token = await tokenFrom([inception])
 

@@ -579,17 +579,17 @@ describe('authorization', () => {
     ).toBe(false)
   })
 
-  test('a device acting for its controller may write', async () => {
+  test('a peer acting for its controller may write', async () => {
     const controller = normalizeDID(randomIdentity().id)
-    const device = randomIdentity()
-    const record = await makeRecord(device, { owner: controller })
+    const peer = randomIdentity()
+    const record = await makeRecord(peer, { owner: controller })
     const { store, read } = memoryStore()
     const result = await applyWith({
       records: [record],
       store,
       types: typesOf(valueType()),
       params: {
-        resolveController: async (did) => (did === normalizeDID(device.id) ? controller : null),
+        resolveController: async (did) => (did === normalizeDID(peer.id) ? controller : null),
       },
     })
     expect(result.applied).toBe(1)
@@ -1239,10 +1239,10 @@ describe('transactions', () => {
     expect(events.indexOf('read:B')).toBeGreaterThan(0)
   })
 
-  test('resolves a device controller before acquiring record locks', async () => {
+  test('resolves a peer controller before acquiring record locks', async () => {
     const owner = normalizeDID(randomIdentity().id)
-    const device = randomIdentity()
-    const record = await makeRecord(device, { owner })
+    const peer = randomIdentity()
+    const record = await makeRecord(peer, { owner })
     const memory = memoryStore()
     const events: Array<string> = []
     const store: RecordStoreAdapter = {

@@ -45,7 +45,7 @@ pub fn resolve_issuer(
     if key_purpose == KeyPurpose::Write && crate::is_controller_did(iss) {
         return Err(TokenError::invalid("Controller has no write key"));
     }
-    if peer4::is_device_did(iss) && !crate::is_short_device_did(iss) {
+    if peer4::is_peer4_did(iss) && !crate::is_short_peer4_did(iss) {
         let (short_form, doc) = peer4::validate_long_form(iss)?;
         let (alg, public_key) = resolve_kid_or_auth(table, &doc, header.kid.as_ref(), key_purpose)?;
         return Ok(ResolvedIssuer {
@@ -57,7 +57,7 @@ pub fn resolve_issuer(
     if crate::is_key_did(iss) {
         if key_purpose != KeyPurpose::Write {
             return Err(TokenError::invalid(
-                "Authority payload requires a device or controller issuer",
+                "Authority payload requires a did:peer:4 or controller issuer",
             ));
         }
         let (alg, public_key) = did_key::decode_in(table, iss)?;
@@ -91,7 +91,7 @@ pub fn resolve_issuer(
         });
     }
 
-    if peer4::is_device_did(iss) {
+    if peer4::is_peer4_did(iss) {
         let short_form = peer4::short_form(iss)?;
         let unknown = || TokenError::UnresolvableIssuer(format!("Unknown DID: {short_form}"));
         let Some(resolver) = params.resolver else {
@@ -153,7 +153,7 @@ fn resolve_kid_or_auth(
     kid: Option<&Value>,
     key_purpose: KeyPurpose,
 ) -> Result<(SignatureAlgorithm, Vec<u8>), TokenError> {
-    crate::document::validate_device_document(doc.as_value())?;
+    crate::document::validate_multi_key_document(doc.as_value())?;
     let relationship = match key_purpose {
         KeyPurpose::Write => "authentication",
         KeyPurpose::Authority => "assertionMethod",

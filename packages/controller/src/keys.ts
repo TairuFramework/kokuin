@@ -5,7 +5,7 @@ import {
   type SignatureAlgorithms,
   signatureAlgorithms,
 } from '@kokuin/crypto'
-import { DEVICE_WRITE_ALGORITHM, decodeMultibase } from '@kokuin/token'
+import { decodeMultibase, WRITE_KEY_ALGORITHM } from '@kokuin/token'
 
 import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from './policy.js'
 
@@ -100,7 +100,7 @@ export function tryDecodeKeyIn({
 export function tryDecodeKey(value: string): TaggedKey | undefined {
   return tryDecodeKeyIn({
     value,
-    signing: [...CONTROLLER_SIGNING_ALGORITHMS, DEVICE_WRITE_ALGORITHM],
+    signing: [...CONTROLLER_SIGNING_ALGORITHMS, WRITE_KEY_ALGORITHM],
     agreement: CONTROLLER_AGREEMENT_ALGORITHMS,
   })
 }

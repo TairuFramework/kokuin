@@ -17,7 +17,7 @@ describe('package exports', () => {
     'verifyMultihash',
     'encodePeer4',
     'decodePeer4',
-    'isDeviceDID',
+    'isPeer4DID',
     'getPeer4ShortForm',
     'validateDIDDoc',
     'createInMemoryDIDCache',

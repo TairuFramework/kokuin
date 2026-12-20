@@ -8,7 +8,7 @@ import { DIDDocumentMissingError } from '../src/did.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
 import { verifyToken } from '../src/token.js'
-import { withDeviceKeys } from './device-fixture.js'
+import { withMultiKeySet } from './multi-key-fixture.js'
 
 function buildPeer4Token(privateKey: Uint8Array) {
   const pub = ed25519.getPublicKey(privateKey)
@@ -18,7 +18,7 @@ function buildPeer4Token(privateKey: Uint8Array) {
   taggedPub.set(pub, ed25519Codec.length)
   const publicKeyMultibase = encodeMultibase(taggedPub)
   const { shortForm, doc } = encodePeer4(
-    withDeviceKeys({
+    withMultiKeySet({
       '@context': ['https://www.w3.org/ns/did/v1'],
       verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
       authentication: ['#key-0'],

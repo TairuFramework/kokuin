@@ -173,7 +173,7 @@ fn lease_seconds(lease: f64) -> u64 {
     lease.max(0.0) as u64
 }
 
-fn device_member(
+fn peer4_member(
     member: &MemberState,
     refuse: impl Fn(String) -> ControllerError,
 ) -> Result<ResolvedMember, ControllerError> {
@@ -233,7 +233,7 @@ pub fn member_from(
     if normalize_did(&member.entry.did) != normalize_did(&query.did) {
         return Err(refuse(format!("incarnation {} is another DID", query.add)));
     }
-    device_member(member, refuse)
+    peer4_member(member, refuse)
 }
 
 pub fn historic_member_from(
@@ -285,7 +285,7 @@ pub fn historic_member_from(
     if normalize_did(&member.entry.did) != normalize_did(&query.did) {
         return Err(refuse());
     }
-    let resolved = device_member(&member, |_| refuse()).map_err(|_| refuse())?;
+    let resolved = peer4_member(&member, |_| refuse()).map_err(|_| refuse())?;
     Ok(ResolvedHistoricMember {
         member: resolved,
         removed: !current.is_some_and(|member| member.effective),

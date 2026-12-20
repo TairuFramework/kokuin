@@ -21,10 +21,10 @@ pub fn document_denied(deny: &OrderedSet, did: &str) -> bool {
         let key = &did[crate::KEY_DID_PREFIX.len()..];
         return did_key::decode(did).is_err() || deny.contains(&key_target(key));
     }
-    if crate::is_short_device_did(did) {
+    if crate::is_short_peer4_did(did) {
         return deny.iter().any(|entry| entry.starts_with('#'));
     }
-    if !peer4::is_device_did(did) {
+    if !peer4::is_peer4_did(did) {
         return false;
     }
     let Ok(decoded) = peer4::decode(did, None) else {

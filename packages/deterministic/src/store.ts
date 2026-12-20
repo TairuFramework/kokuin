@@ -9,8 +9,8 @@ import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import type { KeyStore } from '@kokuin/token'
 import {
+  AGREEMENT_KEY_ALGORITHM,
   createSigningIdentity,
-  DEVICE_AGREEMENT_ALGORITHM,
   type IdentityProvider,
   type SigningIdentity,
 } from '@kokuin/token'
@@ -76,7 +76,7 @@ export class HDKeyStore
     return deriveKeyMaterial({
       seed: this.#seed,
       path: agreementPath(params),
-      alg: DEVICE_AGREEMENT_ALGORITHM,
+      alg: AGREEMENT_KEY_ALGORITHM,
     })
   }
 

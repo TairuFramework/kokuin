@@ -1,13 +1,13 @@
 use kokuin_token::{
     SignatureAlgorithm, did_key,
-    document::{Relationship, signing_keys_of, validate_device_document},
+    document::{Relationship, signing_keys_of, validate_multi_key_document},
     multibase, peer4,
 };
 use serde_json::{Value, json};
 
 fn fixtures() -> Value {
     serde_json::from_str(include_str!(
-        "../../../packages/token/test/fixtures/device-documents.json"
+        "../../../packages/token/test/fixtures/multi-key-documents.json"
     ))
     .unwrap()
 }
@@ -19,9 +19,9 @@ fn canonical(value: &Value) -> String {
 }
 
 #[test]
-fn shared_device_documents() {
+fn shared_multi_key_documents() {
     for fixture in fixtures().as_array().unwrap() {
-        let result = validate_device_document(&fixture["doc"]);
+        let result = validate_multi_key_document(&fixture["doc"]);
         if fixture.get("expected").is_some() {
             let keys = result.unwrap();
             assert_eq!(hex(&keys.write.public_key), fixture["expected"]["write"]);
@@ -53,7 +53,7 @@ fn shared_device_documents() {
 #[test]
 fn signing_relationships() {
     let doc = &fixtures()[0]["doc"];
-    let keys = validate_device_document(doc).unwrap();
+    let keys = validate_multi_key_document(doc).unwrap();
     let forms = peer4::encode(doc).unwrap();
     assert_eq!(
         signing_keys_of(&forms.long_form, Relationship::AssertionMethod),
@@ -143,7 +143,7 @@ fn reordered_member_grant() {
     let token = kokuin_token::decode_signed_token(grant).unwrap();
     let did = token.payload["iss"].as_str().unwrap();
     let doc = peer4::decode(did, None).unwrap().doc;
-    validate_device_document(doc.as_value()).unwrap();
+    validate_multi_key_document(doc.as_value()).unwrap();
     let options = kokuin_token::VerifyOptions {
         at_time: Some(1_800_000_001.0),
         ..Default::default()

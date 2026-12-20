@@ -20,7 +20,7 @@ import { createVaultCoordinator, createVaultRecords, getVaultStore } from '../sr
 import { openVaultTestDB, stamp } from './cases.js'
 
 const bytes = (value: string) => new TextEncoder().encode(value)
-const metadata = { kind: 'blob', label: 'Grant', attributes: { device: 'self' } }
+const metadata = { kind: 'blob', label: 'Grant', attributes: { peer: 'self' } }
 const types = ['vault.key', 'vault.key-branch', 'vault.wrapping', 'vault.entry', 'vault.revocation']
 let counter = 1000
 const REPAIR_EXCHANGE_TIMEOUT = 30_000

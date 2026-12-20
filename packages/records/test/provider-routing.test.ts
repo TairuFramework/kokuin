@@ -731,7 +731,7 @@ test('visibility filtering returns authenticated snapshots when callers replace 
           dependsOn: [],
           dependencies: () => [],
           authorize: async () => true,
-          visibleTo: visibilityRules(['ownerDevices']),
+          visibleTo: visibilityRules(['owner']),
         },
       ],
     ]),

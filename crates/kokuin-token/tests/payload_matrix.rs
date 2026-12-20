@@ -145,12 +145,12 @@ fn did_helpers() {
             .to_owned()
     };
     let key = issuer("es");
-    let device = issuer("write");
+    let peer = issuer("write");
     let controller = issuer("controller");
     let short = issuer("shortWrite");
     for (i, did) in [
         key.as_str(),
-        device.as_str(),
+        peer.as_str(),
         controller.as_str(),
         "did:peer:4",
         "did:peer:4x",
@@ -160,14 +160,14 @@ fn did_helpers() {
     {
         assert_eq!(is_key_did(did), i == 0);
         assert_eq!(assert_key_did(did).is_ok(), i == 0);
-        assert_eq!(is_device_did(did), i == 1);
-        assert_eq!(assert_device_did(did).is_ok(), i == 1);
+        assert_eq!(is_peer4_did(did), i == 1);
+        assert_eq!(assert_peer4_did(did).is_ok(), i == 1);
         assert_eq!(is_controller_did(did), i == 2);
         assert_eq!(assert_controller_did(did).is_ok(), i == 2);
-        assert!(!is_short_device_did(did));
+        assert!(!is_short_peer4_did(did));
     }
-    assert!(is_short_device_did(&short));
-    assert!(is_peer_did(&device));
+    assert!(is_short_peer4_did(&short));
+    assert!(is_peer_did(&peer));
     assert!(!is_peer_did(&key));
     assert!(!is_peer_did(&controller));
     let (alg, public) = did_key::decode(&key).unwrap();

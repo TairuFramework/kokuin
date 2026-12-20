@@ -12,9 +12,9 @@ use serde_json::{Map, Value, json};
 use sozai_codec::base64url;
 use test_algorithm::{TEST, TestSigner};
 
-fn with_device_keys(mut doc: Value) -> Value {
+fn with_peer_keys(mut doc: Value) -> Value {
     let fixtures: Value = serde_json::from_str(include_str!(
-        "../../../packages/token/test/fixtures/device-documents.json"
+        "../../../packages/token/test/fixtures/multi-key-documents.json"
     ))
     .unwrap();
     let methods = doc["verificationMethod"].as_array_mut().unwrap();
@@ -27,14 +27,14 @@ fn with_device_keys(mut doc: Value) -> Value {
     {
         let mut method = method.clone();
         method["id"] = json!(if index == 0 {
-            "#device-kem"
+            "#multi-kem"
         } else {
-            "#device-authority"
+            "#multi-authority"
         });
         methods.push(method);
     }
-    doc["keyAgreement"] = json!(["#device-kem"]);
-    doc["assertionMethod"] = json!(["#device-authority"]);
+    doc["keyAgreement"] = json!(["#multi-kem"]);
+    doc["assertionMethod"] = json!(["#multi-authority"]);
     doc
 }
 
@@ -108,7 +108,7 @@ fn caps_encoded_keys_at_the_table_maximum() {
     assert!(did_key::encode(TEST, &signer.public_key).is_err());
     let bytes = [TEST.descriptor().multicodec, &signer.public_key].concat();
     let encoded = multibase::encode(&bytes).unwrap();
-    let doc = with_device_keys(json!({
+    let doc = with_peer_keys(json!({
         "verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": encoded}],
         "authentication": ["#key"]
     }));
@@ -165,7 +165,7 @@ fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
         .verifying_key()
         .to_bytes();
     let resolver = Resolver(kokuin_crypto::composite::public_key(&[7; 64]).to_vec());
-    let doc = with_device_keys(json!({
+    let doc = with_peer_keys(json!({
         "verificationMethod": [{"id": "#key", "type": "Multikey", "publicKeyMultibase": multibase::encode(&[Algorithm::Ed25519.descriptor().multicodec, &key].concat()).unwrap()}],
         "authentication": ["#key"]
     }));
@@ -222,7 +222,7 @@ fn refuses_a_did_key_that_carries_a_composite_key() {
 #[test]
 fn refuses_a_did_peer4_that_carries_a_composite_key() {
     let fixtures: Value = serde_json::from_str(include_str!(
-        "../../../packages/token/test/fixtures/device-documents.json"
+        "../../../packages/token/test/fixtures/multi-key-documents.json"
     ))
     .unwrap();
     let mut doc = fixtures[0]["doc"].clone();
@@ -343,7 +343,7 @@ fn enforces_each_codec_cap_in_a_mixed_registry() {
     );
     let encoded =
         multibase::encode(&[capped.descriptor().multicodec, &public_key].concat()).unwrap();
-    let forms = peer4::encode(&with_device_keys(json!({
+    let forms = peer4::encode(&with_peer_keys(json!({
         "verificationMethod": [{"id": "#sig", "type": "Multikey", "publicKeyMultibase": encoded}],
         "authentication": ["#sig"]
     })))
@@ -442,7 +442,7 @@ fn rejects_composite_did_key_in_every_verification_entry_point() {
 #[test]
 fn keeps_full_table_support_for_valid_peer_documents() {
     let fixtures: Value = serde_json::from_str(include_str!(
-        "../../../packages/token/test/fixtures/device-documents.json"
+        "../../../packages/token/test/fixtures/multi-key-documents.json"
     ))
     .unwrap();
     let did = peer4::encode(&fixtures[0]["doc"]).unwrap().long_form;

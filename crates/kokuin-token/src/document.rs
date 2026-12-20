@@ -15,7 +15,7 @@ pub enum Relationship {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DeviceKeys {
+pub struct MultiKeySet {
     pub write: ResolvedSigningKey,
     pub authority: ResolvedSigningKey,
     pub agreement: ResolvedAgreementKey,
@@ -25,7 +25,7 @@ fn malformed(reason: &str) -> TokenError {
     TokenError::MalformedDocument(reason.to_owned())
 }
 
-pub fn validate_device_document(doc: &Value) -> Result<DeviceKeys, TokenError> {
+pub fn validate_multi_key_document(doc: &Value) -> Result<MultiKeySet, TokenError> {
     if !validate_did_doc(doc) {
         return Err(malformed("schema"));
     }
@@ -77,9 +77,9 @@ pub fn validate_device_document(doc: &Value) -> Result<DeviceKeys, TokenError> {
         let encoded = method["publicKeyMultibase"].as_str().unwrap();
         let bytes = multibase::decode(encoded).map_err(|_| malformed("key-length"))?;
         let signing = [
-            crate::DEVICE_WRITE_ALGORITHM,
+            crate::WRITE_KEY_ALGORITHM,
             crate::DID_ES256_ALGORITHM,
-            crate::DEVICE_AUTHORITY_ALGORITHM,
+            crate::AUTHORITY_KEY_ALGORITHM,
         ]
         .into_iter()
         .find_map(|alg| {
@@ -92,12 +92,12 @@ pub fn validate_device_document(doc: &Value) -> Result<DeviceKeys, TokenError> {
                 )
             })
         });
-        let agreement = crate::DEVICE_AGREEMENT_ALGORITHM.descriptor();
+        let agreement = crate::AGREEMENT_KEY_ALGORITHM.descriptor();
         let entry = signing
             .or_else(|| {
                 bytes.strip_prefix(agreement.multicodec).map(|key| {
                     (
-                        crate::DEVICE_AGREEMENT_ALGORITHM.as_str(),
+                        crate::AGREEMENT_KEY_ALGORITHM.as_str(),
                         key,
                         agreement.public_key_length,
                         agreement.max_encoded_key,
@@ -113,29 +113,29 @@ pub fn validate_device_document(doc: &Value) -> Result<DeviceKeys, TokenError> {
     let write = &decoded[refs[0]];
     let authority = &decoded[refs[1]];
     let agreement = &decoded[refs[2]];
-    if write.0 != crate::DEVICE_WRITE_ALGORITHM.as_str() {
+    if write.0 != crate::WRITE_KEY_ALGORITHM.as_str() {
         return Err(malformed("authentication"));
     }
-    if authority.0 != crate::DEVICE_AUTHORITY_ALGORITHM.as_str() {
+    if authority.0 != crate::AUTHORITY_KEY_ALGORITHM.as_str() {
         return Err(malformed("assertionMethod"));
     }
-    if agreement.0 != crate::DEVICE_AGREEMENT_ALGORITHM.as_str() {
+    if agreement.0 != crate::AGREEMENT_KEY_ALGORITHM.as_str() {
         return Err(malformed("keyAgreement"));
     }
     if write.1 == authority.1[1952..] {
         return Err(malformed("reused-write-key"));
     }
-    Ok(DeviceKeys {
+    Ok(MultiKeySet {
         write: ResolvedSigningKey {
-            alg: crate::DEVICE_WRITE_ALGORITHM,
+            alg: crate::WRITE_KEY_ALGORITHM,
             public_key: write.1.clone(),
         },
         authority: ResolvedSigningKey {
-            alg: crate::DEVICE_AUTHORITY_ALGORITHM,
+            alg: crate::AUTHORITY_KEY_ALGORITHM,
             public_key: authority.1.clone(),
         },
         agreement: ResolvedAgreementKey {
-            alg: crate::DEVICE_AGREEMENT_ALGORITHM,
+            alg: crate::AGREEMENT_KEY_ALGORITHM,
             public_key: agreement.1.clone(),
         },
     })
@@ -150,11 +150,11 @@ pub fn signing_keys_of(did: &str, relationship: Relationship) -> Option<Vec<Reso
             .ok()
             .map(|(alg, public_key)| vec![ResolvedSigningKey { alg, public_key }]);
     }
-    if !peer4::is_device_did(did) || crate::is_short_device_did(did) {
+    if !peer4::is_peer4_did(did) || crate::is_short_peer4_did(did) {
         return None;
     }
     let (_, doc) = peer4::validate_long_form(did).ok()?;
-    let keys = validate_device_document(doc.as_value()).ok()?;
+    let keys = validate_multi_key_document(doc.as_value()).ok()?;
     match relationship {
         Relationship::Authentication => Some(vec![keys.write]),
         Relationship::AssertionMethod => Some(vec![keys.authority]),

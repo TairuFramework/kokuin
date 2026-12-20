@@ -69,7 +69,7 @@ import {
 } from '../src/index.js'
 import type { CapabilitySigner } from '../src/signer.js'
 import { authorityIdentity } from './authority-fixture.js'
-import { deviceDocument } from './device-fixture.js'
+import { multiKeyDocument } from './multi-key-fixture.js'
 import { tokenObject } from './token-object.js'
 
 const file = fileURLToPath(new URL('./golden/capability.json', import.meta.url))
@@ -336,7 +336,7 @@ async function headOf(did: string, log: ControllerLog): Promise<KeyState> {
 }
 
 function peerDID(key: string): DIDString {
-  const doc = deviceDocument()
+  const doc = multiKeyDocument()
   const method = doc.verificationMethod[0]
   if (method == null) throw new Error('Missing write key')
   method.publicKeyMultibase = key
@@ -961,9 +961,9 @@ async function memberCases(): Promise<Array<Case>> {
   const did = didFromInception(icp.event)
   const lease = T + 30 * 86_400
   const head = await headOf(did, { chain: [icp], events: [] })
-  const devices = HDKeyStore.fromSeed({ seed: new Uint8Array(32).fill(73) })
-  const device = async (index: string, form: 'key' | 'peer' = 'peer'): Promise<Member> => {
-    const privateKey = await devices.entry(index).provideAsync()
+  const peers = HDKeyStore.fromSeed({ seed: new Uint8Array(32).fill(73) })
+  const makeMember = async (index: string, form: 'key' | 'peer' = 'peer'): Promise<Member> => {
+    const privateKey = await peers.entry(index).provideAsync()
     const plain = createSigningIdentity({ privateKey })
     const encoded = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
     if (form === 'key') {
@@ -982,16 +982,16 @@ async function memberCases(): Promise<Array<Case>> {
       member: { did: member.did, key: member.key, lease: lease },
     })
   }
-  const member = await device('5')
+  const member = await makeMember('5')
   const added = await addOf(member)
   const add = digestOf(added.event)
-  const peer = await device('6', 'peer')
+  const peer = await makeMember('6', 'peer')
   const peerAdded = await addOf(peer)
   const peerAdd = digestOf(peerAdded.event)
-  const classical = await device('4', 'key')
+  const classical = await makeMember('4', 'key')
   const classicalAdded = await addOf(classical)
-  const stranger = await device('2')
-  const attacker = await device('3')
+  const stranger = await makeMember('2')
+  const attacker = await makeMember('3')
   const edge = key(91)
   const base = { controllerLogs: logsOf(did, [icp], [added, peerAdded]) }
   const rootOnly = { ...base, stripMethods: ['resolveMember'] }
@@ -1028,7 +1028,7 @@ async function memberCases(): Promise<Array<Case>> {
   const forged = asPeerDID(
     `${getPeer4ShortForm(peer.did)}${attackerLong.slice(getPeer4ShortForm(attackerLong).length)}`,
   )
-  const attackerPrivate = await devices.entry('3').provideAsync()
+  const attackerPrivate = await peers.entry('3').provideAsync()
   const forgery = await grant(
     { mbr: { add: peerAdd, g: 0 } },
     createSigningIdentityForDID({
@@ -1614,12 +1614,12 @@ async function unitLibCases(): Promise<Array<Case>> {
   }
   {
     const prefix = 'checkCapability() - a capability presented directly rather than invoked'
-    const [root, manager, device] = [key(207), key(208), key(209)]
+    const [root, manager, peer] = [key(207), key(208), key(209)]
     const exp = T + HOUR
     const parent = await jwt(root, { sub: root.id, aud: manager.id, act: 'write', res: '*', exp })
     const leaf = await jwt(manager, {
       sub: root.id,
-      aud: device.id,
+      aud: peer.id,
       act: 'write',
       res: 'doc/1',
       exp,
@@ -1627,7 +1627,7 @@ async function unitLibCases(): Promise<Array<Case>> {
     })
     const widened = await jwt(manager, {
       sub: root.id,
-      aud: device.id,
+      aud: peer.id,
       act: 'read',
       res: '*',
       exp,
@@ -1635,7 +1635,7 @@ async function unitLibCases(): Promise<Array<Case>> {
     })
     const overreaching = await jwt(manager, {
       sub: root.id,
-      aud: device.id,
+      aud: peer.id,
       act: ['write', 'delete'],
       res: '*',
       exp,
@@ -1643,7 +1643,7 @@ async function unitLibCases(): Promise<Array<Case>> {
     })
     const direct = await jwt(root, {
       sub: root.id,
-      aud: device.id,
+      aud: peer.id,
       act: 'write',
       res: 'doc/1',
       exp,
@@ -1674,13 +1674,13 @@ async function unitLibCases(): Promise<Array<Case>> {
         name(
           `${prefix} an invocation names no grant of its own and is still checked against its chain (granted)`,
         ),
-        invocation(device.id, root.id, [direct]),
+        invocation(peer.id, root.id, [direct]),
       ),
       capCase(
         name(
           `${prefix} an invocation names no grant of its own and is still checked against its chain (outside)`,
         ),
-        invocation(device.id, root.id, [direct]),
+        invocation(peer.id, root.id, [direct]),
         {},
         { act: 'write', res: 'doc/999' },
       ),
@@ -1696,7 +1696,7 @@ async function unitLibCases(): Promise<Array<Case>> {
       return payloadOf(
         await jwt(manager, {
           sub: root.id,
-          aud: device.id,
+          aud: peer.id,
           act: 'write',
           res: '*',
           cap: [soundParent],
@@ -1755,7 +1755,7 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
     { label: 'unbounded parent and child', bounded: false, offset: undefined },
     { label: 'unbounded parent and bounded child', bounded: false, offset: 1 },
   ]
-  const [manager, device, connector] = [key(131), key(132), key(133)]
+  const [manager, peer, connector] = [key(131), key(132), key(133)]
   const expiry = T + HOUR
   for (const { label, bounded, offset } of rows) {
     const parent = await jwt(root, {
@@ -1767,7 +1767,7 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
     })
     const child = await jwt(manager, {
       sub: root.id,
-      aud: device.id,
+      aud: peer.id,
       act: 'write',
       res: 'doc/1',
       exp: offset == null ? undefined : expiry + offset,
@@ -1779,18 +1779,18 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
       chainCase(name(`${prefix} delegation chain ${label}`), payloadOf(child), [parent]),
       capCase(
         name(`${prefix} invocation chain ${label}`),
-        invocation(device.id, root.id, [child, parent]),
+        invocation(peer.id, root.id, [child, parent]),
       ),
     )
   }
   {
-    const parent = await delegate(root, device, { exp: expiry })
+    const parent = await delegate(root, peer, { exp: expiry })
     cases.push(
       capCase(
         name(
           'child expiry attenuation during verification an invocation without expiry over a bounded capability passes',
         ),
-        invocation(device.id, root.id, [parent]),
+        invocation(peer.id, root.id, [parent]),
       ),
     )
   }
@@ -1798,12 +1798,12 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
     const parent = await delegate(root, manager, { exp: expiry })
     const intermediate = await jwt(manager, {
       sub: root.id,
-      aud: device.id,
+      aud: peer.id,
       act: 'write',
       res: '*',
       exp: label === 'later expiry' ? expiry + 1 : undefined,
     })
-    const leaf = await jwt(device, {
+    const leaf = await jwt(peer, {
       sub: root.id,
       aud: connector.id,
       act: 'write',
@@ -1827,7 +1827,7 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
     )
     const parent = await delegate(root, manager, { act: 'write', res: '*', exp: expiry })
     const leaf = payloadOf(
-      await delegate(manager, device, { act: 'write', res: 'doc/1', exp: expiry, parent }),
+      await delegate(manager, peer, { act: 'write', res: 'doc/1', exp: expiry, parent }),
     )
     cases.push(
       capCase(`${test} (outside the leaf)`, leaf, {}, { act: 'write', res: 'doc/999' }),
@@ -1842,13 +1842,13 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
     const later = T + 1800
     const parent = await delegate(root, manager, { act: 'write', res: '*', exp: T + HOUR })
     const expired = payloadOf(
-      await delegate(manager, device, { act: 'write', res: '*', exp: T + 60, parent }),
+      await delegate(manager, peer, { act: 'write', res: '*', exp: T + 60, parent }),
     )
     const shortParent = await delegate(root, manager, { act: 'write', res: '*', exp: T + 60 })
     const child = payloadOf(
       await jwt(manager, {
         sub: root.id,
-        aud: device.id,
+        aud: peer.id,
         act: 'write',
         res: '*',
         exp: T + HOUR,
@@ -1888,11 +1888,11 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
       'ATTACK: a capability with no expiry at all a capability with no exp verifies arbitrarily far in the future, by decision',
     )
     const farFuture = T + 100 * 365 * 24 * 3600
-    const eternal = await delegate(root, device, { act: 'write', res: '*' })
-    const bounded = await delegate(root, device, { act: 'write', res: '*', exp: expiry })
+    const eternal = await delegate(root, peer, { act: 'write', res: '*' })
+    const bounded = await delegate(root, peer, { act: 'write', res: '*', exp: expiry })
     cases.push(
-      capCase(`${test} (no exp)`, invocation(device.id, root.id, [eternal]), { atTime: farFuture }),
-      capCase(`${test} (control)`, invocation(device.id, root.id, [bounded]), {
+      capCase(`${test} (no exp)`, invocation(peer.id, root.id, [eternal]), { atTime: farFuture }),
+      capCase(`${test} (control)`, invocation(peer.id, root.id, [bounded]), {
         atTime: farFuture,
       }),
     )
@@ -1905,7 +1905,7 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
     const parent = await delegate(root, manager, { act: 'write', res: '*', exp: expiry })
     const leaf = await jwt(manager, {
       sub: root.id,
-      aud: device.id,
+      aud: peer.id,
       act: 'write',
       res: '*',
       exp: expiry,
@@ -1924,7 +1924,7 @@ async function unitAtkChainCases(): Promise<Array<Case>> {
     })
     const childOfBad = await jwt(manager, {
       sub: root.id,
-      aud: device.id,
+      aud: peer.id,
       act: 'write',
       res: '*',
       exp: expiry,
@@ -1970,7 +1970,7 @@ async function unitDenyCases(): Promise<Array<Case>> {
       `unit: atk-deny-enforcement: deny-set enforcement: is a revoked audience actually REFUSED? ${test}`
     const cap = await mintFor(delegate.id)
     const revoke = await revokeOf(delegate.id)
-    const row1 = name('ROW 1 (attack): a revoked device presents its still-unexpired capability')
+    const row1 = name('ROW 1 (attack): a revoked peer presents its still-unexpired capability')
     cases.push(
       capCase(`${row1} (before)`, invocation(delegate.id, did, [cap]), base),
       capCase(`${row1} (after)`, invocation(delegate.id, did, [cap]), logs([inception, revoke])),
@@ -2007,19 +2007,19 @@ async function unitDenyCases(): Promise<Array<Case>> {
         { controllerLogs: {} },
       ),
     )
-    const device = key(44)
-    const long = device.id
+    const peer = key(44)
+    const long = peer.id
     const short = normalizeDID(long)
     const row5 = name('ROW 5 (evasion attempt): peer:4 long/short spelling asymmetry')
     cases.push(
       capCase(
         `${row5} (a)`,
-        invocation(device.id, did, [await mintFor(long)]),
+        invocation(peer.id, did, [await mintFor(long)]),
         logs([inception, await revokeOf(short)]),
       ),
       capCase(
         `${row5} (b)`,
-        invocation(device.id, did, [await mintFor(short)]),
+        invocation(peer.id, did, [await mintFor(short)]),
         logs([inception, await revokeOf(long)]),
       ),
     )
@@ -2089,7 +2089,7 @@ async function unitDenyCases(): Promise<Array<Case>> {
         logs([inception, revoke, await settle(revoke.event, [])]),
       ),
       capCase(
-        name(`${prefix} a reset clears it, and the profile can grant the same device again`),
+        name(`${prefix} a reset clears it, and the profile can grant the same peer again`),
         invocation(delegate.id, did, [regranted]),
         logs(resetLog),
       ),
@@ -2853,10 +2853,10 @@ async function unitOwnCases(): Promise<Array<Case>> {
       profile: 0,
       log: { chain: [inception], events: [] },
     })
-    const thiefDevice = key(32)
+    const thiefPeer = key(32)
     const raw = await jwt(stolen, {
       sub: did,
-      aud: thiefDevice.id,
+      aud: thiefPeer.id,
       act: '*',
       res: '*',
       exp: T + HOUR,
@@ -2879,10 +2879,10 @@ async function unitOwnCases(): Promise<Array<Case>> {
       profile: 0,
       log: { chain: remedied, events: [] },
     })
-    const honestDevice = key(33)
+    const honestPeer = key(33)
     const honest = await jwt(owner, {
       sub: did,
-      aud: honestDevice.id,
+      aud: honestPeer.id,
       act: '*',
       res: '*',
       exp: T + HOUR,
@@ -2892,19 +2892,19 @@ async function unitOwnCases(): Promise<Array<Case>> {
     cases.push(
       capCase(
         `${test} (rotate only)`,
-        invocation(thiefDevice.id, did, [raw]),
+        invocation(thiefPeer.id, did, [raw]),
         { controllerLogs: logsOf(did, [inception, rotate]) },
         permission,
       ),
       capCase(
         `${test} (after the key revoke)`,
-        invocation(thiefDevice.id, did, [raw]),
+        invocation(thiefPeer.id, did, [raw]),
         { controllerLogs: logsOf(did, remedied) },
         permission,
       ),
       capCase(
         `${test} (honest control)`,
-        invocation(honestDevice.id, did, [honest]),
+        invocation(honestPeer.id, did, [honest]),
         { controllerLogs: logsOf(did, remedied) },
         permission,
       ),
@@ -2913,11 +2913,11 @@ async function unitOwnCases(): Promise<Array<Case>> {
   {
     const name = (test: string) =>
       `unit: own-k3-attenuation: attenuation at the last hop (independent reproduction) ${test}`
-    const [profile, manager, device] = [key(34), key(35), key(36)]
+    const [profile, manager, peer] = [key(34), key(35), key(36)]
     const parent = await jwt(profile, { sub: profile.id, aud: manager.id, act: '*', res: '*' })
     const narrow = await jwt(manager, {
       sub: profile.id,
-      aud: device.id,
+      aud: peer.id,
       act: 'read',
       res: 'doc:A',
       cap: parent,
@@ -3066,11 +3066,11 @@ async function unitRegistryCases(): Promise<Array<Case>> {
     log: { chain: [inception], events: [] },
   })
   const registry = { controllerLogs: logsOf(did, [inception]) }
-  const [manager, device] = [key(22), key(23)]
+  const [manager, peer] = [key(22), key(23)]
   const permission = { act: 'foo', res: 'bar' }
   {
-    const rootToDevice = await jwt(root, { sub: did, aud: device.id, act: 'foo', res: 'bar' })
-    const leaf = await jwt(device, { sub: did, prc: 'foo', cap: [rootToDevice] })
+    const rootToPeer = await jwt(root, { sub: did, aud: peer.id, act: 'foo', res: 'bar' })
+    const leaf = await jwt(peer, { sub: did, prc: 'foo', cap: [rootToPeer] })
     const test = name('checkCapability resolves a leaf capability issued by a registry-only DID')
     cases.push(
       capCase(`${test} (registry)`, payloadOf(leaf), registry, permission),
@@ -3078,16 +3078,16 @@ async function unitRegistryCases(): Promise<Array<Case>> {
     )
   }
   const rootToManager = await jwt(root, { sub: did, aud: manager.id, act: 'foo', res: 'bar' })
-  const managerToDevice = await jwt(manager, { sub: did, aud: device.id, act: 'foo', res: 'bar' })
+  const managerToPeer = await jwt(manager, { sub: did, aud: peer.id, act: 'foo', res: 'bar' })
   {
     const test = name('checkDelegationChain resolves a registry-only DID deeper in the chain')
     cases.push(
-      chainCase(`${test} (registry)`, payloadOf(managerToDevice), [rootToManager], registry),
-      chainCase(`${test} (no registry)`, payloadOf(managerToDevice), [rootToManager]),
+      chainCase(`${test} (registry)`, payloadOf(managerToPeer), [rootToManager], registry),
+      chainCase(`${test} (no registry)`, payloadOf(managerToPeer), [rootToManager]),
     )
   }
   {
-    const leaf = await jwt(device, { sub: did, prc: 'foo', cap: [managerToDevice, rootToManager] })
+    const leaf = await jwt(peer, { sub: did, prc: 'foo', cap: [managerToPeer, rootToManager] })
     const test = name('checkCapability forwards the registry to every link, not just the leaf')
     cases.push(
       capCase(`${test} (registry)`, payloadOf(leaf), registry, permission),
@@ -3152,15 +3152,15 @@ async function unitRevocationCases(): Promise<Array<Case>> {
     )
   }
   {
-    const [root, device] = [key(194), key(195)]
+    const [root, peer] = [key(194), key(195)]
     const delegation = await jwt(root, {
       sub: root.id,
-      aud: device.id,
+      aud: peer.id,
       act: '*',
       res: '*',
       jti: 'delegation-1',
     })
-    const sub = await jwt(device, {
+    const sub = await jwt(peer, {
       sub: root.id,
       aud: 'did:key:service',
       act: 'read',

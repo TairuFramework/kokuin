@@ -186,7 +186,7 @@ fn peer4_identity(seed: [u8; 32]) -> (Value, peer4::Peer4) {
     let mut key = vec![0xed, 0x01];
     key.extend(public_key(seed));
     let fixtures: Value = serde_json::from_str(include_str!(
-        "../../../packages/token/test/fixtures/device-documents.json"
+        "../../../packages/token/test/fixtures/multi-key-documents.json"
     ))
     .unwrap();
     let mut doc = fixtures[0]["doc"].clone();

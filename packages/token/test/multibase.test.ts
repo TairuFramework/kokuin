@@ -75,9 +75,9 @@ describe('multibase', () => {
     }
   })
 
-  it('matches the shared Rust 4756-byte device document and 6557-character long form', () => {
+  it('matches the shared Rust 4756-byte multi-key document and 6557-character long form', () => {
     const fixture = peerForms[0]
-    if (fixture == null) throw new Error('Missing canonical device fixture')
+    if (fixture == null) throw new Error('Missing canonical peer fixture')
     expect(fixture.longForm.length).toBe(6557)
     const encodedDoc = fixture.longForm.slice(fixture.longForm.lastIndexOf(':') + 1)
     const tagged = referenceDecode(encodedDoc)

@@ -106,7 +106,7 @@ describe('provideControllerIdentity', () => {
       did,
       head: folded.head,
       parents: [folded.head.epoch],
-      target: 'did:key:zDevice',
+      target: 'did:key:zPeer',
     })
     await logStore.merge({
       did,

@@ -21,7 +21,7 @@ import {
 import { DEFAULT_MAX_DOC_SIZE } from '../src/peer4-limits.js'
 import { createUnsignedToken, isVerifiedToken, signToken, verifyToken } from '../src/token.js'
 import { stringifyToken } from '../src/utils.js'
-import { deviceDocument, withDeviceKeys } from './device-fixture.js'
+import { multiKeyDocument, withMultiKeySet } from './multi-key-fixture.js'
 
 const file = fileURLToPath(new URL('./golden/tokens.json', import.meta.url))
 const seeds = ['01'.repeat(32), '02'.repeat(32)]
@@ -143,7 +143,7 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
 
   const signer = identities[0]
   if (signer === undefined) throw new Error('Missing document identity')
-  const doc: DIDDoc = withDeviceKeys({
+  const doc: DIDDoc = withMultiKeySet({
     authentication: ['#key-0'],
     verificationMethod: [
       { type: 'Multikey', publicKeyMultibase: signer.id.slice('did:key:'.length), id: '#key-0' },
@@ -488,7 +488,7 @@ test.skipIf(process.env.UPDATE_GOLDEN === '1')(
 
 test('golden: maximum-size encodings', () => {
   const path = fileURLToPath(new URL('./golden/large-encodings.json', import.meta.url))
-  const doc: DIDDoc = { ...deviceDocument(), label: '' }
+  const doc: DIDDoc = { ...multiKeyDocument(), label: '' }
   doc.label = 'x'.repeat(DEFAULT_MAX_DOC_SIZE - Buffer.byteLength(canonicalStringify(doc)))
   const bytes = new Uint8Array(DEFAULT_MAX_DOC_SIZE + 2).fill(255)
   const encoded = encodeMultibase(bytes)

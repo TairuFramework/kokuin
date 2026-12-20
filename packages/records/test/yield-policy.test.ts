@@ -85,7 +85,7 @@ for (const entry of ['op', 'signed', 'scoped', 'digest', 'visible', 'list', 'app
         dependsOn: [],
         dependencies: () => [],
         authorize: async () => true,
-        visibleTo: async ({ record, ctx }) => visibleTo({ record, ctx, rules: ['ownerDevices'] }),
+        visibleTo: async ({ record, ctx }) => visibleTo({ record, ctx, rules: ['owner'] }),
       }
       const types = new Map([[f.record.type, definition]])
       const run = async (policy: { yield?: boolean }, invalid = false) => {
@@ -115,7 +115,7 @@ for (const entry of ['op', 'signed', 'scoped', 'digest', 'visible', 'list', 'app
           case 'digest':
             return recordDecisionDigest({ ...options, record })
           case 'visible':
-            return visibleTo({ record, ctx, rules: ['ownerDevices'] })
+            return visibleTo({ record, ctx, rules: ['owner'] })
           case 'list':
             return filterVisibleRecords({ records: [record], ctx, types })
           case 'apply':

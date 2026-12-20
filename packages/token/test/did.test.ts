@@ -14,7 +14,7 @@ import {
 } from '../src/did.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
-import { deviceDocument, withDeviceKeys } from './device-fixture.js'
+import { multiKeyDocument, withMultiKeySet } from './multi-key-fixture.js'
 
 describe('getAlgorithmAndPublicKey()', () => {
   test('returns null for bytes shorter than any codec', () => {
@@ -126,7 +126,7 @@ describe('getDID()', () => {
 
 describe('resolveIssuerWithDoc() resolver doc bound', () => {
   test('rejects an oversized resolver doc before the base58 encode', async () => {
-    const bigDoc = withDeviceKeys({
+    const bigDoc = withMultiKeySet({
       verificationMethod: [
         {
           id: '#key-1',
@@ -152,7 +152,7 @@ describe('resolveIssuerWithDoc() resolver doc bound', () => {
     taggedPub.set(pub, ed25519Codec.length)
     const publicKeyMultibase = encodeMultibase(taggedPub)
     const { doc, shortForm } = encodePeer4(
-      withDeviceKeys({
+      withMultiKeySet({
         '@context': ['https://www.w3.org/ns/did/v1'],
         verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
         authentication: ['#key-0'],
@@ -167,7 +167,7 @@ describe('resolveIssuerWithDoc() resolver doc bound', () => {
 
 test('getAgreementKey refuses malformed keys anywhere in the document', () => {
   for (const malformed of ['', 'uabc', 'z0']) {
-    const doc = deviceDocument()
+    const doc = multiKeyDocument()
     const method = doc.verificationMethod[1]
     if (method == null) throw new Error('Missing agreement method')
     method.publicKeyMultibase = malformed
@@ -186,7 +186,7 @@ test('enforces the matching signature codec cap with a larger algorithm in the r
   const did = getDID({ codec: CODECS.EdDSA, publicKey })
   expect(() => readDIDKey({ did, algorithms })).toThrow('key too large')
   const { longForm } = encodePeer4(
-    withDeviceKeys({
+    withMultiKeySet({
       verificationMethod: [
         {
           id: '#sig',

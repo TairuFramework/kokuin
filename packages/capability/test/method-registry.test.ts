@@ -47,21 +47,21 @@ function buildProfile(): { identity: SigningIdentity; resolver: DIDMethodResolve
 describe('DelegationChainOptions.methods', () => {
   test('checkCapability resolves a leaf capability issued by a registry-only DID', async () => {
     const { identity: root, resolver } = buildProfile()
-    const device = randomIdentity()
+    const peer = randomIdentity()
 
-    const rootToDevice = await root.signToken({
+    const rootToPeer = await root.signToken({
       payload: {
         sub: profileDID,
-        aud: device.id,
+        aud: peer.id,
         act: 'foo',
         res: 'bar',
       },
     })
-    const leaf = await device.signToken({
+    const leaf = await peer.signToken({
       payload: {
         sub: profileDID,
         prc: 'foo',
-        cap: [stringifyToken(rootToDevice)],
+        cap: [stringifyToken(rootToPeer)],
       },
     })
 
@@ -81,7 +81,7 @@ describe('DelegationChainOptions.methods', () => {
   test('checkDelegationChain resolves a registry-only DID deeper in the chain', async () => {
     const { identity: root, resolver } = buildProfile()
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
 
     const rootToManager = await root.signToken({
       payload: {
@@ -91,10 +91,10 @@ describe('DelegationChainOptions.methods', () => {
         res: 'bar',
       },
     })
-    const managerToDevice = await manager.signToken({
+    const managerToPeer = await manager.signToken({
       payload: {
         sub: profileDID,
-        aud: device.id,
+        aud: peer.id,
         act: 'foo',
         res: 'bar',
       },
@@ -102,7 +102,7 @@ describe('DelegationChainOptions.methods', () => {
 
     await expect(
       checkDelegationChain({
-        payload: managerToDevice.payload,
+        payload: managerToPeer.payload,
         capabilities: [stringifyToken(rootToManager)],
         methods: [resolver],
       }),
@@ -110,7 +110,7 @@ describe('DelegationChainOptions.methods', () => {
 
     await expect(
       checkDelegationChain({
-        payload: managerToDevice.payload,
+        payload: managerToPeer.payload,
         capabilities: [stringifyToken(rootToManager)],
       }),
     ).rejects.toThrow(profileDID)
@@ -119,7 +119,7 @@ describe('DelegationChainOptions.methods', () => {
   test('checkCapability forwards the registry to every link, not just the leaf', async () => {
     const { identity: root, resolver } = buildProfile()
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
 
     const rootToManager = await root.signToken({
       payload: {
@@ -129,19 +129,19 @@ describe('DelegationChainOptions.methods', () => {
         res: 'bar',
       },
     })
-    const managerToDevice = await manager.signToken({
+    const managerToPeer = await manager.signToken({
       payload: {
         sub: profileDID,
-        aud: device.id,
+        aud: peer.id,
         act: 'foo',
         res: 'bar',
       },
     })
-    const leaf = await device.signToken({
+    const leaf = await peer.signToken({
       payload: {
         sub: profileDID,
         prc: 'foo',
-        cap: [stringifyToken(managerToDevice), stringifyToken(rootToManager)],
+        cap: [stringifyToken(managerToPeer), stringifyToken(rootToManager)],
       },
     })
 

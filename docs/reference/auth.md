@@ -367,12 +367,12 @@ import { ExpoKeyStore } from '@kokuin/expo'
 
 const store = ExpoKeyStore.open()
 
-// Get or create a device identity
-const identity = await store.provideIdentity('device-identity')
+// Get or create a local identity
+const identity = await store.provideIdentity('local-identity')
 console.log('DID:', identity.id)
 
 // Manual entry operations
-const entry = store.entry('device-identity')
+const entry = store.entry('local-identity')
 const key = await entry.getAsync() // Uint8Array | null
 await entry.removeAsync()
 ```

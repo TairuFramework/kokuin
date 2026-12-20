@@ -5,15 +5,14 @@ import {
   type SignatureAlgorithmName,
 } from '@kokuin/crypto'
 import {
+  AUTHORITY_KEY_ALGORITHM,
   type CryptoOptions,
-  DEVICE_AUTHORITY_ALGORITHM,
-  DEVICE_WRITE_ALGORITHM,
   decodeSignedToken,
   findMethodResolver,
   isControllerDID,
-  isDeviceDID,
   isDIDDocumentMissingError,
   isKeyDID,
+  isPeer4DID,
   isVerifiedToken,
   type MethodRegistry,
   normalizeDID,
@@ -22,6 +21,7 @@ import {
   stringifyToken,
   type VerifiedToken,
   verifyToken,
+  WRITE_KEY_ALGORITHM,
   type YieldOptions,
 } from '@kokuin/token'
 import { equalBytes } from '@sozai/bytes'
@@ -83,7 +83,7 @@ type OpMemoEntry = { iss: string; op: VerifiedRecordOp }
 const opMemo = new LRUCache<string, OpMemoEntry>({ maxEntries: RECORD_OP_MEMO_SIZE })
 
 function selfCertifying(iss: string, methods?: MethodRegistry): boolean {
-  if (isDeviceDID(iss)) return true
+  if (isPeer4DID(iss)) return true
   if (!isKeyDID(iss)) return false
   return methods == null || findMethodResolver({ registry: methods, did: iss }) === undefined
 }
@@ -138,8 +138,8 @@ function isCanonicalCompactToken(opJWT: string): boolean {
 }
 
 export const RECORD_OP_ALGORITHMS: ReadonlyArray<SignatureAlgorithmName> = [
-  DEVICE_WRITE_ALGORITHM,
-  DEVICE_AUTHORITY_ALGORITHM,
+  WRITE_KEY_ALGORITHM,
+  AUTHORITY_KEY_ALGORITHM,
 ]
 
 function hasRecordOpEnvelope({ payload, header, opKind }: HasRecordOpEnvelopeParams): boolean {
@@ -163,7 +163,7 @@ function hasRecordOpEnvelope({ payload, header, opKind }: HasRecordOpEnvelopePar
   const kid = header.kid
   return !(
     typeof header.alg !== 'string' ||
-    header.alg !== (isControllerDID(iss) ? DEVICE_AUTHORITY_ALGORITHM : DEVICE_WRITE_ALGORITHM) ||
+    header.alg !== (isControllerDID(iss) ? AUTHORITY_KEY_ALGORITHM : WRITE_KEY_ALGORITHM) ||
     header.typ !== 'JWT' ||
     (kid === undefined
       ? headerKeys.length !== 2 || headerKeys[0] !== 'alg' || headerKeys[1] !== 'typ'
@@ -173,8 +173,8 @@ function hasRecordOpEnvelope({ payload, header, opKind }: HasRecordOpEnvelopePar
         headerKeys[1] !== 'kid' ||
         headerKeys[2] !== 'typ') ||
     (isKeyDID(iss) && kid !== undefined) ||
-    ((isDeviceDID(iss) || isControllerDID(iss)) && kid === undefined) ||
-    (isDeviceDID(iss) && normalizeDID(iss) !== iss)
+    ((isPeer4DID(iss) || isControllerDID(iss)) && kid === undefined) ||
+    (isPeer4DID(iss) && normalizeDID(iss) !== iss)
   )
 }
 

@@ -9,7 +9,7 @@ as accepted limits rather than defects.
 
 A management member signs its epoch events (`createRenew`, `createRemove`, `createRevoke`) with
 `EpochSigner`'s `{ member: { privateKey, add } }`. That was the point of the tier: the actor that
-manages edge devices is a hot device, not the cold root.
+manages edge peers is a hot peer, not the cold root.
 
 It takes a **private key**, so any signer that never exposes one cannot use it — the Ledger, and any
 WebCrypto non-extractable key. That shape was chosen because nothing in the stack can sign raw

@@ -18,7 +18,7 @@ its own follow-up. The deferral is currently enforced by the type, not by docume
 `@kokuin/ledger-device` keeps the seed on-device and cannot export it, so the seed utility does not
 apply. A Ledger-backed controller uses the `WithKey` signing path (the device signs each event),
 which today returns a `SigningIdentity` only — no decryption. A decryption path for the management /
-device tier is a different seam from the seed utility and was intentionally left out.
+peer tier is a different seam from the seed utility and was intentionally left out.
 
 ## 3. Downstream adoption of the new token / capability surface
 

@@ -1,7 +1,7 @@
 import { fromB64U } from '@sozai/codec'
 import { describe, expect, expectTypeOf, test } from 'vitest'
 
-import { createDeviceIdentity, createSigningIdentity } from '../src/identity.js'
+import { createMultiKeyIdentity, createSigningIdentity } from '../src/identity.js'
 import {
   type GetVerifierParams,
   KeyRelationshipError,
@@ -132,17 +132,17 @@ describe('signing purpose matrix', () => {
     expect(await signToken({ signer, token: write })).toBe(write)
   })
   test('a header cannot select a different relationship at signing time', async () => {
-    const device = await createDeviceIdentity({
+    const peer = await createMultiKeyIdentity({
       writeSeed: new Uint8Array(32).fill(31),
       authoritySeed: new Uint8Array(32).fill(32),
       agreementSeed: new Uint8Array(32).fill(33),
     })
-    const write = await device.signToken({
+    const write = await peer.signToken({
       payload: {},
       header: { kid: '#key-2', alg: 'ML-DSA-65-Ed25519' },
       yield: false,
     })
-    const authority = await device.signAuthorityToken({
+    const authority = await peer.signAuthorityToken({
       payload: {},
       header: { kid: '#key-0', alg: 'EdDSA' },
       yield: false,

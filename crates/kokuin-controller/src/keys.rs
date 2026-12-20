@@ -12,8 +12,8 @@ pub fn try_decode_key(value: &str) -> Option<(KeyAlgorithm, Vec<u8>)> {
     try_decode_key_in(
         value,
         &[
-            kokuin_token::DEVICE_AUTHORITY_ALGORITHM,
-            kokuin_token::DEVICE_WRITE_ALGORITHM,
+            kokuin_token::AUTHORITY_KEY_ALGORITHM,
+            kokuin_token::WRITE_KEY_ALGORITHM,
         ],
         CONTROLLER_AGREEMENT_ALGORITHMS,
     )

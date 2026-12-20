@@ -1,4 +1,4 @@
-import { createIdentity, createInMemoryDIDCache, isDeviceDID, verifyToken } from '@kokuin/token'
+import { createIdentity, createInMemoryDIDCache, isPeer4DID, verifyToken } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, it } from 'vitest'
 
@@ -23,7 +23,7 @@ describe('createIdentity', () => {
         },
       ],
     })
-    expect(isDeviceDID(identity.id)).toBe(true)
+    expect(isPeer4DID(identity.id)).toBe(true)
     expect(identity.longForm).not.toBe(identity.id)
     expect(identity.doc.verificationMethod.length).toBe(3)
   })

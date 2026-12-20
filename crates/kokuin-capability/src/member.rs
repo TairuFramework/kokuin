@@ -57,7 +57,7 @@ fn carries_exactly(iss: Option<&Value>, pinned: &ResolvedSigningKey) -> bool {
         return false;
     };
     match keys.as_slice() {
-        [key] if key.alg == kokuin_token::DEVICE_AUTHORITY_ALGORITHM => {
+        [key] if key.alg == kokuin_token::AUTHORITY_KEY_ALGORITHM => {
             pinned.alg == key.alg && key.public_key == pinned.public_key
         }
         _ => false,

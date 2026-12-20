@@ -11,7 +11,7 @@ fn denies_subject(deny: &OrderedSet, subject: &str) -> bool {
     deny.iter().any(|entry| normalize_did(entry) == canonical)
 }
 
-pub fn device_revoke_indices(did: &str, chain: &[Value], subject: &str) -> Vec<usize> {
+pub fn subject_revoke_indices(did: &str, chain: &[Value], subject: &str) -> Vec<usize> {
     if !chain.iter().all(has_only_wire_fields) {
         return Vec::new();
     }

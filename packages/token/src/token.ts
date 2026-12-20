@@ -12,11 +12,11 @@ import { assertType, isType } from '@sozai/schema'
 
 import type { DIDCache, DIDCacheGet, DIDCacheSet, DIDResolver } from './cache.js'
 import { resolveIssuerWithDoc } from './did.js'
-import { isControllerDID, isDeviceDID, isKeyDID } from './identifiers.js'
+import { isControllerDID, isKeyDID, isPeer4DID } from './identifiers.js'
 import type { CryptoOptions, SigningIdentity, YieldOptions } from './identity.js'
 import { assertSigningKeyPurpose, type SigningKeyPurpose } from './key-purpose.js'
 import type { DIDMethodResolver, MethodRegistry } from './method.js'
-import { DEVICE_AUTHORITY_ALGORITHM } from './policy.js'
+import { AUTHORITY_KEY_ALGORITHM } from './policy.js'
 import {
   createSignedHeaderValidator,
   type SignatureAlgorithm,
@@ -108,7 +108,7 @@ function samePolicy({ known, policy, iss }: SamePolicyParams): boolean {
     prior.cache === policy.cache &&
     prior.cacheGet === policy.cacheGet &&
     prior.cacheSet === policy.cacheSet &&
-    ((typeof iss === 'string' && isDeviceDID(iss)) ||
+    ((typeof iss === 'string' && isPeer4DID(iss)) ||
       ((prior.methodPolicy?.length ?? 0) === (policy.methodPolicy?.length ?? 0) &&
         (prior.methodPolicy ?? []).every((method, index) => {
           const next = policy.methodPolicy?.[index]
@@ -329,7 +329,7 @@ export async function signToken<
 }: SignTokenParams<Payload, Header>): Promise<SignedToken<Payload, Header>> {
   if (
     createTokenGuards({ algorithms }).isSignedToken(token) &&
-    token.header.alg === DEVICE_AUTHORITY_ALGORITHM &&
+    token.header.alg === AUTHORITY_KEY_ALGORITHM &&
     !isControllerDID(token.payload.iss)
   ) {
     throw new Error('Write signing cannot reuse an authority token')

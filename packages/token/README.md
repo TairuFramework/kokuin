@@ -11,12 +11,12 @@ npm install @kokuin/token
 Pass `keyPurpose` to `verifyToken`, `verifySignedPayload`, `getVerifier`, `resolveIssuer` and `resolveIssuerWithDoc`.
 Choose the purpose from the operation being verified. A verified token records the choice in `verifiedFor`.
 
-| Purpose | did:key | Device | Controller |
+| Purpose | did:key | did:peer:4 | Controller |
 | --- | --- | --- | --- |
 | `write` | EdDSA or ES256 | EdDSA authentication key | Rejected |
 | `authority` | Rejected | Hybrid assertionMethod key | Hybrid controller key |
 
-Use `isKeyDID`, `isDeviceDID`, `isShortDeviceDID` and `isControllerDID` to recognize DID forms.
+Use `isKeyDID`, `isPeer4DID`, `isShortPeer4DID` and `isControllerDID` to recognize DID forms.
 These helpers check prefixes. Use document validation or key decoding to validate the content.
 `encodePublicKey({ alg, publicKey })` returns the multibase text including the multicodec.
 

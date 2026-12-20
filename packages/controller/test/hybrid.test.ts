@@ -155,7 +155,7 @@ test('inception, rotation, reset and root epoch signatures verify with composite
     did,
     head: folded.head,
     parents: [folded.head.epoch],
-    target: 'did:key:retired-device',
+    target: 'did:key:retired-peer',
   })
   expect(await verifyEpochSignature({ signed, signer: { rootKeys: folded.head.keys } })).toBe(true)
   expect(
@@ -236,7 +236,7 @@ test('member epoch signatures require composite authority keys', async () => {
     did,
     head: folded.head,
     parents: [folded.head.epoch],
-    target: 'did:key:removed-device',
+    target: 'did:key:removed-peer',
   })
   const event = { ...root.event, by: 'member-add' }
   const pair = deriveKeyPair({ seed, path: authorityPath({ profile, gen: 0, seq: 0 }), alg })

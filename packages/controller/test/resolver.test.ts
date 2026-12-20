@@ -22,7 +22,7 @@ const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
 }
 
 const seed = new Uint8Array(32).fill(1)
-const device = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
+const peer = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 
 async function build() {
   const icp = await createInception({ seed, profile: 0 })
@@ -589,7 +589,7 @@ describe('a resolver over a fixed view', () => {
       profile: 0,
       did,
       prior: icp.event,
-      snapshot: { members: [], deny: [device] },
+      snapshot: { members: [], deny: [peer] },
     })
     const result = await foldLog({ did, input: { chain: [icp, rev], events: [] } })
     if (!result.ok) throw new Error('did not fold')
@@ -599,7 +599,7 @@ describe('a resolver over a fixed view', () => {
     ).resolves.toEqual(new Set())
     await expect(
       fixedViewResolver(did, result.states, result.head).resolveDenySet?.(did),
-    ).resolves.toEqual(new Set([device]))
+    ).resolves.toEqual(new Set([peer]))
   })
 })
 
@@ -616,7 +616,7 @@ describe('canonical peer:4 deny sets', () => {
         authentication: ['#key-0'],
       })
       const raw = form === 'long' ? longForm : shortForm
-      const targets = [raw, device, keyTarget('zRetiredKey')]
+      const targets = [raw, peer, keyTarget('zRetiredKey')]
       const rot = await createRotate({
         seed,
         profile: 0,
@@ -637,7 +637,7 @@ describe('canonical peer:4 deny sets', () => {
         expect(denied?.has(raw)).toBe(true)
         expect(denied?.has(shortForm)).toBe(true)
         expect(denied?.has(normalizeDID(longForm))).toBe(true)
-        expect(denied?.has(device)).toBe(true)
+        expect(denied?.has(peer)).toBe(true)
         expect(denied?.has(keyTarget('zRetiredKey'))).toBe(true)
       }
       expect([...folded.head.deny]).toEqual(targets)

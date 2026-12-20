@@ -4,17 +4,17 @@ import { canonicalStringify } from '@sozai/json'
 import { describe, expect, test, vi } from 'vitest'
 
 import { getAgreementKey, getDIDForKey, resolveIssuer, signingKeysOf } from '../src/did.js'
-import { createDeviceIdentity, createIdentity } from '../src/identity.js'
+import { createIdentity, createMultiKeyIdentity } from '../src/identity.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256 } from '../src/multibase.js'
 import {
   type DIDDoc,
   decodePeer4,
   encodePeer4,
   MalformedDocumentError,
-  validateDeviceDocument,
+  validateMultiKeyDocument,
 } from '../src/peer4.js'
 import { DEFAULT_MAX_DOC_SIZE, MAX_PEER4_LONG_FORM_LENGTH } from '../src/peer4-limits.js'
-import fixtures from './fixtures/device-documents.json' with { type: 'json' }
+import fixtures from './fixtures/multi-key-documents.json' with { type: 'json' }
 
 function unboundedBase58(bytes: Uint8Array): string {
   const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
@@ -34,16 +34,16 @@ function uncheckedLongForm(value: DIDDoc): string {
   return `did:peer:4${encodeMultibase(multihashSHA256(fromUTF(encoded)))}:${encoded}`
 }
 
-describe('device documents', () => {
+describe('multi-key documents', () => {
   test.each(fixtures)('$name', (fixture) => {
     if (fixture.expected) {
-      const keys = validateDeviceDocument(fixture.doc)
+      const keys = validateMultiKeyDocument(fixture.doc)
       for (const purpose of ['write', 'authority', 'agreement'] as const) {
         expect(Buffer.from(keys[purpose].publicKey).toString('hex')).toBe(fixture.expected[purpose])
       }
     } else {
-      expect(() => validateDeviceDocument(fixture.doc)).toThrow(MalformedDocumentError)
-      expect(() => validateDeviceDocument(fixture.doc)).toThrow(fixture.reason)
+      expect(() => validateMultiKeyDocument(fixture.doc)).toThrow(MalformedDocumentError)
+      expect(() => validateMultiKeyDocument(fixture.doc)).toThrow(fixture.reason)
       expect(() => decodePeer4({ longForm: uncheckedLongForm(fixture.doc) })).toThrow(
         fixture.reason,
       )
@@ -53,7 +53,7 @@ describe('device documents', () => {
 
   test('resolves only the requested signing relationship', () => {
     const { longForm, shortForm } = encodePeer4(doc)
-    const keys = validateDeviceDocument(doc)
+    const keys = validateMultiKeyDocument(doc)
     expect(signingKeysOf({ did: longForm, relationship: 'assertionMethod' })).toEqual([
       keys.authority,
     ])
@@ -106,10 +106,10 @@ const seeds = {
   authoritySeed: new Uint8Array(32).fill(3),
 }
 
-test('creates a device with independent keys and signs authority with the assertion fragment', async () => {
-  const identity = await createDeviceIdentity(seeds)
+test('creates a peer with independent keys and signs authority with the assertion fragment', async () => {
+  const identity = await createMultiKeyIdentity(seeds)
   expect(identity.doc).toEqual(doc)
-  const keys = validateDeviceDocument(identity.doc)
+  const keys = validateMultiKeyDocument(identity.doc)
   expect(identity).not.toHaveProperty('publicKey')
   expect(identity).not.toHaveProperty('privateKey')
   expect(keys.authority.publicKey.subarray(1952)).not.toEqual(keys.write.publicKey)
@@ -136,12 +136,12 @@ test('creates a device with independent keys and signs authority with the assert
 
 test('uses provider composite derivation and software fallback with identical results', async () => {
   const derive = vi.fn(nobleCrypto.compositeDeriveKeyPair)
-  const native = await createDeviceIdentity({
+  const native = await createMultiKeyIdentity({
     ...seeds,
     crypto: { ...nobleCrypto, compositeDeriveKeyPair: derive },
   })
   expect(derive).toHaveBeenCalledWith({ seed: seeds.authoritySeed })
-  const fallback = await createDeviceIdentity({
+  const fallback = await createMultiKeyIdentity({
     ...seeds,
     crypto: { ...nobleCrypto, compositeDeriveKeyPair: undefined },
   })

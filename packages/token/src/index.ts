@@ -44,16 +44,16 @@ export {
 } from './did.js'
 export {
   assertControllerDID,
-  assertDeviceDID,
   assertKeyDID,
+  assertPeer4DID,
   CONTROLLER_DID_PREFIX,
   type ControllerDID,
-  type DeviceDID,
   isControllerDID,
   isKeyDID,
   isPeerDID,
-  isShortDeviceDID,
+  isShortPeer4DID,
   type KeyDID,
+  type Peer4DID,
 } from './identifiers.js'
 export type {
   CreateFullIdentityParams,
@@ -66,12 +66,12 @@ export type {
   SigningIdentitySignTokenParams,
 } from './identity.js'
 export {
-  type CreateDeviceIdentityParams,
   type CreateIdentityInput,
+  type CreateMultiKeyIdentityParams,
   type CryptoOptions,
-  createDeviceIdentity,
   createFullIdentity,
   createIdentity,
+  createMultiKeyIdentity,
   createSigningIdentity,
   createSigningIdentityForDID,
   type FullIdentity,
@@ -125,28 +125,28 @@ export {
 export type { DecodePeer4Params } from './peer4.js'
 export {
   type DecodePeer4Options,
-  type DeviceKeys,
   type DIDDoc,
   decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
-  isDeviceDID,
+  isPeer4DID,
   MalformedDocumentError,
   type MalformedDocumentReason,
+  type MultiKeySet,
   type Relationship,
   type VerificationMethod,
-  validateDeviceDocument,
   validateDIDDoc,
+  validateMultiKeyDocument,
   validatePeer4LongForm,
 } from './peer4.js'
 export { createPeer4DocumentMethod, type Peer4DocumentLoader } from './peer4-documents.js'
 export { MAX_PEER4_LONG_FORM_LENGTH } from './peer4-limits.js'
 export {
-  DEVICE_AGREEMENT_ALGORITHM,
-  DEVICE_AUTHORITY_ALGORITHM,
-  DEVICE_WRITE_ALGORITHM,
+  AGREEMENT_KEY_ALGORITHM,
+  AUTHORITY_KEY_ALGORITHM,
   DID_SIGNING_ALGORITHMS,
   MEMBER_PIN_ALGORITHMS,
+  WRITE_KEY_ALGORITHM,
 } from './policy.js'
 export { type EncodePublicKeyParams, encodePublicKey } from './public-key.js'
 export {

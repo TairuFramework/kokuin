@@ -10,7 +10,7 @@ import {
   decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
-  isDeviceDID,
+  isPeer4DID,
   PEER4_DECODE_MEMO_SIZE,
   validateDIDDoc,
   validatePeer4LongForm,
@@ -21,7 +21,7 @@ import {
   PEER4_MAX_HASH_ENCODED,
   PEER4_PREFIX,
 } from '../src/peer4-limits.js'
-import { deviceDocument } from './device-fixture.js'
+import { multiKeyDocument } from './multi-key-fixture.js'
 
 describe('validateDIDDoc', () => {
   it('accepts a minimal valid doc', () => {
@@ -67,7 +67,7 @@ describe('validateDIDDoc', () => {
 })
 
 describe('encodePeer4', () => {
-  const doc = deviceDocument()
+  const doc = multiKeyDocument()
 
   it.each([DEFAULT_MAX_DOC_SIZE - 1, DEFAULT_MAX_DOC_SIZE])(
     'round-trips a %i-byte document',
@@ -118,7 +118,7 @@ describe('encodePeer4', () => {
 
 describe('validatePeer4LongForm', () => {
   it('re-encodes only once per decode memo entry and returns fresh documents', () => {
-    const { longForm, doc } = encodePeer4(deviceDocument())
+    const { longForm, doc } = encodePeer4(multiKeyDocument())
     clearPeer4DecodeMemo()
     decodePeer4({ longForm })
     const encode = vi.spyOn(multibase, 'encodeMultibase')
@@ -139,7 +139,7 @@ describe('validatePeer4LongForm', () => {
 })
 
 describe('decodePeer4', () => {
-  const doc = deviceDocument()
+  const doc = multiKeyDocument()
 
   it('decodes a long form back to the original doc', () => {
     const { longForm } = encodePeer4(doc)
@@ -201,7 +201,7 @@ describe('decodePeer4', () => {
     clearPeer4DecodeMemo()
     const longForms = Array.from(
       { length: PEER4_DECODE_MEMO_SIZE + 1 },
-      (_, index) => encodePeer4({ ...doc, label: `device-${index}` }).longForm,
+      (_, index) => encodePeer4({ ...doc, label: `peer-${index}` }).longForm,
     )
     const decode = vi.spyOn(multibase, 'decodeMultibase')
 
@@ -241,7 +241,7 @@ describe('decodePeer4', () => {
 describe('decodePeer4 bounds', () => {
   const maxEncoded = getPeer4MaxEncodedDocLength()
 
-  const validDoc: DIDDoc = deviceDocument()
+  const validDoc: DIDDoc = multiKeyDocument()
 
   it('decodes a document at the default byte bound within the exported DID bound', () => {
     const boundedDoc = { ...validDoc, label: '' }
@@ -320,15 +320,15 @@ describe('decodePeer4 bounds', () => {
   })
 })
 
-describe('isDeviceDID / getPeer4ShortForm', () => {
+describe('isPeer4DID / getPeer4ShortForm', () => {
   it('detects peer:4 DIDs', () => {
-    expect(isDeviceDID('did:peer:4zAbc')).toBe(true)
-    expect(isDeviceDID('did:key:z6Mk')).toBe(false)
+    expect(isPeer4DID('did:peer:4zAbc')).toBe(true)
+    expect(isPeer4DID('did:key:z6Mk')).toBe(false)
   })
 
   it('rejects did:peer:4 without z prefix on hash', () => {
-    expect(isDeviceDID('did:peer:40foo')).toBe(false)
-    expect(isDeviceDID('did:peer:4')).toBe(false)
+    expect(isPeer4DID('did:peer:40foo')).toBe(false)
+    expect(isPeer4DID('did:peer:4')).toBe(false)
   })
 
   it('extracts the short form from a long form', () => {

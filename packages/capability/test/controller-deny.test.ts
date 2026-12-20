@@ -153,7 +153,7 @@ describe('a capability whose audience the profile has revoked', () => {
     await expect(invoke(delegate, cap)).resolves.toBeUndefined()
   })
 
-  test('a reset clears it, and the profile can grant the same device again', async () => {
+  test('a reset clears it, and the profile can grant the same peer again', async () => {
     const revoke = await revokeOf(delegate.id)
     const reset = await createReset({ seed, profile: 0, gen: 1 })
     log = [inception, revoke, reset]
@@ -473,19 +473,19 @@ describe('accepted limits, pinned so that changing them has to be deliberate', (
     ).resolves.toBeUndefined()
   })
 
-  test('a revoked device`s own plain token still verifies', async () => {
-    const device = writeIdentity({ privateKey: new Uint8Array(32).fill(98) })
-    log = [inception, await revokeOf(device.id)]
-    expect((await at(methods, 0).resolveDenySet?.(did))?.has(device.id)).toBe(true)
+  test('a revoked peer`s own plain token still verifies', async () => {
+    const peer = writeIdentity({ privateKey: new Uint8Array(32).fill(98) })
+    log = [inception, await revokeOf(peer.id)]
+    expect((await at(methods, 0).resolveDenySet?.(did))?.has(peer.id)).toBe(true)
 
     const token = await signToken({
-      signer: device,
+      signer: peer,
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
     await expect(
       verifyToken({ keyPurpose: 'write', token: stringifyToken(token), methods }),
     ).resolves.toMatchObject({
-      payload: { iss: device.id },
+      payload: { iss: peer.id },
     })
   })
 })

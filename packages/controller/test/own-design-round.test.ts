@@ -176,7 +176,7 @@ describe('unsigned padding cannot grow a log without limit', () => {
 describe('carrying a state forward cannot silently drop the rest of it', () => {
   test('snapshotOf keeps what a hand-written snapshot loses', async () => {
     const { inception, did } = await build()
-    const device = 'did:key:zDevice'
+    const peer = 'did:key:zPeer'
     const memberKey = encodeKey({
       publicKey: deriveKeyPair({
         seed: new Uint8Array(32).fill(12),
@@ -195,14 +195,14 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
     const settled = await settle({
       did,
       prior: inception.event,
-      deny: [device, leaked],
+      deny: [peer, leaked],
       members: [member],
     })
     const folded = await foldLog({ did, input: { chain: [inception, settled], events: [] } })
     expect(folded.ok).toBe(true)
     if (!folded.ok) return
     const state = at(folded.states, 1)
-    expect([...state.deny].sort()).toEqual([device, leaked].sort())
+    expect([...state.deny].sort()).toEqual([peer, leaked].sort())
 
     const byHand = await settle({ did, prior: settled.event, deny: [leaked] })
     const lost = await foldLog({
@@ -212,7 +212,7 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
     expect(lost.ok).toBe(true)
     if (!lost.ok) return
     expect(at(lost.states, 2).members.size, 'the member is no longer in the set').toBe(0)
-    const forgotten = await settle({ did, prior: settled.event, deny: [device] })
+    const forgotten = await settle({ did, prior: settled.event, deny: [peer] })
     expect(
       await foldLog({ did, input: { chain: [inception, settled, forgotten], events: [] } }),
     ).toMatchObject({
@@ -225,7 +225,7 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
       profile: 0,
       did,
       prior: settled.event,
-      snapshot: snapshotOf({ state, deny: [device] }),
+      snapshot: snapshotOf({ state, deny: [peer] }),
     })
     const kept = await foldLog({
       did,
@@ -234,7 +234,7 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
     expect(kept.ok).toBe(true)
     if (!kept.ok) return
     expect(at(kept.states, 2).deny.has(leaked)).toBe(true)
-    expect(at(kept.states, 2).deny.has(device)).toBe(false)
+    expect(at(kept.states, 2).deny.has(peer)).toBe(false)
     expect(at(kept.states, 2).members.get(member.add)).toEqual({
       ...member,
       removed: false,
@@ -300,12 +300,12 @@ describe('a truncated log is refused when one further along has been seen', () =
 
   test('a prefix served after the full log is refused', async () => {
     const { inception, did } = await build()
-    const device = 'did:key:zThief'
-    const full = [inception, await settle({ did, prior: inception.event, deny: [device] })]
+    const peer = 'did:key:zThief'
+    const full = [inception, await settle({ did, prior: inception.event, deny: [peer] })]
     const truncated = [inception]
 
     const resolver = await resolverOver([full, truncated])
-    expect([...(await denySet(resolver, did))].includes(device)).toBe(true)
+    expect([...(await denySet(resolver, did))].includes(peer)).toBe(true)
     await expect(resolver.resolveDenySet?.(did)).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
   })
 

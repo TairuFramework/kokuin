@@ -161,7 +161,7 @@ describe('Gate 2 — peer4 delegation matrix', () => {
     })
     await expect(
       checkCapability({ permission: { act: 'foo', res: alice.id }, payload: leaf.payload }),
-    ).rejects.toThrow('Authority payload requires a device or controller issuer')
+    ).rejects.toThrow('Authority payload requires a did:peer:4 or controller issuer')
   })
 
   it('2f: capability token with iss=long, sub=short of same peer4 identity short-circuits self-issued', async () => {

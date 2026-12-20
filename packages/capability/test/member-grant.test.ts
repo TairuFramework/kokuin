@@ -50,7 +50,7 @@ import {
   MEMBER_GRANT_TOO_LONG,
 } from '../src/index.js'
 import { authorityIdentity } from './authority-fixture.js'
-import { deviceDocument } from './device-fixture.js'
+import { multiKeyDocument } from './multi-key-fixture.js'
 
 const seed = new Uint8Array(32).fill(71)
 const profile = 0
@@ -81,7 +81,7 @@ function asDID(value: string): DIDString {
 }
 
 function peerDID(key: string): string {
-  const doc = deviceDocument()
+  const doc = multiKeyDocument()
   const method = doc.verificationMethod[0]
   if (method == null) throw new Error('Missing write key')
   method.publicKeyMultibase = key

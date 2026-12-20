@@ -23,8 +23,8 @@ pub enum KeyPurpose {
 mod identifiers;
 use identifiers::KEY_DID_PREFIX;
 pub use identifiers::{
-    CONTROLLER_DID_PREFIX, assert_controller_did, assert_device_did, assert_key_did,
-    is_controller_did, is_device_did, is_key_did, is_peer_did, is_short_device_did,
+    CONTROLLER_DID_PREFIX, assert_controller_did, assert_key_did, assert_peer4_did,
+    is_controller_did, is_key_did, is_peer_did, is_peer4_did, is_short_peer4_did,
 };
 mod schema;
 mod token;
@@ -47,12 +47,12 @@ pub use token::{
 
 pub type SignatureAlgorithm = kokuin_crypto::Algorithm;
 
-pub const DEVICE_WRITE_ALGORITHM: SignatureAlgorithm = SignatureAlgorithm::Ed25519;
-pub const DEVICE_AUTHORITY_ALGORITHM: SignatureAlgorithm = SignatureAlgorithm::Composite;
-pub const DEVICE_AGREEMENT_ALGORITHM: AgreementAlgorithm = AgreementAlgorithm::X_WING;
+pub const WRITE_KEY_ALGORITHM: SignatureAlgorithm = SignatureAlgorithm::Ed25519;
+pub const AUTHORITY_KEY_ALGORITHM: SignatureAlgorithm = SignatureAlgorithm::Composite;
+pub const AGREEMENT_KEY_ALGORITHM: AgreementAlgorithm = AgreementAlgorithm::X_WING;
 const DID_ES256_ALGORITHM: SignatureAlgorithm = SignatureAlgorithm::Es256;
 
-pub const MEMBER_PIN_ALGORITHMS: &[SignatureAlgorithm] = &[DEVICE_WRITE_ALGORITHM];
+pub const MEMBER_PIN_ALGORITHMS: &[SignatureAlgorithm] = &[WRITE_KEY_ALGORITHM];
 
 pub const DID_SIGNING_ALGORITHMS: &[SignatureAlgorithm] =
-    &[DEVICE_WRITE_ALGORITHM, DID_ES256_ALGORITHM];
+    &[WRITE_KEY_ALGORITHM, DID_ES256_ALGORITHM];

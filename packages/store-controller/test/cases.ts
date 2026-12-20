@@ -993,7 +993,7 @@ export function controllerStoreCases(
         profile: 0,
         did,
         prior: rot.event,
-        snapshot: { members: [], deny: ['did:key:z6MkForkRivalDeviceDidHere00000000000000000'] },
+        snapshot: { members: [], deny: ['did:key:z6MkForkRivalPeerDidHere00000000000000000'] },
       })
       const fork = [icp, rot, rival] as Array<SignedEvent>
 

@@ -4,10 +4,10 @@ import {
   encodePeer4,
   findMethodResolver,
   getPeer4ShortForm,
-  isDeviceDID,
   isKeyDID,
+  isPeer4DID,
   isPeerDID,
-  validateDeviceDocument,
+  validateMultiKeyDocument,
   validatePeer4LongForm,
 } from '@kokuin/token'
 
@@ -46,12 +46,12 @@ export async function assertAudienceNotRevoked(
   }
   const denied = await resolveDenySet(sub)
   let documentDID = aud
-  if (isDeviceDID(aud) && [...denied].some((entry) => entry.startsWith('#'))) {
+  if (isPeer4DID(aud) && [...denied].some((entry) => entry.startsWith('#'))) {
     const shortForm = getPeer4ShortForm(aud)
     if (aud === shortForm) {
       const doc = (await options?.cache?.get(shortForm)) ?? (await options?.resolver?.(shortForm))
       if (doc == null) throw new DIDDocumentMissingError(shortForm)
-      validateDeviceDocument(doc)
+      validateMultiKeyDocument(doc)
       const encoded = encodePeer4(doc)
       if (encoded.shortForm !== shortForm)
         throw new Error('DIDResolver: short form/doc hash mismatch')

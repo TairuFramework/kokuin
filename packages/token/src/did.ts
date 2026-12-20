@@ -9,7 +9,7 @@ import { base58 } from '@scure/base'
 import { concatBytes } from '@sozai/bytes'
 
 import type { DIDResolver } from './cache.js'
-import { isControllerDID, isKeyDID, isShortDeviceDID, KEY_DID_PREFIX } from './identifiers.js'
+import { isControllerDID, isKeyDID, isShortPeer4DID, KEY_DID_PREFIX } from './identifiers.js'
 import { assertSigningKeyPurpose, type SigningKeyPurpose } from './key-purpose.js'
 import { findMethodResolver, type MethodRegistry, type ResolvedSigningKey } from './method.js'
 import { decodeMultibase } from './multibase.js'
@@ -18,10 +18,10 @@ import {
   assertDocWithinMaxSize,
   encodePeer4,
   getPeer4ShortForm,
-  isDeviceDID,
+  isPeer4DID,
   type Relationship,
-  validateDeviceDocument,
-  validatedDevice,
+  validatedMultiKeyDocument,
+  validateMultiKeyDocument,
   validatePeer4LongForm,
 } from './peer4.js'
 import { DID_SIGNING_ALGORITHMS, type DIDSigningAlgorithm, didSigningAlgorithms } from './policy.js'
@@ -229,7 +229,7 @@ export async function resolveIssuerWithDoc({
   assertSigningKeyPurpose(keyPurpose)
   const resolutionHeader = { ...header, keyPurpose }
   if (keyPurpose === 'write' && isControllerDID(iss)) throw new Error('Controller has no write key')
-  if (isDeviceDID(iss) && !isShortDeviceDID(iss)) {
+  if (isPeer4DID(iss) && !isShortPeer4DID(iss)) {
     const { shortForm, doc } = validatePeer4LongForm(iss)
     const [alg, publicKey] = resolveKidOrAuth(doc, {
       kid: resolutionHeader.kid,
@@ -242,7 +242,7 @@ export async function resolveIssuerWithDoc({
 
   if (isKeyDID(iss)) {
     if (keyPurpose !== 'write')
-      throw new Error('Authority payload requires a device or controller issuer')
+      throw new Error('Authority payload requires a did:peer:4 or controller issuer')
     return readDIDKey({ did: iss, algorithms })
   }
 
@@ -280,7 +280,7 @@ export async function resolveIssuerWithDoc({
     }
   }
 
-  if (isDeviceDID(iss)) {
+  if (isPeer4DID(iss)) {
     const shortForm = getPeer4ShortForm(iss)
 
     if (resolver == null) {
@@ -366,7 +366,7 @@ export function resolveKidOrAuth(
   { kid, keyPurpose, alg: headerAlg, algorithms = signatureAlgorithms }: ResolveKidOrAuthParams,
 ): [SignatureAlgorithmName, Uint8Array] {
   assertSigningKeyPurpose(keyPurpose)
-  const device = validatedDevice(doc)
+  const peer = validatedMultiKeyDocument(doc)
 
   const relationship = keyPurpose === 'write' ? 'authentication' : 'assertionMethod'
   if (kid != null && !doc.verificationMethod.some((method) => method.id === kid))
@@ -379,8 +379,8 @@ export function resolveKidOrAuth(
     doc,
     kid: fragment,
     algorithms,
-    key: keyPurpose === 'write' ? device.keys.write : device.keys.authority,
-    encoded: keyPurpose === 'write' ? device.writeEncoded : device.authorityEncoded,
+    key: keyPurpose === 'write' ? peer.keys.write : peer.keys.authority,
+    encoded: keyPurpose === 'write' ? peer.writeEncoded : peer.authorityEncoded,
   })
   if (headerAlg != null && headerAlg !== resolved[0]) {
     throw new Error('Invalid token: header algorithm does not match issuer key')
@@ -425,13 +425,13 @@ function resolveKidFromDoc({
 }
 
 export function normalizeDID(did: string): string {
-  return isDeviceDID(did) ? getPeer4ShortForm(did) : did
+  return isPeer4DID(did) ? getPeer4ShortForm(did) : did
 }
 
 export type AgreementKey = { alg: string; publicKey: Uint8Array; encoded: string }
 
 export function getAgreementKey(doc: DIDDoc): AgreementKey {
-  return validateDeviceDocument(doc).agreement
+  return validateMultiKeyDocument(doc).agreement
 }
 
 export type SigningKeysOfParams = { did: string; relationship: Relationship }
@@ -443,9 +443,9 @@ export function signingKeysOf({
   if (isKeyDID(did)) {
     return relationship === 'authentication' ? [readDIDKey({ did })] : null
   }
-  if (!isDeviceDID(did) || isShortDeviceDID(did)) return null
+  if (!isPeer4DID(did) || isShortPeer4DID(did)) return null
   const { doc } = validatePeer4LongForm(did)
-  const keys = validateDeviceDocument(doc)
+  const keys = validateMultiKeyDocument(doc)
   if (relationship === 'authentication') return [keys.write]
   if (relationship === 'assertionMethod') return [keys.authority]
   return null

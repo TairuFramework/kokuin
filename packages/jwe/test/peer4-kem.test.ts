@@ -4,7 +4,7 @@ import {
   encodeMultibase,
   encodePeer4,
   getAgreementKey,
-  isDeviceDID,
+  isPeer4DID,
 } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
@@ -31,7 +31,7 @@ describe('did:peer:4 keyAgreement', () => {
 
   test('a sig+kem identity is peer:4 and publishes a keyAgreement key', async () => {
     const identity = await createPeer4Identity()
-    expect(isDeviceDID(identity.id)).toBe(true)
+    expect(isPeer4DID(identity.id)).toBe(true)
     expect(identity.doc.keyAgreement).toEqual(['#key-1'])
   })
 

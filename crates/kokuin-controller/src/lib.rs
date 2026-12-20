@@ -1,7 +1,6 @@
 #![forbid(unsafe_code)]
 
 mod canonical;
-mod device_revoke;
 mod epoch;
 mod error;
 mod events;
@@ -18,10 +17,10 @@ mod ordered;
 mod policy;
 mod resolver;
 mod state_resolver;
+mod subject_revoke;
 mod supersede;
 
 pub use canonical::{MAX_CANONICAL_DEPTH, MAX_INPUT_DEPTH, is_canonicalizable, try_digest_of};
-pub use device_revoke::device_revoke_indices;
 pub use epoch::{
     ADD_DID_MISMATCH, ADD_KEY_ALREADY_MEMBER, ADD_KEY_DENIED, ADD_KEY_IS_ROOT, ADD_NOT_ROOT,
     EpochDetail, EpochLimits, MEMBER_REVOKES_MEMBER, REVOKE_NAMES_ROOT_KEY, SELF_REMOVE,
@@ -58,4 +57,5 @@ pub use state_resolver::{
     MEMBER_NOT_HISTORIC, agreement_keys_from, deny_set_from, historic_member_from, list_members,
     member_from, signing_key_from,
 };
+pub use subject_revoke::subject_revoke_indices;
 pub use supersede::{Duplicity, ResolveFailure, ResolveResult, resolve_branches};

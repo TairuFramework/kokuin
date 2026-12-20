@@ -25,7 +25,7 @@ import { createControllerResolver } from '../src/resolver.js'
 import { buildTwoKeyLog } from './two-key-log.js'
 
 const seed = new Uint8Array(32).fill(7)
-const device = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
+const peer = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 
 function authorityKey(gen: number, seq: number): string {
   return encodeKey({
@@ -135,7 +135,7 @@ describe('createControllerIdentity()', () => {
       did,
       head: head.head,
       parents: [head.head.epoch],
-      target: device,
+      target: peer,
     })
     const bare = await createControllerIdentity({
       seed,
@@ -207,7 +207,7 @@ describe('createControllerIdentity()', () => {
         s: 1,
         p: digestOf(inception.event),
         crit: true,
-        x: device,
+        x: peer,
       },
       sigs: ['AAAA'],
     } as unknown as SignedEvent

@@ -27,7 +27,7 @@ the two together rather than PQ first.
 In the other direction, the size numbers below are a first-order constraint on that design, not a
 footnote: every kumiai control-ledger entry is a signed token, replayed at every welcome and covered
 by the authenticated head. ~7 KB tokens argue for rare rotation events, a checkpoint story, and
-keeping device onboarding on the capability path where it produces no ledger entry at all.
+keeping peer onboarding on the capability path where it produces no ledger entry at all.
 
 Also note RFC 9964 (May 2026) now specifies the JOSE and COSE serialisations for ML-DSA, so phase 1
 has registered `alg` values to target rather than private ones:

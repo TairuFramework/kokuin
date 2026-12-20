@@ -1,5 +1,5 @@
 import type { CryptoOptions, ResolvedSigningKey } from '@kokuin/token'
-import { DEVICE_AUTHORITY_ALGORITHM } from '@kokuin/token'
+import { AUTHORITY_KEY_ALGORITHM } from '@kokuin/token'
 
 import { canonicalBytes, isCanonicalizable } from './canonical.js'
 import { authorityPath, deriveKeyPair } from './derivation.js'
@@ -290,7 +290,7 @@ export async function verifyEpochSignature({
     )
   }
   return (
-    signer.memberAuthorityKey.alg === DEVICE_AUTHORITY_ALGORITHM &&
+    signer.memberAuthorityKey.alg === AUTHORITY_KEY_ALGORITHM &&
     sigs.length === 1 &&
     typeof event.by === 'string' &&
     (await verifySignatures({

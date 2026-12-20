@@ -14,7 +14,6 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 import { canonicalBytes, digestOf } from '../src/canonical.js'
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
-import { createDeviceRevoke, deviceRevokeIndex, deviceRevokeIndices } from '../src/device-revoke.js'
 import { TOO_MANY_FAILED_SIGNATURES } from '../src/epoch.js'
 import { createAdd, createRemove, createRenew, createRevoke } from '../src/epoch-events.js'
 import {
@@ -39,6 +38,11 @@ import type { ControllerLog } from '../src/log.js'
 import { epochHeads, mergeLogs, pruneLog } from '../src/log.js'
 import { enumerateProfiles } from '../src/profiles.js'
 import { createControllerResolver } from '../src/resolver.js'
+import {
+  createSubjectRevoke,
+  subjectRevokeIndex,
+  subjectRevokeIndices,
+} from '../src/subject-revoke.js'
 import { resolveBranches } from '../src/supersede.js'
 import { memberDID } from './member-fixture.js'
 
@@ -333,7 +337,7 @@ test('all controller builders and identity signers retain the selected provider'
     prior: icp.event,
     snapshot: { members: [], deny: [] },
   })
-  const revoked = await createDeviceRevoke({
+  const revoked = await createSubjectRevoke({
     crypto: p.crypto,
     seed,
     profile: 0,
@@ -367,7 +371,7 @@ test('all controller builders and identity signers retain the selected provider'
     digestOf(rev.event),
   ])
   expect(
-    await deviceRevokeIndex({
+    await subjectRevokeIndex({
       did,
       chain: [icp, revoked],
       subject: 'did:key:revoked',
@@ -375,7 +379,7 @@ test('all controller builders and identity signers retain the selected provider'
     }),
   ).toBe(1)
   expect(
-    await deviceRevokeIndices({
+    await subjectRevokeIndices({
       did,
       chain: [icp, revoked],
       subject: 'did:key:revoked',

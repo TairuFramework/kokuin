@@ -26,13 +26,6 @@ export {
   deriveKeyPair,
   recoveryPath,
 } from './derivation.js'
-export type { DeviceRevokeIndexParams, DeviceRevokeIndicesParams } from './device-revoke.js'
-export {
-  type CreateDeviceRevokeParams,
-  createDeviceRevoke,
-  deviceRevokeIndex,
-  deviceRevokeIndices,
-} from './device-revoke.js'
 export { TOO_MANY_FAILED_SIGNATURES } from './epoch.js'
 export type { EpochSignatureSigner, VerifyEpochSignatureParams } from './epoch-events.js'
 export {
@@ -180,6 +173,13 @@ export type {
   ListMembersParams,
 } from './state-resolver.js'
 export { EPOCH_SATURATED, MEMBER_NOT_EFFECTIVE, MEMBER_NOT_HISTORIC } from './state-resolver.js'
+export type { SubjectRevokeIndexParams, SubjectRevokeIndicesParams } from './subject-revoke.js'
+export {
+  type CreateSubjectRevokeParams,
+  createSubjectRevoke,
+  subjectRevokeIndex,
+  subjectRevokeIndices,
+} from './subject-revoke.js'
 export type { ResolveBranchesParams } from './supersede.js'
 export {
   type Duplicity,

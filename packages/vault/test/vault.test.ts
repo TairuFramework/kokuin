@@ -28,7 +28,7 @@ import { createKEMRecipient } from './kem-fixture.js'
 
 const runtime = createRuntime()
 const suite = getSuite(SUITE_VAULT_1)
-const address = { keyID: 'content-key', keyVersion: 1, wrappingID: 'device-wrapping' }
+const address = { keyID: 'content-key', keyVersion: 1, wrappingID: 'local-wrapping' }
 const plaintext = new TextEncoder().encode('opaque host state')
 const passphrase = new TextEncoder().encode('correct horse battery staple')
 const pin = new TextEncoder().encode('4829')
@@ -293,19 +293,19 @@ describe('vault crypto', () => {
     }).toThrow(VaultTampered)
   })
 
-  test('a host blob uses only the device agreement key and never prompts', async () => {
-    const device = await createKEMRecipient()
+  test('a host blob uses only the peer agreement key and never prompts', async () => {
+    const peer = await createKEMRecipient()
     const prompt = vi.fn(() => {
       throw new Error('message-path identity attempted to prompt')
     })
-    const decapsulate = vi.fn(device.decapsulate)
-    const identity = { id: device.id, decapsulate, prompt }
+    const decapsulate = vi.fn(peer.decapsulate)
+    const identity = { id: peer.id, decapsulate, prompt }
     const contentKey = suite.generateContentKey(runtime)
     const wrapped = await suite.wrap({
       ...address,
       runtime,
       contentKey,
-      factors: [{ kind: 'did', recipientDID: device.longForm }],
+      factors: [{ kind: 'did', recipientDID: peer.longForm }],
     })
     const opened = await suite.unwrap({ ...openParams(wrapped), identity })
     for (const body of [plaintext, new Uint8Array(8192).fill(73)]) {

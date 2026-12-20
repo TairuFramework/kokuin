@@ -186,7 +186,7 @@ describe('verifyRotate()', () => {
     ).toBe(true)
   })
 
-  test('rejects a rotate whose keys were not pre-committed — a stolen device cannot rotate', async () => {
+  test('rejects a rotate whose keys were not pre-committed — a stolen peer cannot rotate', async () => {
     const { inception, did, priorDigest } = await setup()
     const other = new Uint8Array(32).fill(9)
     const foreign = await createInception({ seed: other, profile: 0 })

@@ -23,7 +23,7 @@ import {
 } from './record.js'
 import { getRecordDecisions, recordKeyText } from './store.js'
 
-export type VisibilityRule = 'ownerDevices' | 'recipient' | 'keyHolder' | 'sharedWith'
+export type VisibilityRule = 'owner' | 'recipient' | 'keyHolder' | 'sharedWith'
 
 function normalizedOrNull(did: string | null): string | null {
   if (typeof did !== 'string') {
@@ -263,7 +263,7 @@ async function satisfiesRule(
   ctx: VisibilityContext,
 ): Promise<boolean> {
   switch (rule) {
-    case 'ownerDevices':
+    case 'owner':
       return (
         namesDID(claim.owner, ctx.requester.peerDID) ||
         namesDID(claim.owner, ctx.requester.controllerDID)

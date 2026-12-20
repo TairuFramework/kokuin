@@ -473,7 +473,7 @@ mod work_tests {
         );
         let member_key = encode_key(KeyAlgorithm::Signature(Algorithm::Ed25519), &[11; 32]);
         let fixtures: Value = serde_json::from_str(include_str!(
-            "../../../packages/token/test/fixtures/device-documents.json"
+            "../../../packages/token/test/fixtures/multi-key-documents.json"
         ))
         .unwrap();
         let mut doc = fixtures[0]["doc"].clone();

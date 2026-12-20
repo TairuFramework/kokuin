@@ -36,8 +36,8 @@ import {
   verifySignedPayload,
   verifyToken,
 } from '../src/token.js'
-import { deviceDocument, withDeviceKeys } from './device-fixture.js'
 import policyFixture from './fixtures/did-key-policy.json' with { type: 'json' }
+import { multiKeyDocument, withMultiKeySet } from './multi-key-fixture.js'
 
 const algorithms = createSignatureAlgorithms([
   ...SIGNATURE_ALGORITHM_DESCRIPTORS.filter(({ name }) => name !== 'ML-DSA-65-Ed25519'),
@@ -76,7 +76,7 @@ async function testToken() {
 
 function peerDID(key: Uint8Array) {
   const bytes = new Uint8Array([...TEST_BLAKE3_DESCRIPTOR.multicodec, ...key])
-  const doc: DIDDoc = withDeviceKeys({
+  const doc: DIDDoc = withMultiKeySet({
     verificationMethod: [
       { id: '#key', type: 'Multikey', publicKeyMultibase: encodeMultibase(bytes) },
     ],
@@ -144,7 +144,7 @@ it.each(['key', 'peer:4', 'kokuin'])(
   async (method) => {
     const privateKey = new Uint8Array(32).fill(7)
     const key = ed25519.getPublicKey(privateKey)
-    const doc: DIDDoc = withDeviceKeys({
+    const doc: DIDDoc = withMultiKeySet({
       verificationMethod: [
         {
           id: '#key',
@@ -203,7 +203,7 @@ it('refuses a did:key that carries a composite key', () => {
 })
 
 it('refuses a composite authentication key even with a full algorithm table', async () => {
-  const doc = deviceDocument()
+  const doc = multiKeyDocument()
   doc.authentication = ['#key-2']
   doc.assertionMethod = ['#key-0']
   const { longForm } = encodePeer4(doc)
@@ -443,7 +443,7 @@ it('rejects composite did:key decoding, resolution and creation with full tables
 })
 
 it('keeps full-table support for valid peer documents', async () => {
-  const did = encodePeer4(deviceDocument()).longForm
+  const did = encodePeer4(multiKeyDocument()).longForm
   const authority = signingKeysOf({ did, relationship: 'assertionMethod' })
   expect(authority?.[0]?.alg).toBe('ML-DSA-65-Ed25519')
   for (const table of [
