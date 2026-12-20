@@ -211,7 +211,6 @@ describe('decodePeer4', () => {
     if (oldest == null) throw new Error('expected a long form')
     decodePeer4({ longForm: oldest })
 
-    // Only the hash and tagged document were evicted. The labels all share the same keys.
     expect(decode.mock.calls.length).toBe(firstCallCount + 2)
     decode.mockRestore()
   })

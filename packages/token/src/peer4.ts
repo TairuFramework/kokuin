@@ -128,7 +128,6 @@ export function validatedDevice(doc: DIDDoc): ValidatedDevice {
       throw new MalformedDocumentError('duplicate-relationship')
     }
   }
-  // Only the three key strings affect decoding. Never serialize unrelated properties or invoke toJSON.
   const strings = [...encodedKeys]
   const content = strings.every(
     (key) => typeof key === 'string' && key.length <= DEFAULT_MAX_DOC_SIZE,

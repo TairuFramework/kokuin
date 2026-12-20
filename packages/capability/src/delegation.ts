@@ -27,7 +27,6 @@ export type CreateCapabilityParams<Payload extends SignCapabilityPayload = SignC
     signer: CapabilitySigner
     payload: Payload
     header?: Record<string, unknown>
-    /** Whether a self-rooted capability embeds its issuer document; defaults to true. */
     embedLongForm?: boolean
   } & CreateCapabilityOptions
 
