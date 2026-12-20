@@ -860,7 +860,7 @@ describe('checkDelegationChain() - depth limits (H-04)', () => {
   }
 
   test('rejects delegation chains exceeding max depth', async () => {
-    const signers = Array.from({ length: 25 }, () => randomIdentity())
+    const signers = Array.from({ length: 6 }, () => randomIdentity())
 
     const capabilities = await buildDelegationChain(signers)
 
@@ -873,7 +873,7 @@ describe('checkDelegationChain() - depth limits (H-04)', () => {
 
     await expect(
       checkDelegationChain({ payload: finalPayload, capabilities: [...capabilities].reverse() }),
-    ).rejects.toThrow('delegation chain exceeds maximum depth')
+    ).rejects.toThrow('delegation chain exceeds maximum depth of 4')
   })
 
   test('accepts delegation chains within max depth', async () => {
