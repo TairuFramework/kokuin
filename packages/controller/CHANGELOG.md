@@ -1,5 +1,11 @@
 # @kokuin/controller
 
+## 0.9.6
+
+### Patch Changes
+
+- Require write or authority key purposes, reject classical controller signatures and expose algorithm classes and DID helpers. Rename peer, multi-key, revocation, lifetime and owner APIs and update composite seed derivation across all providers together. Replace removed controller exports `encodeKey`, `EncodeKeyParams` and `DID_PREFIX` with `encodePublicKey`, `EncodePublicKeyParams` and `CONTROLLER_DID_PREFIX` from `@kokuin/token`.
+
 ## 0.9.5
 
 ### Patch Changes

@@ -22,6 +22,10 @@
   dir: packages/browser
   intents:
     - hybrid-device-callers
+"@kokuin/browser@0.9.2":
+  dir: packages/browser
+  intents:
+    - key-purpose
 "@kokuin/capability@0.2.2":
   dir: packages/capability
   intents:
@@ -93,6 +97,10 @@
   intents:
     - payload-type-rule
     - short-form-self-rooted-capability
+"@kokuin/capability@0.9.3":
+  dir: packages/capability
+  intents:
+    - key-purpose
 "@kokuin/controller-conformance@0.1.1":
   dir: packages/controller-conformance
   intents:
@@ -105,6 +113,10 @@
   dir: packages/controller-conformance
   intents:
     - hybrid-controllers
+"@kokuin/controller-conformance@0.9.2":
+  dir: packages/controller-conformance
+  intents:
+    - key-purpose
 "@kokuin/controller@0.1.0":
   dir: packages/controller
   intents:
@@ -171,6 +183,10 @@
   dir: packages/controller
   intents:
     - hybrid-member-authority
+"@kokuin/controller@0.9.6":
+  dir: packages/controller
+  intents:
+    - key-purpose
 "@kokuin/crypto-conformance@0.1.1":
   dir: packages/crypto-conformance
   intents:
@@ -224,6 +240,10 @@
   dir: packages/crypto-napi
   intents:
     - hybrid-device-callers
+"@kokuin/crypto-napi@0.9.3":
+  dir: packages/crypto-napi
+  intents:
+    - key-purpose
 "@kokuin/crypto-native@0.7.0":
   dir: packages/crypto-native
   intents:
@@ -249,6 +269,10 @@
   dir: packages/crypto-native
   intents:
     - composite-derive
+"@kokuin/crypto-native@0.9.3":
+  dir: packages/crypto-native
+  intents:
+    - key-purpose
 "@kokuin/crypto-node@0.7.0":
   dir: packages/crypto-node
   intents:
@@ -273,6 +297,10 @@
   dir: packages/crypto-node
   intents:
     - composite-derive
+"@kokuin/crypto-node@0.9.3":
+  dir: packages/crypto-node
+  intents:
+    - key-purpose
 "@kokuin/crypto@0.7.0":
   dir: packages/crypto
   intents:
@@ -310,6 +338,10 @@
   dir: packages/crypto
   intents:
     - composite-derive
+"@kokuin/crypto@0.9.5":
+  dir: packages/crypto
+  intents:
+    - key-purpose
 "@kokuin/deterministic@0.2.4":
   dir: packages/deterministic
   intents:
@@ -330,6 +362,10 @@
   dir: packages/deterministic
   intents:
     - hybrid-device-callers
+"@kokuin/deterministic@0.9.3":
+  dir: packages/deterministic
+  intents:
+    - key-purpose
 "@kokuin/electron@0.4.4":
   dir: packages/electron
   intents:
@@ -383,6 +419,10 @@
   intents:
     - canonical-member-keys
     - payload-type-rule
+"@kokuin/jwe@0.9.2":
+  dir: packages/jwe
+  intents:
+    - key-purpose
 "@kokuin/keystore-conformance@0.1.1":
   dir: packages/keystore-conformance
   intents:
@@ -419,6 +459,10 @@
   dir: packages/ledger-device
   intents:
     - hybrid-device-callers
+"@kokuin/ledger-device@0.9.3":
+  dir: packages/ledger-device
+  intents:
+    - key-purpose
 "@kokuin/node@0.4.0":
   dir: packages/node
   intents:
@@ -537,6 +581,10 @@
   dir: packages/records
   intents:
     - payload-type-rule
+"@kokuin/records@0.9.5":
+  dir: packages/records
+  intents:
+    - key-purpose
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -566,6 +614,10 @@
   intents:
     - refuse-unknown-controller-fields
     - refuse-unreadable-controller-log
+"@kokuin/store-controller@0.9.2":
+  dir: packages/store-controller
+  intents:
+    - key-purpose
 "@kokuin/store-delegation@0.1.1":
   dir: packages/store-delegation
   intents:
@@ -604,6 +656,10 @@
   dir: packages/store-delegation
   intents:
     - hybrid-device-callers
+"@kokuin/store-delegation@0.9.2":
+  dir: packages/store-delegation
+  intents:
+    - key-purpose
 "@kokuin/store-vault@0.1.1":
   dir: packages/store-vault
   intents:
@@ -661,6 +717,10 @@
   dir: packages/store-vault
   intents:
     - hybrid-device-callers
+"@kokuin/store-vault@0.9.2":
+  dir: packages/store-vault
+  intents:
+    - key-purpose
 "@kokuin/token@0.4.0":
   dir: packages/token
   intents:
@@ -734,6 +794,10 @@
     - key-relationship-error
     - payload-type-rule
     - peer4-canonical-validation
+"@kokuin/token@0.9.4":
+  dir: packages/token
+  intents:
+    - key-purpose
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:
@@ -760,3 +824,7 @@
   dir: packages/vault
   intents:
     - hybrid-device-callers
+"@kokuin/vault@0.9.3":
+  dir: packages/vault
+  intents:
+    - key-purpose

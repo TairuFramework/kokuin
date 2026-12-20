@@ -1,5 +1,7 @@
 # @kokuin/crypto-napi-linux-x64-gnu
 
+## 0.9.3
+
 ## 0.9.2
 
 ## 0.9.1

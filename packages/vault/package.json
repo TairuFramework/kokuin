@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/vault",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "Database-free content keys, ordered factor wrapping and authenticated byte encryption",
   "keywords": [
     "vault",

@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/capability",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "Capability delegation and verification for JWTs",
   "keywords": [
     "jwt",

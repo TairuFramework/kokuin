@@ -1,5 +1,21 @@
 # @kokuin/crypto-napi
 
+## 0.9.3
+
+### Patch Changes
+
+- Require write or authority key purposes, reject classical controller signatures and expose algorithm classes and DID helpers. Rename peer, multi-key, revocation, lifetime and owner APIs and update composite seed derivation across all providers together. Replace removed controller exports `encodeKey`, `EncodeKeyParams` and `DID_PREFIX` with `encodePublicKey`, `EncodePublicKeyParams` and `CONTROLLER_DID_PREFIX` from `@kokuin/token`.
+
+- Updated dependencies:
+  - @kokuin/crypto-napi-darwin-arm64@0.9.3
+  - @kokuin/crypto-napi-darwin-x64@0.9.3
+  - @kokuin/crypto-napi-linux-arm64-gnu@0.9.3
+  - @kokuin/crypto-napi-linux-arm64-musl@0.9.3
+  - @kokuin/crypto-napi-linux-x64-gnu@0.9.3
+  - @kokuin/crypto-napi-linux-x64-musl@0.9.3
+  - @kokuin/crypto-napi-win32-arm64-msvc@0.9.3
+  - @kokuin/crypto-napi-win32-x64-msvc@0.9.3
+
 ## 0.9.2
 
 ### Patch Changes
