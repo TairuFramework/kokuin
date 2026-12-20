@@ -7,9 +7,10 @@ import {
   type VerifyItem,
 } from '@kokuin/crypto'
 import { type CryptoOptions, type DIDString, decodeMultibase, encodeMultibase } from '@kokuin/token'
-import { sha256 } from '@noble/hashes/sha2.js'
+import { blake3 } from '@noble/hashes/blake3.js'
 import { base64urlnopad } from '@scure/base'
 import { LRUCache } from '@sozai/cache'
+import { toB64U } from '@sozai/codec'
 
 import { canonicalBytes, digestOf, isCanonicalizable } from './canonical.js'
 import { cloneData } from './clone-data.js'
@@ -102,7 +103,7 @@ export async function signEvent(
       if (signature === undefined) {
         throw new Error(`Signing provider omitted signature ${index} for ${alg}`)
       }
-      signatures[position] = base64urlnopad.encode(signature)
+      signatures[position] = toB64U(signature)
     }
   }
   return signatures
@@ -151,13 +152,13 @@ export function shareSignatureMemo(wrapper: CryptoProvider, crypto: CryptoProvid
 }
 
 function verificationDigest({ alg, publicKey, message, signature }: VerifyItem): string {
-  const hash = sha256.create()
+  const hash = blake3.create()
   const length = new DataView(new ArrayBuffer(8))
   for (const field of [encoder.encode(JSON.stringify(alg)), publicKey, message, signature]) {
     length.setBigUint64(0, BigInt(field.byteLength))
     hash.update(new Uint8Array(length.buffer)).update(field)
   }
-  return base64urlnopad.encode(hash.digest())
+  return toB64U(hash.digest())
 }
 
 export async function verifySignatures({
