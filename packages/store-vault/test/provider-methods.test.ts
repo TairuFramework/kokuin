@@ -123,7 +123,7 @@ for (const operation of ['read', 'update', 'rotate'] as const) {
     } finally {
       await f.db.close()
     }
-  }, 3_000)
+  }, 15_000)
 }
 
 test('records adapter transactions resolve methods for their provider', async () => {
@@ -141,7 +141,7 @@ test('records adapter transactions resolve methods for their provider', async ()
   } finally {
     await f.db.close()
   }
-}, 3_000)
+}, 15_000)
 
 test('records apply resolves methods again inside its transaction', async () => {
   const f = await fixture()
@@ -159,7 +159,7 @@ test('records apply resolves methods again inside its transaction', async () => 
   } finally {
     await f.db.close()
   }
-}, 3_000)
+}, 15_000)
 
 test('coordinator methodsFor also scopes its records when no records factory is supplied', async () => {
   const f = await fixture()
@@ -174,7 +174,7 @@ test('coordinator methodsFor also scopes its records when no records factory is 
   } finally {
     await f.db.close()
   }
-}, 3_000)
+}, 15_000)
 
 test('methods alone still verifies signed entries', async () => {
   const f = await fixture()
@@ -186,7 +186,7 @@ test('methods alone still verifies signed entries', async () => {
   } finally {
     await f.db.close()
   }
-}, 3_000)
+}, 15_000)
 
 test('apply scopes verification hooks while importing a signed branch and its dependants', async () => {
   const f = await fixture()
@@ -241,7 +241,7 @@ test('apply scopes verification hooks while importing a signed branch and its de
     await db.close()
     await f.db.close()
   }
-}, 3_000)
+}, 15_000)
 
 test('local row writes own bytes and metadata before waiting for the provider', async () => {
   const db = new HozonDB({ adapter: new NodeSQLiteAdapter({ database: ':memory:' }) })

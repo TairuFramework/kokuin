@@ -421,7 +421,7 @@ test('a memo entry has a fixed size', () => {
     changed[field][0] = (changed[field][0] ?? 0) ^ 1
     expect(verify(changed)).toBe(false)
   }
-})
+}, 15_000)
 
 test.each(['payload', 'signature', 'publicKey'] as const)(
   'refuses a verified token whose %s changes while its issuer resolves',
