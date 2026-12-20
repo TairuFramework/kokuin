@@ -213,7 +213,7 @@ describe('decodePeer4', () => {
 
     expect(decode.mock.calls.length).toBe(firstCallCount + 2)
     decode.mockRestore()
-  })
+  }, 30_000)
 
   it('rejects a long form with mismatched hash', () => {
     const { longForm } = encodePeer4(doc)

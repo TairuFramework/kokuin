@@ -14,17 +14,22 @@ import largeEncodings from './golden/large-encodings.json' with { type: 'json' }
 
 const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 
+const CHUNK = 58n ** 9n
+
 function referenceEncode(bytes: Uint8Array): string {
   let zeros = 0
   while (zeros < bytes.length && bytes[zeros] === 0) zeros++
-  let value = 0n
-  for (const byte of bytes) value = value * 256n + BigInt(byte)
-  let encoded = ''
+  let value = BigInt(`0x0${Buffer.from(bytes).toString('hex')}`)
+  const digits: Array<string> = []
   while (value > 0n) {
-    encoded = alphabet[Number(value % 58n)] + encoded
-    value /= 58n
+    let chunk = Number(value % CHUNK)
+    value /= CHUNK
+    for (let index = 0; index < 9 && (value > 0n || chunk > 0); index++) {
+      digits.push(alphabet[chunk % 58] as string)
+      chunk = Math.floor(chunk / 58)
+    }
   }
-  return `z${'1'.repeat(zeros)}${encoded}`
+  return `z${'1'.repeat(zeros)}${digits.reverse().join('')}`
 }
 
 function referenceDecode(encoded: string): Uint8Array {
@@ -32,12 +37,9 @@ function referenceDecode(encoded: string): Uint8Array {
   while (encoded[zeros + 1] === '1') zeros++
   let value = 0n
   for (const letter of encoded.slice(1)) value = value * 58n + BigInt(alphabet.indexOf(letter))
-  const bytes: Array<number> = []
-  while (value > 0n) {
-    bytes.push(Number(value % 256n))
-    value /= 256n
-  }
-  return new Uint8Array([...new Array<number>(zeros).fill(0), ...bytes.reverse()])
+  const hex = value === 0n ? '' : value.toString(16)
+  const bytes = Buffer.from(hex.padStart(hex.length + (hex.length % 2), '0'), 'hex')
+  return new Uint8Array([...new Array<number>(zeros).fill(0), ...bytes])
 }
 
 describe('multibase', () => {
@@ -56,7 +58,6 @@ describe('multibase', () => {
       bytes.fill(0, 0, Math.min(length, random() % 33))
       const encoded = referenceEncode(bytes)
       expect(encodeMultibase(bytes)).toBe(encoded)
-      expect(decodeMultibase(encoded)).toEqual(referenceDecode(encoded))
       expect(decodeMultibase(encoded)).toEqual(bytes)
     }
   })
