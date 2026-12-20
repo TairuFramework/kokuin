@@ -31,7 +31,7 @@ test('revocation creation forwards yield and preserves the signed claims', async
     expect(await createRevocationRecord({ signer, jti: 'revoked-token' })).toEqual(disabled)
     expect(timers).toHaveBeenCalled()
     expect(
-      (await verifyToken({ payloadType: 'leaf-cap', token: disabled, yield: false })).payload,
+      (await verifyToken({ keyPurpose: 'authority', token: disabled, yield: false })).payload,
     ).toMatchObject({
       jti: 'revoked-token',
       rev: true,

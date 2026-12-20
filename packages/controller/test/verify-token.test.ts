@@ -31,7 +31,7 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
 
-    const verified = await verifyToken({ payloadType: 'controller', token, methods: [resolver] })
+    const verified = await verifyToken({ keyPurpose: 'authority', token, methods: [resolver] })
     expect(verified.payload.hello).toBe('world')
     expect(verified.payload.iss).toBe(did)
   })
@@ -51,12 +51,12 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
 
-    await expect(verifyToken({ payloadType: 'controller', token })).rejects.toThrow(
+    await expect(verifyToken({ keyPurpose: 'authority', token })).rejects.toThrow(
       `Unknown DID: ${did}`,
     )
     await expect(
       verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token,
         methods: [createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })],
       }),
@@ -81,17 +81,17 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       loadLog: async () => ({ chain: [inception, reset], events: [] }),
     })
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [recovered], historic: true }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [recovered], historic: true }),
     ).rejects.toThrow(/kid names a key outside the current generation/)
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [recovered] }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [recovered] }),
     ).rejects.toThrow(/kid names a key that is not current/)
 
     const preReset = createControllerResolver({
       loadLog: async () => ({ chain: [inception], events: [] }),
     })
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [preReset] }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [preReset] }),
     ).resolves.toBeDefined()
   })
 
@@ -117,11 +117,13 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
     })
     expect(token.header.kid).toBe(keyTarget(controllerKey))
 
-    const verified = await verifyToken({ payloadType: 'controller', token, methods: [resolver] })
+    const verified = await verifyToken({ keyPurpose: 'authority', token, methods: [resolver] })
     expect(verified.payload.iss).toBe(did)
     expect(verified.payload.hello).toBe('world')
     expect(verified.verifiedPublicKey).toEqual(decodeKey(controllerKey).publicKey)
-    await expect(resolver.resolve({ did, header: {} })).rejects.toMatchObject({
+    await expect(
+      resolver.resolve({ did, header: { keyPurpose: 'authority' } }),
+    ).rejects.toMatchObject({
       name: 'IssuerKeyNotFoundError',
     })
   })
@@ -153,7 +155,7 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       loadLog: async () => ({ chain: [inception, rotate], events: [] }),
     })
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [rotated], historic: true }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [rotated], historic: true }),
     ).resolves.toBeDefined()
 
     const revoke = await createRotate({
@@ -177,10 +179,10 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       loadLog: async () => ({ chain: [inception, rotate, undenied], events: [] }),
     })
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [twiceRotated], historic: true }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [twiceRotated], historic: true }),
     ).resolves.toBeDefined()
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [revoked], historic: true }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [revoked], historic: true }),
     ).rejects.toThrow(/kid names a key the controller has revoked/)
 
     const owner = await createControllerIdentity({
@@ -193,10 +195,10 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
     await expect(
-      verifyToken({ payloadType: 'controller', token: live, methods: [revoked] }),
+      verifyToken({ keyPurpose: 'authority', token: live, methods: [revoked] }),
     ).resolves.toBeDefined()
     await expect(
-      verifyToken({ payloadType: 'controller', token: live, methods: [revoked], historic: true }),
+      verifyToken({ keyPurpose: 'authority', token: live, methods: [revoked], historic: true }),
     ).resolves.toBeDefined()
   })
 
@@ -223,7 +225,7 @@ describe('verifying a token issued by a did:kokuin: profile', () => {
       token: createUnsignedToken({ payload: { hello: 'world' } }),
     })
 
-    const verified = await verifyToken({ payloadType: 'controller', token, methods: [resolver] })
+    const verified = await verifyToken({ keyPurpose: 'authority', token, methods: [resolver] })
     expect(verified.payload.iss).toBe(did)
     expect(verified.payload.hello).toBe('world')
   })

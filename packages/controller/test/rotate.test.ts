@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { describe, expect, test, vi } from 'vitest'
 
 import { canonicalBytes, digestOf } from '../src/canonical.js'
@@ -14,7 +15,6 @@ import {
   verifySignatures,
 } from '../src/events.js'
 import { foldLog, keyStateAt } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
@@ -159,7 +159,7 @@ describe('createRotate()', () => {
     expect(result.states.map((state) => state.keySeq)).toEqual([0, 1, 2, 3, 4])
     expect(result.states.map((state) => state.seq)).toEqual([0, 1, 2, 3, 4])
     expect(keyStateAt({ result, position: 4 })?.keys).toEqual([
-      encodeKey({
+      encodePublicKey({
         publicKey: deriveKeyPair({
           seed,
           path: authorityPath({ profile: 0, gen: 0, seq: 4 }),
@@ -186,7 +186,7 @@ describe('verifyRotate()', () => {
     ).toBe(true)
   })
 
-  test('rejects a rotate whose keys were not pre-committed — a stolen device cannot rotate', async () => {
+  test('rejects a rotate whose keys were not pre-committed — a stolen peer cannot rotate', async () => {
     const { inception, did, priorDigest } = await setup()
     const other = new Uint8Array(32).fill(9)
     const foreign = await createInception({ seed: other, profile: 0 })
@@ -203,7 +203,7 @@ describe('verifyRotate()', () => {
       s: 1,
       p: priorDigest,
       crit: true,
-      k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
+      k: [encodePublicKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
       ka: foreign.event.ka,
       n: foreign.event.n,
       kt: 1,

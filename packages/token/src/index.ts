@@ -14,6 +14,7 @@ export type {
   KeyRelationshipErrorParams,
   ReadDIDKeyParams,
   ResolveIssuerParams,
+  ResolveKidOrAuthParams,
   SigningKeysOfParams,
   UnresolvableIssuerErrorParams,
 } from './did.js'
@@ -37,9 +38,23 @@ export {
   readDIDKey,
   resolveIssuer,
   resolveIssuerWithDoc,
+  resolveKidOrAuth,
   signingKeysOf,
   UnresolvableIssuerError,
 } from './did.js'
+export {
+  assertControllerDID,
+  assertKeyDID,
+  assertPeer4DID,
+  CONTROLLER_DID_PREFIX,
+  type ControllerDID,
+  isControllerDID,
+  isKeyDID,
+  isPeerDID,
+  isShortPeer4DID,
+  type KeyDID,
+  type Peer4DID,
+} from './identifiers.js'
 export type {
   CreateFullIdentityParams,
   CreateSigningIdentityForDIDParams,
@@ -51,12 +66,12 @@ export type {
   SigningIdentitySignTokenParams,
 } from './identity.js'
 export {
-  type CreateDeviceIdentityParams,
   type CreateIdentityInput,
+  type CreateMultiKeyIdentityParams,
   type CryptoOptions,
-  createDeviceIdentity,
   createFullIdentity,
   createIdentity,
+  createMultiKeyIdentity,
   createSigningIdentity,
   createSigningIdentityForDID,
   type FullIdentity,
@@ -80,6 +95,7 @@ export {
   type SignTokenOptions,
   type YieldOptions,
 } from './identity.js'
+export type { SigningKeyPurpose } from './key-purpose.js'
 export type { KeyEntry, KeyStore, MutableKeyEntry } from './keystore.js'
 export type {
   DIDMethodResolverResolveHistoricParams,
@@ -106,27 +122,33 @@ export {
   multihashSHA256,
   verifyMultihash,
 } from './multibase.js'
-export { PAYLOAD_SIGNER, type PayloadType, type SignerKind } from './payload-type.js'
 export type { DecodePeer4Params } from './peer4.js'
 export {
   type DecodePeer4Options,
-  type DeviceKeys,
   type DIDDoc,
   decodePeer4,
   encodePeer4,
   getPeer4ShortForm,
-  isPeer4,
+  isPeer4DID,
   MalformedDocumentError,
   type MalformedDocumentReason,
+  type MultiKeySet,
   type Relationship,
   type VerificationMethod,
-  validateDeviceDocument,
   validateDIDDoc,
+  validateMultiKeyDocument,
   validatePeer4LongForm,
 } from './peer4.js'
 export { createPeer4DocumentMethod, type Peer4DocumentLoader } from './peer4-documents.js'
 export { MAX_PEER4_LONG_FORM_LENGTH } from './peer4-limits.js'
-export { DID_SIGNING_ALGORITHMS, MEMBER_PIN_ALGORITHMS } from './policy.js'
+export {
+  AGREEMENT_KEY_ALGORITHM,
+  AUTHORITY_KEY_ALGORITHM,
+  DID_SIGNING_ALGORITHMS,
+  MEMBER_PIN_ALGORITHMS,
+  WRITE_KEY_ALGORITHM,
+} from './policy.js'
+export { type EncodePublicKeyParams, encodePublicKey } from './public-key.js'
 export {
   type CreateSignedHeaderValidatorParams,
   capabilitySchema,

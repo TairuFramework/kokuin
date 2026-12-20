@@ -48,7 +48,7 @@ Additional APIs use the same flat params convention.
 | `isMatch` | `IsMatchParams` | `isMatch(expected: string, actual: string)` |
 | `createRevocationChecker` | `CreateRevocationCheckerParams` | `createRevocationChecker(params: CreateRevocationCheckerParams)` |
 | `createRevocationRecord` | `CreateRevocationRecordParams` | `createRevocationRecord(signer: SigningIdentity, jti: string)` |
-| `assertDeviceCapabilityPolicy` | `AssertDeviceCapabilityPolicyParams` | `assertDeviceCapabilityPolicy(payload: { exp?: number }, options: DeviceCapabilityPolicyOptions = {})` |
+| `assertCapabilityLifetimePolicy` | `AssertCapabilityLifetimePolicyParams` | `assertCapabilityLifetimePolicy(payload: { exp?: number }, options: CapabilityLifetimePolicyOptions = {})` |
 | `assertNonExpired` | `AssertNonExpiredParams` | `assertNonExpired(payload: { exp?: number }, atTime?: number)` |
 | `assertValidIssuedAt` | `AssertValidIssuedAtParams` | `assertValidIssuedAt(payload: { iat?: number }, atTime?: number)` |
 | `assertValidNotBefore` | `AssertValidNotBeforeParams` | `assertValidNotBefore(payload: { nbf?: number }, atTime?: number)` |

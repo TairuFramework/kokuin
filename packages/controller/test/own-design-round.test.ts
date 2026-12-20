@@ -1,4 +1,4 @@
-import { stringifyToken, verifyToken } from '@kokuin/token'
+import { encodePublicKey, stringifyToken, verifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -15,7 +15,6 @@ import {
 import { foldLog, MAX_SKIPPED_SLACK, snapshotOf, TOO_MANY_UNKNOWN_EVENTS } from '../src/fold.js'
 import { createMemoryLogStore, LOG_NOT_AUTHORITATIVE } from '../src/history.js'
 import { createControllerIdentityWithKey } from '../src/identity.js'
-import { encodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { resolveBranches } from '../src/supersede.js'
 import { memberDID } from './member-fixture.js'
@@ -176,8 +175,8 @@ describe('unsigned padding cannot grow a log without limit', () => {
 describe('carrying a state forward cannot silently drop the rest of it', () => {
   test('snapshotOf keeps what a hand-written snapshot loses', async () => {
     const { inception, did } = await build()
-    const device = 'did:key:zDevice'
-    const memberKey = encodeKey({
+    const peer = 'did:key:zPeer'
+    const memberKey = encodePublicKey({
       publicKey: deriveKeyPair({
         seed: new Uint8Array(32).fill(12),
         path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
@@ -195,14 +194,14 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
     const settled = await settle({
       did,
       prior: inception.event,
-      deny: [device, leaked],
+      deny: [peer, leaked],
       members: [member],
     })
     const folded = await foldLog({ did, input: { chain: [inception, settled], events: [] } })
     expect(folded.ok).toBe(true)
     if (!folded.ok) return
     const state = at(folded.states, 1)
-    expect([...state.deny].sort()).toEqual([device, leaked].sort())
+    expect([...state.deny].sort()).toEqual([peer, leaked].sort())
 
     const byHand = await settle({ did, prior: settled.event, deny: [leaked] })
     const lost = await foldLog({
@@ -212,7 +211,7 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
     expect(lost.ok).toBe(true)
     if (!lost.ok) return
     expect(at(lost.states, 2).members.size, 'the member is no longer in the set').toBe(0)
-    const forgotten = await settle({ did, prior: settled.event, deny: [device] })
+    const forgotten = await settle({ did, prior: settled.event, deny: [peer] })
     expect(
       await foldLog({ did, input: { chain: [inception, settled, forgotten], events: [] } }),
     ).toMatchObject({
@@ -225,7 +224,7 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
       profile: 0,
       did,
       prior: settled.event,
-      snapshot: snapshotOf({ state, deny: [device] }),
+      snapshot: snapshotOf({ state, deny: [peer] }),
     })
     const kept = await foldLog({
       did,
@@ -234,7 +233,7 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
     expect(kept.ok).toBe(true)
     if (!kept.ok) return
     expect(at(kept.states, 2).deny.has(leaked)).toBe(true)
-    expect(at(kept.states, 2).deny.has(device)).toBe(false)
+    expect(at(kept.states, 2).deny.has(peer)).toBe(false)
     expect(at(kept.states, 2).members.get(member.add)).toEqual({
       ...member,
       removed: false,
@@ -269,7 +268,7 @@ describe('signing as the profile without the root seed', () => {
     expect(identity.id).toBe(did)
     const token = stringifyToken(await identity.signToken({ payload: { hello: 'world' } }))
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
-    const verified = await verifyToken({ payloadType: 'controller', token, methods: [resolver] })
+    const verified = await verifyToken({ keyPurpose: 'authority', token, methods: [resolver] })
     expect(verified.payload.iss).toBe(did)
 
     const retired = deriveKeyPair({
@@ -300,12 +299,12 @@ describe('a truncated log is refused when one further along has been seen', () =
 
   test('a prefix served after the full log is refused', async () => {
     const { inception, did } = await build()
-    const device = 'did:key:zThief'
-    const full = [inception, await settle({ did, prior: inception.event, deny: [device] })]
+    const peer = 'did:key:zThief'
+    const full = [inception, await settle({ did, prior: inception.event, deny: [peer] })]
     const truncated = [inception]
 
     const resolver = await resolverOver([full, truncated])
-    expect([...(await denySet(resolver, did))].includes(device)).toBe(true)
+    expect([...(await denySet(resolver, did))].includes(peer)).toBe(true)
     await expect(resolver.resolveDenySet?.(did)).rejects.toThrow(LOG_NOT_AUTHORITATIVE)
   })
 

@@ -7,6 +7,7 @@ export const TEST_BLAKE3_DESCRIPTOR = {
   didKeyLength: 48,
   verifyKeyLengths: [48],
   signatureLength: 96,
+  security: 'classical' as const,
   maxEncodedKey: 80,
   abiID: 0x7f00,
   signs: false,

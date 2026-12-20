@@ -40,7 +40,7 @@ test('subdelegation uses atTime for parent checks and defaults to ambient time',
   await expect(createCapability(params)).rejects.toThrow('Token expired')
   const child = await createCapability({ ...params, atTime })
   const verified = await verifyToken({
-    payloadType: 'leaf-cap',
+    keyPurpose: 'authority',
     token: stringifyToken(child),
     atTime,
   })

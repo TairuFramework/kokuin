@@ -8,7 +8,12 @@ import {
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import type { KeyStore } from '@kokuin/token'
-import { createSigningIdentity, type IdentityProvider, type SigningIdentity } from '@kokuin/token'
+import {
+  AGREEMENT_KEY_ALGORITHM,
+  createSigningIdentity,
+  type IdentityProvider,
+  type SigningIdentity,
+} from '@kokuin/token'
 import { mnemonicToSeedSync } from '@scure/bip39'
 import { getLogger } from '@sozai/log'
 import { withSpan } from '@sozai/otel'
@@ -68,7 +73,11 @@ export class HDKeyStore
 
   async exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array> {
     assertAgreementIndexes(params)
-    return deriveKeyMaterial({ seed: this.#seed, path: agreementPath(params), alg: 'X-Wing' })
+    return deriveKeyMaterial({
+      seed: this.#seed,
+      path: agreementPath(params),
+      alg: AGREEMENT_KEY_ALGORITHM,
+    })
   }
 
   async provideIdentity(keyID: string): Promise<SigningIdentity> {

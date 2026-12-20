@@ -1,9 +1,9 @@
 use kokuin_controller::{
-    ControllerResolver, KeyAlgorithm, did_from_inception, encode_key, fold_epoch_detailed,
-    fold_log, key_target, try_digest_of,
+    ControllerResolver, did_from_inception, encode_key, fold_epoch_detailed, fold_log, key_target,
+    try_digest_of,
 };
 use kokuin_crypto::{AgreementAlgorithm, Algorithm};
-use kokuin_token::{MemberQuery, peer4};
+use kokuin_token::{KeyAlgorithm, MemberQuery, peer4};
 use serde_json::{Value, json};
 use sozai_codec::base64url;
 use sozai_json::canonical;

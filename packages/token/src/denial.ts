@@ -2,8 +2,9 @@ import { LRUCache } from '@sozai/cache'
 import { canonicalStringify } from '@sozai/json'
 
 import { normalizeDID, readDIDKey } from './did.js'
+import { hasDIDPrefix, isKeyDID, isShortPeer4DID, KEY_DID_PREFIX } from './identifiers.js'
 import { encodeMultibase, multihashSHA256 } from './multibase.js'
-import { decodePeer4, getPeer4ShortForm, isPeer4 } from './peer4.js'
+import { decodePeer4, isPeer4DID } from './peer4.js'
 import {
   getPeer4MaxEncodedDocLength,
   PEER4_MAX_HASH_ENCODED,
@@ -21,11 +22,11 @@ function keyTarget(key: string): string {
 }
 
 function documentTargets(did: string): ReadonlySet<string> | null {
-  const singleKey = did.startsWith('did:key:')
+  const singleKey = isKeyDID(did)
   if (singleKey) {
-    if (did.length > 'did:key:z'.length + didSigningAlgorithms.maxEncodedKey) return null
+    if (did.length > KEY_DID_PREFIX.length + 1 + didSigningAlgorithms.maxEncodedKey) return null
   } else {
-    if (!isPeer4(did)) return new Set()
+    if (!isPeer4DID(did)) return new Set()
     const separator = did.indexOf(':', PEER4_PREFIX.length)
     if (separator === -1) return new Set()
     if (
@@ -40,7 +41,7 @@ function documentTargets(did: string): ReadonlySet<string> | null {
   try {
     if (singleKey) {
       readDIDKey({ did })
-      result = new Set([keyTarget(did.slice('did:key:'.length))])
+      result = new Set([keyTarget(did.slice(KEY_DID_PREFIX.length))])
     } else {
       const { doc } = decodePeer4({ longForm: did })
       result = new Set(doc.verificationMethod.map((method) => keyTarget(method.publicKeyMultibase)))
@@ -55,9 +56,9 @@ function documentTargets(did: string): ReadonlySet<string> | null {
 export function documentDenied({ deny, did }: DocumentDeniedParams): boolean {
   const canonical = normalizeDID(did)
   for (const entry of deny) {
-    if (entry.startsWith('did:') && normalizeDID(entry) === canonical) return true
+    if (hasDIDPrefix(entry) && normalizeDID(entry) === canonical) return true
   }
-  if (isPeer4(did) && did === getPeer4ShortForm(did)) {
+  if (isShortPeer4DID(did)) {
     return [...deny].some((entry) => entry.startsWith('#'))
   }
   const keys = documentTargets(did)

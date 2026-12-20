@@ -47,18 +47,18 @@ export {
   TokenRevokedError,
 } from './revocation.js'
 export type {
-  AssertDeviceCapabilityPolicyParams,
+  AssertCapabilityLifetimePolicyParams,
   AssertNonExpiredParams,
   AssertValidIssuedAtParams,
   AssertValidNotBeforeParams,
 } from './time.js'
 export {
-  assertDeviceCapabilityPolicy,
+  assertCapabilityLifetimePolicy,
   assertNonExpired,
   assertValidIssuedAt,
   assertValidNotBefore,
-  DEFAULT_MAX_DEVICE_LIFETIME_SECONDS,
-  type DeviceCapabilityPolicyOptions,
+  type CapabilityLifetimePolicyOptions,
+  DEFAULT_MAX_CAPABILITY_LIFETIME_SECONDS,
   now,
 } from './time.js'
 export { assertCapabilityToken, isCapabilityToken } from './token.js'

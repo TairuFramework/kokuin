@@ -1,4 +1,5 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
+import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 
@@ -17,7 +18,6 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createControllerIdentity } from '../src/identity.js'
-import { encodeKey } from '../src/keys.js'
 import { snapshotEntries } from '../src/log-snapshot.js'
 import { memberDID } from './member-fixture.js'
 
@@ -30,7 +30,7 @@ function present<TValue>(value: TValue | undefined): TValue {
 }
 
 function memberEntry(label: string): MemberEntry {
-  const key = encodeKey({
+  const key = encodePublicKey({
     publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(11)),
     alg: 'EdDSA',
   })

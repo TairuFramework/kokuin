@@ -1,4 +1,5 @@
 import {
+  isHybridSigningAlg,
   SIGNATURE_ALGORITHM_DESCRIPTORS,
   type SignatureAlgorithmName,
   type SignatureAlgorithms,
@@ -8,21 +9,23 @@ import { base58 } from '@scure/base'
 import { concatBytes } from '@sozai/bytes'
 
 import type { DIDResolver } from './cache.js'
+import { isControllerDID, isKeyDID, isShortPeer4DID, KEY_DID_PREFIX } from './identifiers.js'
+import { assertSigningKeyPurpose, type SigningKeyPurpose } from './key-purpose.js'
 import { findMethodResolver, type MethodRegistry, type ResolvedSigningKey } from './method.js'
 import { decodeMultibase } from './multibase.js'
-import { type PayloadType, signerKind } from './payload-type.js'
 import type { DIDDoc, VerificationMethod } from './peer4.js'
 import {
   assertDocWithinMaxSize,
   encodePeer4,
   getPeer4ShortForm,
-  isPeer4,
+  isPeer4DID,
   type Relationship,
-  validateDeviceDocument,
-  validatedDevice,
+  validatedMultiKeyDocument,
+  validateMultiKeyDocument,
   validatePeer4LongForm,
 } from './peer4.js'
-import { DID_SIGNING_ALGORITHMS, didSigningAlgorithms } from './policy.js'
+import { DID_SIGNING_ALGORITHMS, type DIDSigningAlgorithm, didSigningAlgorithms } from './policy.js'
+import { encodePublicKey } from './public-key.js'
 import type { DIDString } from './types.js'
 
 export type UnresolvableIssuerErrorParams = { message: string; options?: ErrorOptions }
@@ -30,29 +33,29 @@ export type IssuerKeyNotFoundErrorParams = { message: string; options?: ErrorOpt
 
 export type KeyRelationshipErrorParams = {
   kid: string | undefined
-  payloadType: PayloadType
+  keyPurpose: SigningKeyPurpose
   relationship: Relationship
 }
 
 export class KeyRelationshipError extends Error {
   kid: string | undefined
-  payloadType: PayloadType
+  keyPurpose: SigningKeyPurpose
   relationship: Relationship
 
-  constructor({ kid, payloadType, relationship }: KeyRelationshipErrorParams) {
+  constructor({ kid, keyPurpose, relationship }: KeyRelationshipErrorParams) {
     super(`resolveIssuer: kid ${kid} is not an ${relationship} method`)
     this.name = 'KeyRelationshipError'
     this.kid = kid
-    this.payloadType = payloadType
+    this.keyPurpose = keyPurpose
     this.relationship = relationship
   }
 }
 
 export const CODECS = Object.fromEntries(
   SIGNATURE_ALGORITHM_DESCRIPTORS.map(({ name, multicodec }) => [name, multicodec]),
-) as Record<SignatureAlgorithmName, Uint8Array> & Record<'ES256' | 'EdDSA', Uint8Array>
+) as Record<SignatureAlgorithmName, Uint8Array> & Record<DIDSigningAlgorithm, Uint8Array>
 
-const PREFIX = 'did:key:z'
+const PREFIX = `${KEY_DID_PREFIX}z`
 
 export function getAlgorithmAndPublicKey(
   bytes: Uint8Array,
@@ -89,7 +92,7 @@ export function getDIDForKey({
   const descriptor = didSigningAlgorithms.get(alg)
   if (algorithms.get(alg) == null) throw new Error('Unsupported DID signature codec')
   if (descriptor == null) throw new Error('Unsupported DID signature codec')
-  return getDID({ codec: descriptor.multicodec, publicKey })
+  return `${KEY_DID_PREFIX}${encodePublicKey({ alg, publicKey })}`
 }
 
 export type ReadDIDKeyParams = { did: string; algorithms?: SignatureAlgorithms }
@@ -98,7 +101,7 @@ export function readDIDKey({
   did,
   algorithms = didSigningAlgorithms,
 }: ReadDIDKeyParams): ResolvedSigningKey {
-  if (!did.startsWith(PREFIX)) throw new Error('Invalid DID format')
+  if (!isKeyDID(did) || did[KEY_DID_PREFIX.length] !== 'z') throw new Error('Invalid DID format')
   const encoded = did.slice(PREFIX.length)
   if (encoded.length > Math.min(algorithms.maxEncodedKey, didSigningAlgorithms.maxEncodedKey))
     throw new Error('Invalid DID format: key too large')
@@ -194,7 +197,7 @@ export function isIssuerKeyNotFoundError(value: unknown): value is IssuerKeyNotF
   )
 }
 
-export type ResolveIssuerHeader = { kid?: string; alg?: string; payloadType?: PayloadType }
+export type ResolveIssuerHeader = { kid?: string; alg?: string; keyPurpose: SigningKeyPurpose }
 
 export type ResolveIssuerWithDocResult = {
   alg: SignatureAlgorithmName
@@ -206,9 +209,9 @@ export type ResolveIssuerMode = { historic?: boolean }
 
 export type ResolveIssuerParams = {
   iss: string
-  payloadType: PayloadType
+  keyPurpose: SigningKeyPurpose
   algorithms?: SignatureAlgorithms
-  header?: ResolveIssuerHeader
+  header?: Omit<ResolveIssuerHeader, 'keyPurpose'>
   resolver?: DIDResolver
   methods?: MethodRegistry
   historic?: boolean
@@ -216,31 +219,30 @@ export type ResolveIssuerParams = {
 
 export async function resolveIssuerWithDoc({
   iss,
-  payloadType,
+  keyPurpose,
   header = {},
   resolver,
   methods,
   historic = false,
   algorithms = signatureAlgorithms,
 }: ResolveIssuerParams): Promise<ResolveIssuerWithDocResult> {
-  const kind = signerKind(payloadType)
-  header = { ...header, payloadType }
-  if (kind === 'controller' && !iss.startsWith('did:kokuin:'))
-    throw new Error('Controller payload requires a controller issuer')
-  if (isPeer4(iss) && iss !== getPeer4ShortForm(iss)) {
+  assertSigningKeyPurpose(keyPurpose)
+  const resolutionHeader = { ...header, keyPurpose }
+  if (keyPurpose === 'write' && isControllerDID(iss)) throw new Error('Controller has no write key')
+  if (isPeer4DID(iss) && !isShortPeer4DID(iss)) {
     const { shortForm, doc } = validatePeer4LongForm(iss)
     const [alg, publicKey] = resolveKidOrAuth(doc, {
-      kid: header.kid,
-      alg: header.alg,
-      payloadType,
+      kid: resolutionHeader.kid,
+      alg: resolutionHeader.alg,
+      keyPurpose,
       algorithms,
     })
     return { alg, publicKey, peer4Doc: { shortForm, doc } }
   }
 
-  if (iss.startsWith('did:key:')) {
-    if (kind !== 'write')
-      throw new Error('Authority payload requires a device or controller issuer')
+  if (isKeyDID(iss)) {
+    if (keyPurpose !== 'write')
+      throw new Error('Authority payload requires a did:peer:4 or controller issuer')
     return readDIDKey({ did: iss, algorithms })
   }
 
@@ -256,8 +258,8 @@ export async function resolveIssuerWithDoc({
       try {
         resolved =
           historic && methodResolver.resolveHistoric != null
-            ? await methodResolver.resolveHistoric({ did: iss, header })
-            : await methodResolver.resolve({ did: iss, header })
+            ? await methodResolver.resolveHistoric({ did: iss, header: resolutionHeader })
+            : await methodResolver.resolve({ did: iss, header: resolutionHeader })
       } catch (cause) {
         if (
           cause instanceof KeyRelationshipError ||
@@ -272,11 +274,13 @@ export async function resolveIssuerWithDoc({
           options: { cause },
         })
       }
+      if (isControllerDID(iss) && !isHybridSigningAlg(resolved.alg, algorithms))
+        throw new Error('Authority payload requires a composite signature')
       return { alg: resolved.alg, publicKey: resolved.publicKey }
     }
   }
 
-  if (isPeer4(iss)) {
+  if (isPeer4DID(iss)) {
     const shortForm = getPeer4ShortForm(iss)
 
     if (resolver == null) {
@@ -318,9 +322,9 @@ export async function resolveIssuerWithDoc({
       throw new UnresolvableIssuerError({ message: 'DIDResolver: short form/doc hash mismatch' })
     }
     const [alg, publicKey] = resolveKidOrAuth(doc, {
-      kid: header.kid,
-      alg: header.alg,
-      payloadType,
+      kid: resolutionHeader.kid,
+      alg: resolutionHeader.alg,
+      keyPurpose,
       algorithms,
     })
     return { alg, publicKey, peer4Doc: { shortForm, doc } }
@@ -331,7 +335,7 @@ export async function resolveIssuerWithDoc({
 
 export async function resolveIssuer({
   iss,
-  payloadType,
+  keyPurpose,
   header = {},
   resolver,
   methods,
@@ -340,7 +344,7 @@ export async function resolveIssuer({
 }: ResolveIssuerParams): Promise<[SignatureAlgorithmName, Uint8Array]> {
   const { alg, publicKey } = await resolveIssuerWithDoc({
     iss,
-    payloadType,
+    keyPurpose,
     header,
     resolver,
     methods,
@@ -352,31 +356,31 @@ export async function resolveIssuer({
 
 export type ResolveKidOrAuthParams = {
   kid?: string
-  payloadType: PayloadType
+  keyPurpose: SigningKeyPurpose
   alg?: string
   algorithms?: SignatureAlgorithms
 }
 
 export function resolveKidOrAuth(
   doc: DIDDoc,
-  { kid, payloadType, alg: headerAlg, algorithms = signatureAlgorithms }: ResolveKidOrAuthParams,
+  { kid, keyPurpose, alg: headerAlg, algorithms = signatureAlgorithms }: ResolveKidOrAuthParams,
 ): [SignatureAlgorithmName, Uint8Array] {
-  const device = validatedDevice(doc)
-  const kind = signerKind(payloadType)
-  if (kind === 'controller') throw new Error('Controller payload requires a controller issuer')
-  const relationship = kind === 'write' ? 'authentication' : 'assertionMethod'
+  assertSigningKeyPurpose(keyPurpose)
+  const peer = validatedMultiKeyDocument(doc)
+
+  const relationship = keyPurpose === 'write' ? 'authentication' : 'assertionMethod'
   if (kid != null && !doc.verificationMethod.some((method) => method.id === kid))
     throw new Error(`KidNotFound: ${kid}`)
   const fragment = kid ?? doc[relationship]?.[0]
   if (fragment == null || !doc[relationship]?.includes(fragment)) {
-    throw new KeyRelationshipError({ kid: fragment, payloadType, relationship })
+    throw new KeyRelationshipError({ kid: fragment, keyPurpose, relationship })
   }
   const resolved = resolveKidFromDoc({
     doc,
     kid: fragment,
     algorithms,
-    key: kind === 'write' ? device.keys.write : device.keys.authority,
-    encoded: kind === 'write' ? device.writeEncoded : device.authorityEncoded,
+    key: keyPurpose === 'write' ? peer.keys.write : peer.keys.authority,
+    encoded: keyPurpose === 'write' ? peer.writeEncoded : peer.authorityEncoded,
   })
   if (headerAlg != null && headerAlg !== resolved[0]) {
     throw new Error('Invalid token: header algorithm does not match issuer key')
@@ -421,13 +425,13 @@ function resolveKidFromDoc({
 }
 
 export function normalizeDID(did: string): string {
-  return isPeer4(did) ? getPeer4ShortForm(did) : did
+  return isPeer4DID(did) ? getPeer4ShortForm(did) : did
 }
 
 export type AgreementKey = { alg: string; publicKey: Uint8Array; encoded: string }
 
 export function getAgreementKey(doc: DIDDoc): AgreementKey {
-  return validateDeviceDocument(doc).agreement
+  return validateMultiKeyDocument(doc).agreement
 }
 
 export type SigningKeysOfParams = { did: string; relationship: Relationship }
@@ -436,12 +440,12 @@ export function signingKeysOf({
   did,
   relationship,
 }: SigningKeysOfParams): Array<ResolvedSigningKey> | null {
-  if (did.startsWith('did:key:')) {
+  if (isKeyDID(did)) {
     return relationship === 'authentication' ? [readDIDKey({ did })] : null
   }
-  if (!isPeer4(did) || did === getPeer4ShortForm(did)) return null
+  if (!isPeer4DID(did) || isShortPeer4DID(did)) return null
   const { doc } = validatePeer4LongForm(did)
-  const keys = validateDeviceDocument(doc)
+  const keys = validateMultiKeyDocument(doc)
   if (relationship === 'authentication') return [keys.write]
   if (relationship === 'assertionMethod') return [keys.authority]
   return null

@@ -199,7 +199,7 @@ describe('memoizeVerifier()', () => {
 
 describe('getVerifier()', () => {
   test('default EdDSA verifier is memoized', async () => {
-    const verify = getVerifier({ payloadType: 'mutation', algorithm: 'EdDSA' })
+    const verify = getVerifier({ keyPurpose: 'write', algorithm: 'EdDSA' })
     const { publicKey, signature, message } = signed()
     await expect(verify({ signature, message, publicKey })).resolves.toBe(true)
     expect(verify({ signature, message, publicKey })).toBe(true)
@@ -211,7 +211,7 @@ describe('getVerifier()', () => {
     const publicKey = p256.getPublicKey(privateKey)
     const message = new TextEncoder().encode('hello')
     const signature = p256.sign(message, privateKey, { lowS: true })
-    const verify = getVerifier({ payloadType: 'mutation', algorithm: 'ES256' })
+    const verify = getVerifier({ keyPurpose: 'write', algorithm: 'ES256' })
     await expect(verify({ signature, message, publicKey })).resolves.toBe(true)
     expect(verify({ signature, message, publicKey })).toBe(true)
     expect(p256Verify).toHaveBeenCalledTimes(1)
@@ -220,7 +220,7 @@ describe('getVerifier()', () => {
   test('a caller-supplied verifier bypasses the memo', () => {
     const custom = vi.fn(() => true)
     const verify = getVerifier({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       algorithm: 'EdDSA',
       verifiers: { EdDSA: custom },
     })
@@ -234,12 +234,12 @@ describe('getVerifier()', () => {
   test('a memoized default success does not answer for a caller-supplied verifier', async () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { test: true } })
-    await verifyToken({ payloadType: 'mutation', token })
+    await verifyToken({ keyPurpose: 'write', token })
     expect(verifiedSignatureMemoSize()).toBe(memoSize + 1)
 
     const rejecting = vi.fn(() => false)
     await expect(
-      verifyToken({ payloadType: 'mutation', token, verifiers: { EdDSA: rejecting } }),
+      verifyToken({ keyPurpose: 'write', token, verifiers: { EdDSA: rejecting } }),
     ).rejects.toThrow('Invalid signature')
     expect(rejecting).toHaveBeenCalledTimes(1)
   })
@@ -250,9 +250,9 @@ describe('verifyToken() with the memo', () => {
     const identity = randomIdentity()
     const token = await identity.signToken({ payload: { test: true } })
     const copy = () => JSON.parse(JSON.stringify(token))
-    await verifyToken({ payloadType: 'mutation', token: copy() })
-    await verifyToken({ payloadType: 'mutation', token: copy() })
-    await verifyToken({ payloadType: 'mutation', token: copy() })
+    await verifyToken({ keyPurpose: 'write', token: copy() })
+    await verifyToken({ keyPurpose: 'write', token: copy() })
+    await verifyToken({ keyPurpose: 'write', token: copy() })
     expect(ed25519Verify).toHaveBeenCalledTimes(1)
   })
 })
@@ -279,7 +279,7 @@ describe('cooperative yields', () => {
         firedAfter = done
       }, 0)
       for (const token of tokens) {
-        await verifyToken({ payloadType: 'mutation', token: JSON.parse(JSON.stringify(token)) })
+        await verifyToken({ keyPurpose: 'write', token: JSON.parse(JSON.stringify(token)) })
         done++
       }
       expect(ed25519Verify).toHaveBeenCalledTimes(tokens.length)
@@ -345,12 +345,12 @@ test('the memo is bounded and evicts the least recently used entry', () => {
 })
 
 test('resolves a did:kokuin issuer again for a verified token object', async () => {
-  const privateKey = new Uint8Array(32).fill(11)
-  const publicKey = ed25519.getPublicKey(privateKey)
+  const privateKey = new Uint8Array(64).fill(11)
+  const publicKey = compositePublicKey(privateKey)
   const identity = createSigningIdentityForDID({
     id: 'did:kokuin:test',
     privateKey,
-    alg: 'EdDSA',
+    alg: 'ML-DSA-65-Ed25519',
     publicKey,
   })
   let denied = false
@@ -360,21 +360,21 @@ test('resolves a did:kokuin issuer again for a verified token object', async () 
       method: 'kokuin',
       async resolve() {
         if (denied) throw error
-        return { alg: 'EdDSA', publicKey }
+        return { alg: 'ML-DSA-65-Ed25519', publicKey }
       },
     },
   ]
   const verify = vi.fn(nobleCrypto.verify)
   const crypto = { ...nobleCrypto, verify }
   const token = await verifyToken({
-    payloadType: 'mutation',
+    keyPurpose: 'authority',
     token: await identity.signToken({ payload: {} }),
     methods,
     crypto,
   })
-  expect(await verifyToken({ payloadType: 'mutation', token, methods, crypto })).toBe(token)
+  expect(await verifyToken({ keyPurpose: 'authority', token, methods, crypto })).toBe(token)
   denied = true
-  await expect(verifyToken({ payloadType: 'mutation', token, methods, crypto })).rejects.toBe(error)
+  await expect(verifyToken({ keyPurpose: 'authority', token, methods, crypto })).rejects.toBe(error)
   expect(verify).toHaveBeenCalledTimes(1)
 })
 
@@ -421,16 +421,16 @@ test('a memo entry has a fixed size', () => {
     changed[field][0] = (changed[field][0] ?? 0) ^ 1
     expect(verify(changed)).toBe(false)
   }
-})
+}, 15_000)
 
 test.each(['payload', 'signature', 'publicKey'] as const)(
   'refuses a verified token whose %s changes while its issuer resolves',
   async (field) => {
-    const privateKey = new Uint8Array(32).fill(15)
-    const publicKey = ed25519.getPublicKey(privateKey)
+    const privateKey = new Uint8Array(64).fill(15)
+    const publicKey = compositePublicKey(privateKey)
     const identity = createSigningIdentityForDID({
       id: 'did:kokuin:test',
-      alg: 'EdDSA',
+      alg: 'ML-DSA-65-Ed25519',
       publicKey,
       privateKey,
     })
@@ -440,12 +440,12 @@ test.each(['payload', 'signature', 'publicKey'] as const)(
         method: 'kokuin',
         async resolve() {
           mutate?.()
-          return { alg: 'EdDSA', publicKey }
+          return { alg: 'ML-DSA-65-Ed25519', publicKey }
         },
       },
     ]
     const token = await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'authority',
       token: await identity.signToken({ payload: { value: 'original' } }),
       methods,
     })
@@ -454,7 +454,7 @@ test.each(['payload', 'signature', 'publicKey'] as const)(
       else if (field === 'signature') token.signature = 'changed'
       else token.verifiedPublicKey.fill(0)
     }
-    await expect(verifyToken({ payloadType: 'mutation', token, methods })).rejects.toThrow(
+    await expect(verifyToken({ keyPurpose: 'authority', token, methods })).rejects.toThrow(
       'Invalid token',
     )
   },

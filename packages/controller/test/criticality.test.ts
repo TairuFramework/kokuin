@@ -110,7 +110,7 @@ describe('criticality', () => {
     expect((await foldLog({ did, input: { chain: [icp, skipped], events: [] } })).ok).toBe(true)
   })
 
-  test('a revoke is critical, so a verifier that cannot read it never accepts the device', async () => {
+  test('a revoke is critical, so a verifier that cannot read it never accepts the peer', async () => {
     const { icp, did } = await build()
     const forged = {
       event: { ...(await unknownEvent(did, icp, true)).event, t: 'rev' as never, x: stolen },

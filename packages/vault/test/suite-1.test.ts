@@ -228,7 +228,7 @@ describe('suite 1 wrapping', () => {
     ).rejects.toThrow()
   })
 
-  test('a device with no decrypting identity reports the missing factor by name', async () => {
+  test('a peer with no decrypting identity reports the missing factor by name', async () => {
     const identity = await createKEMRecipient()
     const { descriptors, iv, wrappedKey } = await wrapFor(
       identity.longForm,

@@ -36,8 +36,8 @@ import {
   verifySignedPayload,
   verifyToken,
 } from '../src/token.js'
-import { deviceDocument, withDeviceKeys } from './device-fixture.js'
 import policyFixture from './fixtures/did-key-policy.json' with { type: 'json' }
+import { multiKeyDocument, withMultiKeySet } from './multi-key-fixture.js'
 
 const algorithms = createSignatureAlgorithms([
   ...SIGNATURE_ALGORITHM_DESCRIPTORS.filter(({ name }) => name !== 'ML-DSA-65-Ed25519'),
@@ -76,7 +76,7 @@ async function testToken() {
 
 function peerDID(key: Uint8Array) {
   const bytes = new Uint8Array([...TEST_BLAKE3_DESCRIPTOR.multicodec, ...key])
-  const doc: DIDDoc = withDeviceKeys({
+  const doc: DIDDoc = withMultiKeySet({
     verificationMethod: [
       { id: '#key', type: 'Multikey', publicKeyMultibase: encodeMultibase(bytes) },
     ],
@@ -89,7 +89,7 @@ it('verifies a token from an algorithm registered only in the test registry', as
   expect(
     (
       await verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         methods: registryMethods,
         token: await testToken(),
         algorithms,
@@ -102,7 +102,7 @@ it('verifies a token from an algorithm registered only in the test registry', as
 it('refuses the test algorithm under the shipped registry', async () => {
   await expect(
     verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       methods: registryMethods,
       token: await testToken(),
       verifiers: { 'X-TEST-BLAKE3': testBlake3Verify },
@@ -113,7 +113,7 @@ it('refuses the test algorithm under the shipped registry', async () => {
 it('refuses the test algorithm when no verifier is registered for it', async () => {
   await expect(
     verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       methods: registryMethods,
       token: await testToken(),
       algorithms,
@@ -132,10 +132,10 @@ it('caps encoded keys at the table maximum', async () => {
     'Unsupported DID signature codec',
   )
   const iss = peerDID(publicKey)
-  await expect(resolveIssuer({ payloadType: 'mutation', iss, algorithms })).rejects.toThrow(
+  await expect(resolveIssuer({ keyPurpose: 'write', iss, algorithms })).rejects.toThrow(
     'unknown-codec',
   )
-  await expect(resolveIssuer({ payloadType: 'mutation', iss })).rejects.toThrow('unknown-codec')
+  await expect(resolveIssuer({ keyPurpose: 'write', iss })).rejects.toThrow('unknown-codec')
   expect(() => signingKeysOf({ did: iss, relationship: 'authentication' })).toThrow('unknown-codec')
 })
 
@@ -144,7 +144,7 @@ it.each(['key', 'peer:4', 'kokuin'])(
   async (method) => {
     const privateKey = new Uint8Array(32).fill(7)
     const key = ed25519.getPublicKey(privateKey)
-    const doc: DIDDoc = withDeviceKeys({
+    const doc: DIDDoc = withMultiKeySet({
       verificationMethod: [
         {
           id: '#key',
@@ -166,11 +166,15 @@ it.each(['key', 'peer:4', 'kokuin'])(
       {
         method: 'kokuin',
         async resolve() {
-          return { alg: 'EdDSA', publicKey: key }
+          return { alg: 'ML-DSA-65-Ed25519', publicKey: compositeKey }
         },
       },
     ]
-    const error = await verifyToken({ payloadType: 'mutation', token, methods }).then(
+    const error = await verifyToken({
+      keyPurpose: method === 'kokuin' ? 'authority' : 'write',
+      token,
+      methods,
+    }).then(
       () => undefined,
       (error: unknown) => error,
     )
@@ -199,14 +203,14 @@ it('refuses a did:key that carries a composite key', () => {
 })
 
 it('refuses a composite authentication key even with a full algorithm table', async () => {
-  const doc = deviceDocument()
+  const doc = multiKeyDocument()
   doc.authentication = ['#key-2']
   doc.assertionMethod = ['#key-0']
   const { longForm } = encodePeer4(doc)
   await expect(
-    resolveIssuer({ payloadType: 'mutation', iss: longForm, algorithms: signatureAlgorithms }),
+    resolveIssuer({ keyPurpose: 'write', iss: longForm, algorithms: signatureAlgorithms }),
   ).rejects.toThrow('authentication')
-  await expect(resolveIssuer({ payloadType: 'mutation', iss: longForm })).rejects.toThrow(
+  await expect(resolveIssuer({ keyPurpose: 'write', iss: longForm })).rejects.toThrow(
     'authentication',
   )
 })
@@ -243,7 +247,7 @@ it('keeps the @scure/base base58 bounds at 2048 bytes and 4096 characters', () =
 
 it('does not reuse verification under a different algorithm registry', async () => {
   const verified = await verifyToken({
-    payloadType: 'mutation',
+    keyPurpose: 'write',
     methods: registryMethods,
     token: await testToken(),
     algorithms,
@@ -251,7 +255,7 @@ it('does not reuse verification under a different algorithm registry', async () 
   })
   await expect(
     verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       methods: registryMethods,
       token: verified,
       algorithms: createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS),
@@ -265,7 +269,7 @@ it('uses the injected registry for signed payloads', async () => {
   const data = fromUTF('payload')
   expect(
     await verifySignedPayload({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       methods: registryMethods,
       payload,
       header: { alg: 'X-TEST-BLAKE3' },
@@ -280,7 +284,7 @@ it('uses the injected registry for signed payloads', async () => {
 it('uses the injected registry for signed token objects', async () => {
   const verifiers = { 'X-TEST-BLAKE3': testBlake3Verify }
   const verified = await verifyToken({
-    payloadType: 'mutation',
+    keyPurpose: 'write',
     methods: registryMethods,
     token: await testToken(),
     algorithms,
@@ -289,7 +293,7 @@ it('uses the injected registry for signed token objects', async () => {
   expect(
     (
       await verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         methods: registryMethods,
         token: { ...verified },
         algorithms,
@@ -317,7 +321,7 @@ it('checks did:key lengths per algorithm', () => {
 it('passes through a registry-only signed token without signing it again', async () => {
   const verifiers = { 'X-TEST-BLAKE3': testBlake3Verify }
   const token = await verifyToken({
-    payloadType: 'mutation',
+    keyPurpose: 'write',
     methods: registryMethods,
     token: await testToken(),
     algorithms,
@@ -334,14 +338,14 @@ it('keeps token predicates safe as array callbacks', async () => {
   const identity = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
   const signed = await identity.signToken({ payload: {} })
   const verified = await verifyToken({
-    payloadType: 'mutation',
+    keyPurpose: 'write',
     methods: registryMethods,
     token: signed,
   })
   expect([null, signed, verified].filter(isSignedToken)).toEqual([signed, verified])
   expect([null, signed, verified].filter(isVerifiedToken)).toEqual([verified])
   const custom = await verifyToken({
-    payloadType: 'mutation',
+    keyPurpose: 'write',
     methods: registryMethods,
     token: await testToken(),
     algorithms,
@@ -372,7 +376,7 @@ it('signs with the supplied composite algorithm and public key for a custom DID'
     },
   ]
   expect(
-    (await verifyToken({ payloadType: 'controller', token, methods })).verifiedPublicKey,
+    (await verifyToken({ keyPurpose: 'authority', token, methods })).verifiedPublicKey,
   ).toEqual(publicKey)
 })
 
@@ -385,7 +389,7 @@ it.each(policyFixture.cases)(
     }
     const signer = createSigningIdentity({ privateKey: new Uint8Array(32).fill(7) })
     const cached = await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token: await signer.signToken({ payload: {} }),
       algorithms: signatureAlgorithms,
     })
@@ -398,7 +402,7 @@ it.each(policyFixture.cases)(
     ]) {
       await expect(
         verifyToken({
-          payloadType: 'mutation',
+          keyPurpose: 'write',
           methods: registryMethods,
           token,
           algorithms: table,
@@ -421,14 +425,14 @@ it('rejects composite did:key decoding, resolution and creation with full tables
       policyFixture.error,
     )
     await expect(
-      resolveIssuer({ payloadType: 'mutation', iss: policyFixture.issuer, algorithms: table }),
+      resolveIssuer({ keyPurpose: 'write', iss: policyFixture.issuer, algorithms: table }),
     ).rejects.toThrow(policyFixture.error)
     expect(() =>
       getDIDForKey({ alg: 'ML-DSA-65-Ed25519', publicKey: compositeKey, algorithms: table }),
     ).toThrow('Unsupported DID signature codec')
     await expect(
       verifySignedPayload({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         methods: registryMethods,
         ...policyFixture.signed,
         signature: fromB64U(policyFixture.signed.signature),
@@ -439,14 +443,14 @@ it('rejects composite did:key decoding, resolution and creation with full tables
 })
 
 it('keeps full-table support for valid peer documents', async () => {
-  const did = encodePeer4(deviceDocument()).longForm
+  const did = encodePeer4(multiKeyDocument()).longForm
   const authority = signingKeysOf({ did, relationship: 'assertionMethod' })
   expect(authority?.[0]?.alg).toBe('ML-DSA-65-Ed25519')
   for (const table of [
     signatureAlgorithms,
     createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS),
   ]) {
-    expect((await resolveIssuer({ payloadType: 'mutation', iss: did, algorithms: table }))[0]).toBe(
+    expect((await resolveIssuer({ keyPurpose: 'write', iss: did, algorithms: table }))[0]).toBe(
       'EdDSA',
     )
   }

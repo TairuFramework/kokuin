@@ -28,10 +28,8 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-async function race(
-  keyID: string,
-  lockPath?: string,
-): Promise<Array<{ did?: string; error?: string }>> {
+type RacerResult = { did?: string; error?: string }
+async function race(keyID: string, lockPath?: string): Promise<[RacerResult, RacerResult]> {
   const readyFiles = [join(dir, `${keyID}.ready-0`), join(dir, `${keyID}.ready-1`)]
   const processes = readyFiles.map((readyFile) => {
     return run(process.execPath, [
@@ -78,7 +76,9 @@ async function race(
       )
     }),
   )
-  return settled
+  const [first, second] = settled
+  if (first == null || second == null) throw new Error('Missing race result')
+  return [first, second]
 }
 
 function storedDID(keyID: string): string | null {

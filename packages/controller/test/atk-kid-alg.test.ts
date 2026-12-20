@@ -1,5 +1,5 @@
 import { compositeSign } from '@kokuin/crypto'
-import { type MethodRegistry, verifyToken } from '@kokuin/token'
+import { encodePublicKey, type MethodRegistry, verifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
@@ -11,7 +11,6 @@ import {
   keyTarget,
   type SignedEvent,
 } from '../src/events.js'
-import { encodeKey } from '../src/keys.js'
 import { createControllerResolver } from '../src/resolver.js'
 
 const b64u = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -80,7 +79,7 @@ async function attempt(
 ): Promise<string> {
   try {
     await verifyToken({
-      payloadType: 'controller',
+      keyPurpose: 'authority',
       token: signRaw(privateKey, header, payload),
       methods: registryFor(log),
     })
@@ -92,7 +91,7 @@ async function attempt(
 
 describe('ATTACK: kid selection through the real state resolver', () => {
   test('one mutation of the header kid at a time', async () => {
-    const key0 = encodeKey({ publicKey: k0.publicKey, alg: 'ML-DSA-65-Ed25519' })
+    const key0 = encodePublicKey({ publicKey: k0.publicKey, alg: 'ML-DSA-65-Ed25519' })
     const rows: Array<[string, Record<string, unknown>]> = [
       [
         'CONTROL: the key that signed, in fragment form',
@@ -113,7 +112,7 @@ describe('ATTACK: kid selection through the real state resolver', () => {
         {
           typ: 'JWT',
           alg: 'ML-DSA-65-Ed25519',
-          kid: keyTarget(encodeKey({ publicKey: k1.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+          kid: keyTarget(encodePublicKey({ publicKey: k1.publicKey, alg: 'ML-DSA-65-Ed25519' })),
         },
       ],
       [
@@ -121,7 +120,7 @@ describe('ATTACK: kid selection through the real state resolver', () => {
         {
           typ: 'JWT',
           alg: 'ML-DSA-65-Ed25519',
-          kid: keyTarget(encodeKey({ publicKey: o0.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+          kid: keyTarget(encodePublicKey({ publicKey: o0.publicKey, alg: 'ML-DSA-65-Ed25519' })),
         },
       ],
       [
@@ -151,8 +150,8 @@ describe('ATTACK: kid selection through the real state resolver', () => {
   })
 
   test('a key from an earlier position, and from a superseded generation', async () => {
-    const key0 = encodeKey({ publicKey: k0.publicKey, alg: 'ML-DSA-65-Ed25519' })
-    const key1 = encodeKey({ publicKey: k1.publicKey, alg: 'ML-DSA-65-Ed25519' })
+    const key0 = encodePublicKey({ publicKey: k0.publicKey, alg: 'ML-DSA-65-Ed25519' })
+    const key1 = encodePublicKey({ publicKey: k1.publicKey, alg: 'ML-DSA-65-Ed25519' })
     const rotatedLog = [inception, rotated]
     const resetLog = [inception, reset]
 
@@ -184,7 +183,7 @@ describe('ATTACK: kid selection through the real state resolver', () => {
 
 describe('ATTACK: algorithm, typ and signature layer', () => {
   test('header mutations, each re-signed with the real key', async () => {
-    const key0 = encodeKey({ publicKey: k0.publicKey, alg: 'ML-DSA-65-Ed25519' })
+    const key0 = encodePublicKey({ publicKey: k0.publicKey, alg: 'ML-DSA-65-Ed25519' })
     const results = {
       'CONTROL: untouched': await attempt([inception], {
         typ: 'JWT',
@@ -234,7 +233,7 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
   })
 
   test('a signer with the WRONG key, and Ed25519 S-malleability', async () => {
-    const key0 = encodeKey({ publicKey: k0.publicKey, alg: 'ML-DSA-65-Ed25519' })
+    const key0 = encodePublicKey({ publicKey: k0.publicKey, alg: 'ML-DSA-65-Ed25519' })
     const header = { typ: 'JWT', alg: 'ML-DSA-65-Ed25519', kid: keyTarget(key0) }
 
     const wrongKey = await attempt([inception], header, o0.privateKey)
@@ -266,7 +265,7 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
     let malleableResult: string
     try {
       await verifyToken({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token: `${data}.${b64uBytes(malleable)}`,
         methods,
       })
@@ -274,7 +273,7 @@ describe('ATTACK: algorithm, typ and signature layer', () => {
     } catch (error) {
       malleableResult = error instanceof Error ? error.message : String(error)
     }
-    await verifyToken({ payloadType: 'controller', token: `${data}.${b64uBytes(sig)}`, methods })
+    await verifyToken({ keyPurpose: 'authority', token: `${data}.${b64uBytes(sig)}`, methods })
 
     expect(wrongKey).not.toBe('ACCEPTED')
     expect(malleableResult, 'S+L malleability').not.toBe('ACCEPTED')

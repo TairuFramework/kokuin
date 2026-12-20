@@ -1,5 +1,6 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
 import {
+  AGREEMENT_KEY_ALGORITHM,
   type AgreementKey,
   createUnsignedToken,
   type DIDMethodResolver,
@@ -7,8 +8,10 @@ import {
   findMethodResolver,
   getAgreementKey,
   getPeer4ShortForm,
+  isControllerDID,
   isKEMIdentity,
-  isPeer4,
+  isPeer4DID,
+  isShortPeer4DID,
   isUnsignedToken,
   type KEMIdentity,
   type MethodRegistry,
@@ -43,19 +46,19 @@ export type EncapsulateToParams = {
 }
 
 function resolveXWingPeer(recipient: string): AgreementKey {
-  if (!isPeer4(recipient)) {
+  if (!isPeer4DID(recipient)) {
     throw new Error(
       `Cannot encrypt to ${recipient}: requires a long-form did:peer:4 X-Wing recipient`,
     )
   }
-  if (recipient === getPeer4ShortForm(recipient)) {
+  if (isShortPeer4DID(recipient)) {
     throw new Error(
       `Cannot encrypt to a did:peer:4 short form: ${recipient}. Pass the long form, which carries the document.`,
     )
   }
   const { doc } = decodePeer4({ longForm: recipient })
   const key = getAgreementKey(doc)
-  if (key == null || key.alg !== 'X-Wing') {
+  if (key == null || key.alg !== AGREEMENT_KEY_ALGORITHM) {
     throw new Error(`Recipient publishes no X-Wing keyAgreement key: ${recipient}`)
   }
   return key
@@ -65,12 +68,12 @@ async function resolveXWingRecipient({
   recipient,
   methods,
 }: EncapsulateToParams): Promise<AgreementKey> {
-  if (!recipient.startsWith('did:kokuin:')) return resolveXWingPeer(recipient)
+  if (!isControllerDID(recipient)) return resolveXWingPeer(recipient)
   if (methods?.method !== 'kokuin' || methods.resolveAgreementKey == null) {
     throw new Error(`Cannot encrypt to ${recipient}: no resolver supporting key agreement`)
   }
   const keys = await methods.resolveAgreementKey(recipient)
-  const key = keys.find((entry) => entry.alg === 'X-Wing')
+  const key = keys.find((entry) => entry.alg === AGREEMENT_KEY_ALGORITHM)
   if (key == null || key.publicKey.length !== 1216 || !key.encoded) {
     throw new Error(`Cannot encrypt to ${recipient}: no supported X-Wing key agreement key`)
   }
@@ -159,7 +162,7 @@ export async function createTokenEncrypterAsync({
   const key = await resolveXWingRecipient({ recipient, methods: resolver })
   return createHPKEEncrypter({
     key,
-    recipientID: isPeer4(recipient) ? getPeer4ShortForm(recipient) : recipient,
+    recipientID: isPeer4DID(recipient) ? getPeer4ShortForm(recipient) : recipient,
     crypto,
   })
 }
@@ -307,7 +310,7 @@ export async function unwrapEnvelope({
     const decrypted = await decryptToken({ decrypter: options.decrypter, jwe: message })
     const jwsString = new TextDecoder().decode(decrypted)
     const token = await verifyToken({
-      payloadType: 'jwe-wrapper',
+      keyPurpose: 'write',
       token: jwsString,
       crypto,
       verifiers,
@@ -317,7 +320,7 @@ export async function unwrapEnvelope({
   }
   if (parts.length === 3) {
     const token = await verifyToken({
-      payloadType: 'jwe-wrapper',
+      keyPurpose: 'write',
       token: message,
       crypto,
       verifiers,

@@ -1,7 +1,7 @@
 use kokuin_capability::{ChainOptions, check_delegation_chain};
 use kokuin_controller::ControllerResolver;
 use kokuin_token::{
-    DIDMethodResolver, MemberQuery, MethodError, PayloadType, ResolveIssuerHeader, ResolvedMember,
+    DIDMethodResolver, KeyPurpose, MemberQuery, MethodError, ResolveIssuerHeader, ResolvedMember,
     ResolvedSigningKey, VerifyOptions, verify_token,
 };
 use serde_json::Value;
@@ -51,7 +51,7 @@ fn shared_member_grants() {
     for case in fixture["grants"].as_array().unwrap() {
         let verified = verify_token(
             case["token"].as_str().unwrap(),
-            PayloadType::MemberGrant,
+            KeyPurpose::Authority,
             &VerifyOptions {
                 at_time: Some(1_800_000_000.0),
                 ..VerifyOptions::default()

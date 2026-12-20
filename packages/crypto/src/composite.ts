@@ -21,7 +21,7 @@ export function deriveCompositeKeyPair({ seed }: CompositeDeriveKeyPairParams): 
     sha256,
     seed,
     new Uint8Array(),
-    new TextEncoder().encode('kokuin/device/v1|ML-DSA-65-Ed25519'),
+    new TextEncoder().encode('kokuin/composite/v1|ML-DSA-65-Ed25519'),
     64,
   )
   return { privateKey, publicKey: compositePublicKey(privateKey) }

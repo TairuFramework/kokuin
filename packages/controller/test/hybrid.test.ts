@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import * as crypto from '@kokuin/crypto'
-import { createSigningIdentityForDID, verifyToken } from '@kokuin/token'
+import { createSigningIdentityForDID, encodePublicKey, verifyToken } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test, vi } from 'vitest'
 
@@ -21,7 +21,6 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createMemoryLogStore, type LogStore } from '../src/history.js'
-import { encodeKey } from '../src/keys.js'
 import { provideControllerIdentity } from '../src/keystore-identity.js'
 import { createControllerResolver } from '../src/resolver.js'
 
@@ -110,7 +109,7 @@ test.each(['new profile', 'sequence 1', 'later sequence', 'reset', 'concurrent w
         logStore,
       })
       expect(identity.id).toBe(did)
-      expect(encodeKey({ alg, publicKey: identity.publicKey })).toBe(
+      expect(encodePublicKey({ alg, publicKey: identity.publicKey })).toBe(
         (head === 'new profile' ? inception : chain.at(-1))?.event.k[0],
       )
       const expected =
@@ -155,7 +154,7 @@ test('inception, rotation, reset and root epoch signatures verify with composite
     did,
     head: folded.head,
     parents: [folded.head.epoch],
-    target: 'did:key:retired-device',
+    target: 'did:key:retired-peer',
   })
   expect(await verifyEpochSignature({ signed, signer: { rootKeys: folded.head.keys } })).toBe(true)
   expect(
@@ -206,7 +205,7 @@ test('refuses missing kid in current and historical token verification and Ed255
   const token = await signer.signToken({ payload: { act: 'write' } })
   for (const historic of [false, true])
     await expect(
-      verifyToken({ payloadType: 'controller', token, methods: [resolver], historic }),
+      verifyToken({ keyPurpose: 'authority', token, methods: [resolver], historic }),
     ).rejects.toMatchObject({
       name: 'IssuerKeyNotFoundError',
     })
@@ -221,9 +220,9 @@ test('refuses missing kid in current and historical token verification and Ed255
     header: { kid: keyTarget(inception.event.k[0] as string) },
   })
   await expect(
-    verifyToken({ payloadType: 'controller', token: forged, methods: [resolver] }),
+    verifyToken({ keyPurpose: 'authority', token: forged, methods: [resolver] }),
   ).rejects.toThrow(/header algorithm does not match/)
-  expect(encodeKey({ alg, publicKey: pair.publicKey })).toBe(inception.event.k[0])
+  expect(encodePublicKey({ alg, publicKey: pair.publicKey })).toBe(inception.event.k[0])
 })
 
 test('member epoch signatures require composite authority keys', async () => {
@@ -236,7 +235,7 @@ test('member epoch signatures require composite authority keys', async () => {
     did,
     head: folded.head,
     parents: [folded.head.epoch],
-    target: 'did:key:removed-device',
+    target: 'did:key:removed-peer',
   })
   const event = { ...root.event, by: 'member-add' }
   const pair = deriveKeyPair({ seed, path: authorityPath({ profile, gen: 0, seq: 0 }), alg })

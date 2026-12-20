@@ -24,7 +24,7 @@ fn ed25519_key(private_key: &[u8; 64]) -> SigningKey {
 }
 
 pub fn derive_from_seed(seed: &[u8; 32]) -> ([u8; 64], [u8; 1984]) {
-    const INFO: &[u8] = b"kokuin/device/v1|ML-DSA-65-Ed25519";
+    const INFO: &[u8] = b"kokuin/composite/v1|ML-DSA-65-Ed25519";
     let mut extract = Hmac::<Sha256>::new_from_slice(&[]).expect("HMAC accepts empty salt");
     extract.update(seed);
     let mut prk = extract.finalize().into_bytes();

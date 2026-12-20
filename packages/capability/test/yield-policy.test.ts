@@ -44,18 +44,18 @@ for (const entry of ['capability', 'chain'] as const) {
       const identities = [31, 32, 33, 34].map((byte) => {
         return createSigningIdentity({ privateKey: new Uint8Array(32).fill(byte) })
       })
-      const [owner, manager, device, holder] = identities
-      if (!owner || !manager || !device || !holder) throw new Error('Missing identity')
+      const [owner, manager, peer, holder] = identities
+      if (!owner || !manager || !peer || !holder) throw new Error('Missing identity')
       const permission = { act: 'read', res: 'doc/1' }
       const root = await owner.signToken({
         payload: { sub: owner.id, aud: manager.id, act: '*', res: '*', exp: 300 },
         yield: false,
       })
       const middle = await manager.signToken({
-        payload: { sub: owner.id, aud: device.id, act: 'read', res: '*', exp: 250 },
+        payload: { sub: owner.id, aud: peer.id, act: 'read', res: '*', exp: 250 },
         yield: false,
       })
-      const leaf = await device.signToken({
+      const leaf = await peer.signToken({
         payload: { sub: owner.id, aud: holder.id, ...permission, exp: 200 },
         yield: false,
       })

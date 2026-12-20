@@ -1,11 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
-use kokuin_crypto::AgreementAlgorithm;
 use serde_json::Value;
 
 use crate::{
-    ResolvedAgreementKey, ResolvedSigningKey, SignatureAlgorithm, TokenError, did_key, multibase,
-    peer4, validate_did_doc,
+    ResolvedAgreementKey, ResolvedSigningKey, TokenError, did_key, multibase, peer4,
+    validate_did_doc,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,7 +15,7 @@ pub enum Relationship {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DeviceKeys {
+pub struct MultiKeySet {
     pub write: ResolvedSigningKey,
     pub authority: ResolvedSigningKey,
     pub agreement: ResolvedAgreementKey,
@@ -26,7 +25,7 @@ fn malformed(reason: &str) -> TokenError {
     TokenError::MalformedDocument(reason.to_owned())
 }
 
-pub fn validate_device_document(doc: &Value) -> Result<DeviceKeys, TokenError> {
+pub fn validate_multi_key_document(doc: &Value) -> Result<MultiKeySet, TokenError> {
     if !validate_did_doc(doc) {
         return Err(malformed("schema"));
     }
@@ -78,9 +77,9 @@ pub fn validate_device_document(doc: &Value) -> Result<DeviceKeys, TokenError> {
         let encoded = method["publicKeyMultibase"].as_str().unwrap();
         let bytes = multibase::decode(encoded).map_err(|_| malformed("key-length"))?;
         let signing = [
-            SignatureAlgorithm::Ed25519,
-            SignatureAlgorithm::Es256,
-            SignatureAlgorithm::Composite,
+            crate::WRITE_KEY_ALGORITHM,
+            crate::DID_ES256_ALGORITHM,
+            crate::AUTHORITY_KEY_ALGORITHM,
         ]
         .into_iter()
         .find_map(|alg| {
@@ -93,12 +92,12 @@ pub fn validate_device_document(doc: &Value) -> Result<DeviceKeys, TokenError> {
                 )
             })
         });
-        let agreement = AgreementAlgorithm::X_WING.descriptor();
+        let agreement = crate::AGREEMENT_KEY_ALGORITHM.descriptor();
         let entry = signing
             .or_else(|| {
                 bytes.strip_prefix(agreement.multicodec).map(|key| {
                     (
-                        "X-Wing",
+                        crate::AGREEMENT_KEY_ALGORITHM.as_str(),
                         key,
                         agreement.public_key_length,
                         agreement.max_encoded_key,
@@ -114,36 +113,36 @@ pub fn validate_device_document(doc: &Value) -> Result<DeviceKeys, TokenError> {
     let write = &decoded[refs[0]];
     let authority = &decoded[refs[1]];
     let agreement = &decoded[refs[2]];
-    if write.0 != "EdDSA" {
+    if write.0 != crate::WRITE_KEY_ALGORITHM.as_str() {
         return Err(malformed("authentication"));
     }
-    if authority.0 != "ML-DSA-65-Ed25519" {
+    if authority.0 != crate::AUTHORITY_KEY_ALGORITHM.as_str() {
         return Err(malformed("assertionMethod"));
     }
-    if agreement.0 != "X-Wing" {
+    if agreement.0 != crate::AGREEMENT_KEY_ALGORITHM.as_str() {
         return Err(malformed("keyAgreement"));
     }
     if write.1 == authority.1[1952..] {
         return Err(malformed("reused-write-key"));
     }
-    Ok(DeviceKeys {
+    Ok(MultiKeySet {
         write: ResolvedSigningKey {
-            alg: SignatureAlgorithm::Ed25519,
+            alg: crate::WRITE_KEY_ALGORITHM,
             public_key: write.1.clone(),
         },
         authority: ResolvedSigningKey {
-            alg: SignatureAlgorithm::Composite,
+            alg: crate::AUTHORITY_KEY_ALGORITHM,
             public_key: authority.1.clone(),
         },
         agreement: ResolvedAgreementKey {
-            alg: AgreementAlgorithm::X_WING,
+            alg: crate::AGREEMENT_KEY_ALGORITHM,
             public_key: agreement.1.clone(),
         },
     })
 }
 
 pub fn signing_keys_of(did: &str, relationship: Relationship) -> Option<Vec<ResolvedSigningKey>> {
-    if did.starts_with("did:key:") {
+    if crate::is_key_did(did) {
         if relationship != Relationship::Authentication {
             return None;
         }
@@ -151,11 +150,11 @@ pub fn signing_keys_of(did: &str, relationship: Relationship) -> Option<Vec<Reso
             .ok()
             .map(|(alg, public_key)| vec![ResolvedSigningKey { alg, public_key }]);
     }
-    if !peer4::is_peer4(did) || peer4::short_form(did).ok().as_deref() == Some(did) {
+    if !peer4::is_peer4_did(did) || crate::is_short_peer4_did(did) {
         return None;
     }
     let (_, doc) = peer4::validate_long_form(did).ok()?;
-    let keys = validate_device_document(doc.as_value()).ok()?;
+    let keys = validate_multi_key_document(doc.as_value()).ok()?;
     match relationship {
         Relationship::Authentication => Some(vec![keys.write]),
         Relationship::AssertionMethod => Some(vec![keys.authority]),

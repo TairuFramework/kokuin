@@ -70,7 +70,7 @@ const delegate = createSigningIdentity({ privateKey: new Uint8Array(32).fill(41)
 const bystander = createSigningIdentity({ privateKey: new Uint8Array(32).fill(43) })
 
 describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => {
-  test('ROW 1 (attack): a revoked device presents its still-unexpired capability', async () => {
+  test('ROW 1 (attack): a revoked peer presents its still-unexpired capability', async () => {
     log = [inception]
     const cap = await mintFor(delegate.id)
     let before: unknown = 'accepted'
@@ -154,15 +154,15 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
   })
 
   test('ROW 5 (evasion attempt): peer:4 long/short spelling asymmetry', async () => {
-    const device = await randomIdentity()
-    const long = device.id
+    const peer = await randomIdentity()
+    const long = peer.id
     const short = normalizeDID(long)
 
     log = [inception]
     const capLong = await mintFor(long)
     log = [inception, await revokeOf(short)]
     let a: unknown = 'accepted'
-    await invoke(device, capLong).catch((e) => {
+    await invoke(peer, capLong).catch((e) => {
       a = e
     })
 
@@ -170,7 +170,7 @@ describe('deny-set enforcement: is a revoked audience actually REFUSED?', () => 
     const capShort = await mintFor(short)
     log = [inception, await revokeOf(long)]
     let b: unknown = 'accepted'
-    await invoke(device, capShort).catch((e) => {
+    await invoke(peer, capShort).catch((e) => {
       b = e
     })
     expect(String(a)).toMatch(/audience is revoked/)

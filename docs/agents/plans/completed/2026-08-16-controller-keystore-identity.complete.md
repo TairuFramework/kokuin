@@ -48,7 +48,7 @@ identity on first use and restoring an existing one afterwards.
    / reset.
 6. **The `WithKey` (management-tier) entry points stay `SigningIdentity`.** They receive a single
    authority private key, not the seed, so they cannot derive the agreement key. This is a seed-tier
-   capability, not a regression — the management / device tier signs but does not decrypt.
+   capability, not a regression — the management / peer tier signs but does not decrypt.
 
 ## Verification
 

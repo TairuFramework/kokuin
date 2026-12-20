@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use kokuin_token::ResolvedSigningKey;
 use kokuin_token::document::{Relationship, signing_keys_of};
+use kokuin_token::{KeyAlgorithm, ResolvedSigningKey};
 use serde_json::Value;
 use sozai_json::compare_utf16;
 
@@ -9,7 +9,7 @@ use crate::canonical::{canonical_text, digest_of};
 use crate::events::{MemberEntry, is_key_target, verify_signatures};
 use crate::fold::{KeyState, MemberState};
 use crate::js::{is_safe_integer, prop, strict_eq_number};
-use crate::keys::{KeyAlgorithm, encode_key};
+use crate::keys::encode_key;
 use crate::limits::{
     MAX_EPOCH_EVENTS, MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES,
     MAX_FAILED_SIGNATURES,
@@ -148,7 +148,7 @@ fn verify_epoch_signature(signed: &Value, signer: &EpochSigner<'_>) -> bool {
         EpochSigner::Member(key) => {
             sigs.len() == 1
                 && is_string(prop(event, "by"))
-                && key.alg == kokuin_token::SignatureAlgorithm::Composite
+                && key.alg == kokuin_token::AUTHORITY_KEY_ALGORITHM
                 && verify_signatures(
                     event,
                     sigs,

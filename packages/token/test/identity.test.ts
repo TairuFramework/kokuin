@@ -7,8 +7,8 @@ import { describe, expect, it, test, vi } from 'vitest'
 import { getAgreementKey } from '../src/did.js'
 import type { Identity, SigningIdentity } from '../src/identity.js'
 import {
-  createDeviceIdentity,
   createIdentity,
+  createMultiKeyIdentity,
   createSigningIdentity,
   isKEMIdentity,
   isOwnIdentity,
@@ -29,12 +29,12 @@ describe('identity type guards', () => {
     expect(isSigningIdentity(identity)).toBe(true)
   })
 
-  test.each(['device', 'explicit'] as const)(
+  test.each(['peer', 'explicit'] as const)(
     '%s three-key identity supports signing without being an own single-key identity',
     async (builder) => {
       const identity =
-        builder === 'device'
-          ? await createDeviceIdentity({
+        builder === 'peer'
+          ? await createMultiKeyIdentity({
               writeSeed: new Uint8Array(32).fill(1),
               authoritySeed: new Uint8Array(32).fill(2),
               agreementSeed: new Uint8Array(32).fill(3),
@@ -99,7 +99,7 @@ describe('createSigningIdentity', () => {
     expect(isSigningIdentity(identity)).toBe(true)
     const token = await identity.signToken({ payload: { test: true } })
     expect(token.payload.iss).toBe(identity.id)
-    const verified = await verifyToken({ payloadType: 'mutation', token })
+    const verified = await verifyToken({ keyPurpose: 'write', token })
     expect(verified).toBeDefined()
   })
 
@@ -252,7 +252,7 @@ describe('MultiKeyIdentity.signToken first-per-aud long-form policy', () => {
       ],
     })
     const t = await identity.signToken({ payload: { sub: identity.id } })
-    await expect(verifyToken({ payloadType: 'mutation', token: t })).resolves.toBeDefined()
+    await expect(verifyToken({ keyPurpose: 'write', token: t })).resolves.toBeDefined()
   })
 
   it('embedLongForm:true forces long form even on repeat aud', async () => {

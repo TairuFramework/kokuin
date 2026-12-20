@@ -10,8 +10,8 @@ pub enum CryptoError {
 
 pub use algorithm::{
     AGREEMENT_ALGORITHMS, AgreementAlgorithm, AgreementDescriptor, Algorithm, SIGNATURE_ALGORITHMS,
-    SignFn, SignatureDescriptor, VerifyFn, from_abi_id, max_encoded_key, parse_jose, sign,
-    split_multicodec,
+    Security, SignFn, SignatureDescriptor, VerifyFn, from_abi_id, max_encoded_key, parse_jose,
+    sign, split_multicodec,
 };
 pub use ed25519::sign_ed25519;
 pub use hash::hash_blake3;

@@ -37,13 +37,13 @@ describe('a rotated-away authority key, at the capability path', () => {
       profile: 0,
       log: { chain: [inception], events: [] },
     })
-    const thiefDevice = await randomIdentity()
+    const thiefPeer = await randomIdentity()
 
     const minted = await createCapability({
       signer: stolen,
       payload: {
         sub: did,
-        aud: thiefDevice.id,
+        aud: thiefPeer.id,
         act: '*',
         res: '*',
         exp: now() + 3600,
@@ -53,7 +53,7 @@ describe('a rotated-away authority key, at the capability path', () => {
 
     let tokenVerified = true
     try {
-      await verifyToken({ payloadType: 'controller', token: raw, methods })
+      await verifyToken({ keyPurpose: 'authority', token: raw, methods })
     } catch {
       tokenVerified = false
     }
@@ -62,7 +62,7 @@ describe('a rotated-away authority key, at the capability path', () => {
     try {
       await checkCapability({
         permission: { act: 'revoke', res: 'did:kokuin:zSomeoneElse' },
-        payload: { iss: thiefDevice.id, sub: did, cap: [raw] } as never,
+        payload: { iss: thiefPeer.id, sub: did, cap: [raw] } as never,
         methods,
       })
     } catch {
@@ -93,7 +93,7 @@ describe('a rotated-away authority key, at the capability path', () => {
     try {
       await checkCapability({
         permission: { act: 'revoke', res: 'did:kokuin:zSomeoneElse' },
-        payload: { iss: thiefDevice.id, sub: did, cap: [raw] } as never,
+        payload: { iss: thiefPeer.id, sub: did, cap: [raw] } as never,
         methods: remedied,
       })
     } catch (err) {
@@ -106,13 +106,13 @@ describe('a rotated-away authority key, at the capability path', () => {
       profile: 0,
       log: { chain: remediedLog, events: [] },
     })
-    const honestDevice = await randomIdentity()
+    const honestPeer = await randomIdentity()
     const honest = stringifyToken(
       await createCapability({
         signer: owner,
         payload: {
           sub: did,
-          aud: honestDevice.id,
+          aud: honestPeer.id,
           act: '*',
           res: '*',
           exp: now() + 3600,
@@ -123,7 +123,7 @@ describe('a rotated-away authority key, at the capability path', () => {
     try {
       await checkCapability({
         permission: { act: 'revoke', res: 'did:kokuin:zSomeoneElse' },
-        payload: { iss: honestDevice.id, sub: did, cap: [honest] } as never,
+        payload: { iss: honestPeer.id, sub: did, cap: [honest] } as never,
         methods: remedied,
       })
     } catch {

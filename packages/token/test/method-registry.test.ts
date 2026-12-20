@@ -9,7 +9,7 @@ import { verifyToken } from '../src/token.js'
 import type { DIDString } from '../src/types.js'
 import { stringifyToken } from '../src/utils.js'
 
-const did = 'did:kokuin:zTestProfile' as DIDString
+const did = 'did:example:zTestProfile' as DIDString
 
 function buildProfile(): {
   identity: KeySigningIdentity
@@ -23,7 +23,7 @@ function buildProfile(): {
     privateKey,
   })
   const resolver: DIDMethodResolver = {
-    method: 'kokuin',
+    method: 'example',
     resolve: async ({ did: requested }: DIDMethodResolverResolveParams) => {
       if (requested !== did) {
         throw new Error(`Unknown DID: ${requested}`)
@@ -39,7 +39,7 @@ describe('VerifyTokenOptions.methods', () => {
     const { identity, resolver } = buildProfile()
     const token = await identity.signToken({ payload: { hello: 'world' } })
 
-    const verified = await verifyToken({ payloadType: 'mutation', token, methods: [resolver] })
+    const verified = await verifyToken({ keyPurpose: 'write', token, methods: [resolver] })
     expect(verified.payload.iss).toBe(did)
     expect(verified.verifiedPublicKey).toEqual(identity.publicKey)
   })
@@ -48,9 +48,7 @@ describe('VerifyTokenOptions.methods', () => {
     const { identity } = buildProfile()
     const token = await identity.signToken({ payload: { hello: 'world' } })
 
-    await expect(verifyToken({ payloadType: 'mutation', token })).rejects.toThrow(
-      `Unknown DID: ${did}`,
-    )
+    await expect(verifyToken({ keyPurpose: 'write', token })).rejects.toThrow(`Unknown DID: ${did}`)
   })
 
   test('verifies a compact-string token — the form capability chains carry', async () => {
@@ -58,7 +56,7 @@ describe('VerifyTokenOptions.methods', () => {
     const compact = stringifyToken(await identity.signToken({ payload: { hello: 'world' } }))
 
     const verified = await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token: compact,
       methods: [resolver],
     })
@@ -70,7 +68,7 @@ describe('VerifyTokenOptions.methods', () => {
     const { identity } = buildProfile()
     const compact = stringifyToken(await identity.signToken({ payload: { hello: 'world' } }))
 
-    await expect(verifyToken({ payloadType: 'mutation', token: compact })).rejects.toThrow(
+    await expect(verifyToken({ keyPurpose: 'write', token: compact })).rejects.toThrow(
       `Unknown DID: ${did}`,
     )
   })
@@ -79,7 +77,7 @@ describe('VerifyTokenOptions.methods', () => {
     const { identity, resolver } = buildProfile()
     const compact = stringifyToken(await identity.signToken({ payload: { hello: 'world' } }))
     const impostor: DIDMethodResolver = {
-      method: 'kokuin',
+      method: 'example',
       resolve: async () => {
         return {
           alg: 'EdDSA',
@@ -89,10 +87,10 @@ describe('VerifyTokenOptions.methods', () => {
     }
 
     await expect(
-      verifyToken({ payloadType: 'mutation', token: compact, methods: [impostor] }),
+      verifyToken({ keyPurpose: 'write', token: compact, methods: [impostor] }),
     ).rejects.toThrow('Invalid signature')
     await expect(
-      verifyToken({ payloadType: 'mutation', token: compact, methods: [resolver] }),
+      verifyToken({ keyPurpose: 'write', token: compact, methods: [resolver] }),
     ).resolves.toBeDefined()
   })
 
@@ -102,7 +100,7 @@ describe('VerifyTokenOptions.methods', () => {
     const compact = stringifyToken(await identity.signToken({ payload: { hello: 'world' } }))
 
     const verified = await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token: compact,
       methods: [resolver],
     })
@@ -127,7 +125,7 @@ describe('VerifyTokenOptions.historic', () => {
       privateKey: newKey,
     })
     const resolver: DIDMethodResolver = {
-      method: 'kokuin',
+      method: 'example',
       resolve: async ({ did: requested }: DIDMethodResolverResolveParams) => {
         if (requested !== did) {
           throw new Error(`Unknown DID: ${requested}`)
@@ -154,11 +152,11 @@ describe('VerifyTokenOptions.historic', () => {
       header: { kid: '#retired' },
     })
 
+    await expect(verifyToken({ keyPurpose: 'write', token, methods: [resolver] })).rejects.toThrow(
+      /Invalid signature/,
+    )
     await expect(
-      verifyToken({ payloadType: 'mutation', token, methods: [resolver] }),
-    ).rejects.toThrow(/Invalid signature/)
-    await expect(
-      verifyToken({ payloadType: 'mutation', token, methods: [resolver], historic: true }),
+      verifyToken({ keyPurpose: 'write', token, methods: [resolver], historic: true }),
     ).resolves.toMatchObject({ payload: { hello: 'world' } })
   })
 
@@ -167,10 +165,10 @@ describe('VerifyTokenOptions.historic', () => {
     const token = await current.signToken({ payload: { hello: 'world' } })
 
     await expect(
-      verifyToken({ payloadType: 'mutation', token, methods: [resolver] }),
+      verifyToken({ keyPurpose: 'write', token, methods: [resolver] }),
     ).resolves.toBeDefined()
     await expect(
-      verifyToken({ payloadType: 'mutation', token, methods: [resolver], historic: true }),
+      verifyToken({ keyPurpose: 'write', token, methods: [resolver], historic: true }),
     ).resolves.toBeDefined()
   })
 
@@ -181,18 +179,18 @@ describe('VerifyTokenOptions.historic', () => {
       header: { kid: '#retired' },
     })
     const verified = await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token,
       methods: [resolver],
       historic: true,
     })
 
     await expect(
-      verifyToken({ payloadType: 'mutation', token: verified, methods: [resolver] }),
+      verifyToken({ keyPurpose: 'write', token: verified, methods: [resolver] }),
     ).rejects.toThrow(/Invalid signature/)
     await expect(
       verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         token: verified,
         methods: [resolver],
         historic: true,
@@ -203,11 +201,11 @@ describe('VerifyTokenOptions.historic', () => {
   test('a strictly verified token object stays verified when re-checked historically', async () => {
     const { current, resolver } = buildRotating()
     const token = await current.signToken({ payload: { hello: 'world' } })
-    const verified = await verifyToken({ payloadType: 'mutation', token, methods: [resolver] })
+    const verified = await verifyToken({ keyPurpose: 'write', token, methods: [resolver] })
 
     await expect(
       verifyToken({
-        payloadType: 'mutation',
+        keyPurpose: 'write',
         token: verified,
         methods: [resolver],
         historic: true,
@@ -224,10 +222,10 @@ describe('VerifyTokenOptions.historic', () => {
     const wire = stringifyToken(token)
 
     await expect(
-      verifyToken({ payloadType: 'mutation', token: wire, methods: [resolver] }),
+      verifyToken({ keyPurpose: 'write', token: wire, methods: [resolver] }),
     ).rejects.toThrow(/Invalid signature/)
     await expect(
-      verifyToken({ payloadType: 'mutation', token: wire, methods: [resolver], historic: true }),
+      verifyToken({ keyPurpose: 'write', token: wire, methods: [resolver], historic: true }),
     ).resolves.toBeDefined()
   })
 })

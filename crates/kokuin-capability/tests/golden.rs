@@ -378,7 +378,7 @@ fn run_revocation_check(case: &Case) -> Result<Value, String> {
     let raw = str_of(input, "token")?;
     let decoded = decode_signed_token(raw).map_err(|error| format!("input.token: {error}"))?;
     let token = VerifiedToken {
-        verified_for: kokuin_token::PayloadType::LeafCap,
+        verified_for: kokuin_token::KeyPurpose::Authority,
         data: decoded.data,
         header: decoded.header,
         payload: decoded.payload,

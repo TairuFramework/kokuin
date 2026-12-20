@@ -2,18 +2,18 @@ import { encodePeer4 } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import {
-  createDeviceRevoke,
   createInception,
   createReset,
   createRotate,
-  deviceRevokeIndex,
-  deviceRevokeIndices,
+  createSubjectRevoke,
   didFromInception,
   digestOf,
   foldLog,
   type MemberEntry,
   type SignedEvent,
   type StateSnapshot,
+  subjectRevokeIndex,
+  subjectRevokeIndices,
 } from '../src/index.js'
 import { createMember, memberDID } from './member-fixture.js'
 
@@ -21,12 +21,12 @@ const seed = new Uint8Array(32).fill(1)
 const profile = 0
 const inception = await createInception({ seed, profile })
 const did = didFromInception(inception.event)
-const subject = 'did:key:zStolenDevice'
+const subject = 'did:key:zStolenPeer'
 const empty: StateSnapshot = { members: [], deny: [] }
-const deviceKey = (await createMember(2)).key
+const peerKey = (await createMember(2)).key
 const { longForm, shortForm } = encodePeer4({
   '@context': ['https://www.w3.org/ns/did/v1'],
-  verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: deviceKey }],
+  verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase: peerKey }],
   authentication: ['#key-0'],
 })
 const peerForms = [
@@ -59,19 +59,19 @@ async function assertFolds(chain: Array<SignedEvent>) {
   return folded.head
 }
 
-describe('deviceRevokeIndex()', () => {
+describe('subjectRevokeIndex()', () => {
   test('returns the chain index of a rotate newly denying the subject', async () => {
     const plain = await rotate(inception)
     const revoke = await rotate(plain, [subject])
     const chain = [inception, plain, revoke]
     await assertFolds(chain)
-    expect(await deviceRevokeIndex({ did, chain, subject })).toBe(2)
+    expect(await subjectRevokeIndex({ did, chain, subject })).toBe(2)
   })
 
   test('returns undefined for a plain rotate and for an inception alone', async () => {
-    expect(await deviceRevokeIndex({ did, chain: [inception], subject })).toBeUndefined()
+    expect(await subjectRevokeIndex({ did, chain: [inception], subject })).toBeUndefined()
     expect(
-      await deviceRevokeIndex({
+      await subjectRevokeIndex({
         did,
         chain: [inception, await rotate(inception)],
         subject,
@@ -88,14 +88,14 @@ describe('deviceRevokeIndex()', () => {
     })
     const chain = [inception, reset, await rotate(reset, [subject])]
     await assertFolds(chain)
-    expect(await deviceRevokeIndex({ did, chain, subject })).toBeUndefined()
+    expect(await subjectRevokeIndex({ did, chain, subject })).toBeUndefined()
   })
 
   test('attributes a carried denial to the first rotate that introduced it', async () => {
     const revoke = await rotate(inception, [subject])
     const chain = [inception, revoke, await rotate(revoke, [subject])]
     await assertFolds(chain)
-    expect(await deviceRevokeIndex({ did, chain, subject })).toBe(1)
+    expect(await subjectRevokeIndex({ did, chain, subject })).toBe(1)
   })
 
   test('finds re-denial after a reset denial is dropped', async () => {
@@ -108,7 +108,7 @@ describe('deviceRevokeIndex()', () => {
     const undeny = await rotate(reset)
     const chain = [inception, reset, undeny, await rotate(undeny, [subject])]
     await assertFolds(chain)
-    expect(await deviceRevokeIndex({ did, chain, subject })).toBe(3)
+    expect(await subjectRevokeIndex({ did, chain, subject })).toBe(3)
   })
 
   test('returns the first revoke even when a later rotate re-denies the subject', async () => {
@@ -116,15 +116,15 @@ describe('deviceRevokeIndex()', () => {
     const undeny = await rotate(revoke)
     const chain = [inception, revoke, undeny, await rotate(undeny, [subject])]
     await assertFolds(chain)
-    expect(await deviceRevokeIndex({ did, chain, subject })).toBe(1)
+    expect(await subjectRevokeIndex({ did, chain, subject })).toBe(1)
   })
 
   test('keeps did:key fragments distinct', async () => {
-    const qualified = `${subject}#device`
+    const qualified = `${subject}#peer`
     const chain = [inception, await rotate(inception, [qualified])]
     expect((await assertFolds(chain)).deny.has(qualified)).toBe(true)
-    expect(await deviceRevokeIndex({ did, chain, subject })).toBeUndefined()
-    expect(await deviceRevokeIndex({ did, chain, subject: qualified })).toBe(1)
+    expect(await subjectRevokeIndex({ did, chain, subject })).toBeUndefined()
+    expect(await subjectRevokeIndex({ did, chain, subject: qualified })).toBe(1)
   })
 
   test.each(peerForms)(
@@ -132,7 +132,7 @@ describe('deviceRevokeIndex()', () => {
     async ({ denied, equivalent }) => {
       const chain = [inception, await rotate(inception, [denied])]
       await assertFolds(chain)
-      expect(await deviceRevokeIndex({ did, chain, subject: equivalent })).toBe(1)
+      expect(await subjectRevokeIndex({ did, chain, subject: equivalent })).toBe(1)
     },
   )
 
@@ -142,7 +142,7 @@ describe('deviceRevokeIndex()', () => {
       const revoke = await rotate(inception, [denied])
       const chain = [inception, revoke, await rotate(revoke, [equivalent])]
       await assertFolds(chain)
-      expect(await deviceRevokeIndex({ did, chain, subject: equivalent })).toBe(1)
+      expect(await subjectRevokeIndex({ did, chain, subject: equivalent })).toBe(1)
     },
   )
 
@@ -157,7 +157,7 @@ describe('deviceRevokeIndex()', () => {
       })
       const chain = [inception, reset, await rotate(reset, [equivalent])]
       await assertFolds(chain)
-      expect(await deviceRevokeIndex({ did, chain, subject: equivalent })).toBeUndefined()
+      expect(await subjectRevokeIndex({ did, chain, subject: equivalent })).toBeUndefined()
     },
   )
 
@@ -165,24 +165,24 @@ describe('deviceRevokeIndex()', () => {
     const skipped = await skippedInception(inception)
     const chain = [inception, skipped, await rotate(inception, [subject])]
     await assertFolds(chain)
-    expect(await deviceRevokeIndex({ did, chain, subject })).toBeUndefined()
+    expect(await subjectRevokeIndex({ did, chain, subject })).toBeUndefined()
   })
 
   test('returns undefined if a later invalid event prevents the whole chain folding', async () => {
     const revoke = await rotate(inception, [subject])
     const invalid = { ...(await rotate(revoke, [subject])), sigs: [] }
     expect(
-      await deviceRevokeIndex({ did, chain: [inception, revoke, invalid], subject }),
+      await subjectRevokeIndex({ did, chain: [inception, revoke, invalid], subject }),
     ).toBeUndefined()
   })
 
   test('returns undefined for an empty chain or a different controller DID', async () => {
-    expect(await deviceRevokeIndex({ did, chain: [], subject })).toBeUndefined()
+    expect(await subjectRevokeIndex({ did, chain: [], subject })).toBeUndefined()
     const otherDID = didFromInception(
       (await createInception({ seed: new Uint8Array(32).fill(2), profile })).event,
     )
     expect(
-      await deviceRevokeIndex({
+      await subjectRevokeIndex({
         did: otherDID,
         chain: [inception, await rotate(inception, [subject])],
         subject,
@@ -198,15 +198,15 @@ describe('deviceRevokeIndex()', () => {
         event: { ...revoke.event, t: 'rev', crit },
       } as unknown as SignedEvent
       const chain = [inception, legacy, revoke]
-      expect(await deviceRevokeIndex({ did, chain, subject })).toBeUndefined()
+      expect(await subjectRevokeIndex({ did, chain, subject })).toBeUndefined()
       await expect(
-        async () => await createDeviceRevoke({ seed, profile, did, chain, subject }),
+        async () => await createSubjectRevoke({ seed, profile, did, chain, subject }),
       ).rejects.toThrow()
     }
   })
 })
 
-describe('createDeviceRevoke()', () => {
+describe('createSubjectRevoke()', () => {
   test('creates a valid revoke while preserving snapshot members and existing denials', async () => {
     const memberKey = (await createMember(2)).key
     if (memberKey == null) throw new Error('Missing member key')
@@ -221,29 +221,29 @@ describe('createDeviceRevoke()', () => {
       profile,
       did,
       prior: inception.event,
-      snapshot: { members: [member], deny: ['did:key:zOtherDevice'] },
+      snapshot: { members: [member], deny: ['did:key:zOtherPeer'] },
     })
     const chain = [inception, prior]
     const before = structuredClone(chain)
-    const revoke = await createDeviceRevoke({ seed, profile, did, chain, subject })
+    const revoke = await createSubjectRevoke({ seed, profile, did, chain, subject })
     const head = await assertFolds([...chain, revoke])
-    expect(await deviceRevokeIndex({ did, chain: [...chain, revoke], subject })).toBe(2)
-    expect([...head.deny]).toEqual(['did:key:zOtherDevice', subject])
+    expect(await subjectRevokeIndex({ did, chain: [...chain, revoke], subject })).toBe(2)
+    expect([...head.deny]).toEqual(['did:key:zOtherPeer', subject])
     expect([...head.members.values()]).toEqual([{ ...member, removed: false, effective: true }])
     expect(chain).toEqual(before)
   })
 
   test('creates a same-generation revoke after a reset', async () => {
     const chain = [inception, await createReset({ seed, profile, gen: 2 })]
-    const revoke = await createDeviceRevoke({ seed, profile, did, chain, subject })
+    const revoke = await createSubjectRevoke({ seed, profile, did, chain, subject })
     expect((await assertFolds([...chain, revoke])).gen).toBe(2)
-    expect(await deviceRevokeIndex({ did, chain: [...chain, revoke], subject })).toBe(2)
+    expect(await subjectRevokeIndex({ did, chain: [...chain, revoke], subject })).toBe(2)
   })
 
   test('throws if the subject is already denied', async () => {
     const chain = [inception, await rotate(inception, [subject])]
     await expect(
-      async () => await createDeviceRevoke({ seed, profile, did, chain, subject }),
+      async () => await createSubjectRevoke({ seed, profile, did, chain, subject }),
     ).rejects.toThrow(/already denied/)
   })
 
@@ -253,7 +253,7 @@ describe('createDeviceRevoke()', () => {
       const chain = [inception, await rotate(inception, [denied])]
       await assertFolds(chain)
       await expect(
-        async () => await createDeviceRevoke({ seed, profile, did, chain, subject: equivalent }),
+        async () => await createSubjectRevoke({ seed, profile, did, chain, subject: equivalent }),
       ).rejects.toThrow(/already denied/)
     },
   )
@@ -262,40 +262,40 @@ describe('createDeviceRevoke()', () => {
     const chain = [inception, await skippedInception(inception)]
     await assertFolds(chain)
     await expect(
-      async () => await createDeviceRevoke({ seed, profile, did, chain, subject }),
+      async () => await createSubjectRevoke({ seed, profile, did, chain, subject }),
     ).rejects.toThrow(/root-only chain/)
   })
 
   test('throws if the chain does not fold', async () => {
     for (const chain of [[], [inception, { ...(await rotate(inception)), sigs: [] }]]) {
       await expect(
-        async () => await createDeviceRevoke({ seed, profile, did, chain, subject }),
+        async () => await createSubjectRevoke({ seed, profile, did, chain, subject }),
       ).rejects.toThrow(/empty log|invalid rotate/)
     }
   })
 })
 
-describe('deviceRevokeIndices()', () => {
+describe('subjectRevokeIndices()', () => {
   test('returns every revoke, including a re-revoke after a reset cleared the denial', async () => {
     const revoke = await rotate(inception, [subject])
     const reset = await createReset({ seed, profile, gen: 1 })
     const rerevoke = await rotate(reset, [subject])
     const chain = [inception, revoke, reset, rerevoke]
     await assertFolds(chain)
-    expect(await deviceRevokeIndices({ did, chain, subject })).toEqual([1, 3])
-    expect(await deviceRevokeIndex({ did, chain, subject })).toBe(1)
+    expect(await subjectRevokeIndices({ did, chain, subject })).toEqual([1, 3])
+    expect(await subjectRevokeIndex({ did, chain, subject })).toBe(1)
   })
 
   test('returns an empty array for a chain without a revoke and for an invalid chain', async () => {
     expect(
-      await deviceRevokeIndices({
+      await subjectRevokeIndices({
         did,
         chain: [inception, await rotate(inception)],
         subject,
       }),
     ).toEqual([])
     expect(
-      await deviceRevokeIndices({
+      await subjectRevokeIndices({
         did,
         chain: [inception, await skippedInception(inception)],
         subject,

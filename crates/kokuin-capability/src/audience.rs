@@ -11,7 +11,7 @@ pub const DENY_SET_UNAVAILABLE: &str =
     "Invalid capability: no resolver for the subject, so its deny set cannot be checked";
 
 fn carries_own_keys(did: &str) -> bool {
-    did.starts_with("did:key:") || did.starts_with("did:peer:")
+    kokuin_token::is_key_did(did) || kokuin_token::is_peer_did(did)
 }
 
 pub(crate) fn method_error(error: MethodError) -> CapabilityError {
@@ -41,7 +41,7 @@ pub(crate) fn assert_audience_not_revoked(
     };
     let denied: OrderedSet = denied.map_err(method_error)?.into_iter().collect();
     let mut document_did = aud.to_owned();
-    if peer4::is_peer4(aud) && denied.iter().any(|entry| entry.starts_with('#')) {
+    if peer4::is_peer4_did(aud) && denied.iter().any(|entry| entry.starts_with('#')) {
         let short_form = peer4::short_form(aud)?;
         if aud == short_form {
             let doc = match options.cache.and_then(|cache| cache.get(&short_form)) {
@@ -54,7 +54,7 @@ pub(crate) fn assert_audience_not_revoked(
                 },
             }
             .ok_or_else(|| TokenError::DocumentMissing(short_form.clone()))?;
-            kokuin_token::document::validate_device_document(&doc)?;
+            kokuin_token::document::validate_multi_key_document(&doc)?;
             let encoded = peer4::encode(&doc)?;
             if encoded.short_form != short_form {
                 return Err(CapabilityError::invalid(

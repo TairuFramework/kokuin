@@ -49,7 +49,6 @@ Line numbers point to `5bc97d0`. The comments are still in place; strip them wit
 
 ## @kokuin/token
 
-- `packages/jwe/src/index.ts:288`, `packages/token/src/did.ts:333` — DID recognition duplicates prefix checks and routes around isPeer4 because its broad string predicate narrows valid non-peer strings to never. — Change isPeer4 to a boolean classifier or a precise branded DID predicate, then reuse it without narrowing workarounds.
 - `packages/capability/test/controller-deny.test.ts:486`, `packages/token/src/method.ts:69` — A resolver wrapper can omit optional resolveDenySet and silently disable revocation enforcement while still satisfying DIDMethodResolver. — Model revocation support explicitly and require revocation-capable resolvers and wrappers to supply their deny-set method.
 
 ## e2e-web

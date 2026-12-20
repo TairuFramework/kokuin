@@ -1,6 +1,6 @@
 import { createTokenEncrypterAsync, decryptToken, encryptToken } from '@kokuin/jwe'
 import type { KeyEntry } from '@kokuin/token'
-import { isKEMIdentity } from '@kokuin/token'
+import { isControllerDID, isKEMIdentity } from '@kokuin/token'
 import { mnemonicToSeedSync } from '@scure/bip39'
 import { describe, expect, test } from 'vitest'
 
@@ -106,7 +106,7 @@ describe('provideControllerIdentity', () => {
       did,
       head: folded.head,
       parents: [folded.head.epoch],
-      target: 'did:key:zDevice',
+      target: 'did:key:zPeer',
     })
     await logStore.merge({
       did,
@@ -155,7 +155,7 @@ test('drives end to end from mnemonic-derived key material', async () => {
     logStore,
   })
 
-  expect(identity.id.startsWith('did:kokuin:')).toBe(true)
+  expect(isControllerDID(identity.id)).toBe(true)
   expect(isKEMIdentity(identity)).toBe(true)
 
   const again = await provideControllerIdentity({

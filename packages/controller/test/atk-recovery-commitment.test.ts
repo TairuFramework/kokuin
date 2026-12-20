@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -13,7 +14,6 @@ import {
   verifyReset,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 
 type ResignParams = { event: RotateEvent; seed: Uint8Array; keyGen: number; keySeq: number }
 
@@ -59,7 +59,7 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
 
     const mutated: RotateWithRecovery = {
       ...rot.event,
-      r: digestOf(encodeKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      r: digestOf(encodePublicKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     }
     const forgedRot = await resign({ event: mutated, seed: ownerSeed, keyGen: 0, keySeq: 1 })
 
@@ -88,7 +88,7 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
     const newRecovery = recoveryKeyOf(newRootSeed)
     const mutated: RotateWithRecovery = {
       ...rot.event,
-      r: digestOf(encodeKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      r: digestOf(encodePublicKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     }
     const forgedRot = await resign({ event: mutated, seed: ownerSeed, keyGen: 0, keySeq: 1 })
 
@@ -99,7 +99,7 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
       sigs: await signEvent(body, [
         { alg: 'ML-DSA-65-Ed25519', privateKey: newRecovery.privateKey },
       ]),
-      recoveryKey: encodeKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' }),
+      recoveryKey: encodePublicKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     }
     expect(await verifyReset({ signed: signedByNewRoot, inception: icp.event })).toBe(false)
     const r = await foldLog({
@@ -125,7 +125,7 @@ describe('ATTACK: `RotateEvent.r` — the documented recovery-commitment update'
     const newRecovery = recoveryKeyOf(newRootSeed)
     const mutated: RotateWithRecovery = {
       ...rot.event,
-      r: digestOf(encodeKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      r: digestOf(encodePublicKey({ publicKey: newRecovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     }
     const forgedRot = await resign({ event: mutated, seed: ownerSeed, keyGen: 0, keySeq: 1 })
 

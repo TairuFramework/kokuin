@@ -20,7 +20,7 @@ complete" and "The design pass before the docs".
 
 `packages/controller/src/resolver.ts` (`computeView`). `loadLog` answers with whatever the caller
 has, and nothing establishes that it is the _whole_ log. A peer who serves a prefix — stopping just
-before the settlement that denies their device, or withholds the epoch revoke that does — produces a log that folds cleanly, verifies every
+before the settlement that denies their peer, or withholds the epoch revoke that does — produces a log that folds cleanly, verifies every
 signature, chains every digest, and yields a deny set missing exactly the entry that matters. The
 verifier cannot tell a truncated log from a short one.
 

@@ -37,7 +37,7 @@ pub struct DIDDoc(Value);
 impl DIDDoc {
     pub fn new(value: Value) -> Result<Self, TokenError> {
         if validate_did_doc(&value) {
-            crate::document::validate_device_document(&value)?;
+            crate::document::validate_multi_key_document(&value)?;
             Ok(Self(value))
         } else {
             Err(TokenError::invalid(
@@ -71,7 +71,7 @@ impl DIDDoc {
     }
 
     pub fn agreement_key(&self) -> Option<AgreementKey> {
-        let keys = crate::document::validate_device_document(&self.0).ok()?;
+        let keys = crate::document::validate_multi_key_document(&self.0).ok()?;
         let fragment = self.key_agreement().next()?;
         Some(AgreementKey {
             alg: keys.agreement.alg,
@@ -104,12 +104,15 @@ pub struct DecodedPeer4 {
     pub doc: DIDDoc,
 }
 
-pub fn is_peer4(value: &str) -> bool {
+pub fn is_peer4_did(value: &str) -> bool {
     value
         .strip_prefix(PREFIX)
         .is_some_and(|rest| rest.starts_with('z'))
 }
 
+pub fn is_short_peer4_did(did: &str) -> bool {
+    is_peer4_did(did) && separator(did).is_none()
+}
 fn separator(did: &str) -> Option<usize> {
     did[PREFIX.len()..]
         .find(':')
@@ -117,7 +120,7 @@ fn separator(did: &str) -> Option<usize> {
 }
 
 pub fn short_form(did: &str) -> Result<String, TokenError> {
-    if !is_peer4(did) {
+    if !is_peer4_did(did) {
         return Err(TokenError::invalid("Invalid did:peer:4 identifier"));
     }
     Ok(match separator(did) {
@@ -147,7 +150,7 @@ pub fn assert_doc_within_max_size(doc: &Value, max_size: usize) -> Result<(), To
 }
 
 pub fn decode(long_form: &str, max_doc_size: Option<usize>) -> Result<DecodedPeer4, TokenError> {
-    if !is_peer4(long_form) {
+    if !is_peer4_did(long_form) {
         return Err(TokenError::invalid("Invalid did:peer:4 identifier"));
     }
     let Some(index) = separator(long_form) else {
@@ -271,7 +274,7 @@ mod tests {
         let forms = encode(&value).unwrap();
         let resolved = resolve_issuer(
             &forms.long_form,
-            crate::PayloadType::Mutation,
+            crate::KeyPurpose::Write,
             &ResolveIssuerHeader::default(),
             &ResolveIssuerParams::default(),
         )
@@ -336,7 +339,7 @@ mod tests {
         for historic in [false, true] {
             let resolved = resolve_issuer(
                 vector["longForm"].as_str().unwrap(),
-                crate::PayloadType::Mutation,
+                crate::KeyPurpose::Write,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams {
                     methods: &methods,
@@ -367,7 +370,7 @@ mod tests {
         let short = encode(&doc()).unwrap().short_form;
         let error = resolve_issuer(
             &short,
-            crate::PayloadType::Mutation,
+            crate::KeyPurpose::Write,
             &ResolveIssuerHeader::default(),
             &ResolveIssuerParams {
                 resolver: Some(&MissingResolver),
@@ -382,7 +385,7 @@ mod tests {
         assert!(matches!(
             resolve_issuer(
                 &short,
-                crate::PayloadType::Mutation,
+                crate::KeyPurpose::Write,
                 &ResolveIssuerHeader::default(),
                 &ResolveIssuerParams::default()
             ),
@@ -392,7 +395,7 @@ mod tests {
 
     fn doc() -> Value {
         let fixtures: Value = serde_json::from_str(include_str!(
-            "../../../packages/token/test/fixtures/device-documents.json"
+            "../../../packages/token/test/fixtures/multi-key-documents.json"
         ))
         .unwrap();
         fixtures[0]["doc"].clone()
@@ -406,8 +409,8 @@ mod tests {
         assert_eq!(decoded.doc.as_value(), &doc());
         assert_eq!(short_form(&encoded.long_form).unwrap(), encoded.short_form);
         assert_eq!(short_form(&encoded.short_form).unwrap(), encoded.short_form);
-        assert!(!is_peer4("did:peer:4"));
-        assert!(!is_peer4("did:peer:2z"));
+        assert!(!is_peer4_did("did:peer:4"));
+        assert!(!is_peer4_did("did:peer:2z"));
         assert_eq!(
             short_form("did:key:z").unwrap_err().to_string(),
             "Invalid did:peer:4 identifier"

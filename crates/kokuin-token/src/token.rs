@@ -10,7 +10,7 @@ use crate::json::{b64u_from_json, b64u_to_json, from_b64u};
 use crate::method::{DIDMethodResolver, ResolveIssuerHeader};
 use crate::resolve::{DIDResolver, ResolveIssuerParams, resolve_issuer};
 use crate::schema::validate_signed_payload;
-use crate::{PayloadType, SignatureAlgorithm, SignerKind, TokenError};
+use crate::{KeyPurpose, SignatureAlgorithm, TokenError};
 
 const FORMAT_ERROR: &str = "Invalid token format: expected 3 parts separated by dots";
 
@@ -44,7 +44,7 @@ pub struct VerifiedToken {
     pub payload: Map<String, Value>,
     pub signature: String,
     pub public_key: Vec<u8>,
-    pub verified_for: PayloadType,
+    pub verified_for: KeyPurpose,
     pub alg: SignatureAlgorithm,
 }
 
@@ -203,7 +203,7 @@ fn assert_audience_valid(
 
 pub fn verify_token(
     token: &str,
-    payload_type: PayloadType,
+    key_purpose: KeyPurpose,
     options: &VerifyOptions<'_>,
 ) -> Result<VerifiedToken, TokenError> {
     let parts: Vec<&str> = token.split('.').collect();
@@ -256,7 +256,7 @@ pub fn verify_token(
     };
     let resolved = resolve_issuer(
         iss,
-        payload_type,
+        key_purpose,
         &issuer_header,
         &ResolveIssuerParams {
             algorithms: options.algorithms,
@@ -270,14 +270,12 @@ pub fn verify_token(
             "Invalid token: header algorithm does not match issuer key",
         ));
     }
-    if payload_type.signer() == SignerKind::Authority
-        && resolved.alg != SignatureAlgorithm::Composite
-    {
+    if key_purpose == KeyPurpose::Authority && !resolved.alg.is_hybrid() {
         return Err(TokenError::invalid(
             "Authority payload requires a composite signature",
         ));
     }
-    if payload_type.signer() == SignerKind::Write && resolved.alg == SignatureAlgorithm::Composite {
+    if key_purpose == KeyPurpose::Write && !resolved.alg.is_classical() {
         return Err(TokenError::invalid(
             "Write payload requires a classical signature",
         ));
@@ -302,7 +300,7 @@ pub fn verify_token(
         payload,
         signature: signature.to_owned(),
         public_key: resolved.public_key,
-        verified_for: payload_type,
+        verified_for: key_purpose,
         alg: resolved.alg,
     })
 }

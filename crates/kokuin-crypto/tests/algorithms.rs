@@ -13,6 +13,7 @@ fn test_verify(signature: &[u8], message: &[u8], public_key: &[u8]) -> bool {
 }
 
 static TEST_BLAKE3: SignatureDescriptor = SignatureDescriptor {
+    security: kokuin_crypto::Security::Classical,
     jose: "X-TEST-BLAKE3",
     multicodec: &[0x80, 0x80, 0xc0, 0x01],
     private_key_length: 32,
@@ -262,4 +263,28 @@ fn composite_is_registered_with_abi_three() {
     assert_eq!(algorithm.descriptor().abi_id, 3);
     assert_eq!(algorithm.descriptor().did_key_length, 1984);
     assert_eq!(algorithm.descriptor().signature_length, 3373);
+}
+
+#[test]
+fn security_classes() {
+    for alg in [Algorithm::Es256, Algorithm::Ed25519, Algorithm::Composite] {
+        assert_eq!(alg.is_classical(), alg != Algorithm::Composite);
+        assert_eq!(alg.is_hybrid(), alg == Algorithm::Composite);
+        assert!(!alg.is_post_quantum());
+    }
+    let alg = AgreementAlgorithm::X_WING;
+    assert!(alg.is_hybrid());
+    assert!(!alg.is_classical());
+    assert!(!alg.is_post_quantum());
+    static SHADOW: SignatureDescriptor = SignatureDescriptor {
+        jose: "ES256",
+        security: kokuin_crypto::Security::Hybrid,
+        ..TEST_BLAKE3
+    };
+    assert!(Algorithm::new(&SHADOW).is_classical());
+    static PQ: SignatureDescriptor = SignatureDescriptor {
+        security: kokuin_crypto::Security::PostQuantum,
+        ..TEST_BLAKE3
+    };
+    assert!(Algorithm::new(&PQ).is_post_quantum());
 }

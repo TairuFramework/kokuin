@@ -6,9 +6,23 @@
 npm install @kokuin/controller
 ```
 
+## Public keys and controller DIDs
+
+Use `encodePublicKey({ alg, publicKey })` to encode a tagged key.
+Use `isControllerDID` for prefix checks and `CONTROLLER_DID_PREFIX` to construct a DID.
+
+```ts
+import {
+  CONTROLLER_DID_PREFIX,
+  type EncodePublicKeyParams,
+  encodePublicKey,
+  isControllerDID,
+} from '@kokuin/token'
+```
+
 ## Crypto provider migration to 0.7.0
 
-Signing, verification, folding, history, log helpers, device revocation and controller identity construction now return Promises.
+Signing, verification, folding, history, log helpers, subject revocation and controller identity construction now return Promises.
 Positional APIs append `CryptoOptions`. Existing builder parameter objects gain `crypto?: CryptoProvider`.
 `createControllerResolver` remains synchronous and captures `crypto?` alongside `loadLog` and `history?`.
 `provideControllerIdentity` remains asynchronous and now forwards `crypto?`.
@@ -29,8 +43,8 @@ See [provider adoption](../../docs/reference/crypto-provider.md) for selection, 
 | `mergeLogs` | `MergeLogsParams` | `did, left, right, crypto?` |
 | `verifySignatures` | `VerifySignaturesParams` | `event, sigs, keys, crypto?` |
 | `createReset` | `CreateResetParams` | `seed, profile, gen, snapshot?, crypto?` |
-| `deviceRevokeIndices` | `DeviceRevokeIndicesParams` | `did, chain, subject, crypto?` |
-| `deviceRevokeIndex` | `DeviceRevokeIndexParams` | `did, chain, subject, crypto?` |
+| `subjectRevokeIndices` | `SubjectRevokeIndicesParams` | `did, chain, subject, crypto?` |
+| `subjectRevokeIndex` | `SubjectRevokeIndexParams` | `did, chain, subject, crypto?` |
 
 `EpochSignatureSigner` names the existing root-or-member signer union for `verifyEpochSignature`.
 
@@ -55,7 +69,6 @@ Additional APIs use the same flat params convention.
 | `foldLog` | `FoldLogParams` | `foldLog(did: string, input: ControllerLog, options: CryptoOptions = {})` |
 | `keyStateAt` | `KeyStateAtParams` | `keyStateAt(result: FoldResult, position: number)` |
 | `snapshotOf` | `SnapshotOfParams` | `snapshotOf(state: KeyState, drop: { deny?: Iterable<string>; members?: Iterable<string> } = {})` |
-| `encodeKey` | `EncodeKeyParams` | `encodeKey(publicKey: Uint8Array, alg: KeyAlgorithm)` |
 | `epochHeads` | `EpochHeadsParams` | `epochHeads(did: string, log: ControllerLog, options: CryptoOptions = {})` |
 | `pruneLog` | `PruneLogParams` | `pruneLog(did: string, input: ControllerLog, options: CryptoOptions = {})` |
 | `enumerateProfiles` | `EnumerateProfilesParams` | `enumerateProfiles(seed: Uint8Array, count: number)` |
@@ -78,7 +91,7 @@ Existing params objects also flatten their options fields:
 | `VerifySignaturesParams` | `VerifySignaturesParams` | `Nested options fields → top-level fields` |
 | `CreateResetParams` | `CreateResetParams` | `Nested options fields → top-level fields` |
 | `EvaluateParams` | `EvaluateParams` | `Nested options fields → top-level fields` |
-| `DeviceRevokeIndicesParams` | `DeviceRevokeIndicesParams` | `Nested options fields → top-level fields` |
-| `DeviceRevokeIndexParams` | `DeviceRevokeIndexParams` | `Nested options fields → top-level fields` |
+| `SubjectRevokeIndicesParams` | `SubjectRevokeIndicesParams` | `Nested options fields → top-level fields` |
+| `SubjectRevokeIndexParams` | `SubjectRevokeIndexParams` | `Nested options fields → top-level fields` |
 | `StepEventParams` | `StepEventParams` | `Nested options fields → top-level fields` |
 | `CurrentStateParams` | `CurrentStateParams` | `Nested options fields → top-level fields` |

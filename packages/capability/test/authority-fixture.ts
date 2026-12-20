@@ -8,7 +8,7 @@ import {
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { randomBytes } from '@noble/hashes/utils.js'
 
-import deviceFixtures from '../../token/test/fixtures/device-documents.json' with { type: 'json' }
+import peerFixtures from '../../token/test/fixtures/multi-key-documents.json' with { type: 'json' }
 
 export type AuthorityIdentity = OwnIdentity & { signAuthorityToken: OwnIdentity['signToken'] }
 
@@ -17,8 +17,8 @@ export function authorityIdentity({
 }: {
   privateKey?: Uint8Array
 } = {}): AuthorityIdentity {
-  const fixture = deviceFixtures[0]
-  if (fixture == null) throw new Error('Missing device document')
+  const fixture = peerFixtures[0]
+  if (fixture == null) throw new Error('Missing multi-key document')
   const doc = structuredClone(fixture.doc)
   const descriptor = signatureAlgorithms.get('ML-DSA-65-Ed25519')
   if (descriptor == null) throw new Error('Missing composite algorithm')

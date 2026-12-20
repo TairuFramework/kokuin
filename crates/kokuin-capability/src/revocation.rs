@@ -35,20 +35,9 @@ impl<'a> RevocationChecker<'a> {
 
 impl RevocationChecker<'_> {
     fn verify_record(&self, record: &str) -> Result<VerifiedToken, TokenError> {
-        let decoded = decode_signed_token(record)?;
-        let payload_type = if decoded
-            .payload
-            .get("iss")
-            .and_then(Value::as_str)
-            .is_some_and(|iss| iss.starts_with("did:kokuin:"))
-        {
-            kokuin_token::PayloadType::Controller
-        } else {
-            kokuin_token::PayloadType::CapRevocation
-        };
         verify_token(
             record,
-            payload_type,
+            kokuin_token::KeyPurpose::Authority,
             &VerifyOptions {
                 methods: self.verify.methods,
                 resolver: self.verify.resolver,

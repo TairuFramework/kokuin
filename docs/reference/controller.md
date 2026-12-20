@@ -66,9 +66,9 @@ const { privateKey, publicKey } = deriveKeyPair({ seed, path: authorityPath({ pr
 | Management member | Its own Ed25519 key, pinned in the log by a root add, and a lease | Renewals and removals of _other_ members, revokes of edge holders and retired keys, edge grants as issuer        |
 | Edge              | A short-lived grant minted by root or a member                    | Nothing in the log                                                                                               |
 
-The intent is that the root comes out only for first setup, for adding a management device, for settling disputes, and for recovery. Day to day a few trusted management devices — a desktop app that manages agents, a phone — mint grants for edge agents and devices, revoke them, and renew each other, all without the root.
+The intent is that the root comes out only for first setup, for adding a management peer, for settling disputes, and for recovery. Day to day a few trusted management peers — a desktop app that manages agents, a phone — mint grants for edge agents and peers, revoke them, and renew each other, all without the root.
 
-A member holds **no root-chain authority at all**: it cannot rotate, cannot reset, cannot touch `k`, `ka` or `n`, cannot add a member, and cannot renew or remove itself. Root and member keys are disjoint — a member pin may never be a key the current generation's root chain publishes or commits, nor the recovery key — so no management device ever holds a root key, and member authority and root authority cannot be mistaken for each other. That is what preserves the pre-rotation guarantee, and why a device is never handed the profile sub-seed.
+A member holds **no root-chain authority at all**: it cannot rotate, cannot reset, cannot touch `k`, `ka` or `n`, cannot add a member, and cannot renew or remove itself. Root and member keys are disjoint — a member pin may never be a key the current generation's root chain publishes or commits, nor the recovery key — so no management peer ever holds a root key, and member authority and root authority cannot be mistaken for each other. That is what preserves the pre-rotation guarantee, and why a peer is never handed the profile sub-seed.
 
 Member authority lives **in the log**, not in a capability, and it is clock-free: a member's lease bounds the grants it mints, and nothing else. The fold never reads the lease; only a removal ends a member's log authority.
 
@@ -80,7 +80,7 @@ type ControllerLog = { chain: Array<SignedEvent>; events: Array<SignedEvent<Epoc
 
 Two lists, because they fold by different rules:
 - **The root chain** (`chain`) is linear: an inception, then rotates, with resets raising the generation. Order is meaning. Everything about keys — `s`, `keySeq`, historic resolution, derivation — lives here, and only root signs here.
-- **The epoch** (`events`) is everything that built up on the chain's last event since it was written: root adds, root and member revokes, renewals and removals. It is a **set**, not a sequence: concurrent member actions merge rather than compete, because a device cannot know whether its event races another member's, so no member action may fork the log.
+- **The epoch** (`events`) is everything that built up on the chain's last event since it was written: root adds, root and member revokes, renewals and removals. It is a **set**, not a sequence: concurrent member actions merge rather than compete, because a peer cannot know whether its event races another member's, so no member action may fork the log.
 
 Every chain event opens an epoch, and every chain event after the inception closes the one before it. A presentation of one list is no claim about the other.
 
@@ -135,7 +135,7 @@ const rotate = await createRotate({
 })
 ```
 
-`snapshot` is **a replacement, not an addition**. Build it with `snapshotOf({ state: head, deny, members })`, which carries forward every live member, removed incarnation and deny entry, minus the selected `deny` and `members` entries; writing one by hand and forgetting an entry silently un-revokes a device, un-retires a leaked key or dismisses a member, with nothing in the log to say so. The snapshot is root's **chosen replacement state**, not a proven merge: a removal or denial root never saw is not in it, and root's tooling must present it that way.
+`snapshot` is **a replacement, not an addition**. Build it with `snapshotOf({ state: head, deny, members })`, which carries forward every live member, removed incarnation and deny entry, minus the selected `deny` and `members` entries; writing one by hand and forgetting an entry silently un-revokes a peer, un-retires a leaked key or dismisses a member, with nothing in the log to say so. The snapshot is root's **chosen replacement state**, not a proven merge: a removal or denial root never saw is not in it, and root's tooling must present it that way.
 
 The fold judges every snapshot against the generation it lands on, each rule with its own reason:
 - **Shape** (`SNAPSHOT_MALFORMED`): `m` and optional `u` contain Ed25519 member entries, with no duplicate add digest across either list. Only live entries require unique pins. `d` contains strings.
@@ -161,24 +161,24 @@ await createReset({ seed: seed, profile: profile, gen: gen, snapshot: snapshot }
 
 A root that does not know the current generation starts at `gen = 1` and retries higher; no attacker can author a competing reset at any generation, so the cost of guessing low is a round trip, never loss of control.
 
-### Device revokes on the root chain
+### Subject revokes on the root chain
 
-`deviceRevokeIndex({ did, chain, subject })` returns the chain index of the first rotate that newly denies `subject` within its generation.
+`subjectRevokeIndex({ did, chain, subject })` returns the chain index of the first rotate that newly denies `subject` within its generation.
 The resulting state's deny set must contain the subject, and the prior state's must exclude it.
 Resets never count, even when their snapshots carry the denial. Later rotates carrying an existing denial do not count again.
 Matching normalises the subject and deny entries with `normalizeDID`, treating `did:peer:4` long and short forms as equivalent.
 The helper returns `undefined` when no rotate matches or the chain does not fold.
-`deviceRevokeIndices({ did, chain: chain, subject })` folds once and returns every such index in chain order (empty for an invalid chain). A subject revoked, cleared by a reset and revoked again in a later generation has two indices; a verifier checking a specific rotate, or applying its own generation floor, uses this rather than the first index.
+`subjectRevokeIndices({ did, chain: chain, subject })` folds once and returns every such index in chain order (empty for an invalid chain). A subject revoked, cleared by a reset and revoked again in a later generation has two indices; a verifier checking a specific rotate, or applying its own generation floor, uses this rather than the first index.
 Both helpers require an `icp` at index zero and only `rot` events afterwards, with no epoch events.
 
 ```typescript
-import { createDeviceRevoke, deviceRevokeIndex } from '@kokuin/controller'
+import { createSubjectRevoke, subjectRevokeIndex } from '@kokuin/controller'
 
-const revoke = await createDeviceRevoke({ seed, profile: 0, did, chain, subject })
-const index = await deviceRevokeIndex({ did: did, chain: [...chain, revoke], subject: subject })
+const revoke = await createSubjectRevoke({ seed, profile: 0, did, chain, subject })
+const index = await subjectRevokeIndex({ did: did, chain: [...chain, revoke], subject: subject })
 ```
 
-`createDeviceRevoke` folds the chain and carries `snapshotOf({ state: head })` forward, appending the subject to the head's deny set.
+`createSubjectRevoke` folds the chain and carries `snapshotOf({ state: head })` forward, appending the subject to the head's deny set.
 It preserves existing denials and management members, and throws if the chain is invalid or the subject is already denied.
 
 ### Epoch events
@@ -250,7 +250,7 @@ const remove = await createRemove({ did, head, parents, signer: desktop, add: ph
 `signer` is an `EpochSigner`: `{ root: { seed, profile } }` or `{ member: { privateKey, add } }`. The builders throw rather than emit an event the fold would reject on shape — an empty or oversized parent list, a fractional lease, a body past `MAX_EVENT_BYTES` — and, for a root signer whose seed is this DID's, a `head` whose `keyGen`/`keySeq` do not name its one published key. Nothing in a builder judges authorisation; who may sign what is a question about the causal past, which only the fold has.
 
 A **revoke target** has two spellings and they cannot collide:
-- a **DID** denies a _holder_: no capability whose `aud` is that DID is valid. One entry covers that device for its life, including grants the verifier has never seen and future re-mints.
+- a **DID** denies a _holder_: no capability whose `aud` is that DID is valid. One entry covers that peer for its life, including grants the verifier has never seen and future re-mints.
 - `keyTarget(key)` — `#<the multibase key exactly as it appears in k>` — denies a _signer_: nothing this profile signed with that key verifies, under `resolve` or `resolveHistoric`. The same spelling a token's `kid` uses.
 
 A key the chain head **currently publishes** in `k` or `ka` cannot be denied — the fold refuses such a revoke (`REVOKE_NAMES_ROOT_KEY`), root's included. Rotate first, then deny the key the rotate retired. Rotation is what an active compromise calls for, and its pre-rotation commitment is something the holder of the leaked key cannot forge; denial is for what the rotate leaves behind.
@@ -411,7 +411,7 @@ A verification asking several questions of one controller — is the issuer a me
 
 `loadLog` answers with the **whole** log: every chain event and every current-epoch event. A prefix resolves to a head missing whatever came after it, and a withheld epoch revoke is a denial the resolution does not see.
 
-`history` is optional and worth configuring for any consumer that resolves the same DID more than once. Without it, truncation is a silent revocation bypass: a peer serving a chain prefix that stops before the settlement denying their device, or a full chain with the epoch revoke withheld, produces a log that folds cleanly and verifies every signature. With it, each presentation is folded against what this party has already accepted (`authoritativeLog`):
+`history` is optional and worth configuring for any consumer that resolves the same DID more than once. Without it, truncation is a silent revocation bypass: a peer serving a chain prefix that stops before the settlement denying their peer, or a full chain with the epoch revoke withheld, produces a log that folds cleanly and verifies every signature. With it, each presentation is folded against what this party has already accepted (`authoritativeLog`):
 - **The chain** must extend the one seen or win against it under the branch rules. One that loses is refused (`LOG_NOT_AUTHORITATIVE`); a genuine fork is refused outright (`LOG_FORKED`). This is a real branch comparison, not a high-water mark over `(gen, seq)`, because a reset legitimately replaces a longer lower-generation chain.
 - **The epoch** is the union of what was seen and what was loaded, folded on the settled chain: a presentation that withholds an event this party has seen cannot make it forget it. The answer is that union's fold, not the presentation's.
 - **What is remembered** is the settled chain and the current epoch's **applied** events, one verified copy each — nothing else. An unsigned, forged, malformed or pending entry was never authenticated and never reaches the store, so a relay flooding a presentation changes nothing remembered and cannot saturate the epoch. A pending event is not lost, only not vouched for: presenting it again once its parents are known applies it. Old epochs' events are dropped at the settlement that supersedes them, which is what bounds memory to one epoch.
@@ -433,7 +433,7 @@ type LogStore = {
 
 The lifecycle, end to end:
 1. **Setup.** The desktop install creates the mnemonic. Root, still in hand, publishes the inception and adds the desktop with `createAdd`.
-2. **A second device.** Adding the phone later is one more root signature. From then on desktop and phone renew each other (`createRenew`) and manage edge holders (`createRevoke`, and grants they mint as issuer) without the root.
+2. **A second peer.** Adding the phone later is one more root signature. From then on desktop and phone renew each other (`createRenew`) and manage edge holders (`createRevoke`, and grants they mint as issuer) without the root.
 3. **A member goes bad or is lost.** Any other member removes it (`createRemove`); its log authority ends at the removal, and every verifier whose state holds the removal stops accepting its grants. Removal writes no deny entry. A member may not deny a member; root may, with a root revoke in the epoch or in its next snapshot.
 4. **A dispute, or a flood.** Root settles: a `rot` whose snapshot (built with `snapshotOf`) is root's chosen state. The epoch it closes stops counting.
 5. **Recovery.** A reset — blind, then root re-adds members; or with a snapshot, one signature for the whole recovery. Either way every grant of the old generation dies.

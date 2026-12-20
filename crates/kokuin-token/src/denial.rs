@@ -13,17 +13,18 @@ pub fn document_denied(deny: &OrderedSet, did: &str) -> bool {
     let canonical = normalize_did(did);
     if deny
         .iter()
-        .any(|entry| entry.starts_with("did:") && normalize_did(entry) == canonical)
+        .any(|entry| crate::identifiers::has_did_prefix(entry) && normalize_did(entry) == canonical)
     {
         return true;
     }
-    if let Some(key) = did.strip_prefix("did:key:") {
+    if crate::is_key_did(did) {
+        let key = &did[crate::KEY_DID_PREFIX.len()..];
         return did_key::decode(did).is_err() || deny.contains(&key_target(key));
     }
-    if peer4::is_peer4(did) && peer4::short_form(did).ok().as_deref() == Some(did) {
+    if crate::is_short_peer4_did(did) {
         return deny.iter().any(|entry| entry.starts_with('#'));
     }
-    if !peer4::is_peer4(did) {
+    if !peer4::is_peer4_did(did) {
         return false;
     }
     let Ok(decoded) = peer4::decode(did, None) else {

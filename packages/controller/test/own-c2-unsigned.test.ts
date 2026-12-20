@@ -23,7 +23,7 @@ describe('keyless branch hijack, independent reproduction', () => {
       profile: 0,
       did,
       prior: rotate.event,
-      snapshot: { members: [], deny: ['did:key:zVictimDevice'] },
+      snapshot: { members: [], deny: ['did:key:zVictimPeer'] },
     })
     const honest = [inception, rotate, denying]
 

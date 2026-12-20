@@ -83,7 +83,7 @@ describe('controller derivation material is inaccessible through the store', () 
     const identity = await store.provideIdentity(options.keyID)
     const token = await identity.signToken({ payload: { value: 'allowed' } })
     const verified = await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token: `${token.data}.${token.signature}`,
     })
     expect(verified.payload.value).toBe('allowed')

@@ -1,11 +1,11 @@
 use kokuin_controller::{
-    CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, FoldedView, KeyAlgorithm,
+    CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS, FoldedView,
     MEMBER_PIN_ALGORITHMS, MemberEntry, MemberState, SNAPSHOT_MALFORMED, did_from_inception,
     encode_key, fold_log, member_from, signing_key_from, try_decode_key, try_decode_key_in,
     try_digest_of, verify_signatures,
 };
 use kokuin_crypto::{AgreementAlgorithm, Algorithm, SignatureDescriptor, hash_blake3};
-use kokuin_token::{MemberQuery, ResolveIssuerHeader};
+use kokuin_token::{KeyAlgorithm, MemberQuery, ResolveIssuerHeader};
 use serde_json::{Value, json};
 use sozai_codec::base64url;
 use sozai_json::canonical;
@@ -15,6 +15,7 @@ fn test_verify(signature: &[u8], message: &[u8], public_key: &[u8]) -> bool {
 }
 
 static TEST_BLAKE3: SignatureDescriptor = SignatureDescriptor {
+    security: kokuin_crypto::Security::Classical,
     jose: "X-TEST-BLAKE3",
     multicodec: &[0x80, 0x80, 0xc0, 0x01],
     private_key_length: 32,
@@ -176,7 +177,7 @@ fn keeps_member_pins_ed25519_only() {
     assert_eq!(MEMBER_PIN_ALGORITHMS, &[Algorithm::Ed25519]);
     assert_eq!(MEMBER_PIN_ALGORITHMS, kokuin_token::MEMBER_PIN_ALGORITHMS);
     let fixtures: Value = serde_json::from_str(include_str!(
-        "../../../packages/token/test/fixtures/device-documents.json"
+        "../../../packages/token/test/fixtures/multi-key-documents.json"
     ))
     .unwrap();
     let mut doc = fixtures[0]["doc"].clone();

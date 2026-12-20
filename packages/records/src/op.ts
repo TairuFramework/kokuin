@@ -5,10 +5,14 @@ import {
   type SignatureAlgorithmName,
 } from '@kokuin/crypto'
 import {
+  AUTHORITY_KEY_ALGORITHM,
   type CryptoOptions,
   decodeSignedToken,
   findMethodResolver,
+  isControllerDID,
   isDIDDocumentMissingError,
+  isKeyDID,
+  isPeer4DID,
   isVerifiedToken,
   type MethodRegistry,
   normalizeDID,
@@ -17,6 +21,7 @@ import {
   stringifyToken,
   type VerifiedToken,
   verifyToken,
+  WRITE_KEY_ALGORITHM,
   type YieldOptions,
 } from '@kokuin/token'
 import { equalBytes } from '@sozai/bytes'
@@ -78,8 +83,8 @@ type OpMemoEntry = { iss: string; op: VerifiedRecordOp }
 const opMemo = new LRUCache<string, OpMemoEntry>({ maxEntries: RECORD_OP_MEMO_SIZE })
 
 function selfCertifying(iss: string, methods?: MethodRegistry): boolean {
-  if (iss.startsWith('did:peer:4')) return true
-  if (!iss.startsWith('did:key:')) return false
+  if (isPeer4DID(iss)) return true
+  if (!isKeyDID(iss)) return false
   return methods == null || findMethodResolver({ registry: methods, did: iss }) === undefined
 }
 
@@ -133,8 +138,8 @@ function isCanonicalCompactToken(opJWT: string): boolean {
 }
 
 export const RECORD_OP_ALGORITHMS: ReadonlyArray<SignatureAlgorithmName> = [
-  'EdDSA',
-  'ML-DSA-65-Ed25519',
+  WRITE_KEY_ALGORITHM,
+  AUTHORITY_KEY_ALGORITHM,
 ]
 
 function hasRecordOpEnvelope({ payload, header, opKind }: HasRecordOpEnvelopeParams): boolean {
@@ -158,7 +163,7 @@ function hasRecordOpEnvelope({ payload, header, opKind }: HasRecordOpEnvelopePar
   const kid = header.kid
   return !(
     typeof header.alg !== 'string' ||
-    header.alg !== (iss.startsWith('did:kokuin:') ? 'ML-DSA-65-Ed25519' : 'EdDSA') ||
+    header.alg !== (isControllerDID(iss) ? AUTHORITY_KEY_ALGORITHM : WRITE_KEY_ALGORITHM) ||
     header.typ !== 'JWT' ||
     (kid === undefined
       ? headerKeys.length !== 2 || headerKeys[0] !== 'alg' || headerKeys[1] !== 'typ'
@@ -167,9 +172,9 @@ function hasRecordOpEnvelope({ payload, header, opKind }: HasRecordOpEnvelopePar
         headerKeys[0] !== 'alg' ||
         headerKeys[1] !== 'kid' ||
         headerKeys[2] !== 'typ') ||
-    (iss.startsWith('did:key:') && kid !== undefined) ||
-    ((iss.startsWith('did:peer:4') || iss.startsWith('did:kokuin:')) && kid === undefined) ||
-    (iss.startsWith('did:peer:4') && normalizeDID(iss) !== iss)
+    (isKeyDID(iss) && kid !== undefined) ||
+    ((isPeer4DID(iss) || isControllerDID(iss)) && kid === undefined) ||
+    (isPeer4DID(iss) && normalizeDID(iss) !== iss)
   )
 }
 
@@ -248,9 +253,7 @@ export async function verifyRecordOp({
   let verified: VerifiedToken<Record<string, unknown>>
   try {
     verified = await verifyToken<Record<string, unknown>>({
-      payloadType: decodeSignedToken(opJWT).payload.iss.startsWith('did:kokuin:')
-        ? 'controller'
-        : 'record-op',
+      keyPurpose: isControllerDID(decodeSignedToken(opJWT).payload.iss) ? 'authority' : 'write',
       token: opJWT,
       methods: capturedMethods,
       crypto: guardedProvider(crypto),

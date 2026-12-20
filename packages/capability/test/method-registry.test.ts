@@ -1,3 +1,4 @@
+import { compositePublicKey, deriveCompositeKeyPair } from '@kokuin/crypto'
 import type {
   DIDMethodResolverResolveHistoricParams,
   DIDMethodResolverResolveParams,
@@ -10,7 +11,6 @@ import {
   type SigningIdentity,
   stringifyToken,
 } from '@kokuin/token'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import { checkCapability, checkDelegationChain } from '../src/index.js'
@@ -19,10 +19,10 @@ import { authorityIdentity as randomIdentity } from './authority-fixture.js'
 const profileDID = 'did:kokuin:zTestProfile' as DIDString
 
 function buildProfile(): { identity: SigningIdentity; resolver: DIDMethodResolver } {
-  const signingPrivateKey = randomPrivateKey()
+  const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
   const identity = createSigningIdentityForDID({
-    alg: 'EdDSA',
-    publicKey: ed25519.getPublicKey(signingPrivateKey),
+    alg: 'ML-DSA-65-Ed25519',
+    publicKey: compositePublicKey(signingPrivateKey),
     id: profileDID,
     privateKey: signingPrivateKey,
   })
@@ -32,13 +32,13 @@ function buildProfile(): { identity: SigningIdentity; resolver: DIDMethodResolve
       if (did !== profileDID) {
         throw new Error(`Unknown DID: ${did}`)
       }
-      return { alg: 'EdDSA', publicKey: identity.publicKey }
+      return { alg: 'ML-DSA-65-Ed25519', publicKey: identity.publicKey }
     },
     resolveHistoric: async ({ did }: DIDMethodResolverResolveHistoricParams) => {
       if (did !== profileDID) {
         throw new Error(`Unknown DID: ${did}`)
       }
-      return { alg: 'EdDSA', publicKey: identity.publicKey }
+      return { alg: 'ML-DSA-65-Ed25519', publicKey: identity.publicKey }
     },
   }
   return { identity, resolver }
@@ -47,21 +47,21 @@ function buildProfile(): { identity: SigningIdentity; resolver: DIDMethodResolve
 describe('DelegationChainOptions.methods', () => {
   test('checkCapability resolves a leaf capability issued by a registry-only DID', async () => {
     const { identity: root, resolver } = buildProfile()
-    const device = randomIdentity()
+    const peer = randomIdentity()
 
-    const rootToDevice = await root.signToken({
+    const rootToPeer = await root.signToken({
       payload: {
         sub: profileDID,
-        aud: device.id,
+        aud: peer.id,
         act: 'foo',
         res: 'bar',
       },
     })
-    const leaf = await device.signToken({
+    const leaf = await peer.signToken({
       payload: {
         sub: profileDID,
         prc: 'foo',
-        cap: [stringifyToken(rootToDevice)],
+        cap: [stringifyToken(rootToPeer)],
       },
     })
 
@@ -81,7 +81,7 @@ describe('DelegationChainOptions.methods', () => {
   test('checkDelegationChain resolves a registry-only DID deeper in the chain', async () => {
     const { identity: root, resolver } = buildProfile()
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
 
     const rootToManager = await root.signToken({
       payload: {
@@ -91,10 +91,10 @@ describe('DelegationChainOptions.methods', () => {
         res: 'bar',
       },
     })
-    const managerToDevice = await manager.signToken({
+    const managerToPeer = await manager.signToken({
       payload: {
         sub: profileDID,
-        aud: device.id,
+        aud: peer.id,
         act: 'foo',
         res: 'bar',
       },
@@ -102,7 +102,7 @@ describe('DelegationChainOptions.methods', () => {
 
     await expect(
       checkDelegationChain({
-        payload: managerToDevice.payload,
+        payload: managerToPeer.payload,
         capabilities: [stringifyToken(rootToManager)],
         methods: [resolver],
       }),
@@ -110,7 +110,7 @@ describe('DelegationChainOptions.methods', () => {
 
     await expect(
       checkDelegationChain({
-        payload: managerToDevice.payload,
+        payload: managerToPeer.payload,
         capabilities: [stringifyToken(rootToManager)],
       }),
     ).rejects.toThrow(profileDID)
@@ -119,7 +119,7 @@ describe('DelegationChainOptions.methods', () => {
   test('checkCapability forwards the registry to every link, not just the leaf', async () => {
     const { identity: root, resolver } = buildProfile()
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
 
     const rootToManager = await root.signToken({
       payload: {
@@ -129,19 +129,19 @@ describe('DelegationChainOptions.methods', () => {
         res: 'bar',
       },
     })
-    const managerToDevice = await manager.signToken({
+    const managerToPeer = await manager.signToken({
       payload: {
         sub: profileDID,
-        aud: device.id,
+        aud: peer.id,
         act: 'foo',
         res: 'bar',
       },
     })
-    const leaf = await device.signToken({
+    const leaf = await peer.signToken({
       payload: {
         sub: profileDID,
         prc: 'foo',
-        cap: [stringifyToken(managerToDevice), stringifyToken(rootToManager)],
+        cap: [stringifyToken(managerToPeer), stringifyToken(rootToManager)],
       },
     })
 

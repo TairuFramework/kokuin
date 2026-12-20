@@ -5,6 +5,7 @@ import {
   type SignItem,
   type VerifyItem,
 } from '@kokuin/crypto'
+import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha512 } from '@noble/hashes/sha2.js'
 import { concatBytes } from '@noble/hashes/utils.js'
@@ -14,7 +15,6 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 import { canonicalBytes, digestOf } from '../src/canonical.js'
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
-import { createDeviceRevoke, deviceRevokeIndex, deviceRevokeIndices } from '../src/device-revoke.js'
 import { TOO_MANY_FAILED_SIGNATURES } from '../src/epoch.js'
 import { createAdd, createRemove, createRenew, createRevoke } from '../src/epoch-events.js'
 import {
@@ -32,13 +32,17 @@ import { foldLog } from '../src/fold.js'
 import { clearFoldMemo } from '../src/fold-memo.js'
 import { authoritativeLog, createMemoryLogStore } from '../src/history.js'
 import { createControllerIdentity, createControllerIdentityWithKey } from '../src/identity.js'
-import { encodeKey } from '../src/keys.js'
 import { provideControllerIdentity } from '../src/keystore-identity.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import type { ControllerLog } from '../src/log.js'
 import { epochHeads, mergeLogs, pruneLog } from '../src/log.js'
 import { enumerateProfiles } from '../src/profiles.js'
 import { createControllerResolver } from '../src/resolver.js'
+import {
+  createSubjectRevoke,
+  subjectRevokeIndex,
+  subjectRevokeIndices,
+} from '../src/subject-revoke.js'
 import { resolveBranches } from '../src/supersede.js'
 import { memberDID } from './member-fixture.js'
 
@@ -155,7 +159,10 @@ test('provider failures escape verification and folds unchanged and remain retry
   })
   for (let i = 0; i < 2; i++)
     await expect(
-      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+      }),
     ).rejects.toBe(sentinel)
   expect(await history.get(did)).toBeUndefined()
   expect(p.verified).toHaveLength(4)
@@ -179,7 +186,10 @@ for (const failure of [false, new Error('provider failed')]) {
           history,
           loadLog: async () => structuredClone(log),
         })
-        await first.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
+        await first.resolve({
+          did,
+          header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+        })
         expect(permissive.verified.length).toBeGreaterThan(0)
         const resolver = createControllerResolver({
           ...rejecting,
@@ -188,13 +198,22 @@ for (const failure of [false, new Error('provider failed')]) {
         })
         const view = frozen ? resolver.frozen() : resolver
         const outcomes = await Promise.allSettled([
-          view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
-          view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+          view.resolve({
+            did,
+            header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+          }),
+          view.resolve({
+            did,
+            header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+          }),
         ])
         expect(outcomes.map((result) => result.status)).toEqual(['rejected', 'rejected'])
         expect(rejecting.verified).toHaveLength(1)
         await expect(
-          view.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+          view.resolve({
+            did,
+            header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+          }),
         ).rejects.toThrow()
         expect(rejecting.verified).toHaveLength(2)
         const second = createControllerResolver({
@@ -203,7 +222,10 @@ for (const failure of [false, new Error('provider failed')]) {
           loadLog: async () => structuredClone(log),
         })
         await expect(
-          second.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+          second.resolve({
+            did,
+            header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+          }),
         ).rejects.toThrow()
         expect(rejecting.verified).toHaveLength(3)
       })
@@ -271,7 +293,7 @@ test('refuses multiple root signatures before calling the provider', async () =>
   const icp = await createInception({ seed, profile: 0 })
   const privateKeys = Array.from({ length: 17 }, (_, index) => new Uint8Array(64).fill(index + 1))
   const keys = privateKeys.map((key) =>
-    encodeKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
+    encodePublicKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
   )
   const sigs = await signEvent(
     icp.event,
@@ -294,7 +316,7 @@ test('all controller builders and identity signers retain the selected provider'
   if (!folded.ok) throw new Error(folded.reason)
   const base = { crypto: p.crypto, did, head: folded.head, parents: [folded.head.epoch] }
   const signer = { root: { seed, profile: 0 } }
-  const key = encodeKey({
+  const key = encodePublicKey({
     publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(2)),
     alg: 'EdDSA',
   })
@@ -315,7 +337,7 @@ test('all controller builders and identity signers retain the selected provider'
     prior: icp.event,
     snapshot: { members: [], deny: [] },
   })
-  const revoked = await createDeviceRevoke({
+  const revoked = await createSubjectRevoke({
     crypto: p.crypto,
     seed,
     profile: 0,
@@ -349,7 +371,7 @@ test('all controller builders and identity signers retain the selected provider'
     digestOf(rev.event),
   ])
   expect(
-    await deviceRevokeIndex({
+    await subjectRevokeIndex({
       did,
       chain: [icp, revoked],
       subject: 'did:key:revoked',
@@ -357,7 +379,7 @@ test('all controller builders and identity signers retain the selected provider'
     }),
   ).toBe(1)
   expect(
-    await deviceRevokeIndices({
+    await subjectRevokeIndices({
       did,
       chain: [icp, revoked],
       subject: 'did:key:revoked',
@@ -383,7 +405,7 @@ test('default controller verification refuses message-independent small-order fo
   const identityPoint = new Uint8Array(32)
   identityPoint[0] = 1
   publicKey.set(identityPoint, 1952)
-  const event = { ...icp.event, k: [encodeKey({ publicKey, alg: 'ML-DSA-65-Ed25519' })] }
+  const event = { ...icp.event, k: [encodePublicKey({ publicKey, alg: 'ML-DSA-65-Ed25519' })] }
   const [signed] = await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey }])
   if (signed === undefined) throw new Error('missing signature')
   const signature = fromB64U(signed)
@@ -484,7 +506,10 @@ test('memo keys, persisted logs and folded state share the authenticated snapsho
     history,
     loadLog: async () => loaded,
   })
-  const pending = resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
+  const pending = resolver.resolve({
+    did,
+    header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+  })
   await p.waiting
   const mutable = loaded.chain[0]
   if (mutable === undefined) throw new Error('missing inception fixture')
@@ -502,7 +527,10 @@ test('memo keys, persisted logs and folded state share the authenticated snapsho
   loaded = structuredClone(pristine)
   const second = createControllerResolver({ crypto: p.crypto, loadLog: async () => loaded })
   expect(
-    await second.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+    await second.resolve({
+      did,
+      header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+    }),
   ).toEqual({
     alg: 'ML-DSA-65-Ed25519',
     publicKey: expectedKey,
@@ -557,7 +585,7 @@ for (const invalidFirst of [true, false]) {
     const icp = await createInception({ seed, profile: 0 })
     const privateKeys = Array.from({ length: 16 }, (_, index) => new Uint8Array(64).fill(index + 1))
     const keys = privateKeys.map((key) =>
-      encodeKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
+      encodePublicKey({ publicKey: compositePublicKey(key), alg: 'ML-DSA-65-Ed25519' }),
     )
     const sigs = await signEvent(
       icp.event,

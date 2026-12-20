@@ -1,4 +1,10 @@
-import { CODECS, encodeMultibase, encodePeer4, getPeer4ShortForm } from '@kokuin/token'
+import {
+  CODECS,
+  encodeMultibase,
+  encodePeer4,
+  encodePublicKey,
+  getPeer4ShortForm,
+} from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -26,7 +32,6 @@ import {
   SNAPSHOT_MEMBER_DID_MISMATCH,
   snapshotOf,
 } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 import { denialTargetsMember, memberCarriesKey, validateSnapshot } from '../src/members.js'
 import { memberDID } from './member-fixture.js'
 
@@ -43,7 +48,7 @@ const did = didFromInception(icp.event)
 const empty: StateSnapshot = { members: [], deny: [] }
 
 function rootKeyAt(gen: number, seq: number): string {
-  return encodeKey({
+  return encodePublicKey({
     publicKey: deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen, seq }),
@@ -54,7 +59,7 @@ function rootKeyAt(gen: number, seq: number): string {
 }
 
 function edKey(fill: number): string {
-  return encodeKey({
+  return encodePublicKey({
     publicKey: deriveKeyPair({
       seed: new Uint8Array(32).fill(fill),
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
@@ -209,7 +214,7 @@ describe('snapshot members and root keys are disjoint', () => {
   })
 
   test('a snapshot member pinning the recovery key is refused, on a rotate and on a reset', async () => {
-    const recoveryKey = encodeKey({
+    const recoveryKey = encodePublicKey({
       publicKey: deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
         .publicKey,
       alg: 'ML-DSA-65-Ed25519',
@@ -346,7 +351,7 @@ describe('a snapshot entry is well formed', () => {
         members: [
           {
             ...member,
-            key: encodeKey({
+            key: encodePublicKey({
               publicKey: deriveKeyPair({
                 seed,
                 path: agreementPath({ profile: 0, gen: 5, seq: 0 }),

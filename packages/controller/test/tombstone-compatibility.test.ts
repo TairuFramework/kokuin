@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
@@ -7,7 +8,6 @@ import type { EpochSigner } from '../src/epoch-events.js'
 import { createAdd, createRemove, createRenew, createRevoke } from '../src/epoch-events.js'
 import { createInception, createRotate, didFromInception } from '../src/events.js'
 import { foldLog, type KeyState, snapshotOf } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { MEMBER_NOT_HISTORIC, resolverOver } from '../src/state-resolver.js'
@@ -19,7 +19,7 @@ const did = didFromInception(icp.event)
 const root: EpochSigner = { root: { seed, profile: 0 } }
 function member(fill: number, add: string) {
   const privateKey = new Uint8Array(32).fill(fill)
-  const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
+  const key = encodePublicKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
   return { privateKey, entry: { did: memberDID(key), key, add, lease: 100 } }
 }
 const old = member(31, 'old-add')

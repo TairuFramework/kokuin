@@ -39,6 +39,6 @@ test('refuses an Ed25519 capability claiming a controller issuer', async () => {
     loadLog: async () => ({ chain: [inception], events: [] }),
   })
   await expect(
-    verifyToken({ payloadType: 'controller', token, methods: [resolver] }),
+    verifyToken({ keyPurpose: 'authority', token, methods: [resolver] }),
   ).rejects.toThrow(/header algorithm does not match/)
 })

@@ -2,7 +2,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test } from 'vitest'
 
 import { CODECS, encodePeer4, getDID, signingKeysOf } from '../src/index.js'
-import { deviceDocument } from './device-fixture.js'
+import { multiKeyDocument } from './multi-key-fixture.js'
 
 describe('signingKeysOf', () => {
   const { publicKey } = ed25519.keygen()
@@ -16,7 +16,7 @@ describe('signingKeysOf', () => {
   })
 
   test('a short-form did:peer:4 and a did:kokuin carry none', () => {
-    const { shortForm } = encodePeer4(deviceDocument())
+    const { shortForm } = encodePeer4(multiKeyDocument())
     for (const did of [shortForm, 'did:kokuin:abc']) {
       expect(signingKeysOf({ did, relationship: 'authentication' })).toBeNull()
     }

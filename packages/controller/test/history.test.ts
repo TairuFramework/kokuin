@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import { describe, expect, test } from 'vitest'
@@ -37,7 +38,7 @@ import {
   LOG_NOT_AUTHORITATIVE,
 } from '../src/history.js'
 import { createControllerIdentity } from '../src/identity.js'
-import { decodeKey, encodeKey } from '../src/keys.js'
+import { decodeKey } from '../src/keys.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import { type ControllerLog, mergeLogs, pruneLog } from '../src/log.js'
 import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
@@ -57,7 +58,10 @@ const icp = await createInception({ seed, profile })
 const did = didFromInception(icp.event)
 
 const memberPrivateKey = new Uint8Array(32).fill(21)
-const memberKey = encodeKey({ publicKey: ed25519.getPublicKey(memberPrivateKey), alg: 'EdDSA' })
+const memberKey = encodePublicKey({
+  publicKey: ed25519.getPublicKey(memberPrivateKey),
+  alg: 'EdDSA',
+})
 const member: MemberEntry = {
   did: memberDID(memberKey),
   key: memberKey,

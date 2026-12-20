@@ -183,9 +183,9 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
   const seedB = new Uint8Array(32).fill(2)
   const seedC = new Uint8Array(32).fill(9)
 
-  const deviceA = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
-  const deviceB = 'did:key:z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG'
-  const deviceC = 'did:key:z6MkfriQZgZXhtFA6kFHzuvhLHGRDDNzGRxeLnpKmZzHwUXR'
+  const peerA = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
+  const peerB = 'did:key:z6MkjchhfUsD6mmvni8mCdXHw216Xrm9bQe2mBH1P5RDjVJG'
+  const peerC = 'did:key:z6MkfriQZgZXhtFA6kFHzuvhLHGRDDNzGRxeLnpKmZzHwUXR'
 
   function memberOf(did: string, add: string): ConformanceMemberEntry {
     const key = did.slice('did:key:'.length)
@@ -326,11 +326,11 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
     })
 
     describe('position-dependence', () => {
-      test('a device denied at sequence N is not denied at N-1', async () => {
+      test('a peer denied at sequence N is not denied at N-1', async () => {
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
         const rot = await rotate({ seed: seedA, did, prior: icp.event })
-        const denied = await denying(did, rot.event, [deviceA])
+        const denied = await denying(did, rot.event, [peerA])
         const result = await impl.foldLog({
           did,
           input: { chain: [icp, rot, denied], events: [] },
@@ -339,8 +339,8 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         if (!result.ok) {
           return
         }
-        expect(at(result.states, 1).deny.has(deviceA)).toBe(false)
-        expect(at(result.states, 2).deny.has(deviceA)).toBe(true)
+        expect(at(result.states, 1).deny.has(peerA)).toBe(false)
+        expect(at(result.states, 2).deny.has(peerA)).toBe(true)
       })
     })
 
@@ -348,12 +348,12 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       test('the state after a rotate is its snapshot', async () => {
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
-        const member = memberOf(deviceB, impl.digestOf('the add that admitted it'))
+        const member = memberOf(peerB, impl.digestOf('the add that admitted it'))
         const first = await rotate({
           seed: seedA,
           did,
           prior: icp.event,
-          snapshot: { members: [member], deny: [deviceA] },
+          snapshot: { members: [member], deny: [peerA] },
         })
         const second = await rotate({ seed: seedA, did, prior: first.event })
         const result = await impl.foldLog({
@@ -364,7 +364,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         if (!result.ok) {
           return
         }
-        expect([...at(result.states, 1).deny]).toEqual([deviceA])
+        expect([...at(result.states, 1).deny]).toEqual([peerA])
         expect(at(result.states, 1).members.get(member.add)).toEqual({
           ...member,
           removed: false,
@@ -414,7 +414,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         const did = impl.didFromInception(icp.event)
         const rootKey = at(icp.event.k as Array<string>, 0)
         const root = memberOf(`did:key:${rootKey}`, impl.digestOf('root as a member'))
-        const other = memberOf(deviceB, impl.digestOf('root as a member'))
+        const other = memberOf(peerB, impl.digestOf('root as a member'))
         const refused = await rotate({
           seed: seedA,
           did,
@@ -513,7 +513,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
             })
           ).ok,
         ).toBe(true)
-        const holder = await denying(did, icp.event, [deviceA])
+        const holder = await denying(did, icp.event, [peerA])
         expect(
           (
             await impl.foldLog({
@@ -533,7 +533,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
         const rot = await rotate({ seed: seedA, did, prior: icp.event })
-        const denied = await denying(did, rot.event, [deviceA])
+        const denied = await denying(did, rot.event, [peerA])
         const reset = await impl.createReset({ seed: seedA, profile: 0, gen: 1 })
         const result = await impl.foldLog({
           did,
@@ -546,7 +546,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         const state = at(result.states, 3)
         expect(state.gen).toBe(1)
         expect(state.seq).toBe(0)
-        expect(state.deny.has(deviceA)).toBe(false)
+        expect(state.deny.has(peerA)).toBe(false)
       })
 
       test('a blind reset is byte-identical per seed, profile and generation', async () => {
@@ -561,12 +561,12 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       test('a reset with a snapshot folds to that snapshot', async () => {
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
-        const member = memberOf(deviceB, impl.digestOf('carried across the reset'))
+        const member = memberOf(peerB, impl.digestOf('carried across the reset'))
         const reset = await impl.createReset({
           seed: seedA,
           profile: 0,
           gen: 1,
-          snapshot: { members: [member], deny: [deviceA] },
+          snapshot: { members: [member], deny: [peerA] },
         })
         const result = await impl.foldLog({ did, input: { chain: [icp, reset], events: [] } })
         expect(result.ok).toBe(true)
@@ -574,7 +574,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
           return
         }
         expect(at(result.states, 1).gen).toBe(1)
-        expect([...at(result.states, 1).deny]).toEqual([deviceA])
+        expect([...at(result.states, 1).deny]).toEqual([peerA])
         expect(at(result.states, 1).members.get(member.add)?.effective).toBe(true)
       })
     })
@@ -595,9 +595,9 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       test('a longer branch does not outrank a rotate it contradicts', async () => {
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
-        const first = await denying(did, icp.event, [deviceA])
-        const longer = [icp, first, await denying(did, first.event, [deviceB])]
-        const shorter = [icp, await denying(did, icp.event, [deviceC])]
+        const first = await denying(did, icp.event, [peerA])
+        const longer = [icp, first, await denying(did, first.event, [peerB])]
+        const shorter = [icp, await denying(did, icp.event, [peerC])]
         for (const order of [
           [longer, shorter],
           [shorter, longer],
@@ -614,9 +614,9 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       test('a three-way fork reports the same duplicity regardless of presentation order', async () => {
         const icp = await impl.createInception({ seed: seedA, profile: 0 })
         const did = impl.didFromInception(icp.event)
-        const branchA = [icp, await denying(did, icp.event, [deviceA])]
-        const branchB = [icp, await denying(did, icp.event, [deviceB])]
-        const branchC = [icp, await denying(did, icp.event, [deviceC])]
+        const branchA = [icp, await denying(did, icp.event, [peerA])]
+        const branchB = [icp, await denying(did, icp.event, [peerB])]
+        const branchC = [icp, await denying(did, icp.event, [peerC])]
         const first = await impl.resolveBranches({
           did,
           chains: [branchA, branchB, branchC],
@@ -639,7 +639,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
             seed: seedA,
             profile: 0,
             gen: 1,
-            snapshot: { members: [], deny: [deviceA] },
+            snapshot: { members: [], deny: [peerA] },
           }),
         ]) {
           const appended = [icp, await rotate({ seed: seedA, did, prior: icp.event }), reset]
@@ -655,7 +655,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
             }
             expect(result.winner).toEqual(carried)
           }
-          const rival = [...appended, await denying(did, reset.event, [deviceB])]
+          const rival = [...appended, await denying(did, reset.event, [peerB])]
           const forked = await impl.resolveBranches({ did, chains: [rival, carried] })
           expect(forked.ok).toBe(false)
           if (!forked.ok) {
@@ -676,10 +676,10 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
           did,
           head: atInception.head,
           parents: [atInception.head.epoch],
-          body: { t: 'rev', target: deviceA },
+          body: { t: 'rev', target: peerA },
         })
         const before = await impl.foldLog({ did, input: { chain: [icp], events: [hot] } })
-        expect(before.ok && before.head.deny.has(deviceA)).toBe(true)
+        expect(before.ok && before.head.deny.has(peerA)).toBe(true)
 
         const rot = await rotate({ seed: seedA, did, prior: icp.event })
         for (const order of [
@@ -700,7 +700,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
           if (!after.ok) {
             continue
           }
-          expect(after.head.deny.has(deviceA)).toBe(false)
+          expect(after.head.deny.has(peerA)).toBe(false)
           expect(after.applied).toHaveLength(0)
         }
       })
@@ -730,8 +730,8 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         const result = await impl.resolveBranches({
           did,
           chains: [
-            [icp, await denying(did, icp.event, [deviceA])],
-            [icp, await denying(did, icp.event, [deviceB])],
+            [icp, await denying(did, icp.event, [peerA])],
+            [icp, await denying(did, icp.event, [peerB])],
           ],
         })
         expect(result.ok).toBe(false)
@@ -751,7 +751,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
             seed: seedA,
             profile: 0,
             gen: 1,
-            snapshot: { members: [], deny: [deviceA] },
+            snapshot: { members: [], deny: [peerA] },
           }),
         ]
         const blind = [icp, await impl.createReset({ seed: seedA, profile: 0, gen: 1 })]
@@ -824,7 +824,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
             s: 1,
             p: impl.digestOf(icp.event),
             crit: true,
-            x: deviceA,
+            x: peerA,
           },
           sigs: [],
         }

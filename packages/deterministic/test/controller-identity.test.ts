@@ -6,7 +6,7 @@ import {
   didFor,
   provideControllerIdentity,
 } from '@kokuin/controller'
-import { isKEMIdentity, verifyToken } from '@kokuin/token'
+import { isControllerDID, isKEMIdentity, verifyToken } from '@kokuin/token'
 import { mnemonicToSeedSync } from '@scure/bip39'
 import { expect, test } from 'vitest'
 
@@ -23,7 +23,7 @@ test('drives a controller identity end to end from a real deterministic store', 
     profile: 0,
     logStore,
   })
-  expect(identity.id.startsWith('did:kokuin:')).toBe(true)
+  expect(isControllerDID(identity.id)).toBe(true)
   expect(identity.id).toBe(didFor({ seed, profile: 0 }))
   expect(isKEMIdentity(identity)).toBe(true)
   expect((await logStore.get(identity.id))?.chain).toHaveLength(1)
@@ -39,7 +39,7 @@ test('drives a controller identity end to end from a real deterministic store', 
   const token = await identity.signToken({ payload: { value: 'controller' } })
   expect(token.payload.iss).toBe(identity.id)
   const verified = await verifyToken({
-    payloadType: 'controller',
+    keyPurpose: 'authority',
     token: `${token.data}.${token.signature}`,
     methods: [createControllerResolver({ loadLog: async (did) => logStore.get(did) })],
   })

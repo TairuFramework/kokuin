@@ -1,4 +1,5 @@
 import {
+  AUTHORITY_KEY_ALGORITHM,
   findMethodResolver,
   type ResolvedMember,
   type ResolvedSigningKey,
@@ -53,7 +54,7 @@ function carriesExactly(iss: string, pinned: ResolvedSigningKey): boolean {
   return (
     key != null &&
     key.alg === pinned.alg &&
-    key.alg === 'ML-DSA-65-Ed25519' &&
+    key.alg === AUTHORITY_KEY_ALGORITHM &&
     equalBytes(key.publicKey, pinned.publicKey)
   )
 }

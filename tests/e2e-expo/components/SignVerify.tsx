@@ -18,7 +18,7 @@ export default function SignVerify() {
     <Button
       title="Verify token"
       onPress={() => {
-        verifyToken({ payloadType: 'mutation', token: signedToken }).then(setVerifiedToken)
+        verifyToken({ keyPurpose: 'write', token: signedToken }).then(setVerifiedToken)
       }}
     />
   ) : (

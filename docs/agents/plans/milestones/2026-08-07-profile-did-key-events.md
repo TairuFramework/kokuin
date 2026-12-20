@@ -10,7 +10,7 @@ authoritative for every kokuin detail. kumiai and kubun are **not started**. Thi
 cross-repo picture and tracks what each downstream repo still owes.
 
 One canonical, stable DID per user profile, whose key set rotates over time, held across multiple
-devices that never copy key material, verifiable inside and outside MLS groups, and able to gain
+peers that never copy key material, verifiable inside and outside MLS groups, and able to gain
 post-quantum keys without changing the identifier.
 
 ## Why today's identity does not carry this
@@ -21,7 +21,7 @@ identifier is a hash of the key material, so a key change is a new DID. `createR
 (`packages/token/src/rotation.ts`) papers over this by signing an assertion linking the old
 identity to the new one — a rotation chain, not a rotating identity.
 
-That is fine while a DID names a session or a device. It fails as soon as a DID names a _user_:
+That is fine while a DID names a session or a peer. It fails as soon as a DID names a _user_:
 - Kubun keys ownership on the DID string — `documents.owner`, `catalogs.owner_did`, the
   access-default rows, and delegation `aud` (`kubun/packages/store-graph/src/api.ts`). Rotating
   the identifier turns every rotation into a data migration, and every read-access and write check
@@ -33,8 +33,8 @@ That is fine while a DID names a session or a device. It fails as soon as a DID 
 ## Requirements
 
 1. **Stable canonical DID.** One identifier per profile, unchanged for the profile's lifetime.
-2. **Multiple concurrent keys.** Several devices, several purposes (`sig`, `keyAgreement`).
-3. **Rotation and revocation.** Including recovery from a stolen device key.
+2. **Multiple concurrent keys.** Several peers, several purposes (`sig`, `keyAgreement`).
+3. **Rotation and revocation.** Including recovery from a stolen peer key.
 4. **Cross-group and offline.** Verifiable in any MLS group and outside every group.
 5. **Algorithm agility.** ML-DSA / ML-KEM arrive without changing the identifier.
 6. **Mnemonic-rooted recovery.** A restored mnemonic reproduces the DID with no other input, and
@@ -65,8 +65,8 @@ Ledger-backed methods (`did:ion`, `did:ethr`, `did:cheqd`) and server-backed one
 
 The first draft proposed a 2-of-3 authority quorum while also deriving every authority key from one
 master seed at `m/<base>/<profile>'`. Those two cannot both be true: anyone holding the seed
-reconstitutes all three keys, so the quorum is a device-compromise control, not a cryptographic one,
-and "losing two devices loses the profile" was never accurate — restoring the seed restores
+reconstitutes all three keys, so the quorum is a peer-compromise control, not a cryptographic one,
+and "losing two peers loses the profile" was never accurate — restoring the seed restores
 everything.
 
 Taking the seed seriously as the root collapses several open questions instead of answering them.
@@ -111,7 +111,7 @@ deny-set snapshot.
 
 ### Pre-rotation and superseding recovery
 
-`inception` commits _digests_ of the next keys rather than the keys. A stolen device key cannot
+`inception` commits _digests_ of the next keys rather than the keys. A stolen peer key cannot
 rotate the DID, and the next public keys are unpublished until used, so a quantum adversary has
 nothing to pre-compute against.
 
@@ -126,13 +126,13 @@ One authority key per generation. No quorum and no thresholds.
 | Tier                  | Custody                         | May do                                                            |
 | --------------------- | ------------------------------- | ----------------------------------------------------------------- |
 | Root seed             | Ledger, or cold mnemonic        | Rotate, reset, clear the deny set, mint the management capability |
-| Management capability | Primary device, hot, long-lived | Mint and renew device and connector capabilities; author `revoke` |
-| Device capability     | Per device, lifetime in days    | Sign documents                                                    |
+| Management capability | Primary peer, hot, long-lived | Mint and renew peer and connector capabilities; author `revoke` |
+| Peer capability     | Per peer, lifetime in days    | Sign documents                                                    |
 
 The management capability replaces the earlier scoped renewal capability, which existed only because
 authority was assumed unreachable. It holds **no key-event authority beyond `revoke`**: it cannot
 rotate, cannot reset, and cannot touch the key set — which preserves the pre-rotation guarantee that
-handing a device the profile sub-seed would have voided.
+handing a peer the profile sub-seed would have voided.
 
 `revoke` is the deliberate exception, on the design's own reasoning that revocation is the fail-safe
 direction. Requiring the Ledger to revoke a stolen phone is a compromise you cannot undo without the
@@ -143,8 +143,8 @@ hardware in hand, at the moment speed matters most.
 `revoke` adds an entry to a **deny set**, in one of two spellings.
 
 A **DID** denies a _holder_: no capability whose `aud` is that DID is valid from that position
-onward. It names the device DID rather than a capability `jti`, so it is one entry per device for
-that device's life and it covers capabilities the verifier has never seen.
+onward. It names the peer DID rather than a capability `jti`, so it is one entry per peer for
+that peer's life and it covers capabilities the verifier has never seen.
 
 A **key** — `#<the multibase key exactly as it appears in `k`>`, the spelling a token's `kid`
 already uses — denies a _signer_: nothing the profile signed with that key verifies from that
@@ -161,7 +161,7 @@ end what it already signed.
 A key the profile _currently_ publishes cannot be denied — the fold rejects the event. Rotate
 first: the pre-rotation commitment is what the holder of a leaked key cannot forge, so `rotate` is
 the event that answers a live compromise. Allowing the denial would also let a management-tier
-device, whose `res` is normally a wildcard, stop the root tier from signing at all with one event.
+peer, whose `res` is normally a wildcard, stop the root tier from signing at all with one event.
 
 This narrows the design's weakest cost. Capability revocation propagation is best-effort — kubun's
 `kubun_revoked_capabilities` table, per-author rows keyed `(jti, revoker_did)`, LWW within one
@@ -180,30 +180,30 @@ because it is a statement about the key rather than about one event, and the pos
 carries is author-supplied: a thief would otherwise present a token whose `kid` reaches back to a
 position before the revoke.
 
-### Devices hold capabilities, not document entries
+### Peers hold capabilities, not document entries
 
-Device keys stay out of the profile DID document. `@kokuin/capability` is already the primitive:
-`sub` = profile DID, `aud` = device DID, and chain validation enforces that `iss` is the parent's
+Peer keys stay out of the profile DID document. `@kokuin/capability` is already the primitive:
+`sub` = profile DID, `aud` = peer DID, and chain validation enforces that `iss` is the parent's
 `aud` and that `sub` matches (`packages/capability/src/index.ts:196-220`). Kubun already verifies
 this shape on `mutation.cap`.
 
-Onboarding a device: the device generates its own key, sends its DID over QR / hub tunnel / the
+Onboarding a peer: the peer generates its own key, sends its DID over QR / hub tunnel / the
 group, and the management capability holder mints a `document/write` capability for it. No key
 material moves, no rotation event, no group commit, no flag day.
 
-**Two distinct flows, deliberately not merged.** Device onboarding is the routine path and needs no
+**Two distinct flows, deliberately not merged.** Peer onboarding is the routine path and needs no
 seed: the new app shows its `did:key` as a QR, the existing app mints and returns a capability, and
-nothing secret travels in either direction. Mnemonic entry is _recovery_, for when no working device
+nothing secret travels in either direction. Mnemonic entry is _recovery_, for when no working peer
 remains. Putting mnemonic entry on the onboarding path would make every app a seed holder, which is
 what the single-holder rule exists to prevent.
 
-Device capabilities must **mandate** `exp` at the mint and verify policy layer — `exp` is optional
+Peer capabilities must **mandate** `exp` at the mint and verify policy layer — `exp` is optional
 in `@kokuin/capability` and enforced only when present (`index.ts:300`), so the schema will not do
-it. Lifetimes on the order of days, renewed by the management capability while the device is in good
-standing. A device that fails to renew must surface a visible expired state and a one-step renewal,
+it. Lifetimes on the order of days, renewed by the management capability while the peer is in good
+standing. A peer that fails to renew must surface a visible expired state and a one-step renewal,
 not a mystery sync failure.
 
-Delegation depth is capped at 4 — three links (management → device → connector) plus headroom, down
+Delegation depth is capped at 4 — three links (management → peer → connector) plus headroom, down
 from `DEFAULT_MAX_DELEGATION_DEPTH` of 20.
 
 ### Profiles
@@ -220,38 +220,38 @@ document, so profiles stay mutually unlinkable to observers.
 App-generated profiles use the same shape with the seed in the platform keystore. The upgrade path
 to hardware is a rotation event: same DID, same ownership rows, no migration.
 
-**A device must generate one key per profile**, never one reused across profiles. Reuse makes
+**A peer must generate one key per profile**, never one reused across profiles. Reuse makes
 personal and professional trivially linkable to any group that sees both, and blocks removing a
-device from one profile while keeping it in another.
+peer from one profile while keeping it in another.
 
 ### Recovery
 
 Two guarantees with different requirements, previously blurred:
 - **Control recovery** — can this profile keep signing and rotating? Mnemonic, plus a head digest
-  and `seq` where the log holds non-reproducible events. Survives total device loss, because the
+  and `seq` where the log holds non-reproducible events. Survives loss of all local keys, because the
   recovery-key commitment lives in the deterministic inception and the root can always author a
   superseding `reset` with no log at all.
 - **Provability recovery** — can it prove its key history to a stranger, offline? Needs the full
-  log. Does not survive total device loss unless the log was independently retained.
+  log. Does not survive loss of all local keys unless the log was independently retained.
 
 Retrieval is not a recovery path. Ledger entries are sealed under `kumiai/ledger-entries/v1` and MLS
-leaves are per-device, so a user who lost every device holds no leaf and may retrieve nothing —
-recovery-by-retrieval needs exactly the authenticated channel that device loss destroys.
+leaves are per-peer, so a user who lost every peer holds no leaf and may retrieve nothing —
+recovery-by-retrieval needs exactly the authenticated channel that loss of local keys destroys.
 
 ### What names what
 
-- Kubun `documents.owner` is the **profile** DID. Never a device. It survives device churn, device
+- Kubun `documents.owner` is the **profile** DID. Never a peer. It survives peer churn, peer
   loss, and authority rotation.
-- An MLS leaf credential is a **device**. MLS binds one signature key and one HPKE key per leaf and
-  this design forbids copying key material, so leaves are per-device by construction. Device DIDs
+- An MLS leaf credential is a **peer**. MLS binds one signature key and one HPKE key per leaf and
+  this design forbids copying key material, so leaves are per-peer by construction. Peer DIDs
   stay `did:key` / `did:peer:4` — self-contained, preserving the invariant recorded at
   `kumiai/packages/mls/src/credential.ts` that no DID cache is needed because every reachable
   document already sits inside a signed artifact. A profile DID's document is a fold of a log and has
   no self-contained form, so a leaf naming one would force exactly that cache.
 - Kumiai's **roster keys profile DIDs**. `RosterState` is already DID-keyed rather than leaf-keyed
-  (`packages/mls/src/roster.ts:19`), so its shape does not change. Today's device-keyed roles are a
+  (`packages/mls/src/roster.ts:19`), so its shape does not change. Today's peer-keyed roles are a
   wart independent of profiles: grant yourself admin on your phone and your laptop is not admin.
-- `rosterDIDs` continues to yield device DIDs; profile membership is a projection.
+- `rosterDIDs` continues to yield peer DIDs; profile membership is a projection.
 
 ## Landing it on each repo
 
@@ -268,7 +268,7 @@ Built on branch `key-events-design`. The resolved design and the decisions behin
   embedded document; built-in methods behind subpath exports; keep `embedLongForm` for genesis
   bootstrap.
 - **`@kokuin/jwe`** (new) — split out of token, its sole `@noble/ciphers` consumer.
-- **`@kokuin/capability`** — depth cap lowered; device capabilities mandate `exp`; the
+- **`@kokuin/capability`** — depth cap lowered; peer capabilities mandate `exp`; the
   `createControllerCapabilityVerifier` bridge and deny-set enforcement.
 
 The resolver interface is not optional: `@kokuin/controller` depends on `@kokuin/token` for signing,
@@ -320,7 +320,7 @@ the admin from the rotation path structurally. Costs, borne knowingly:
 - **Member writes need bounding.** Per-member rate and size limits on the relaxed types, so the rule
   is not a spam channel into the replayed-at-welcome ledger.
 
-The device→profile binding entry rides the _same_ predicate and therefore the same flag day — one
+The peer→profile binding entry rides the _same_ predicate and therefore the same flag day — one
 policy version gate covering an application namespace, not two.
 
 Verifiers should treat the highest inner `(gen, seq)` seen for a DID _anywhere_ — any group, any
@@ -332,13 +332,13 @@ commit closed. Do not plan on GroupContext extension `0xf102` either: populating
 change every peer must ship first (`packages/mls/src/policy.ts:99-118` admits only zero-length data).
 
 **Genesis changes.** `roleReducer.seed` makes `anchor.creatorDID` the epoch-0 admin. Under
-profile-keyed roles that must be the creator's _profile_ DID — but then the creator's own device has
+profile-keyed roles that must be the creator's _profile_ DID — but then the creator's own peer has
 no folded binding and cannot author the first entry. The anchor must seed both maps: creator profile
-DID as admin, creator device DID bound to it. That is a breaking change to group creation.
+DID as admin, creator peer DID bound to it. That is a breaking change to group creation.
 
 **The projection lands in two places**, not one: `roleReducer.verifyAuthority` (`roster.ts:48`) and
 the universal admin invariant (`envelope-fold.ts:61`) both do `roles.get(issuer)` with `issuer` a
-device DID, which under profile-keyed roles never matches.
+peer DID, which under profile-keyed roles never matches.
 
 Tracked in `kumiai/docs/agents/plans/backlog/2026-08-07-did-registry-ledger-entries.md`.
 
@@ -356,8 +356,8 @@ Tracked in `kumiai/docs/agents/plans/backlog/2026-08-07-did-registry-ledger-entr
   document reachable from several groups has several candidate ledger positions, and cross-group
   duplicity means they can disagree. Which group anchors the cut-off — arrival group, home group, or
   newest state seen anywhere — must be pinned down explicitly.
-- Device writes become the normal path rather than the delegated-write special case: with `owner` a
-  profile DID and the signer a device DID, owner-self never matches.
+- Peer writes become the normal path rather than the delegated-write special case: with `owner` a
+  profile DID and the signer a peer DID, owner-self never matches.
 - Delegation `aud` naming a DID survives grantee rotation, which today it silently would not.
 - The deny set gives an authoritative revocation source alongside `kubun_revoked_capabilities`.
 
@@ -418,7 +418,7 @@ symbols its sources import — not from the design notes, which were wrong about
   closed the capability-never-expires half with a mandated `exp` and the stale-prefix half with the
   resolver's `history` store), `backlog/2026-08-11-controller-follow-ons.md`. The plain-token
   deny-set question was resolved on the branch (2026-08-15) as an invariant — the deny set governs
-  devices only through capabilities and rosters, never bare tokens, so nothing walks the path it
+  peers only through capabilities and rosters, never bare tokens, so nothing walks the path it
   worried about — and is recorded in `docs/reference/security.md` and the completed summary's named
   limitations.
 
@@ -426,12 +426,12 @@ symbols its sources import — not from the design notes, which were wrong about
 
 - **A stolen mnemonic is terminal.** The thief holds every key at every index, including the
   recovery key, and can always rotate ahead of the owner. This is the price of seed-rooting and
-  replaces the earlier, weaker claim that losing two of three devices loses the profile.
+  replaces the earlier, weaker claim that losing two of three peers loses the profile.
 - **Post-quantum token size.** ML-DSA-65 signatures are ~3.3 KB, taking tokens from ~200 bytes to
   ~7 KB (`backlog/2026-06-30-post-quantum-algorithms.md`). Every ledger entry is a signed token, so
   this hits the kumiai welcome transfer, the `did:peer:4` document-size guards
   (`packages/token/src/peer4.ts`), and hub retention at once. A first-order constraint: it argues for
-  rare rotation events, a checkpoint story, and keeping device onboarding on the capability path
+  rare rotation events, a checkpoint story, and keeping peer onboarding on the capability path
   where it produces no ledger entry at all.
 - **Ledger growth.** Every rotation is permanent, replayed at every welcome, and covered by the head.
   There is no compaction path today.
@@ -462,24 +462,24 @@ Recorded here so the reasoning is not re-litigated. Full arguments in the spec.
 - **Recovery when the quorum is lost** — dissolved. There is no quorum; the seed is the root and the
   mnemonic is the recovery path.
 - **Single-authority starter profiles** — dissolved. Every profile is single-authority.
-- **Roster identity** — leaves name devices, roster keys profiles, the projection lives at the two
+- **Roster identity** — leaves name peers, roster keys profiles, the projection lives at the two
   authority checks.
 - **Profile granularity** — default to coarse personas; support per-group profiles; surface the
   unlinkability-versus-sharing trade-off in the UI rather than burying it. Ceremony cost scales as
-  profiles × devices, which pushes users toward coarse personas regardless of framing.
+  profiles × peers, which pushes users toward coarse personas regardless of framing.
 - **Chain depth** — 4.
 - **Method name and registration** — `did:kokuin:`, no DIF registration for now.
 
 ## Open questions
 
-- **Implicit delegation, total or capped.** A device inherits its profile's role through membership,
-  so a stolen device of an admin _is_ an admin in that group — it can manipulate the roster, not just
+- **Implicit delegation, total or capped.** A peer inherits its profile's role through membership,
+  so a stolen peer of an admin _is_ an admin in that group — it can manipulate the roster, not just
   write documents. A ceiling field in the binding entry (effective role = `min(profile role,
   ceiling)`) would allow a phone bound as `member` while the laptop is `admin`. Owned by the kumiai
   brainstorming.
 - **Which group anchors the cut-off position** for documents reachable from several groups. Owned by
   kubun.
-- **Adopted profiles.** A device could operate under its own `did:kokuin:` profile before onboarding
+- **Adopted profiles.** A peer could operate under its own `did:kokuin:` profile before onboarding
   and later adopt an HD-derived authority key, keeping the same DID and needing no migration. Such a
   profile sits at no derivation path, so it is invisible to the offline picker and outside the
   pure-mnemonic guarantee.

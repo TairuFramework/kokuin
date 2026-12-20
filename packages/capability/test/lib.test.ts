@@ -1,4 +1,4 @@
-import { encodeKey } from '@kokuin/controller'
+import { compositePublicKey, deriveCompositeKeyPair } from '@kokuin/crypto'
 import type {
   DIDMethodResolverResolveHistoricParams,
   DIDMethodResolverResolveParams,
@@ -12,11 +12,11 @@ import {
   type DIDResolver,
   type DIDString,
   decodePeer4,
+  encodePublicKey,
   randomPrivateKey,
   stringifyToken,
   verifyToken,
 } from '@kokuin/token'
-import { ed25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, test, vi } from 'vitest'
 
 import {
@@ -53,7 +53,7 @@ describe('createCapability() - child expiry attenuation', () => {
   ])('$name', async ({ bounded, offset, accepted }) => {
     const root = randomIdentity()
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
     const expiry = now() + 3600
     const parent = await createCapability({
       signer: root,
@@ -69,7 +69,7 @@ describe('createCapability() - child expiry attenuation', () => {
       signer: manager,
       payload: {
         sub: root.id,
-        aud: device.id,
+        aud: peer.id,
         act: 'write',
         res: 'doc/1',
         exp: offset == null ? undefined : expiry + offset,
@@ -78,7 +78,7 @@ describe('createCapability() - child expiry attenuation', () => {
       parentCapability: stringifyToken(parent),
     })
     if (accepted) {
-      await expect(result).resolves.toMatchObject({ payload: { aud: device.id } })
+      await expect(result).resolves.toMatchObject({ payload: { aud: peer.id } })
     } else {
       await expect(result).rejects.toThrow(
         'Invalid capability: child expiry exceeds parent capability',
@@ -959,7 +959,7 @@ describe('isCapabilityToken() - type validation (M-04)', () => {
         res: 'foo',
       } as Record<string, unknown>,
     })
-    const branded = await verifyToken({ payloadType: 'leaf-cap', token: signed })
+    const branded = await verifyToken({ keyPurpose: 'authority', token: signed })
     Object.assign(branded.payload, payload)
     return branded
   }
@@ -1305,10 +1305,10 @@ describe('createCapability() - delegation validation (C-03)', () => {
 
   test('delegates from a did:kokuin: root when methods is provided, and fails without it', async () => {
     const profileDID = 'did:kokuin:zTestProfile' as DIDString
-    const signingPrivateKey = randomPrivateKey()
+    const signingPrivateKey = deriveCompositeKeyPair({ seed: randomPrivateKey() }).privateKey
     const root = createSigningIdentityForDID({
-      alg: 'EdDSA',
-      publicKey: ed25519.getPublicKey(signingPrivateKey),
+      alg: 'ML-DSA-65-Ed25519',
+      publicKey: compositePublicKey(signingPrivateKey),
       id: profileDID,
       privateKey: signingPrivateKey,
     })
@@ -1318,13 +1318,13 @@ describe('createCapability() - delegation validation (C-03)', () => {
         if (did !== profileDID) {
           throw new Error(`Unknown DID: ${did}`)
         }
-        return { alg: 'EdDSA', publicKey: root.publicKey }
+        return { alg: 'ML-DSA-65-Ed25519', publicKey: root.publicKey }
       },
       resolveHistoric: async ({ did }: DIDMethodResolverResolveHistoricParams) => {
         if (did !== profileDID) {
           throw new Error(`Unknown DID: ${did}`)
         }
-        return { alg: 'EdDSA', publicKey: root.publicKey }
+        return { alg: 'ML-DSA-65-Ed25519', publicKey: root.publicKey }
       },
     }
     const bob = randomIdentity()
@@ -1719,13 +1719,13 @@ describe('checkCapability() - a capability presented directly rather than invoke
   async function presented(): Promise<{
     root: OwnIdentity
     manager: OwnIdentity
-    device: OwnIdentity
+    peer: OwnIdentity
     leaf: CapabilityPayload
     parent: string
   }> {
     const root = randomIdentity()
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
     const exp = now() + 3600
     const parent = stringifyToken(
       await createCapability({
@@ -1743,7 +1743,7 @@ describe('checkCapability() - a capability presented directly rather than invoke
       signer: manager,
       payload: {
         sub: root.id,
-        aud: device.id,
+        aud: peer.id,
         act: 'write',
         res: 'doc/1',
         exp,
@@ -1752,7 +1752,7 @@ describe('checkCapability() - a capability presented directly rather than invoke
       header: undefined,
       parentCapability: parent,
     })
-    return { root, manager, device, leaf: leafToken.payload as CapabilityPayload, parent }
+    return { root, manager, peer, leaf: leafToken.payload as CapabilityPayload, parent }
   }
 
   test('the presented capability grants what it names', async () => {
@@ -1770,11 +1770,11 @@ describe('checkCapability() - a capability presented directly rather than invoke
   })
 
   test('an action the presented capability does not name is refused', async () => {
-    const { root, manager, device, parent } = await presented()
+    const { root, manager, peer, parent } = await presented()
     const widened = await manager.signToken({
       payload: {
         sub: root.id,
-        aud: device.id,
+        aud: peer.id,
         act: 'read',
         res: '*',
         exp: now() + 3600,
@@ -1787,11 +1787,11 @@ describe('checkCapability() - a capability presented directly rather than invoke
   })
 
   test('the parent still has to cover the presented capability, not merely the request', async () => {
-    const { root, manager, device, parent } = await presented()
+    const { root, manager, peer, parent } = await presented()
     const overreaching = await manager.signToken({
       payload: {
         sub: root.id,
-        aud: device.id,
+        aud: peer.id,
         act: ['write', 'delete'],
         res: '*',
         exp: now() + 3600,
@@ -1808,20 +1808,20 @@ describe('checkCapability() - a capability presented directly rather than invoke
 
   test('an invocation names no grant of its own and is still checked against its chain', async () => {
     const root = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
     const capability = stringifyToken(
       await createCapability({
         signer: root,
         payload: {
           sub: root.id,
-          aud: device.id,
+          aud: peer.id,
           act: 'write',
           res: 'doc/1',
           exp: now() + 3600,
         },
       }),
     )
-    const invocation = { iss: device.id, sub: root.id, cap: [capability] }
+    const invocation = { iss: peer.id, sub: root.id, cap: [capability] }
     await expect(
       checkCapability({ permission: { act: 'write', res: 'doc/1' }, payload: invocation as never }),
     ).resolves.not.toThrow()
@@ -1839,7 +1839,7 @@ describe('checkCapability() - a capability presented directly rather than invoke
     async function leafWith(claims: Record<string, unknown>): Promise<CapabilityPayload> {
       const root = randomIdentity()
       const manager = randomIdentity()
-      const device = randomIdentity()
+      const peer = randomIdentity()
       const parent = stringifyToken(
         await createCapability({
           signer: root,
@@ -1855,7 +1855,7 @@ describe('checkCapability() - a capability presented directly rather than invoke
       const leaf = await manager.signToken({
         payload: {
           sub: root.id,
-          aud: device.id,
+          aud: peer.id,
           act: 'write',
           res: '*',
           cap: [parent],
@@ -1926,7 +1926,7 @@ describe('audienceConfirmation()', () => {
   test('encodes the key exactly as a controller log encodes `k`', () => {
     const { publicKey } = randomIdentity()
     expect(audienceConfirmation({ alg: 'EdDSA', publicKey })).toEqual({
-      kid: encodeKey({ publicKey, alg: 'EdDSA' }),
+      kid: encodePublicKey({ publicKey, alg: 'EdDSA' }),
     })
   })
 

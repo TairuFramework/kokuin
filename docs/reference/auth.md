@@ -115,7 +115,7 @@ const signed = await signToken({ signer: identity, token: unsigned })
 const tokenString = stringifyToken(signed)
 
 // 4. Verify later — no private key required
-const verified = await verifyToken({ token: tokenString })
+const verified = await verifyToken({ keyPurpose: 'write', token: tokenString })
 console.log(verified.payload.iss) // identity.id (the issuer DID)
 console.log(verified.payload.sub) // 'resource:42'
 ```
@@ -143,7 +143,7 @@ for (let i = 0; i < 100; i++) {
 
 // Verify any time, anywhere — public key is embedded in the DID
 for (const s of serialized) {
-  const verified = await verifyToken({ token: s })
+  const verified = await verifyToken({ keyPurpose: 'write', token: s })
   if (verified.payload.iss === identity.id) {
     console.log('Valid:', verified.payload.sub)
   }
@@ -271,7 +271,7 @@ Rotation is managed through `@kokuin/controller`. A rotation event contains:
 
 `verifyRotate` validates a single rotate: it checks that `k` hashes to the digests the prior event committed in `n`. This creates a key takeover protection: an attacker who steals the current signing key still cannot rotate the profile, because rotation requires revealing keys that match the pre-committed digests — keys they do not possess. `foldLog` walks the whole root chain to establish the current key state, then merges the current epoch's management events (member adds, renewals, removals and revokes) into it.
 
-One consequence reaches every caller of `verifyToken`, whether or not they think about controllers: a method whose key set rotates answers **two** questions, and the safe one is the default. `resolve` answers from the profile's current keys alone, so a rotated-away key stops verifying; `resolveHistoric`, reached only by `verifyToken({ token, historic: true })`, accepts a key that was authoritative earlier in the same generation, for material the issuer minted in the past. Use the second only for archived artefacts, never to authenticate a live signer.
+One consequence reaches every caller of `verifyToken`, whether or not they think about controllers: a method whose key set rotates answers **two** questions, and the safe one is the default. `resolve` answers from the profile's current keys alone, so a rotated-away key stops verifying; `resolveHistoric`, reached only by `verifyToken({ token, keyPurpose: 'authority', historic: true })`, accepts a key that was authoritative earlier in the same generation, for material the issuer minted in the past. Use the second only for archived artefacts, never to authenticate a live signer.
 
 See [./controller.md](./controller.md) for the method and the full event log API, and [./security.md](./security.md) for the guarantees and the rules a consumer has to follow to get them.
 
@@ -367,12 +367,12 @@ import { ExpoKeyStore } from '@kokuin/expo'
 
 const store = ExpoKeyStore.open()
 
-// Get or create a device identity
-const identity = await store.provideIdentity('device-identity')
+// Get or create a local identity
+const identity = await store.provideIdentity('local-identity')
 console.log('DID:', identity.id)
 
 // Manual entry operations
-const entry = store.entry('device-identity')
+const entry = store.entry('local-identity')
 const key = await entry.getAsync() // Uint8Array | null
 await entry.removeAsync()
 ```

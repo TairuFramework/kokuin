@@ -108,7 +108,7 @@ fn verify(input: &Value, with_header: bool) -> Value {
     };
     match verify_token(
         input["token"].as_str().expect("token"),
-        kokuin_token::PayloadType::Mutation,
+        kokuin_token::KeyPurpose::Write,
         &options,
     ) {
         Ok(verified) => {

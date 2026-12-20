@@ -22,7 +22,7 @@ const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
 }
 
 const seed = new Uint8Array(32).fill(1)
-const device = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
+const peer = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 
 async function build() {
   const icp = await createInception({ seed, profile: 0 })
@@ -42,7 +42,7 @@ describe('createControllerResolver()', () => {
     })
     const resolved = await resolver.resolve({
       did,
-      header: { kid: keyTarget(icp.event.k[0] as string) },
+      header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
     })
     expect(resolved.alg).toBe('ML-DSA-65-Ed25519')
     expect(resolved.publicKey).toEqual(decodeKey(at(icp.event.k, 0)).publicKey)
@@ -52,7 +52,10 @@ describe('createControllerResolver()', () => {
     const { icp, did } = await build()
     const resolver = createControllerResolver({ loadLog: async () => undefined })
     await expect(
-      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+      }),
     ).rejects.toThrow(/Unknown DID/)
   })
 
@@ -64,7 +67,7 @@ describe('createControllerResolver()', () => {
     await expect(
       resolver.resolve({
         did: 'did:kokuin:zWRONG',
-        header: { kid: keyTarget(icp.event.k[0] as string) },
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
       }),
     ).rejects.toThrow()
   })
@@ -83,7 +86,7 @@ describe('createControllerResolver()', () => {
     })
     const resolved = await resolver.resolve({
       did,
-      header: { kid: keyTarget(rot.event.k[0] as string) },
+      header: { keyPurpose: 'authority', kid: keyTarget(rot.event.k[0] as string) },
     })
     expect(resolved.publicKey).toEqual(decodeKey(at(rot.event.k, 0)).publicKey)
     expect(resolved.publicKey).not.toEqual(decodeKey(at(icp.event.k, 0)).publicKey)
@@ -95,7 +98,7 @@ describe('createControllerResolver().resolve() with a kid', () => {
     const { did, log, controllerKey } = await buildTwoKeyLog(seed)
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
     await expect(
-      resolver.resolve({ did, header: { kid: keyTarget(controllerKey) } }),
+      resolver.resolve({ did, header: { keyPurpose: 'authority', kid: keyTarget(controllerKey) } }),
     ).rejects.toThrow(/invalid inception/)
   })
 
@@ -104,7 +107,9 @@ describe('createControllerResolver().resolve() with a kid', () => {
     const resolver = createControllerResolver({
       loadLog: async () => ({ chain: [icp], events: [] }),
     })
-    await expect(resolver.resolve({ did, header: {} })).rejects.toMatchObject({
+    await expect(
+      resolver.resolve({ did, header: { keyPurpose: 'authority' } }),
+    ).rejects.toMatchObject({
       name: 'IssuerKeyNotFoundError',
     })
   })
@@ -115,11 +120,16 @@ describe('createControllerResolver().resolve() with a kid', () => {
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
     const stranger = strangerKey()
 
-    await expect(resolver.resolve({ did, header: { kid: keyTarget(stranger) } })).rejects.toThrow(
+    await expect(
+      resolver.resolve({ did, header: { keyPurpose: 'authority', kid: keyTarget(stranger) } }),
+    ).rejects.toThrow(
       `Controller ${did} kid names a key that is not current: ${keyTarget(stranger)}`,
     )
     await expect(
-      resolver.resolveHistoric?.({ did, header: { kid: keyTarget(stranger) } }),
+      resolver.resolveHistoric?.({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(stranger) },
+      }),
     ).rejects.toThrow(
       `Controller ${did} kid names a key outside the current generation: ${keyTarget(stranger)}`,
     )
@@ -139,14 +149,17 @@ describe('createControllerResolver().resolve() with a kid', () => {
     })
     const retired = at(icp.event.k, 0)
 
-    const resolved = await resolver.resolveHistoric?.({ did, header: { kid: keyTarget(retired) } })
+    const resolved = await resolver.resolveHistoric?.({
+      did,
+      header: { keyPurpose: 'authority', kid: keyTarget(retired) },
+    })
     expect(resolved?.publicKey).toEqual(decodeKey(retired).publicKey)
-    await expect(resolver.resolve({ did, header: { kid: keyTarget(retired) } })).rejects.toThrow(
-      /kid names a key that is not current/,
-    )
+    await expect(
+      resolver.resolve({ did, header: { keyPurpose: 'authority', kid: keyTarget(retired) } }),
+    ).rejects.toThrow(/kid names a key that is not current/)
     const head = await resolver.resolve({
       did,
-      header: { kid: keyTarget(rot.event.k[0] as string) },
+      header: { keyPurpose: 'authority', kid: keyTarget(rot.event.k[0] as string) },
     })
     expect(head.publicKey).toEqual(decodeKey(at(rot.event.k, 0)).publicKey)
   })
@@ -160,12 +173,18 @@ describe('createControllerResolver().resolve() with a kid', () => {
     const retired = at(icp.event.k, 0)
 
     await expect(
-      resolver.resolveHistoric?.({ did, header: { kid: keyTarget(retired) } }),
+      resolver.resolveHistoric?.({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(retired) },
+      }),
     ).rejects.toThrow(/kid names a key outside the current generation/)
     const preReset = createControllerResolver({
       loadLog: async () => ({ chain: [icp], events: [] }),
     })
-    const resolved = await preReset.resolveHistoric?.({ did, header: { kid: keyTarget(retired) } })
+    const resolved = await preReset.resolveHistoric?.({
+      did,
+      header: { keyPurpose: 'authority', kid: keyTarget(retired) },
+    })
     expect(resolved?.publicKey).toEqual(decodeKey(retired).publicKey)
   })
 
@@ -175,9 +194,9 @@ describe('createControllerResolver().resolve() with a kid', () => {
     const controllerKey = icp.event.k[0] as string
     const resolver = createControllerResolver({ loadLog: async () => ({ chain: log, events: [] }) })
 
-    await expect(resolver.resolve({ did, header: { kid: controllerKey } })).rejects.toThrow(
-      `Controller ${did} kid is not a key fragment: ${controllerKey}`,
-    )
+    await expect(
+      resolver.resolve({ did, header: { keyPurpose: 'authority', kid: controllerKey } }),
+    ).rejects.toThrow(`Controller ${did} kid is not a key fragment: ${controllerKey}`)
   })
 })
 
@@ -209,7 +228,10 @@ describe('createControllerResolver() and a revoked key', () => {
       loadLog: async () => ({ chain: rotated, events: [] }),
     })
     await expect(
-      afterRotate.resolveHistoric?.({ did, header: { kid: keyTarget(leaked) } }),
+      afterRotate.resolveHistoric?.({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(leaked) },
+      }),
     ).resolves.toEqual({
       alg: 'ML-DSA-65-Ed25519',
       publicKey: decodeKey(leaked).publicKey,
@@ -219,7 +241,10 @@ describe('createControllerResolver() and a revoked key', () => {
       loadLog: async () => ({ chain: revoked, events: [] }),
     })
     await expect(
-      afterRevoke.resolveHistoric?.({ did, header: { kid: keyTarget(leaked) } }),
+      afterRevoke.resolveHistoric?.({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(leaked) },
+      }),
     ).rejects.toThrow(
       `Controller ${did} kid names a key the controller has revoked: ${keyTarget(leaked)}`,
     )
@@ -236,7 +261,10 @@ describe('createControllerResolver() and a revoked key', () => {
     expect(at(folded.states, 0).deny.size).toBe(0)
 
     await expect(
-      resolver.resolveHistoric?.({ did, header: { kid: keyTarget(leaked) } }),
+      resolver.resolveHistoric?.({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(leaked) },
+      }),
     ).rejects.toThrow(/has revoked/)
   })
 
@@ -248,16 +276,25 @@ describe('createControllerResolver() and a revoked key', () => {
     const current = at(rev.event.k, 0)
 
     await expect(
-      resolver.resolve({ did, header: { kid: keyTarget(rev.event.k[0] as string) } }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(rev.event.k[0] as string) },
+      }),
     ).resolves.toEqual({
       alg: 'ML-DSA-65-Ed25519',
       publicKey: decodeKey(current).publicKey,
     })
     await expect(
-      resolver.resolveHistoric?.({ did, header: { kid: keyTarget(current) } }),
+      resolver.resolveHistoric?.({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(current) },
+      }),
     ).resolves.toBeDefined()
     await expect(
-      resolver.resolveHistoric?.({ did, header: { kid: keyTarget(at(rot.event.k, 0)) } }),
+      resolver.resolveHistoric?.({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(at(rot.event.k, 0)) },
+      }),
     ).resolves.toBeDefined()
     await expect(resolver.resolveAgreementKey?.(did)).resolves.toHaveLength(1)
   })
@@ -276,7 +313,10 @@ describe('createControllerResolver() and a revoked key', () => {
     })
 
     await expect(
-      resolver.resolveHistoric?.({ did, header: { kid: keyTarget(leaked) } }),
+      resolver.resolveHistoric?.({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(leaked) },
+      }),
     ).rejects.toThrow(/snapshot drops a retired key denial/)
   })
 })
@@ -299,8 +339,14 @@ describe('createControllerResolver() shared folds', () => {
     })
 
     const [first, second] = await Promise.all([
-      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
-      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+      }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+      }),
     ])
     expect(entered).toBe(1)
     expect(first.publicKey).toEqual(decodeKey(at(icp.event.k, 0)).publicKey)
@@ -320,7 +366,7 @@ describe('createControllerResolver() shared folds', () => {
 
     const before = await resolver.resolve({
       did,
-      header: { kid: keyTarget(icp.event.k[0] as string) },
+      header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
     })
     expect(before.publicKey).toEqual(decodeKey(at(icp.event.k, 0)).publicKey)
 
@@ -334,7 +380,7 @@ describe('createControllerResolver() shared folds', () => {
     log = [icp, rot]
     const after = await resolver.resolve({
       did,
-      header: { kid: keyTarget(rot.event.k[0] as string) },
+      header: { keyPurpose: 'authority', kid: keyTarget(rot.event.k[0] as string) },
     })
 
     expect(calls).toBe(2)
@@ -353,11 +399,14 @@ describe('createControllerResolver() shared folds', () => {
     })
 
     await expect(
-      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+      }),
     ).rejects.toThrow('store unavailable')
     const resolved = await resolver.resolve({
       did,
-      header: { kid: keyTarget(icp.event.k[0] as string) },
+      header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
     })
     expect(calls).toBe(2)
     expect(resolved.publicKey).toEqual(decodeKey(at(icp.event.k, 0)).publicKey)
@@ -370,7 +419,10 @@ describe('createControllerResolver() shared folds', () => {
       loadLog: async () => {
         calls++
         void resolver
-          .resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
+          .resolve({
+            did,
+            header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+          })
           .catch(() => undefined)
         return { chain: [icp], events: [] }
       },
@@ -378,7 +430,10 @@ describe('createControllerResolver() shared folds', () => {
 
     const outcome = await Promise.race([
       resolver
-        .resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } })
+        .resolve({
+          did,
+          header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+        })
         .then(() => 'resolved'),
       new Promise((resolve) => setTimeout(() => resolve('timer fired'), 50)),
     ])
@@ -445,28 +500,40 @@ describe('a resolver over a fixed view', () => {
 
     expect(resolver.method).toBe('kokuin')
     await expect(
-      resolver.resolve({ did, header: { kid: keyTarget(rot.event.k[0] as string) } }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(rot.event.k[0] as string) },
+      }),
     ).resolves.toEqual({
       alg: 'ML-DSA-65-Ed25519',
       publicKey: decodeKey(at(rot.event.k, 0)).publicKey,
     })
     await expect(
-      resolver.resolveHistoric?.({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+      resolver.resolveHistoric?.({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+      }),
     ).resolves.toBeDefined()
     await expect(
-      resolver.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+      resolver.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+      }),
     ).rejects.toThrow(/not current/)
     await expect(resolver.resolveDenySet?.(did)).resolves.toEqual(new Set())
     await expect(resolver.resolveAgreementKey?.(did)).resolves.toHaveLength(1)
 
     const stranger = 'did:kokuin:zStranger'
     await expect(
-      resolver.resolve({ did: stranger, header: { kid: keyTarget(rot.event.k[0] as string) } }),
+      resolver.resolve({
+        did: stranger,
+        header: { keyPurpose: 'authority', kid: keyTarget(rot.event.k[0] as string) },
+      }),
     ).rejects.toThrow(`Unknown DID: ${stranger}`)
     await expect(
       resolver.resolveHistoric?.({
         did: stranger,
-        header: { kid: keyTarget(rot.event.k[0] as string) },
+        header: { keyPurpose: 'authority', kid: keyTarget(rot.event.k[0] as string) },
       }),
     ).rejects.toThrow(/Unknown DID/)
     await expect(resolver.resolveDenySet?.(stranger)).rejects.toThrow(/Unknown DID/)
@@ -481,7 +548,10 @@ describe('a resolver over a fixed view', () => {
     const target = keyTarget(at(head.keys, 0))
 
     await expect(
-      fixedViewResolver(did, [head], head).resolve({ did, header: { kid: target } }),
+      fixedViewResolver(did, [head], head).resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: target },
+      }),
     ).resolves.toEqual({
       alg: 'ML-DSA-65-Ed25519',
       publicKey: decodeKey(at(head.keys, 0)).publicKey,
@@ -489,9 +559,14 @@ describe('a resolver over a fixed view', () => {
 
     const denied = { ...head, deny: new Set([target]) }
     const denying = fixedViewResolver(did, [denied], denied)
-    await expect(denying.resolve({ did, header: { kid: target } })).rejects.toThrow(/has revoked/)
     await expect(
-      denying.resolve({ did, header: { kid: keyTarget(icp.event.k[0] as string) } }),
+      denying.resolve({ did, header: { keyPurpose: 'authority', kid: target } }),
+    ).rejects.toThrow(/has revoked/)
+    await expect(
+      denying.resolve({
+        did,
+        header: { keyPurpose: 'authority', kid: keyTarget(icp.event.k[0] as string) },
+      }),
     ).rejects.toThrow(/has revoked/)
   })
 
@@ -514,7 +589,7 @@ describe('a resolver over a fixed view', () => {
       profile: 0,
       did,
       prior: icp.event,
-      snapshot: { members: [], deny: [device] },
+      snapshot: { members: [], deny: [peer] },
     })
     const result = await foldLog({ did, input: { chain: [icp, rev], events: [] } })
     if (!result.ok) throw new Error('did not fold')
@@ -524,7 +599,7 @@ describe('a resolver over a fixed view', () => {
     ).resolves.toEqual(new Set())
     await expect(
       fixedViewResolver(did, result.states, result.head).resolveDenySet?.(did),
-    ).resolves.toEqual(new Set([device]))
+    ).resolves.toEqual(new Set([peer]))
   })
 })
 
@@ -541,7 +616,7 @@ describe('canonical peer:4 deny sets', () => {
         authentication: ['#key-0'],
       })
       const raw = form === 'long' ? longForm : shortForm
-      const targets = [raw, device, keyTarget('zRetiredKey')]
+      const targets = [raw, peer, keyTarget('zRetiredKey')]
       const rot = await createRotate({
         seed,
         profile: 0,
@@ -562,7 +637,7 @@ describe('canonical peer:4 deny sets', () => {
         expect(denied?.has(raw)).toBe(true)
         expect(denied?.has(shortForm)).toBe(true)
         expect(denied?.has(normalizeDID(longForm))).toBe(true)
-        expect(denied?.has(device)).toBe(true)
+        expect(denied?.has(peer)).toBe(true)
         expect(denied?.has(keyTarget('zRetiredKey'))).toBe(true)
       }
       expect([...folded.head.deny]).toEqual(targets)

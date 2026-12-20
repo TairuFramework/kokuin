@@ -11,7 +11,7 @@ import {
   VerifiedRevocationError,
 } from '../src/index.js'
 import type { StoreHarness } from './cases.js'
-import { deviceIdentity } from './device-fixture.js'
+import { multiKeyIdentity } from './multi-key-fixture.js'
 
 const timers = vi.hoisted(() =>
   vi.fn((callback: () => void) => {
@@ -38,8 +38,8 @@ describe.each(backends())('stored revocation yield ($name)', (harness) => {
           try {
             db.register(delegationStoreDefinition)
             const store = await getDelegationStore(db)
-            const issuer = await deviceIdentity()
-            const holder = await deviceIdentity()
+            const issuer = await multiKeyIdentity()
+            const holder = await multiKeyIdentity()
             const jti = crypto.randomUUID()
             const now = Math.floor(Date.now() / 1000)
             const cap = await createCapability({

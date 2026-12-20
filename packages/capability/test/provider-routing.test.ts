@@ -177,13 +177,13 @@ test('ZIP-215-only capabilities and revocations fail strict default verification
   const raw = `${b64uFromJSON(header)}.${b64uFromJSON(payload)}.${toB64U(signature)}`
   await expect(
     checkDelegationChain({ payload: { ...payload, iss: delegate.id }, capabilities: [raw] }),
-  ).rejects.toThrow('Authority payload requires a device or controller issuer')
+  ).rejects.toThrow('Authority payload requires a did:peer:4 or controller issuer')
   await expect(
     checkCapability({
       permission: { act: 'read', res: '*' },
       payload: { iss: delegate.id, sub: did, cap: raw },
     }),
-  ).rejects.toThrow('Authority payload requires a device or controller issuer')
+  ).rejects.toThrow('Authority payload requires a did:peer:4 or controller issuer')
   const record = {
     header,
     payload: { iss: did, rev: true as const, jti: 'forged', iat: 1 },
@@ -192,7 +192,7 @@ test('ZIP-215-only capabilities and revocations fail strict default verification
   const recordData = `${b64uFromJSON(header)}.${b64uFromJSON(record.payload)}`
   const signedRecord = { ...record, data: recordData }
   await expect(createMemoryRevocationBackend().add(signedRecord)).rejects.toThrow(
-    'Authority payload requires a device or controller issuer',
+    'Authority payload requires a did:peer:4 or controller issuer',
   )
   const backend = {
     async add() {},

@@ -3,6 +3,7 @@ import type { CryptoOptions, KeyEntry } from '@kokuin/token'
 import { didFromInception, inceptionMaterial, signEvent } from './events.js'
 import type { LogStore } from './history.js'
 import { type ControllerIdentity, identityForState } from './identity.js'
+import { CONTROLLER_SIGNING_ALGORITHM } from './policy.js'
 import { currentState } from './state.js'
 
 export type ProvideControllerIdentityParams = CryptoOptions & {
@@ -27,7 +28,7 @@ export async function provideControllerIdentity({
         event: material.event,
         sigs: await signEvent(
           material.event,
-          [{ alg: 'ML-DSA-65-Ed25519', privateKey: material.current.privateKey }],
+          [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: material.current.privateKey }],
           { crypto },
         ),
       },

@@ -21,7 +21,7 @@ import {
 import { DEFAULT_MAX_DOC_SIZE } from '../src/peer4-limits.js'
 import { createUnsignedToken, isVerifiedToken, signToken, verifyToken } from '../src/token.js'
 import { stringifyToken } from '../src/utils.js'
-import { deviceDocument, withDeviceKeys } from './device-fixture.js'
+import { multiKeyDocument, withMultiKeySet } from './multi-key-fixture.js'
 
 const file = fileURLToPath(new URL('./golden/tokens.json', import.meta.url))
 const seeds = ['01'.repeat(32), '02'.repeat(32)]
@@ -68,7 +68,7 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
       expected: compact,
     })
 
-    const verified = await verifyToken({ payloadType: 'mutation', token: compact })
+    const verified = await verifyToken({ keyPurpose: 'write', token: compact })
     expect(isVerifiedToken(verified)).toBe(true)
     expect(verified.payload).toEqual(payload)
     cases.push({
@@ -89,7 +89,7 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
       Buffer.from(seeds[index] as string, 'hex'),
     )
     const receivedToken = `${receivedData}.${Buffer.from(receivedSignature).toString('base64url')}`
-    const receivedVerified = await verifyToken({ payloadType: 'mutation', token: receivedToken })
+    const receivedVerified = await verifyToken({ keyPurpose: 'write', token: receivedToken })
     expect(isVerifiedToken(receivedVerified)).toBe(true)
     expect(receivedVerified.payload).toEqual(payload)
     cases.push({
@@ -110,7 +110,7 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
     expect(tampered).not.toBe(compact)
     let rejection: unknown
     try {
-      await verifyToken({ payloadType: 'mutation', token: tampered })
+      await verifyToken({ keyPurpose: 'write', token: tampered })
     } catch (error) {
       if (!(error instanceof Error)) throw error
       rejection = { error: error.name, message: error.message }
@@ -143,7 +143,7 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
 
   const signer = identities[0]
   if (signer === undefined) throw new Error('Missing document identity')
-  const doc: DIDDoc = withDeviceKeys({
+  const doc: DIDDoc = withMultiKeySet({
     authentication: ['#key-0'],
     verificationMethod: [
       { type: 'Multikey', publicKeyMultibase: signer.id.slice('did:key:'.length), id: '#key-0' },
@@ -197,7 +197,7 @@ async function verifiedCase(
 ): Promise<GoldenCase> {
   const docs = input.resolver
   const verified = await verifyToken({
-    payloadType: 'mutation',
+    keyPurpose: 'write',
     token: input.token,
     resolver: docs === undefined ? undefined : (did) => docs[did],
   })
@@ -221,7 +221,7 @@ async function rejectedCase(
   const docs = input.resolver
   const expected = await rejectionOf(() =>
     verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token: input.token,
       resolver: docs === undefined ? undefined : (did) => docs[did],
     }),
@@ -488,7 +488,7 @@ test.skipIf(process.env.UPDATE_GOLDEN === '1')(
 
 test('golden: maximum-size encodings', () => {
   const path = fileURLToPath(new URL('./golden/large-encodings.json', import.meta.url))
-  const doc: DIDDoc = { ...deviceDocument(), label: '' }
+  const doc: DIDDoc = { ...multiKeyDocument(), label: '' }
   doc.label = 'x'.repeat(DEFAULT_MAX_DOC_SIZE - Buffer.byteLength(canonicalStringify(doc)))
   const bytes = new Uint8Array(DEFAULT_MAX_DOC_SIZE + 2).fill(255)
   const encoded = encodeMultibase(bytes)

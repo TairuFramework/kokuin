@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -23,7 +24,6 @@ import {
   verifySignatures,
 } from '../src/events.js'
 import { type FoldResult, foldLog } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 import { resolveBranches } from '../src/supersede.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
@@ -322,7 +322,7 @@ describe('a malformed event its own author signed', async () => {
     return {
       event,
       sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey }]),
-      recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' }),
+      recoveryKey: encodePublicKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     }
   }
 

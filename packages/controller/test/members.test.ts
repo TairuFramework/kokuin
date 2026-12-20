@@ -1,4 +1,4 @@
-import { CODECS, encodeMultibase, getPeer4ShortForm } from '@kokuin/token'
+import { CODECS, encodeMultibase, encodePublicKey, getPeer4ShortForm } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { describe, expect, test } from 'vitest'
@@ -38,7 +38,6 @@ import {
 } from '../src/events.js'
 import { type FoldResult, foldLog, snapshotOf } from '../src/fold.js'
 import { ControllerFoldScope } from '../src/fold-scope.js'
-import { encodeKey } from '../src/keys.js'
 import type { ControllerLog } from '../src/log.js'
 import { createDenialMatcher, denialTargetsMember } from '../src/members.js'
 import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
@@ -60,7 +59,7 @@ type KeyPair = { privateKey: Uint8Array; key: string; did: string }
 
 function memberKeyPair(fill: number): KeyPair {
   const privateKey = new Uint8Array(32).fill(fill)
-  const key = encodeKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
+  const key = encodePublicKey({ publicKey: ed25519.getPublicKey(privateKey), alg: 'EdDSA' })
   return { privateKey, key, did: memberDID(key) }
 }
 
@@ -69,7 +68,7 @@ function peerDID(key: string): string {
 }
 
 function rootKeyAt(gen: number, seq: number): string {
-  return encodeKey({
+  return encodePublicKey({
     publicKey: deriveKeyPair({
       seed,
       path: authorityPath({ profile, gen, seq }),
@@ -292,7 +291,7 @@ describe('adding a member', () => {
   })
 
   test('an add pinning a root key, a committed next key or the recovery key is refused', async () => {
-    const recovery = encodeKey({
+    const recovery = encodePublicKey({
       publicKey: deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
         .publicKey,
       alg: 'ML-DSA-65-Ed25519',

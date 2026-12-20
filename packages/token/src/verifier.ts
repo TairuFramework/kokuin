@@ -1,5 +1,7 @@
 import {
   type CryptoProvider,
+  isClassicalSigningAlg,
+  isHybridSigningAlg,
   nobleCrypto,
   type SignatureAlgorithmName,
   type SignatureAlgorithms,
@@ -9,7 +11,7 @@ import {
 import { maybeYield } from '@sozai/async'
 
 import type { CryptoOptions, YieldOptions } from './identity.js'
-import { type PayloadType, signerKind } from './payload-type.js'
+import { assertSigningKeyPurpose, type SigningKeyPurpose } from './key-purpose.js'
 import { memoizeVerifier } from './verified-memo.js'
 
 /** @internal */
@@ -76,7 +78,7 @@ function providerVerifiers(crypto: CryptoProvider, shouldYield = true): Verifier
 export const defaultVerifiers: Verifiers = providerVerifiers(nobleCrypto)
 
 export type GetVerifierParams = {
-  payloadType: PayloadType
+  keyPurpose: SigningKeyPurpose
   algorithm: SignatureAlgorithmName
   algorithms?: SignatureAlgorithms
   verifiers?: Verifiers
@@ -84,16 +86,16 @@ export type GetVerifierParams = {
   YieldOptions
 
 export function getVerifier({
-  payloadType,
+  keyPurpose,
   verifiers = {},
   algorithm,
   algorithms = signatureAlgorithms,
   ...options
 }: GetVerifierParams): Verifier {
-  const kind = signerKind(payloadType)
-  if (kind === 'write' && algorithm === 'ML-DSA-65-Ed25519')
+  assertSigningKeyPurpose(keyPurpose)
+  if (keyPurpose === 'write' && !isClassicalSigningAlg(algorithm, algorithms))
     throw new Error('Write payload requires a classical signature')
-  if (kind === 'authority' && algorithm !== 'ML-DSA-65-Ed25519')
+  if (keyPurpose === 'authority' && !isHybridSigningAlg(algorithm, algorithms))
     throw new Error('Authority payload requires a composite signature')
   if (algorithms.get(algorithm) == null) throw new Error('Unsupported signature algorithm')
   const verifier =

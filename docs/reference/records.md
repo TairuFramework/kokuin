@@ -178,7 +178,7 @@ Types without that hook, and unregistered types, disclose nothing.
 
 | Rule | Admission |
 | ---- | --------- |
-| `ownerDevices` | Requester peer or controller matches the owner |
+| `owner` | Requester peer or controller matches the owner |
 | `recipient` | Signed `meta.recipient` matches the requester peer |
 | `keyHolder` | A verified holding proves access to this owner's named key at the current version |
 | `sharedWith` | Signed DID targets match the peer or controller, or `isGroupMember` accepts a signed group target |

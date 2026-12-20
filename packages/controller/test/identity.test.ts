@@ -1,5 +1,5 @@
 import { nobleCrypto } from '@kokuin/crypto'
-import { isKEMIdentity, KEMKeyNotHeldError } from '@kokuin/token'
+import { encodePublicKey, isKEMIdentity, KEMKeyNotHeldError } from '@kokuin/token'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import { describe, expect, test, vi } from 'vitest'
 
@@ -19,16 +19,15 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createControllerIdentity } from '../src/identity.js'
-import { encodeKey } from '../src/keys.js'
 import { type ControllerLog, pruneLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { buildTwoKeyLog } from './two-key-log.js'
 
 const seed = new Uint8Array(32).fill(7)
-const device = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
+const peer = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK'
 
 function authorityKey(gen: number, seq: number): string {
-  return encodeKey({
+  return encodePublicKey({
     publicKey: deriveKeyPair({
       seed,
       path: authorityPath({ profile: 0, gen, seq }),
@@ -83,7 +82,7 @@ describe('createControllerIdentity()', () => {
       profile: 0,
       log: { chain: [inception, rotate], events: [] },
     })
-    const publicKey = encodeKey({ publicKey: identity.publicKey, alg: 'ML-DSA-65-Ed25519' })
+    const publicKey = encodePublicKey({ publicKey: identity.publicKey, alg: 'ML-DSA-65-Ed25519' })
 
     expect(publicKey).toBe(rotate.event.k[0])
     expect(publicKey).toBe(authorityKey(0, 1))
@@ -135,7 +134,7 @@ describe('createControllerIdentity()', () => {
       did,
       head: head.head,
       parents: [head.head.epoch],
-      target: device,
+      target: peer,
     })
     const bare = await createControllerIdentity({
       seed,
@@ -207,7 +206,7 @@ describe('createControllerIdentity()', () => {
         s: 1,
         p: digestOf(inception.event),
         crit: true,
-        x: device,
+        x: peer,
       },
       sigs: ['AAAA'],
     } as unknown as SignedEvent
@@ -389,12 +388,12 @@ describe('controller identity is a KEMIdentity', () => {
       g: 0,
       s: 0,
       crit: true,
-      k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
-      ka: [encodeKey({ publicKey: foreignAgreement.publicKey, alg: 'X-Wing' })],
-      n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'ML-DSA-65-Ed25519' }))],
+      k: [encodePublicKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
+      ka: [encodePublicKey({ publicKey: foreignAgreement.publicKey, alg: 'X-Wing' })],
+      n: [digestOf(encodePublicKey({ publicKey: next.publicKey, alg: 'ML-DSA-65-Ed25519' }))],
       kt: 1,
       nt: 1,
-      r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      r: digestOf(encodePublicKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     }
     const tampered = {
       event,
@@ -472,7 +471,7 @@ test('refuses a key the log never published', async () => {
   await expect(
     identity.decapsulate({
       enc: sealed.cipherText,
-      key: encodeKey({ alg: 'X-Wing', publicKey: pair.publicKey }),
+      key: encodePublicKey({ alg: 'X-Wing', publicKey: pair.publicKey }),
     }),
   ).rejects.toBeInstanceOf(KEMKeyNotHeldError)
 })
@@ -544,7 +543,7 @@ test('uses provider X-Wing operations for historical decapsulation after pruning
 test('refuses historical published keys that do not match the seed-derived public key', async () => {
   const original = await createInception({ seed, profile: 0 })
   const foreign = xwing.keygen(new Uint8Array(32).fill(99))
-  const key = encodeKey({ alg: 'X-Wing', publicKey: foreign.publicKey })
+  const key = encodePublicKey({ alg: 'X-Wing', publicKey: foreign.publicKey })
   const event = { ...original.event, ka: [key] }
   const authority = deriveKeyPair({
     seed,

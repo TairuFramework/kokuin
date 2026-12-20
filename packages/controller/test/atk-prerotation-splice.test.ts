@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -12,7 +13,6 @@ import {
   signEvent,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 import { resolveBranches } from '../src/supersede.js'
 
 const seedA = new Uint8Array(32).fill(1)
@@ -44,7 +44,7 @@ describe('pre-rotation bypass attempts', async () => {
     })
     const body: RotateEvent = {
       ...honest.event,
-      k: [encodeKey({ publicKey: thief.publicKey, alg: 'ML-DSA-65-Ed25519' })],
+      k: [encodePublicKey({ publicKey: thief.publicKey, alg: 'ML-DSA-65-Ed25519' })],
     }
     const forged: SignedEvent<RotateEvent> = {
       event: body,
@@ -102,7 +102,7 @@ describe('pre-rotation bypass attempts', async () => {
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),
       alg: 'ML-DSA-65-Ed25519',
     })
-    const thiefKey = encodeKey({ publicKey: thief.publicKey, alg: 'ML-DSA-65-Ed25519' })
+    const thiefKey = encodePublicKey({ publicKey: thief.publicKey, alg: 'ML-DSA-65-Ed25519' })
     const body: RotateEvent = { ...honest.event, k: [...honest.event.k, thiefKey] }
     const revealed = deriveKeyPair({
       seed: seedA,
@@ -294,7 +294,7 @@ describe('superseding recovery abuse', () => {
       sigs: await signEvent(honest.event, [
         { alg: 'ML-DSA-65-Ed25519', privateKey: thief.privateKey },
       ]),
-      recoveryKey: encodeKey({ publicKey: thief.publicKey, alg: 'ML-DSA-65-Ed25519' }),
+      recoveryKey: encodePublicKey({ publicKey: thief.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     }
     expect((await foldLog({ did, input: { chain: [icp, forged], events: [] } })).ok).toBe(false)
     expect((await foldLog({ did, input: { chain: [icp, honest], events: [] } })).ok).toBe(true)

@@ -47,7 +47,7 @@ const signed = await signToken({ signer: identity, token: unsigned })
 const tokenString = stringifyToken(signed)
 
 // Verify — public key is embedded in the DID, no key distribution required
-const verified = await verifyToken({ token: tokenString })
+const verified = await verifyToken({ keyPurpose: 'write', token: tokenString })
 console.log(verified.payload.iss) // identity.id (the issuer DID)
 console.log(verified.payload.sub) // 'user-123'
 ```
@@ -152,8 +152,8 @@ import { createUnsignedToken, signToken, stringifyToken } from '@kokuin/token'
 // The process-wide store (uses Expo SecureStore)
 const store = ExpoKeyStore.open()
 
-// Get or create a device identity
-const identity = await store.provideIdentity('device-identity')
+// Get or create a local identity
+const identity = await store.provideIdentity('local-identity')
 console.log('DID:', identity.id)
 
 // Sign a token
@@ -165,7 +165,7 @@ const token = await signToken({ signer: identity, token: createUnsignedToken({ p
 const tokenString = stringifyToken(token)
 
 // Remove key when needed (e.g. app uninstall or logout)
-const entry = store.entry('device-identity')
+const entry = store.entry('local-identity')
 await entry.removeAsync()
 ```
 
@@ -377,7 +377,7 @@ message was addressed
 - Reuse one resolver instance rather than building one per resolution: concurrent resolutions of
   one DID share a single fold, and a fresh instance per hop shares nothing
 - **Pass a `history` `LogStore` if this process will ever resolve the same DID twice.** Without one,
-  a peer serving a _prefix_ of the chain, or the chain with the epoch revoke denying their device
+  a peer serving a _prefix_ of the chain, or the chain with the epoch revoke denying their peer
   withheld, gives you a log that folds cleanly, chains every digest, verifies every signature, and has a deny
   set missing exactly the entry that matters. With one, a chain that does not supersede the last
   accepted one is refused, and the current epoch's events are merged with what was seen, never
@@ -429,12 +429,12 @@ identity.id // the did:kokuin: DID, not a did:key:
 const token = await signToken({ signer: identity, token: createUnsignedToken({ payload: { hello: 'world' } }) })
 
 const resolver = createControllerResolver({ loadLog: async () => log })
-const verified = await verifyToken({ token, methods: [resolver] })
+const verified = await verifyToken({ token, keyPurpose: 'authority', methods: [resolver] })
 verified.payload.iss // === did
 ```
 
 **Use case**: a profile acting as a token issuer — self-issued capabilities, service tokens, or
-any claim whose subject is the profile rather than a device
+any claim whose subject is the profile rather than a peer
 
 **Key points**:
 - **Prefer `createControllerIdentityWithKey({ privateKey, log })` on any path that runs often.** The seed
@@ -533,7 +533,7 @@ any claim whose subject is the profile rather than a device
   makes a `rotate` actually retire a leaked authority key — a stolen key stops minting verifiable
   tokens at the next rotate, not at the next reset. `resolveHistoric` accepts any key that was
   authoritative at some position **within the current generation**, and is reached only through
-  `verifyToken({ token, historic: true })`. Use it for material the profile issued in the past — an
+  `verifyToken({ token, keyPurpose: 'authority', historic: true })`. Use it for material the profile issued in the past — an
   already-issued capability, a revocation record — which a routine rotate must not invalidate,
   including copies held by third parties who cannot know a rotation happened. A `reset` invalidates
   even those: it bumps the generation, and every key from the prior one stops resolving under either

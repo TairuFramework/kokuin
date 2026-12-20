@@ -8,9 +8,9 @@ Nothing here is aspirational. Every rule below exists because its absence was a 
 
 ## What the design is for
 
-A profile identifier that survives key rotation, device theft and total device loss: one stable DID per profile, several concurrent keys, rotation and revocation including recovery from a stolen device key, offline verifiability, and algorithm agility so post-quantum arrives without moving the identifier. A restored mnemonic reproduces the DID with no other input, and the seed is needed for rare ceremonies only.
+A profile identifier that survives key rotation, key theft and loss of all local keys: one stable DID per profile, several concurrent keys, rotation and revocation including recovery from a stolen peer key, offline verifiability, and algorithm agility so post-quantum arrives without moving the identifier. A restored mnemonic reproduces the DID with no other input, and the seed is needed for rare ceremonies only.
 
-**Two recovery guarantees, kept distinct.** _Control_ recovery — can this profile keep signing and rotating? — needs the mnemonic, plus the head digest and `seq` where the log holds non-reproducible events. It survives total device loss, because the recovery commitment lives in the deterministic inception and the root can author a superseding reset with no log at all. _Provability_ recovery — can it prove its key history to a stranger, offline? — needs the full log and does **not** survive total device loss.
+**Two recovery guarantees, kept distinct.** _Control_ recovery — can this profile keep signing and rotating? — needs the mnemonic, plus the head digest and `seq` where the log holds non-reproducible events. It survives loss of all local keys, because the recovery commitment lives in the deterministic inception and the root can author a superseding reset with no log at all. _Provability_ recovery — can it prove its key history to a stranger, offline? — needs the full log and does **not** survive loss of all local keys.
 
 ## The remedy ladder
 
@@ -18,7 +18,7 @@ Five rungs, in increasing cost and blast radius. Each exists because the one bel
 
 | Compromise                                                                     | Remedy                                                                      | What it costs                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An edge device or agent is lost or stolen                                      | A **member revoke** naming its DID                                          | One epoch event, signed by any single management member. Its grants stop verifying for every verifier whose state holds the revoke; offline verifiers learn it no later than its grants expire |
+| An edge peer or agent is lost or stolen                                      | A **member revoke** naming its DID                                          | One epoch event, signed by any single management member. Its grants stop verifying for every verifier whose state holds the revoke; offline verifiers learn it no later than its grants expire |
 | A management member is lost or stolen                                          | A **member remove** by another member, or a **root revoke or remove**       | One epoch event. The member's log authority ends at the removal, and its grants stop verifying wherever the removal is seen. Root adds the denial a member may not                             |
 | An authority key leaked                                                        | `rot`, then a revoke naming the retired key                                 | A settlement and an epoch event, in that order. Already-issued material stays valid; the leaked key stops both minting and verifying                                                           |
 | The management tier has gone bad — mutual removals, a flood, a saturated epoch | A **settlement `rot`**                                                      | Reaching for the root. The rotate's snapshot is root's chosen state; the epoch it closes stops counting. Build it with `snapshotOf`                                                            |
@@ -26,7 +26,7 @@ Five rungs, in increasing cost and blast radius. Each exists because the one bel
 
 The ordering of the third row is not a nicety. A revoke may not name a key the chain currently publishes: rotation is what an active compromise calls for, its pre-rotation commitment is unforgeable by the holder of the leaked key, and denial is for what the rotation leaves behind. Denying a live key would also let a single management member stop the _root_ signing with one event, straight across the tier boundary.
 
-A member may not revoke a member, and may not renew or remove itself. Members leave through remove, which ends their log authority without denying their key, so root can re-admit the device later; only root may deny a member. A member that could deny another would hold a removal that skips the self-remove rule and that root's own add could never undo short of a settlement.
+A member may not revoke a member, and may not renew or remove itself. Members leave through remove, which ends their log authority without denying their key, so root can re-admit the peer later; only root may deny a member. A member that could deny another would hold a removal that skips the self-remove rule and that root's own add could never undo short of a settlement.
 
 ## The two questions a resolver answers
 
@@ -41,7 +41,7 @@ resolveHistoric({ did, header }) // "did this profile sign with this key at some
 
 `resolveHistoric` accepts any key that was authoritative at some position **within the current generation**. What it establishes is "this profile did once hold this key", never "this profile holds this key". Use it only where the artefact was minted in the past and must survive the subject's routine key hygiene — an already-issued capability, a revocation record, an archived grant. A `reset` still invalidates: the scan stops dead at the generation boundary.
 
-Callers opt in explicitly with `verifyToken({ token, historic: true })`. `@kokuin/capability` uses it unconditionally, and has to: head-only resolution there would invalidate every outstanding capability on a routine rotate, and would make a revocation record signed by a since-rotated key raise an error the revocation checker swallows — silently un-revoking, on the one path that must never fail open.
+Callers opt in explicitly with `verifyToken({ token, keyPurpose: 'authority', historic: true })`. `@kokuin/capability` uses it unconditionally, and has to: head-only resolution there would invalidate every outstanding capability on a routine rotate, and would make a revocation record signed by a since-rotated key raise an error the revocation checker swallows — silently un-revoking, on the one path that must never fail open.
 
 The cost of that, stated plainly: a leaked, since-rotated authority key can still mint a capability that verifies. Rotation cannot be the fix without breaking the promise that a rotate does not invalidate already-issued material. **Retirement is explicit** — that is what a revoke naming `#<key>` is for, and it is enforced where every `did:kokuin:` signature check reaches a resolved key, so it covers both settings of `historic` and everything the capability package verifies.
 
@@ -51,7 +51,7 @@ One heterogeneous set with two spellings that cannot collide:
 - `did:…` denies a **holder**. `@kokuin/capability` refuses any capability whose `aud` it names, on every link of a chain and on a capability presented directly.
 - `#<multibase key>` denies a **signer**. The resolver refuses to answer with that key and drops it from the agreement set.
 
-**Match, never enumerate.** Ask whether the identifier in hand is present; do not treat the set as a list of revoked devices. A consumer that enumerates will see `#`-prefixed entries it has no vocabulary for.
+**Match, never enumerate.** Ask whether the identifier in hand is present; do not treat the set as a list of revoked peers. A consumer that enumerates will see `#`-prefixed entries it has no vocabulary for.
 
 Two different rules decide which denials count, and both are deliberate:
 - **Inside the fold**, an epoch event is judged by the denials in its **causal past** — its ancestors and the epoch's starting snapshot — never by concurrent branches or arrival order. An event is authored on top of a particular state, and a denial its author could not have seen does not void it; a denial in its past does.
@@ -63,11 +63,11 @@ For the same reason, `resolveDenySet` answers for **now**, never for a position 
 
 ### What the deny set governs, and what it does not
 
-The DID-denial reaches a device **only where that device's authority is mediated by the profile** — a capability the profile issued (`aud` is the device), or a group roster the profile's members maintain. `@kokuin/capability` enforces it on every capability; a roster enforces removal itself. There is deliberately **no path where a device authenticates by a bare token and is governed by the profile's deny set**. A plain token's `iss` is the device's own `did:key`/`did:peer`, resolved through that method, which knows nothing of any profile — so nothing consults the profile's deny set, and nothing should, because under this design a device's authority _is_ the capability or the roster membership, never the bare signature.
+The DID-denial reaches a peer **only where that peer's authority is mediated by the profile** — a capability the profile issued (`aud` is the peer), or a group roster the profile's members maintain. `@kokuin/capability` enforces it on every capability; a roster enforces removal itself. There is deliberately **no path where a peer authenticates by a bare token and is governed by the profile's deny set**. A plain token's `iss` is the peer's own `did:key`/`did:peer`, resolved through that method, which knows nothing of any profile — so nothing consults the profile's deny set, and nothing should, because under this design a peer's authority _is_ the capability or the roster membership, never the bare signature.
 
-This is an invariant, not an accident, and it is what every consumer already does: enkaku authorizes each request through `checkCapability`, and kumiai through MLS roster membership whose removal is an MLS Remove proposal. Do not add a path that authenticates a device by plain token and expects revocation to reach it. If such a path is ever genuinely needed, it cannot be a bare `verifyToken` — the verifier has no subject and a token carries none, so revocation would have nowhere to look; it would need the subject supplied at the call site and an `isDenied(state, did)` helper, and the deny set is heterogeneous (**match, never enumerate**). The simpler rule holds until then: authority under a profile is granted by something the profile issued, so revocation reaches it there.
+This is an invariant, not an accident, and it is what every consumer already does: enkaku authorizes each request through `checkCapability`, and kumiai through MLS roster membership whose removal is an MLS Remove proposal. Do not add a path that authenticates a peer by plain token and expects revocation to reach it. If such a path is ever genuinely needed, it cannot be a bare `verifyToken` — the verifier has no subject and a token carries none, so revocation would have nowhere to look; it would need the subject supplied at the call site and an `isDenied(state, did)` helper, and the deny set is heterogeneous (**match, never enumerate**). The simpler rule holds until then: authority under a profile is granted by something the profile issued, so revocation reaches it there.
 
-A related, decided case: revoking a **self-issued invocation** (`iss === sub`) by `jti` has no effect, and correctly so. That branch of `checkCapability` is a subject exercising its own intrinsic authority, not a delegated grant — there is no delegation to revoke. The _audience_ deny-set check still runs on that branch, so a revoked **device** is caught; only a `jti` revocation record against a self-grant is inapplicable, because you do not revoke your own authority with a delegation-revocation record.
+A related, decided case: revoking a **self-issued invocation** (`iss === sub`) by `jti` has no effect, and correctly so. That branch of `checkCapability` is a subject exercising its own intrinsic authority, not a delegated grant — there is no delegation to revoke. The _audience_ deny-set check still runs on that branch, so a revoked **peer** is caught; only a `jti` revocation record against a self-grant is inapplicable, because you do not revoke your own authority with a delegation-revocation record.
 
 ## Things a consumer must do
 
@@ -81,7 +81,7 @@ Each of these is a rule whose violation fails **open** or bricks something, and 
 
 **Configure `history` on any resolver that will see a DID twice.** Without it a truncated log is accepted; see below.
 
-**Build a settlement snapshot with `snapshotOf`.** A rotate's snapshot replaces the whole state — members and denials. Writing one by hand and forgetting an entry un-revokes a device, un-retires a leaked key or dismisses a member, with nothing in the log to say so. Dropping a holder DID denial is a deliberate re-authorisation, safe only once every authority that could mint grants to that holder has ended (its members removed or settled away) and their grants have expired; waiting for the grants root has seen to expire is not enough, since a malicious member may keep minting. The log has no clock to check that for you.
+**Build a settlement snapshot with `snapshotOf`.** A rotate's snapshot replaces the whole state — members and denials. Writing one by hand and forgetting an entry un-revokes a peer, un-retires a leaked key or dismisses a member, with nothing in the log to say so. Dropping a holder DID denial is a deliberate re-authorisation, safe only once every authority that could mint grants to that holder has ended (its members removed or settled away) and their grants have expired; waiting for the grants root has seen to expire is not enough, since a malicious member may keep minting. The log has no clock to check that for you.
 
 **Answer each verification from one frozen view.** `resolver.frozen()` folds each DID once and answers every question from that one state. Asked live, a revoke landing between "is the issuer a member" and "is this audience denied" gives a verdict no single state of the log supports.
 
@@ -93,7 +93,7 @@ Each of these is a rule whose violation fails **open** or bricks something, and 
 
 ## Delegation
 
-Chains are capped at `DEFAULT_MAX_DELEGATION_DEPTH` (four: issuer → device → connector, plus headroom), counting the capability presented directly. Every link is checked against the request, not merely the leaf's ancestors: a presented capability's own `act`/`res`, `exp`, `nbf` and `iat` bind exactly like any other link's, and its audience is subject to the subject's deny set. Attenuation at the last hop was once a no-op precisely because those checks were missing.
+Chains are capped at `DEFAULT_MAX_DELEGATION_DEPTH` (four: issuer → peer → connector, plus headroom), counting the capability presented directly. Every link is checked against the request, not merely the leaf's ancestors: a presented capability's own `act`/`res`, `exp`, `nbf` and `iat` bind exactly like any other link's, and its audience is subject to the subject's deny set. Attenuation at the last hop was once a no-op precisely because those checks were missing.
 
 ## Assumptions and named limitations
 
@@ -103,7 +103,7 @@ These are the things this design does **not** protect against. Read them as part
 
 Chosen with the design, in this form. Each has a root remedy, and none has an automatic one: any rule that picked a winner between member branches would itself be attackable by copying, cycles or digest grinding.
 - **A stolen member.** A thief can remove every honest member — from any point where it was a member, even after its own removal, by building on an older state — and every removal stands, so the member set can collapse. It can also deny edge holders, and flood the epoch with events. One root settlement per theft.
-- **A stolen member denying a device root is adding.** A member may not revoke a member of its causal past, but an add concurrent with its revoke is not in that past. So a member building on a branch that has not seen root's add can deny the new member's key or DID: the merged member is not effective, and root's re-add of the same key or DID is refused (`member is denied in the causal state`) for as long as the denial stands. The denial also refuses that DID as a capability audience. Nothing in the epoch undoes a denial; the remedy is a settlement whose snapshot leaves it out.
+- **A stolen member denying a peer root is adding.** A member may not revoke a member of its causal past, but an add concurrent with its revoke is not in that past. So a member building on a branch that has not seen root's add can deny the new member's key or DID: the merged member is not effective, and root's re-add of the same key or DID is refused (`member is denied in the causal state`) for as long as the denial stands. The denial also refuses that DID as a capability audience. Nothing in the epoch undoes a denial; the remedy is a settlement whose snapshot leaves it out.
 - **A stolen member against offline verifiers.** A removed member keeps its pre-removal log and can mint fresh short grants that a verifier which never sees the removal accepts, until its lease end. The short grant lifetime bounds how late a verifier learns an _edge holder_ was revoked; for a stolen member the lease is the bound.
 - **Withheld events.** A peer can withhold member events from a verifier that has never seen them — the first-contact truncation limitation below. A verifier with a `history` store never forgets what it has seen.
 - **Flood shutdown.** A stolen member can saturate the epoch, and every grant that depends on it, honest agents' included, stops verifying until root settles. Fail closed is chosen over guessing which events to drop.
@@ -141,7 +141,7 @@ Resolve through a `history` store wherever the same DIDs come back, and rate-lim
 
 **Adopted profiles are out of scope.** A profile not derived from the seed sits at no derivation path, is invisible to the cold picker, and falls outside the pure-mnemonic recovery guarantee.
 
-**Profile granularity defaults to coarse personas.** Per-group profiles maximise unlinkability but fragment ownership and scale ceremony cost as profiles × devices.
+**Profile granularity defaults to coarse personas.** Per-group profiles maximise unlinkability but fragment ownership and scale ceremony cost as profiles × peers.
 
 ## Elsewhere in the stack
 

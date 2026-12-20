@@ -37,7 +37,7 @@ describe('child expiry attenuation during verification', () => {
       { name: 'unbounded parent and bounded child', bounded: false, offset: 1, accepted: true },
     ])('$name', async ({ bounded, offset, accepted }) => {
       const manager = randomIdentity()
-      const device = randomIdentity()
+      const peer = randomIdentity()
       const expiry = now() + 3600
       const parent = stringifyToken(
         await root.signToken({
@@ -53,7 +53,7 @@ describe('child expiry attenuation during verification', () => {
       const child = await manager.signToken({
         payload: {
           sub: root.id,
-          aud: device.id,
+          aud: peer.id,
           act: 'write',
           res: 'doc/1',
           exp: offset == null ? undefined : expiry + offset,
@@ -71,7 +71,7 @@ describe('child expiry attenuation during verification', () => {
             : checkCapability({
                 permission: { act: 'write', res: 'doc/1' },
                 payload: {
-                  iss: device.id,
+                  iss: peer.id,
                   sub: root.id,
                   cap: [stringifyToken(child), parent],
                 },
@@ -87,13 +87,13 @@ describe('child expiry attenuation during verification', () => {
   })
 
   test('an invocation without expiry over a bounded capability passes', async () => {
-    const device = randomIdentity()
-    const parent = await delegate(root, device, { exp: now() + 3600 })
+    const peer = randomIdentity()
+    const parent = await delegate(root, peer, { exp: now() + 3600 })
     await expect(
       checkCapability({
         permission: { act: 'write', res: 'doc/1' },
         payload: {
-          iss: device.id,
+          iss: peer.id,
           sub: root.id,
           cap: [parent],
         },
@@ -103,7 +103,7 @@ describe('child expiry attenuation during verification', () => {
 
   test.each(['later expiry', 'missing expiry'])('rejects an intermediate with %s', async (name) => {
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
     const connector = randomIdentity()
     const expiry = now() + 3600
     const parent = await delegate(root, manager, { exp: expiry })
@@ -111,14 +111,14 @@ describe('child expiry attenuation during verification', () => {
       await manager.signToken({
         payload: {
           sub: root.id,
-          aud: device.id,
+          aud: peer.id,
           act: 'write',
           res: '*',
           exp: name === 'later expiry' ? expiry + 1 : undefined,
         },
       }),
     )
-    const leaf = await device.signToken({
+    const leaf = await peer.signToken({
       payload: {
         sub: root.id,
         aud: connector.id,
@@ -170,11 +170,11 @@ async function delegate(
 describe('ATTACK: a delegated capability presented directly to checkCapability', () => {
   test('the presented capability’s own act/res are enforced, not just its parent’s', async () => {
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
 
     const exp = now() + 3600
     const parent = await delegate(root, manager, { act: 'write', res: '*', exp })
-    const leafRaw = await delegate(manager, device, {
+    const leafRaw = await delegate(manager, peer, {
       act: 'write',
       res: 'doc/1',
       exp,
@@ -213,11 +213,11 @@ describe('ATTACK: a delegated capability presented directly to checkCapability',
 
   test('the presented capability’s own exp and iat are enforced', async () => {
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
     const later = now() + 1800
     const parent = await delegate(root, manager, { act: 'write', res: '*', exp: now() + 3600 })
 
-    const expiredRaw = await delegate(manager, device, {
+    const expiredRaw = await delegate(manager, peer, {
       act: 'write',
       res: '*',
       exp: now() + 60,
@@ -240,7 +240,7 @@ describe('ATTACK: a delegated capability presented directly to checkCapability',
     const childToken = await manager.signToken({
       payload: {
         sub: root.id,
-        aud: device.id,
+        aud: peer.id,
         act: 'write',
         res: '*',
         exp: now() + 3600,
@@ -308,9 +308,9 @@ describe('ATTACK: the depth cap', () => {
 
 describe('ATTACK: a capability with no expiry at all', () => {
   test('a capability with no exp verifies arbitrarily far in the future, by decision', async () => {
-    const device = randomIdentity()
-    const eternal = await delegate(root, device, { act: 'write', res: '*' })
-    const invocation = { iss: device.id, sub: root.id, cap: [eternal] }
+    const peer = randomIdentity()
+    const eternal = await delegate(root, peer, { act: 'write', res: '*' })
+    const invocation = { iss: peer.id, sub: root.id, cap: [eternal] }
     const farFuture = now() + 100 * 365 * 24 * 3600
 
     let outcome = 'ACCEPTED'
@@ -323,12 +323,12 @@ describe('ATTACK: a capability with no expiry at all', () => {
     } catch (error) {
       outcome = (error as Error).message
     }
-    const bounded = await delegate(root, device, { act: 'write', res: '*', exp: now() + 3600 })
+    const bounded = await delegate(root, peer, { act: 'write', res: '*', exp: now() + 3600 })
     let control = 'ACCEPTED'
     try {
       await checkCapability({
         permission: { act: 'write', res: 'doc/1' },
-        payload: { iss: device.id, sub: root.id, cap: [bounded] } as never,
+        payload: { iss: peer.id, sub: root.id, cap: [bounded] } as never,
         atTime: farFuture,
       })
     } catch (error) {
@@ -353,14 +353,14 @@ describe('ATTACK: the permission matcher itself', () => {
 describe('ATTACK: nbf and iat on the presented capability', () => {
   test('a not-yet-valid, future-issued presented capability is rejected', async () => {
     const manager = randomIdentity()
-    const device = randomIdentity()
+    const peer = randomIdentity()
     const parent = await delegate(root, manager, { act: 'write', res: '*', exp: now() + 3600 })
     const future = now() + 86400
 
     const leaf = await manager.signToken({
       payload: {
         sub: root.id,
-        aud: device.id,
+        aud: peer.id,
         act: 'write',
         res: '*',
         exp: now() + 3600,
@@ -394,7 +394,7 @@ describe('ATTACK: nbf and iat on the presented capability', () => {
     const childOfBad = await manager.signToken({
       payload: {
         sub: root.id,
-        aud: device.id,
+        aud: peer.id,
         act: 'write',
         res: '*',
         exp: now() + 3600,

@@ -1,10 +1,10 @@
 use kokuin_controller::{
-    ADD_DID_MISMATCH, ControllerResolver, KeyAlgorithm, SNAPSHOT_MEMBER_DID_MISMATCH,
-    did_from_inception, encode_key, fold_log, try_digest_of,
+    ADD_DID_MISMATCH, ControllerResolver, SNAPSHOT_MEMBER_DID_MISMATCH, did_from_inception,
+    encode_key, fold_log, try_digest_of,
 };
 use kokuin_crypto::xwing::xwing_derive_key_pair;
 use kokuin_crypto::{AgreementAlgorithm, Algorithm};
-use kokuin_token::{normalize_did, peer4};
+use kokuin_token::{KeyAlgorithm, normalize_did, peer4};
 use serde_json::{Value, json};
 use sozai_codec::base64url;
 use sozai_json::canonical;

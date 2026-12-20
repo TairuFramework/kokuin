@@ -8,7 +8,7 @@ import { DIDDocumentMissingError } from '../src/did.js'
 import { encodeMultibase } from '../src/multibase.js'
 import { encodePeer4 } from '../src/peer4.js'
 import { verifyToken } from '../src/token.js'
-import { withDeviceKeys } from './device-fixture.js'
+import { withMultiKeySet } from './multi-key-fixture.js'
 
 function buildPeer4Token(privateKey: Uint8Array) {
   const pub = ed25519.getPublicKey(privateKey)
@@ -18,7 +18,7 @@ function buildPeer4Token(privateKey: Uint8Array) {
   taggedPub.set(pub, ed25519Codec.length)
   const publicKeyMultibase = encodeMultibase(taggedPub)
   const { shortForm, doc } = encodePeer4(
-    withDeviceKeys({
+    withMultiKeySet({
       '@context': ['https://www.w3.org/ns/did/v1'],
       verificationMethod: [{ id: '#key-0', type: 'Multikey', publicKeyMultibase }],
       authentication: ['#key-0'],
@@ -38,7 +38,7 @@ describe('verifyToken with did:peer:4', () => {
     const cache = createInMemoryDIDCache()
     await cache.set({ shortForm, doc })
     const verified = await verifyToken({
-      payloadType: 'mutation',
+      keyPurpose: 'write',
       token,
       resolver: (did) => cache.get(did),
     })
@@ -51,7 +51,7 @@ describe('verifyToken with did:peer:4', () => {
     const priv = ed25519.utils.randomSecretKey()
     const { token } = buildPeer4Token(priv)
     await expect(
-      verifyToken({ payloadType: 'mutation', token, resolver: () => undefined }),
+      verifyToken({ keyPurpose: 'write', token, resolver: () => undefined }),
     ).rejects.toThrow(DIDDocumentMissingError)
   })
 
@@ -72,20 +72,14 @@ describe('verifyToken with did:peer:4', () => {
     const cache = createInMemoryDIDCache()
     const first = await identity.signToken({ payload: { sub: 'note-1' } })
     expect(first.payload.iss).toBe(identity.longForm)
-    await expect(
-      verifyToken({ payloadType: 'mutation', token: first, cache }),
-    ).resolves.toBeDefined()
+    await expect(verifyToken({ keyPurpose: 'write', token: first, cache })).resolves.toBeDefined()
     const second = await identity.signToken({
       payload: { sub: 'note-2' },
       embedLongForm: false,
     })
     expect(second.payload.iss).toBe(identity.id)
-    await expect(
-      verifyToken({ payloadType: 'mutation', token: second, cache }),
-    ).resolves.toBeDefined()
-    await expect(verifyToken({ payloadType: 'mutation', token: second })).rejects.toThrow(
-      /Unknown DID/,
-    )
+    await expect(verifyToken({ keyPurpose: 'write', token: second, cache })).resolves.toBeDefined()
+    await expect(verifyToken({ keyPurpose: 'write', token: second })).rejects.toThrow(/Unknown DID/)
   })
 
   it('still verifies a did:key token without a resolver', async () => {
@@ -93,7 +87,7 @@ describe('verifyToken with did:peer:4', () => {
     const priv = ed25519.utils.randomSecretKey()
     const id = createSigningIdentity({ privateKey: priv })
     const signed = await id.signToken({ payload: { iss: id.id } })
-    const verified = await verifyToken({ payloadType: 'mutation', token: signed })
+    const verified = await verifyToken({ keyPurpose: 'write', token: signed })
     expect((verified as { verifiedPublicKey: Uint8Array }).verifiedPublicKey).toEqual(id.publicKey)
   })
 })

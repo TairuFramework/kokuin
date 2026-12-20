@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -10,7 +11,6 @@ import {
   signEvent,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
-import { encodeKey } from '../src/keys.js'
 
 const seedA = new Uint8Array(32).fill(1)
 const seedB = new Uint8Array(32).fill(23)
@@ -50,17 +50,17 @@ async function twoKeyInception(kt: unknown, nt: unknown, signers: 'both' | 'firs
     s: 0,
     crit: true,
     k: [
-      encodeKey({ publicKey: a.publicKey, alg: 'ML-DSA-65-Ed25519' }),
-      encodeKey({ publicKey: b.publicKey, alg: 'ML-DSA-65-Ed25519' }),
+      encodePublicKey({ publicKey: a.publicKey, alg: 'ML-DSA-65-Ed25519' }),
+      encodePublicKey({ publicKey: b.publicKey, alg: 'ML-DSA-65-Ed25519' }),
     ],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
+    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
     n: [
-      digestOf(encodeKey({ publicKey: aNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
-      digestOf(encodeKey({ publicKey: bNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      digestOf(encodePublicKey({ publicKey: aNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      digestOf(encodePublicKey({ publicKey: bNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     ],
     kt,
     nt,
-    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+    r: digestOf(encodePublicKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
   } as unknown as InceptionEvent
 
   const keys = signers === 'both' ? [a.privateKey, b.privateKey] : [a.privateKey]

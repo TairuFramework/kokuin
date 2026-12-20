@@ -226,7 +226,7 @@ export function controllerStoreCases(
     })
     const resolved = await resolver.resolve({
       did,
-      header: { kid },
+      header: { keyPurpose: 'authority', kid },
     })
 
     expect(resolved.alg).toBe('ML-DSA-65-Ed25519')
@@ -658,11 +658,11 @@ export function controllerStoreCases(
     })
     await resolver.resolve({
       did,
-      header: { kid },
+      header: { keyPurpose: 'authority', kid },
     })
     await resolver.resolve({
       did,
-      header: { kid },
+      header: { keyPurpose: 'authority', kid },
     })
     expect(await stampOf(did)).toBeNull()
   })
@@ -931,7 +931,7 @@ export function controllerStoreCases(
     await expect(
       resolver.resolve({
         did: 'did:kokuin:unknown',
-        header: {},
+        header: { keyPurpose: 'authority' },
       }),
     ).rejects.toThrow(/Unknown DID/)
   })
@@ -993,7 +993,7 @@ export function controllerStoreCases(
         profile: 0,
         did,
         prior: rot.event,
-        snapshot: { members: [], deny: ['did:key:z6MkForkRivalDeviceDidHere00000000000000000'] },
+        snapshot: { members: [], deny: ['did:key:z6MkForkRivalPeerDidHere00000000000000000'] },
       })
       const fork = [icp, rot, rival] as Array<SignedEvent>
 

@@ -8,7 +8,7 @@ describe('attenuation at the last hop (independent reproduction)', () => {
   test('a narrowed sub-capability cannot wield the parent wildcard grant', async () => {
     const profile = await randomIdentity()
     const manager = await randomIdentity()
-    const device = await randomIdentity()
+    const peer = await randomIdentity()
 
     const parent = await createCapability({
       signer: profile,
@@ -23,7 +23,7 @@ describe('attenuation at the last hop (independent reproduction)', () => {
 
     const narrow = await createCapability({
       signer: manager,
-      payload: { sub: profile.id, aud: device.id, act: 'read', res: 'doc:A', cap: parentRaw },
+      payload: { sub: profile.id, aud: peer.id, act: 'read', res: 'doc:A', cap: parentRaw },
       header: undefined,
       parentCapability: parentRaw,
     })

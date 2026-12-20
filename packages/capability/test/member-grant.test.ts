@@ -11,7 +11,6 @@ import {
   digestOf,
   type EpochEvent,
   type EpochSigner,
-  encodeKey,
   foldLog,
   type KeyState,
   keyTarget,
@@ -25,6 +24,7 @@ import {
   type DIDMethodResolver,
   decodePeer4,
   encodePeer4,
+  encodePublicKey,
   getPeer4ShortForm,
   type MethodRegistry,
   type SigningIdentity,
@@ -50,7 +50,7 @@ import {
   MEMBER_GRANT_TOO_LONG,
 } from '../src/index.js'
 import { authorityIdentity } from './authority-fixture.js'
-import { deviceDocument } from './device-fixture.js'
+import { multiKeyDocument } from './multi-key-fixture.js'
 
 const seed = new Uint8Array(32).fill(71)
 const profile = 0
@@ -81,7 +81,7 @@ function asDID(value: string): DIDString {
 }
 
 function peerDID(key: string): string {
-  const doc = deviceDocument()
+  const doc = multiKeyDocument()
   const method = doc.verificationMethod[0]
   if (method == null) throw new Error('Missing write key')
   method.publicKeyMultibase = key
@@ -91,7 +91,7 @@ function peerDID(key: string): string {
 function memberOf(fill: number): Member {
   const privateKey = new Uint8Array(32).fill(fill)
   const plain = createSigningIdentity({ privateKey })
-  const key = encodeKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
+  const key = encodePublicKey({ publicKey: plain.publicKey, alg: 'EdDSA' })
   const signer = authorityIdentity({ privateKey })
   return { signer, key, did: signer.id }
 }
@@ -162,9 +162,8 @@ const grant = async (overrides: Claims = {}, signer = m.signer) => {
 }
 
 async function payloadOf(raw: string): Promise<CapabilityPayload> {
-  return (
-    await verifyToken<CapabilityPayload>({ payloadType: 'member-grant', token: raw, atTime: T })
-  ).payload
+  return (await verifyToken<CapabilityPayload>({ keyPurpose: 'authority', token: raw, atTime: T }))
+    .payload
 }
 
 function rawPayloadOf(raw: string): CapabilityPayload {

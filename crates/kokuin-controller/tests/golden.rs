@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use kokuin_controller::{
     ControllerError, ControllerLog, ControllerResolver, EpochLimits, FoldOutcome, KeyState,
-    LogStore, MemoryLogStore, authoritative_log, deny_set_from, device_revoke_indices,
-    fold_epoch_detailed, fold_log,
+    LogStore, MemoryLogStore, authoritative_log, deny_set_from, fold_epoch_detailed, fold_log,
+    subject_revoke_indices,
 };
 use kokuin_token::{
     DIDMethodResolver, MemberQuery, ResolveIssuerHeader, TokenError, VerifyOptions, verify_token,
@@ -253,7 +253,7 @@ fn token_case(input: &Value) -> Result<Value, String> {
     Ok(
         match verify_token(
             str_of(input, "token")?,
-            kokuin_token::PayloadType::Controller,
+            kokuin_token::KeyPurpose::Authority,
             &options,
         ) {
             Ok(verified) => json!({
@@ -266,8 +266,8 @@ fn token_case(input: &Value) -> Result<Value, String> {
     )
 }
 
-fn device_revoke_case(input: &Value) -> Result<Value, String> {
-    Ok(json!(device_revoke_indices(
+fn subject_revoke_case(input: &Value) -> Result<Value, String> {
+    Ok(json!(subject_revoke_indices(
         str_of(input, "did")?,
         &array(&input["chain"]),
         str_of(input, "subject")?,
@@ -282,7 +282,7 @@ fn run(case: &Case) -> Result<Value, String> {
         "authoritative" => authoritative_case(input),
         "resolve" => resolve_case(input),
         "token" => token_case(input),
-        "deviceRevoke" => device_revoke_case(input),
+        "subjectRevoke" => subject_revoke_case(input),
         other => Err(format!("no runner for kind {other}")),
     }
 }
@@ -322,8 +322,8 @@ fn golden_controller() {
 fn deny_set_from_is_public() {
     let case = load()
         .into_iter()
-        .find(|case| case.name == "fold: chain with the device epoch")
-        .expect("device epoch case");
+        .find(|case| case.name == "fold: chain with the peer epoch")
+        .expect("peer epoch case");
     let folded =
         fold_log(case.input["did"].as_str().expect("did"), &case.input["log"]).expect("folds");
     let denied = deny_set_from(&folded.head);

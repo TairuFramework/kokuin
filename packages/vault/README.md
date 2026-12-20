@@ -10,7 +10,7 @@ const runtime = createRuntime()
 const suite = getSuite(SUITE_VAULT_1)
 const keyID = 'host-content-key'
 const keyVersion = 1
-const wrappingID = 'device-wrapping'
+const wrappingID = 'local-wrapping'
 const contentKey = suite.generateContentKey(runtime)
 const wrapped = await suite.wrap({
   runtime,
@@ -18,7 +18,7 @@ const wrapped = await suite.wrap({
   keyVersion,
   wrappingID,
   contentKey,
-  factors: [{ kind: 'did', recipientDID: wrappableDID(deviceIdentity) }],
+  factors: [{ kind: 'did', recipientDID: wrappableDID(multiKeyIdentity) }],
 })
 
 // Keep this digest in trusted local state or independently authenticated metadata.
@@ -28,7 +28,7 @@ const openedKey = await suite.unwrap({
   keyID,
   keyVersion,
   wrappingID,
-  identity: deviceIdentity,
+  identity: multiKeyIdentity,
   expectedDescriptorDigest: trustedDigest,
 })
 const entryID = 'current-state'
@@ -49,7 +49,7 @@ const recovered = suite.decryptEntry({
 })
 ```
 
-`deviceIdentity` supplies an already available agreement key. The host must ensure `agreeKey` never prompts on its message path.
+`multiKeyIdentity` supplies an already available agreement key. The host must ensure `agreeKey` never prompts on its message path.
 The host owns persistence and atomically replaces the current ciphertext with its journal or outbox transaction.
 The host also owns device binding, rollback protection, and refusal to sync, export, or retain historical MLS state.
 

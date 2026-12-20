@@ -2,7 +2,7 @@ export function now(): number {
   return Math.floor(Date.now() / 1000)
 }
 
-export const DEFAULT_MAX_DEVICE_LIFETIME_SECONDS = 7 * 24 * 60 * 60
+export const DEFAULT_MAX_CAPABILITY_LIFETIME_SECONDS = 7 * 24 * 60 * 60
 
 export function assertTimeClaimType(claim: 'exp' | 'nbf' | 'iat', value: unknown): void {
   if (value != null && (typeof value !== 'number' || !Number.isFinite(value))) {
@@ -37,28 +37,26 @@ export function assertValidNotBefore({ atTime, payload }: AssertValidNotBeforePa
   }
 }
 
-export type DeviceCapabilityPolicyOptions = {
+export type CapabilityLifetimePolicyOptions = {
   maxLifetimeSeconds?: number
   now?: number
 }
 
-export type AssertDeviceCapabilityPolicyParams = {
+export type AssertCapabilityLifetimePolicyParams = {
   payload: { exp?: number }
-} & DeviceCapabilityPolicyOptions
+} & CapabilityLifetimePolicyOptions
 
-export function assertDeviceCapabilityPolicy({
+export function assertCapabilityLifetimePolicy({
   payload,
   ...options
-}: AssertDeviceCapabilityPolicyParams): void {
+}: AssertCapabilityLifetimePolicyParams): void {
   const atTime = options.now ?? now()
-  const maxLifetime = options.maxLifetimeSeconds ?? DEFAULT_MAX_DEVICE_LIFETIME_SECONDS
+  const maxLifetime = options.maxLifetimeSeconds ?? DEFAULT_MAX_CAPABILITY_LIFETIME_SECONDS
   if (payload.exp == null) {
-    throw new Error('CapabilityError.PolicyViolation: device capabilities must set exp')
+    throw new Error('CapabilityError.PolicyViolation: capabilities must set exp')
   }
   assertNonExpired({ payload, atTime })
   if (payload.exp - atTime > maxLifetime) {
-    throw new Error(
-      `CapabilityError.PolicyViolation: device capability lifetime exceeds ${maxLifetime}s`,
-    )
+    throw new Error(`CapabilityError.PolicyViolation: capability lifetime exceeds ${maxLifetime}s`)
   }
 }

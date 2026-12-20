@@ -5,21 +5,12 @@ import {
   type SignatureAlgorithms,
   signatureAlgorithms,
 } from '@kokuin/crypto'
-import { decodeMultibase, encodeMultibase } from '@kokuin/token'
-import { concatBytes } from '@sozai/bytes'
+import { decodeMultibase, WRITE_KEY_ALGORITHM } from '@kokuin/token'
 
 import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from './policy.js'
 
 export type KeyAlgorithm = SignatureAlgorithmName | AgreementAlgorithmName
 export type TaggedKey = { alg: KeyAlgorithm; publicKey: Uint8Array }
-export type EncodeKeyParams = { publicKey: Uint8Array; alg: KeyAlgorithm }
-
-export function encodeKey({ alg, publicKey }: EncodeKeyParams): string {
-  const descriptor = signatureAlgorithms.get(alg) ?? agreementAlgorithms.get(alg)
-  if (descriptor === undefined) throw new Error(`Unrecognised key algorithm: ${alg}`)
-  return encodeMultibase(concatBytes([descriptor.multicodec, publicKey]))
-}
-
 export type TryDecodeKeyInParams = {
   value: string
   signing: ReadonlyArray<SignatureAlgorithmName>
@@ -105,7 +96,7 @@ export function tryDecodeKeyIn({
 export function tryDecodeKey(value: string): TaggedKey | undefined {
   return tryDecodeKeyIn({
     value,
-    signing: [...CONTROLLER_SIGNING_ALGORITHMS, 'EdDSA'],
+    signing: [...CONTROLLER_SIGNING_ALGORITHMS, WRITE_KEY_ALGORITHM],
     agreement: CONTROLLER_AGREEMENT_ALGORITHMS,
   })
 }

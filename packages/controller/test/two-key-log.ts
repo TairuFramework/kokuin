@@ -1,4 +1,5 @@
 import type { DIDString } from '@kokuin/token'
+import { encodePublicKey } from '@kokuin/token'
 
 import { digestOf } from '../src/canonical.js'
 import { agreementPath, authorityPath, deriveKeyPair, recoveryPath } from '../src/derivation.js'
@@ -8,7 +9,6 @@ import {
   type SignedEvent,
   signEvent,
 } from '../src/events.js'
-import { encodeKey } from '../src/keys.js'
 
 const COSIGNER_SEED = new Uint8Array(32).fill(23)
 
@@ -48,8 +48,11 @@ export async function buildTwoKeyLog(seed: Uint8Array, profile = 0): Promise<Two
   })
   const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
 
-  const cosignerKey = encodeKey({ publicKey: cosigner.publicKey, alg: 'ML-DSA-65-Ed25519' })
-  const controllerKey = encodeKey({ publicKey: controller.publicKey, alg: 'ML-DSA-65-Ed25519' })
+  const cosignerKey = encodePublicKey({ publicKey: cosigner.publicKey, alg: 'ML-DSA-65-Ed25519' })
+  const controllerKey = encodePublicKey({
+    publicKey: controller.publicKey,
+    alg: 'ML-DSA-65-Ed25519',
+  })
   const event: InceptionEvent = {
     v: 1,
     t: 'icp',
@@ -57,14 +60,14 @@ export async function buildTwoKeyLog(seed: Uint8Array, profile = 0): Promise<Two
     s: 0,
     crit: true,
     k: [cosignerKey, controllerKey],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
+    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
     n: [
-      digestOf(encodeKey({ publicKey: cosignerNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
-      digestOf(encodeKey({ publicKey: controllerNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      digestOf(encodePublicKey({ publicKey: cosignerNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+      digestOf(encodePublicKey({ publicKey: controllerNext.publicKey, alg: 'ML-DSA-65-Ed25519' })),
     ],
     kt: 2,
     nt: 2,
-    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+    r: digestOf(encodePublicKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
   }
   const inception: SignedEvent<InceptionEvent> = {
     event,
@@ -87,7 +90,7 @@ export async function buildTwoKeyLog(seed: Uint8Array, profile = 0): Promise<Two
 }
 
 export function strangerKey(): string {
-  return encodeKey({
+  return encodePublicKey({
     publicKey: deriveKeyPair({
       seed: new Uint8Array(32).fill(31),
       path: authorityPath({ profile: 0, gen: 0, seq: 0 }),

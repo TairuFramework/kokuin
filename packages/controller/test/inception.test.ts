@@ -1,3 +1,4 @@
+import { encodePublicKey } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { authorityPath, deriveKeyPair } from '../src/derivation.js'
@@ -8,7 +9,6 @@ import {
   signEvent,
   verifyInception,
 } from '../src/events.js'
-import { encodeKey } from '../src/keys.js'
 
 const seedA = new Uint8Array(32).fill(1)
 const seedB = new Uint8Array(32).fill(2)
@@ -171,7 +171,7 @@ describe('verifyInception()', () => {
     })
     const { did, ...tampered } = await resign({
       ...event,
-      k: [encodeKey({ publicKey: current.publicKey, alg: 'X-Wing' })],
+      k: [encodePublicKey({ publicKey: current.publicKey, alg: 'X-Wing' })],
     })
     expect(await verifyInception({ signed: tampered, did })).toBe(false)
   })

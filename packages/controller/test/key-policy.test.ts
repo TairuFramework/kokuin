@@ -6,7 +6,7 @@ import {
 } from '@kokuin/crypto'
 import { TEST_BLAKE3_DESCRIPTOR, testBlake3Sign, testBlake3Verify } from '@kokuin/test-utils'
 import * as token from '@kokuin/token'
-import { encodeMultibase } from '@kokuin/token'
+import { encodeMultibase, encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { blake3 } from '@noble/hashes/blake3.js'
 import { concatBytes } from '@sozai/bytes'
@@ -24,7 +24,7 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { MEMBER_PIN_ALGORITHMS } from '../src/index.js'
-import { decodeKey, encodeKey, tryDecodeKey, tryDecodeKeyIn } from '../src/keys.js'
+import { decodeKey, tryDecodeKey, tryDecodeKeyIn } from '../src/keys.js'
 import { memberCarriesKey } from '../src/members.js'
 import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from '../src/policy.js'
 import { memberFrom, signingKeyFrom } from '../src/state-resolver.js'
@@ -124,9 +124,9 @@ test('signs an event with each key under its own algorithm', async () => {
 
 test('refuses an event whose k holds keys of two algorithms', async () => {
   const keys = [
-    encodeKey({ alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) }),
+    encodePublicKey({ alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) }),
     testKey,
-    encodeKey({ alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) }),
+    encodePublicKey({ alg: 'EdDSA', publicKey: ed25519.getPublicKey(privateKey) }),
   ]
   const event = { ...body, k: keys }
   const signBatch = vi.spyOn(crypto, 'signBatch')
@@ -169,9 +169,9 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
   if (!folded.ok) throw new Error(folded.reason)
   const head = { ...folded.head, members: new Map(folded.head.members) }
   const publicKey = ed25519.getPublicKey(privateKey)
-  const key = encodeKey({ alg: 'EdDSA', publicKey })
+  const key = encodePublicKey({ alg: 'EdDSA', publicKey })
   const query = { did: memberDID(key), add: 'member-add', gen: 0 }
-  const agreement = encodeKey({ alg: 'X-Wing', publicKey: new Uint8Array(1216).fill(3) })
+  const agreement = encodePublicKey({ alg: 'X-Wing', publicKey: new Uint8Array(1216).fill(3) })
   const es256 = encodeMultibase(
     concatBytes([new Uint8Array([0x80, 0x24]), new Uint8Array(33).fill(2)]),
   )
@@ -212,7 +212,11 @@ test('keeps member pin algorithms and resolver refusal messages', async () => {
   for (const encoded of [es256, testKey, agreement]) {
     head.keys = [encoded]
     expect(() =>
-      signingKeyFrom({ did, view: { ...folded, head }, header: { kid: keyTarget(encoded) } }),
+      signingKeyFrom({
+        did,
+        view: { ...folded, head },
+        header: { keyPurpose: 'authority', kid: keyTarget(encoded) },
+      }),
     ).toThrow(
       encoded === agreement
         ? `Controller ${did} signing key is not a signature algorithm: X-Wing`

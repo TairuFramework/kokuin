@@ -39,7 +39,7 @@ import {
   type InsertRevokedCapability,
   VerifiedRevocationError,
 } from '../src/index.js'
-import { deviceIdentity as createIdentity } from './device-fixture.js'
+import { multiKeyIdentity as createIdentity } from './multi-key-fixture.js'
 
 const HLC = '2026-01-02T00:00:00.000Z:00000000:node-a'
 
@@ -282,7 +282,7 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
       })
       const capRaw = stringifyToken(cap)
       const verified = await verifyToken<CapabilityPayload>({
-        payloadType: 'controller',
+        keyPurpose: 'authority',
         token: capRaw,
         methods: [goodResolver],
         historic: true,

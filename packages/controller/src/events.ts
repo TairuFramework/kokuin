@@ -6,7 +6,14 @@ import {
   type SignItem,
   type VerifyItem,
 } from '@kokuin/crypto'
-import { type CryptoOptions, type DIDString, decodeMultibase, encodeMultibase } from '@kokuin/token'
+import {
+  CONTROLLER_DID_PREFIX,
+  type CryptoOptions,
+  type DIDString,
+  decodeMultibase,
+  encodeMultibase,
+  encodePublicKey,
+} from '@kokuin/token'
 import { blake3 } from '@noble/hashes/blake3.js'
 import { LRUCache } from '@sozai/cache'
 import { fromB64U, toB64U } from '@sozai/codec'
@@ -21,8 +28,13 @@ import {
   recoveryPath,
 } from './derivation.js'
 import type { EpochEventCommon } from './epoch-events.js'
-import { encodeKey, tryDecodeKeyIn } from './keys.js'
-import { CONTROLLER_AGREEMENT_ALGORITHMS, CONTROLLER_SIGNING_ALGORITHMS } from './policy.js'
+import { tryDecodeKeyIn } from './keys.js'
+import {
+  CONTROLLER_AGREEMENT_ALGORITHM,
+  CONTROLLER_AGREEMENT_ALGORITHMS,
+  CONTROLLER_SIGNING_ALGORITHM,
+  CONTROLLER_SIGNING_ALGORITHMS,
+} from './policy.js'
 
 export type VerifySignaturesParams = {
   signing?: ReadonlyArray<SignatureAlgorithmName>
@@ -37,8 +49,6 @@ export type CreateResetParams = {
   gen: number
   snapshot?: StateSnapshot
 } & CryptoOptions
-
-export const DID_PREFIX = 'did:kokuin:'
 
 export type EventType = 'icp' | 'rot'
 
@@ -231,7 +241,7 @@ export async function createInception({
     event,
     sigs: await signEvent(
       event,
-      [{ alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey }],
+      [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: current.privateKey }],
       options,
     ),
   }
@@ -249,18 +259,22 @@ export function inceptionMaterial({ seed, profile }: DidForParams): InceptionMat
   const current = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 0 }),
-    alg: 'ML-DSA-65-Ed25519',
+    alg: CONTROLLER_SIGNING_ALGORITHM,
   })
-  const recovery = deriveKeyPair({ seed, path: recoveryPath(profile), alg: 'ML-DSA-65-Ed25519' })
+  const recovery = deriveKeyPair({
+    seed,
+    path: recoveryPath(profile),
+    alg: CONTROLLER_SIGNING_ALGORITHM,
+  })
   const next = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 1 }),
-    alg: 'ML-DSA-65-Ed25519',
+    alg: CONTROLLER_SIGNING_ALGORITHM,
   })
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen: 0, seq: 0 }),
-    alg: 'X-Wing',
+    alg: CONTROLLER_AGREEMENT_ALGORITHM,
   })
 
   const event: InceptionEvent = {
@@ -269,18 +283,22 @@ export function inceptionMaterial({ seed, profile }: DidForParams): InceptionMat
     g: 0,
     s: 0,
     crit: true,
-    k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
-    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'ML-DSA-65-Ed25519' }))],
+    k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
+    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
+    n: [
+      digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
+    ],
     kt: 1,
     nt: 1,
-    r: digestOf(encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' })),
+    r: digestOf(
+      encodePublicKey({ publicKey: recovery.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM }),
+    ),
   }
   return { event, current, next, recovery, agreement }
 }
 
 export function didFromInception(event: InceptionEvent): DIDString {
-  return `${DID_PREFIX}${digestOf(event)}`
+  return `${CONTROLLER_DID_PREFIX}${digestOf(event)}`
 }
 
 export type DidForParams = { seed: Uint8Array; profile: number }
@@ -401,20 +419,23 @@ export async function createRotate({
   const current = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen, seq }),
-    alg: 'ML-DSA-65-Ed25519',
+    alg: CONTROLLER_SIGNING_ALGORITHM,
   })
   const next = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen, seq: seq + 1 }),
-    alg: 'ML-DSA-65-Ed25519',
+    alg: CONTROLLER_SIGNING_ALGORITHM,
   })
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen, seq }),
-    alg: 'X-Wing',
+    alg: CONTROLLER_AGREEMENT_ALGORITHM,
   })
 
-  const revealed = encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })
+  const revealed = encodePublicKey({
+    publicKey: current.publicKey,
+    alg: CONTROLLER_SIGNING_ALGORITHM,
+  })
   if (digestOf(revealed) !== committed[0]) {
     throw new Error(
       `createRotate: the key at (gen ${gen}, seq ${seq}) is not the one the prior event ` +
@@ -430,9 +451,11 @@ export async function createRotate({
     s: seq,
     p: digestOf(prior),
     crit: true,
-    k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
-    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'ML-DSA-65-Ed25519' }))],
+    k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
+    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
+    n: [
+      digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
+    ],
     kt: 1,
     nt: 1,
     a: seal,
@@ -443,9 +466,13 @@ export async function createRotate({
 
   return {
     event,
-    sigs: await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey: current.privateKey }], {
-      crypto,
-    }),
+    sigs: await signEvent(
+      event,
+      [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: current.privateKey }],
+      {
+        crypto,
+      },
+    ),
   }
 }
 
@@ -513,17 +540,17 @@ export async function createReset({
   const current = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen, seq: 0 }),
-    alg: 'ML-DSA-65-Ed25519',
+    alg: CONTROLLER_SIGNING_ALGORITHM,
   })
   const next = deriveKeyPair({
     seed,
     path: authorityPath({ profile, gen, seq: 1 }),
-    alg: 'ML-DSA-65-Ed25519',
+    alg: CONTROLLER_SIGNING_ALGORITHM,
   })
   const agreement = deriveKeyPair({
     seed,
     path: agreementPath({ profile, gen, seq: 0 }),
-    alg: 'X-Wing',
+    alg: CONTROLLER_AGREEMENT_ALGORITHM,
   })
 
   const event: RotateEvent = {
@@ -534,9 +561,11 @@ export async function createReset({
     s: 0,
     p: digestOf(inception),
     crit: true,
-    k: [encodeKey({ publicKey: current.publicKey, alg: 'ML-DSA-65-Ed25519' })],
-    ka: [encodeKey({ publicKey: agreement.publicKey, alg: 'X-Wing' })],
-    n: [digestOf(encodeKey({ publicKey: next.publicKey, alg: 'ML-DSA-65-Ed25519' }))],
+    k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
+    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
+    n: [
+      digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
+    ],
     kt: 1,
     nt: 1,
   }
@@ -551,10 +580,13 @@ export async function createReset({
     event,
     sigs: await signEvent(
       event,
-      [{ alg: 'ML-DSA-65-Ed25519', privateKey: recovery.privateKey }],
+      [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: recovery.privateKey }],
       options,
     ),
-    recoveryKey: encodeKey({ publicKey: recovery.publicKey, alg: 'ML-DSA-65-Ed25519' }),
+    recoveryKey: encodePublicKey({
+      publicKey: recovery.publicKey,
+      alg: CONTROLLER_SIGNING_ALGORITHM,
+    }),
   }
 }
 

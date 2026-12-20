@@ -1,7 +1,9 @@
+export type AlgorithmSecurity = 'classical' | 'post-quantum' | 'hybrid'
 export type SignatureAlgorithmName = string
 export type AgreementAlgorithmName = string
 
 export type SignatureAlgorithmDescriptor = {
+  security: AlgorithmSecurity
   name: SignatureAlgorithmName
   multicodec: Uint8Array
   privateKeyLength: number
@@ -14,6 +16,7 @@ export type SignatureAlgorithmDescriptor = {
 }
 
 export type AgreementAlgorithmDescriptor = {
+  security: AlgorithmSecurity
   name: AgreementAlgorithmName
   multicodec: Uint8Array
   publicKeyLength: number
@@ -108,6 +111,7 @@ export const SIGNATURE_ALGORITHM_DESCRIPTORS: ReadonlyArray<SignatureAlgorithmDe
   Object.freeze([
     Object.freeze({
       name: 'ES256',
+      security: 'classical',
       multicodec: new Uint8Array([0x80, 0x24]),
       privateKeyLength: 32,
       didKeyLength: 33,
@@ -119,6 +123,7 @@ export const SIGNATURE_ALGORITHM_DESCRIPTORS: ReadonlyArray<SignatureAlgorithmDe
     }),
     Object.freeze({
       name: 'EdDSA',
+      security: 'classical',
       multicodec: new Uint8Array([0xed, 0x01]),
       privateKeyLength: 32,
       didKeyLength: 32,
@@ -130,6 +135,7 @@ export const SIGNATURE_ALGORITHM_DESCRIPTORS: ReadonlyArray<SignatureAlgorithmDe
     }),
     Object.freeze({
       name: 'ML-DSA-65-Ed25519',
+      security: 'hybrid',
       multicodec: new Uint8Array([0x82, 0x80, 0xc0, 0x01]),
       privateKeyLength: 64,
       didKeyLength: 1984,
@@ -147,6 +153,7 @@ export const AGREEMENT_ALGORITHM_DESCRIPTORS: ReadonlyArray<AgreementAlgorithmDe
   Object.freeze([
     Object.freeze({
       name: 'X-Wing',
+      security: 'hybrid',
       multicodec: X_WING_PRIVATE_USE_MULTICODEC,
       publicKeyLength: 1216,
       maxEncodedKey: 1668,
@@ -157,3 +164,27 @@ descriptorMap([...SIGNATURE_ALGORITHM_DESCRIPTORS, ...AGREEMENT_ALGORITHM_DESCRI
 
 export const signatureAlgorithms = createSignatureAlgorithms(SIGNATURE_ALGORITHM_DESCRIPTORS)
 export const agreementAlgorithms = createAgreementAlgorithms(AGREEMENT_ALGORITHM_DESCRIPTORS)
+
+export function isClassicalSigningAlg(alg: string, algorithms?: SignatureAlgorithms): boolean {
+  return (signatureAlgorithms.get(alg) ?? algorithms?.get(alg))?.security === 'classical'
+}
+
+export function isPostQuantumSigningAlg(alg: string, algorithms?: SignatureAlgorithms): boolean {
+  return (signatureAlgorithms.get(alg) ?? algorithms?.get(alg))?.security === 'post-quantum'
+}
+
+export function isHybridSigningAlg(alg: string, algorithms?: SignatureAlgorithms): boolean {
+  return (signatureAlgorithms.get(alg) ?? algorithms?.get(alg))?.security === 'hybrid'
+}
+
+export function isClassicalAgreementAlg(alg: string, algorithms?: AgreementAlgorithms): boolean {
+  return (agreementAlgorithms.get(alg) ?? algorithms?.get(alg))?.security === 'classical'
+}
+
+export function isPostQuantumAgreementAlg(alg: string, algorithms?: AgreementAlgorithms): boolean {
+  return (agreementAlgorithms.get(alg) ?? algorithms?.get(alg))?.security === 'post-quantum'
+}
+
+export function isHybridAgreementAlg(alg: string, algorithms?: AgreementAlgorithms): boolean {
+  return (agreementAlgorithms.get(alg) ?? algorithms?.get(alg))?.security === 'hybrid'
+}

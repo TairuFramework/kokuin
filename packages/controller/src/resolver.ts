@@ -1,8 +1,8 @@
 import { nobleCrypto } from '@kokuin/crypto'
 import type { DIDMethodResolver } from '@kokuin/token'
+import { isControllerDID } from '@kokuin/token'
 
 import type { EpochLimits } from './epoch.js'
-import { DID_PREFIX } from './events.js'
 import { memoizedAuthoritativeLog } from './fold-memo.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
 import type { LogStore } from './history.js'
@@ -97,7 +97,7 @@ export function createControllerResolverWithin({
   }
 
   async function loadView(did: string): Promise<FoldedView> {
-    if (!did.startsWith(DID_PREFIX)) {
+    if (!isControllerDID(did)) {
       throw new Error(`Unknown DID: ${did}`)
     }
     const pending = inFlight.get(did)

@@ -4,18 +4,18 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use kokuin_token::{
-    DIDMethodResolver, MemberQuery, MethodError, ResolveIssuerHeader, ResolvedAgreementKey,
-    ResolvedHistoricMember, ResolvedMember, ResolvedSigningKey,
+    DIDMethodResolver, KeyAlgorithm, MemberQuery, MethodError, ResolveIssuerHeader,
+    ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember, ResolvedSigningKey,
 };
 use serde_json::Value;
 
 use crate::ControllerError;
 use crate::canonical::{dismantle, within_input_depth};
 use crate::epoch::EpochLimits;
-use crate::events::DID_PREFIX;
+
 use crate::history::{LogStore, authoritative_log};
 use crate::js::prop;
-use crate::keys::{KeyAlgorithm, decode_key};
+use crate::keys::decode_key;
 use crate::log::MALFORMED_LOG;
 use crate::state_resolver::{
     DID_METHOD, EPOCH_SATURATED, FoldedView, agreement_keys_from, deny_set_from,
@@ -60,7 +60,7 @@ impl ControllerResolver {
 
     fn compute_view(&self, did: &str) -> Result<FoldedView, ControllerError> {
         let unknown = || ControllerError::plain(format!("Unknown DID: {did}"));
-        if !did.starts_with(DID_PREFIX) {
+        if !kokuin_token::is_controller_did(did) {
             return Err(unknown());
         }
         let log = match (self.load_log)(did).map_err(ControllerError::plain)? {
@@ -299,8 +299,9 @@ mod tests {
 
     #[test]
     fn decodes_each_selected_signing_key_once_in_a_frozen_fold() {
-        use crate::keys::{DECODE_CALLS, KeyAlgorithm, encode_key};
+        use crate::keys::{DECODE_CALLS, encode_key};
         use kokuin_crypto::{AgreementAlgorithm, Algorithm, composite};
+        use kokuin_token::KeyAlgorithm;
         use sozai_codec::base64url;
         use sozai_json::canonical;
 

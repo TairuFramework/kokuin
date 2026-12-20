@@ -117,7 +117,7 @@ import { createSigningIdentity, verifyToken } from '@kokuin/token'
 
 const identity = createSigningIdentity({ privateKey: seed, crypto: nobleCrypto })
 const signed = await identity.signToken({ payload: { aud: serviceDID } })
-const verified = await verifyToken({ token: signed, crypto: nobleCrypto, audience: serviceDID })
+const verified = await verifyToken({ keyPurpose: 'write', token: signed, crypto: nobleCrypto, audience: serviceDID })
 ```
 
 `CryptoOptions` is exported from token and contains `crypto?: CryptoProvider`.
@@ -327,9 +327,9 @@ Public APIs with two or more arguments take one flat params object. Options fiel
 | `epochHeads` | `EpochHeadsParams` | `Promise<Array<string>>` |
 | `mergeLogs` | `{ did, left, right, crypto? }` | `Promise<ControllerLog>` |
 | `pruneLog` | `PruneLogParams` | `Promise<ControllerLog>` |
-| `deviceRevokeIndices` | `{ did, chain, subject, crypto? }` | `Promise<Array<number>>` |
-| `deviceRevokeIndex` | `{ did, chain, subject, crypto? }` | `Promise<number \| undefined>` |
-| `createDeviceRevoke` | `CreateDeviceRevokeParams` including `crypto?` | `Promise<SignedEvent>` |
+| `subjectRevokeIndices` | `{ did, chain, subject, crypto? }` | `Promise<Array<number>>` |
+| `subjectRevokeIndex` | `{ did, chain, subject, crypto? }` | `Promise<number \| undefined>` |
+| `createSubjectRevoke` | `CreateSubjectRevokeParams` including `crypto?` | `Promise<SignedEvent>` |
 | `createControllerIdentity` | `{ seed, profile, log, crypto? }` | `Promise<FullIdentity>` |
 | `createControllerIdentityWithKey` | `{ privateKey, log, crypto? }` | `Promise<SigningIdentity>` |
 
@@ -425,8 +425,8 @@ Verification uses `verify({ alg, signature, message, publicKey })` across all pr
 | `mergeLogs` | `MergeLogsParams` | `did, left, right, crypto?` |
 | `verifySignatures` | `VerifySignaturesParams` | `event, sigs, keys, crypto?` |
 | `createReset` | `CreateResetParams` | `seed, profile, gen, snapshot?, crypto?` |
-| `deviceRevokeIndices` | `DeviceRevokeIndicesParams` | `did, chain, subject, crypto?` |
-| `deviceRevokeIndex` | `DeviceRevokeIndexParams` | `did, chain, subject, crypto?` |
+| `subjectRevokeIndices` | `SubjectRevokeIndicesParams` | `did, chain, subject, crypto?` |
+| `subjectRevokeIndex` | `SubjectRevokeIndexParams` | `did, chain, subject, crypto?` |
 
 ### @kokuin/controller-conformance
 
@@ -513,6 +513,16 @@ Constructors now take one named object. Existing zero-argument constructors rema
 
 `VaultSecretUnverifiableParams` names the existing `UnverifiableWrapping` constructor object without changing its shape.
 
+## Encoding controller keys
+
+Import `encodePublicKey` and `EncodePublicKeyParams` from `@kokuin/token`.
+
+```ts
+import { encodePublicKey } from '@kokuin/token'
+
+const encoded = encodePublicKey({ alg, publicKey })
+```
+
 ## Complete flat params migration
 
 Each listed API takes one object. Existing options types remain exported, with their fields at the top level.
@@ -540,7 +550,6 @@ Single-argument and zero-argument APIs retain their calling convention.
 | `controller.foldLog` | `FoldLogParams` | `foldLog(did: string, input: ControllerLog, options: CryptoOptions = {})` |
 | `controller.keyStateAt` | `KeyStateAtParams` | `keyStateAt(result: FoldResult, position: number)` |
 | `controller.snapshotOf` | `SnapshotOfParams` | `snapshotOf(state: KeyState, drop: { deny?: Iterable<string>; members?: Iterable<string> } = {})` |
-| `controller.encodeKey` | `EncodeKeyParams` | `encodeKey(publicKey: Uint8Array, alg: KeyAlgorithm)` |
 | `controller.epochHeads` | `EpochHeadsParams` | `epochHeads(did: string, log: ControllerLog, options: CryptoOptions = {})` |
 | `controller.pruneLog` | `PruneLogParams` | `pruneLog(did: string, input: ControllerLog, options: CryptoOptions = {})` |
 | `controller.enumerateProfiles` | `EnumerateProfilesParams` | `enumerateProfiles(seed: Uint8Array, count: number)` |
@@ -595,7 +604,7 @@ Single-argument and zero-argument APIs retain their calling convention.
 | `capability.isMatch` | `IsMatchParams` | `isMatch(expected: string, actual: string)` |
 | `capability.createRevocationChecker` | `CreateRevocationCheckerParams` | `createRevocationChecker(backend: RevocationBackend, options?: RevocationOptions)` |
 | `capability.createRevocationRecord` | `CreateRevocationRecordParams` | `createRevocationRecord(signer: SigningIdentity, jti: string)` |
-| `capability.assertDeviceCapabilityPolicy` | `AssertDeviceCapabilityPolicyParams` | `assertDeviceCapabilityPolicy(payload: { exp?: number }, options: DeviceCapabilityPolicyOptions = {})` |
+| `capability.assertCapabilityLifetimePolicy` | `AssertCapabilityLifetimePolicyParams` | `assertCapabilityLifetimePolicy(payload: { exp?: number }, options: CapabilityLifetimePolicyOptions = {})` |
 | `capability.assertNonExpired` | `AssertNonExpiredParams` | `assertNonExpired(payload: { exp?: number }, atTime?: number)` |
 | `capability.assertValidIssuedAt` | `AssertValidIssuedAtParams` | `assertValidIssuedAt(payload: { iat?: number }, atTime?: number)` |
 | `capability.assertValidNotBefore` | `AssertValidNotBeforeParams` | `assertValidNotBefore(payload: { nbf?: number }, atTime?: number)` |

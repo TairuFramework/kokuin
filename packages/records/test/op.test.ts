@@ -195,7 +195,7 @@ describe('signRecordOp / verifyRecordOp', () => {
           await new Promise((resolve) => setTimeout(resolve, 1))
           if (failNext) {
             failNext = false
-            throw new Error('Device refused')
+            throw new Error('Peer refused')
           }
           return await identity.signToken({ payload, ...options })
         } finally {
@@ -302,7 +302,7 @@ describe('signRecordOp / verifyRecordOp', () => {
     expect(verified?.claim.owner).toBe(normalizeDID(victim.id))
   })
 
-  test('a device refuses a second write signing key', async () => {
+  test('a peer refuses a second write signing key', async () => {
     await expect(
       createIdentity({
         didMethod: 'peer:4',
@@ -694,7 +694,7 @@ test('refuses a record op whose header names an algorithm outside the record op 
   )
   const data = `${header}.${payload}`
   const opJWT = `${data}.${toB64U(p256.sign(fromUTF(data), privateKey))}`
-  expect(await verifyToken({ payloadType: 'mutation', token: opJWT })).toHaveProperty(
+  expect(await verifyToken({ keyPurpose: 'write', token: opJWT })).toHaveProperty(
     'verifiedPublicKey',
   )
   expect(await verifyRecordOp({ opJWT, opKind: TEST_OP_KIND })).toBeNull()
