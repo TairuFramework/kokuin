@@ -8,9 +8,8 @@ import {
 } from '@kokuin/crypto'
 import { type CryptoOptions, type DIDString, decodeMultibase, encodeMultibase } from '@kokuin/token'
 import { blake3 } from '@noble/hashes/blake3.js'
-import { base64urlnopad } from '@scure/base'
 import { LRUCache } from '@sozai/cache'
-import { toB64U } from '@sozai/codec'
+import { fromB64U, toB64U } from '@sozai/codec'
 
 import { canonicalBytes, digestOf, isCanonicalizable } from './canonical.js'
 import { cloneData } from './clone-data.js'
@@ -190,9 +189,13 @@ export async function verifySignatures({
       if (key == null) {
         return false
       }
+      const signature = fromB64U(sig)
+      if (toB64U(signature) !== sig) {
+        return false
+      }
       items.push({
         alg: key.alg,
-        signature: base64urlnopad.decode(sig),
+        signature,
         message: bytes,
         publicKey: key.publicKey,
       })

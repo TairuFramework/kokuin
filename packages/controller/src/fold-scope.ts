@@ -1,5 +1,5 @@
 import { type CryptoProvider, nobleCrypto, type VerifyItem } from '@kokuin/crypto'
-import { base64urlnopad } from '@scure/base'
+import { toB64U } from '@sozai/codec'
 
 import { digestOf, isCanonicalizable } from './canonical.js'
 import { shareSignatureMemo } from './events.js'
@@ -42,9 +42,9 @@ export class ControllerFoldScope {
           const key = digestOf(
             items.map((item) => ({
               alg: item.alg,
-              message: base64urlnopad.encode(item.message),
-              signature: base64urlnopad.encode(item.signature),
-              publicKey: base64urlnopad.encode(item.publicKey),
+              message: toB64U(item.message),
+              signature: toB64U(item.signature),
+              publicKey: toB64U(item.publicKey),
             })),
           )
           let checked = checks.get(key)

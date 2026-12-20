@@ -445,9 +445,6 @@ importers:
       '@noble/post-quantum':
         specifier: 'catalog:'
         version: 0.8.0
-      '@scure/base':
-        specifier: 'catalog:'
-        version: 2.5.1
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0

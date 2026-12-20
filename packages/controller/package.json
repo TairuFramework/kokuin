@@ -40,7 +40,6 @@
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
     "@noble/post-quantum": "catalog:",
-    "@scure/base": "catalog:",
     "@sozai/bytes": "catalog:",
     "@sozai/cache": "catalog:",
     "@sozai/codec": "catalog:",

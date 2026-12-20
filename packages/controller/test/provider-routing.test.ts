@@ -9,7 +9,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { sha512 } from '@noble/hashes/sha2.js'
 import { concatBytes } from '@noble/hashes/utils.js'
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js'
-import { base64urlnopad } from '@scure/base'
+import { fromB64U, toB64U } from '@sozai/codec'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { canonicalBytes, digestOf } from '../src/canonical.js'
@@ -95,7 +95,7 @@ test('signing and verification use ordered provider batches over canonical bytes
   expect(sigs).toEqual(
     await Promise.all(
       keys.map(async (key) => {
-        return base64urlnopad.encode(
+        return toB64U(
           await nobleCrypto.sign({
             alg: 'EdDSA',
             privateKey: key,
@@ -386,7 +386,7 @@ test('default controller verification refuses message-independent small-order fo
   const event = { ...icp.event, k: [encodeKey({ publicKey, alg: 'ML-DSA-65-Ed25519' })] }
   const [signed] = await signEvent(event, [{ alg: 'ML-DSA-65-Ed25519', privateKey }])
   if (signed === undefined) throw new Error('missing signature')
-  const signature = base64urlnopad.decode(signed)
+  const signature = fromB64U(signed)
   signature.fill(0, 3309)
   signature[3309] = 1
   const label = new TextEncoder().encode('COMPSIG-MLDSA65-Ed25519-SHA512')
@@ -402,7 +402,7 @@ test('default controller verification refuses message-independent small-order fo
     }),
   ).toBe(true)
   expect(ed25519.verify(signature.subarray(3309), representative, identityPoint)).toBe(true)
-  const forged = { event, sigs: [base64urlnopad.encode(signature)] }
+  const forged = { event, sigs: [toB64U(signature)] }
   const did = didFromInception(event)
   const p = provider()
   expect(await verifyInception({ signed: forged, did, crypto: p.crypto })).toBe(false)
@@ -566,7 +566,7 @@ for (const invalidFirst of [true, false]) {
     expect(
       await verifySignatures({ event: icp.event, sigs: sigs.slice(0, 1), keys: keys.slice(0, 1) }),
     ).toBe(true)
-    if (invalidFirst) sigs[0] = base64urlnopad.encode(new Uint8Array(3373))
+    if (invalidFirst) sigs[0] = toB64U(new Uint8Array(3373))
     const p = provider()
     expect(await verifySignatures({ event: icp.event, sigs, keys, crypto: p.crypto })).toBe(false)
     expect(p.verified).toHaveLength(0)
