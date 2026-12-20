@@ -1,17 +1,26 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 
-import { runCargo } from './runCargo.ts'
+import { cargoTargetDirectory, runCargo } from './runCargo.ts'
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }))
 let root: string
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   if (root) rmSync(root, { recursive: true, force: true })
 })
 
@@ -56,4 +65,24 @@ it('propagates Cargo failure', () => {
     throw new Error('cargo failed')
   })
   expect(() => runCargo({ root, args: ['test'] })).toThrow('cargo failed')
+})
+
+it.each([
+  { name: 'Cargo configuration', override: undefined, expected: 'configured' },
+  { name: 'CARGO_TARGET_DIR', override: 'overridden', expected: 'overridden' },
+])('resolves the target directory Cargo builds into from $name', async ({ override, expected }) => {
+  const { execFileSync: execute } =
+    await vi.importActual<typeof import('node:child_process')>('node:child_process')
+  vi.mocked(execFileSync).mockImplementation(execute)
+  vi.stubEnv('CARGO_TARGET_DIR', override)
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'kokuin-cargo-')))
+  mkdirSync(join(root, '.pnpm'))
+  symlinkSync(join(import.meta.dirname, '../.pnpm/rust'), join(root, '.pnpm/rust'), 'junction')
+  mkdirSync(join(root, '.cargo'))
+  writeFileSync(join(root, '.cargo/config.toml'), '[build]\ntarget-dir = "configured"\n')
+  mkdirSync(join(root, 'src'))
+  writeFileSync(join(root, 'src/lib.rs'), '')
+  writeFileSync(join(root, 'Cargo.toml'), '[package]\nname = "probe"\nversion = "0.0.0"\n')
+
+  expect(cargoTargetDirectory(root)).toBe(join(root, expected))
 })

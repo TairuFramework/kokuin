@@ -30,8 +30,8 @@ jobs:
   release-script:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - run: node --test scripts/ensure-crypto-napi.test.mjs
@@ -57,11 +57,11 @@ jobs:
           - { target: win32-arm64-msvc, runner: windows-11-arm }
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - if: matrix.image == ''
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
       - if: matrix.image == ''
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: pnpm
