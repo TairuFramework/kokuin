@@ -802,7 +802,6 @@ dependencies = [
  "curve25519-dalek",
  "ed25519-dalek",
  "hex",
- "hmac",
  "libcrux-ml-dsa",
  "p256",
  "serde_json",
@@ -816,9 +815,7 @@ name = "kokuin-crypto-ffi"
 version = "0.0.0"
 dependencies = [
  "cbindgen",
- "hex",
  "kokuin-crypto",
- "serde_json",
 ]
 
 [[package]]
@@ -1453,10 +1450,12 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 [[package]]
 name = "sozai-codec"
 version = "0.0.0"
+source = "git+https://github.com/TairuFramework/sozai#6f9b98ba8f2776efc1f3ed43c6788a2de4d8a20b"
 
 [[package]]
 name = "sozai-json"
 version = "0.0.0"
+source = "git+https://github.com/TairuFramework/sozai#6f9b98ba8f2776efc1f3ed43c6788a2de4d8a20b"
 dependencies = [
  "ryu-js",
  "serde_json",
@@ -1708,39 +1707,3 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "kubun-id"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "kubun-mutation"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "kubun-napi"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "kubun-store"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "hozon-sqlite"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "hozon-sqlite-napi"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "sozai-bytes"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "sozai-hlc"
-version = "0.0.0"
-
-[[patch.unused]]
-name = "sozai-patch"
-version = "0.0.0"
