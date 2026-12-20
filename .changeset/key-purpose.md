@@ -1,17 +1,17 @@
 ---
-"@kokuin/crypto": minor
-"@kokuin/crypto-native": minor
-"@kokuin/crypto-napi": minor
-"@kokuin/crypto-node": minor
-"@kokuin/token": minor
-"@kokuin/controller": minor
+"@kokuin/crypto": patch
+"@kokuin/crypto-native": patch
+"@kokuin/crypto-napi": patch
+"@kokuin/crypto-node": patch
+"@kokuin/token": patch
+"@kokuin/controller": patch
 "@kokuin/browser": patch
 "@kokuin/controller-conformance": patch
-"@kokuin/capability": minor
+"@kokuin/capability": patch
 "@kokuin/deterministic": patch
 "@kokuin/jwe": patch
 "@kokuin/ledger-device": patch
-"@kokuin/records": minor
+"@kokuin/records": patch
 "@kokuin/store-controller": patch
 "@kokuin/store-delegation": patch
 "@kokuin/store-vault": patch
