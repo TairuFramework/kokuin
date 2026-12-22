@@ -107,6 +107,7 @@ export async function createSubjectRevoke({
     seed,
     profile,
     did,
+    state: head,
     prior: prior.event,
     snapshot: { ...snapshotOf({ state: head }), deny: [...head.deny, subject] },
   })

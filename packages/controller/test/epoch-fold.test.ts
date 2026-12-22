@@ -2,6 +2,7 @@ import { encodePublicKey } from '@kokuin/token'
 
 import { keyTarget } from '../src/events.js'
 import type { MemberState } from '../src/fold.js'
+import { chainHead } from './chain-head.js'
 import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 type FoldSummary =
@@ -93,6 +94,7 @@ const rot = await createRotate({
   profile,
   did,
   prior: inception.event,
+  state: await chainHead(did, [inception]),
   snapshot: { members: [memberA, memberB], deny: [] },
 })
 const chain: Array<SignedEvent> = [inception, rot]

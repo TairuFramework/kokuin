@@ -7,6 +7,7 @@ import {
   encodePeer4,
   encodePublicKey,
   type MemberQuery,
+  normalizeDID,
   verifyToken,
 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
@@ -710,6 +711,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     seed,
     profile,
     did,
+    state: epochHead.head,
     prior: icp.event,
     snapshot: {
       members: [...epochHead.head.members.values()].map(({ did, key, add, lease }) => {
@@ -1004,6 +1006,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
             seed,
             profile,
             did,
+            state: head0.head,
             prior: icp.event,
             snapshot: {
               members: [{ did: d1.did, key: d1.key, add: a1, lease: LEASE }],
@@ -1350,9 +1353,123 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     seed,
     profile,
     did,
+    state: head0.head,
     prior: icp.event,
     snapshot: { members: [{ did: d1.did, key: d1.key, add: a1, lease: LEASE }], deny: [] },
   })
+  const first = { did: d1.did, key: d1.key, add: a1, lease: LEASE }
+  const reference = { ...first, did: normalizeDID(first.did) }
+  const later = await signed(
+    json({ ...rot2.event, p: digestOf(checkpoint.event), m: [reference], d: [] }),
+    [rootKey(0, 2).privateKey],
+  )
+  const dropped = await signed(
+    json({ ...rot2.event, p: digestOf(checkpoint.event), m: [], d: [] }),
+    [rootKey(0, 2).privateKey],
+  )
+  const prefix = await foldLog({ did, input: { chain: [icp, checkpoint, dropped], events: [] } })
+  if (!prefix.ok) throw new Error(prefix.reason)
+  const logical = { members: [first], deny: [] }
+  const returned = await createRotate({
+    seed,
+    profile,
+    did,
+    state: prefix.head,
+    prior: dropped.event,
+    snapshot: logical,
+  })
+  const fresh = await createReset({ seed, profile, gen: 1, snapshot: logical })
+  const removed = await createRotate({
+    seed,
+    profile,
+    did,
+    state: head0.head,
+    prior: icp.event,
+    snapshot: { members: [], removed: [first], deny: [] },
+  })
+  const shared = await createRotate({
+    seed,
+    profile,
+    did,
+    state: head0.head,
+    prior: icp.event,
+    snapshot: { ...logical, removed: [{ ...first, add: 'old' }] },
+  })
+  const repeated = async (key: string) => {
+    return await signed(json({ ...later.event, m: [{ ...first, key }] }), [
+      rootKey(0, 2).privateKey,
+    ])
+  }
+  const wrongHash = first.did.replace(reference.did, normalizeDID(d2.did))
+  const common = { did: d2.did, key: d2.key, add: digestOf('common'), lease: LEASE }
+  const commonShort = { ...common, did: normalizeDID(common.did) }
+  const sibling = async (includeExtra: boolean) => {
+    return await createRotate({
+      seed,
+      profile,
+      did,
+      state: head0.head,
+      prior: icp.event,
+      snapshot: { members: includeExtra ? [first, common] : [common], deny: [] },
+    })
+  }
+  const both = await sibling(true)
+  const alone = await sibling(false)
+  const extend = async (prior: SignedEvent, includeExtra: boolean) => {
+    const m = includeExtra ? [reference, commonShort] : [commonShort]
+    return await signed(json({ ...later.event, p: digestOf(prior.event), m }), [
+      rootKey(0, 2).privateKey,
+    ])
+  }
+  const admitsLater = await signed(
+    json({ ...later.event, p: digestOf(alone.event), m: [first, commonShort] }),
+    [rootKey(0, 2).privateKey],
+  )
+  const documentCases: Array<[string, Array<SignedEvent>]> = [
+    ['first carried by a later rotation', [alone, admitsLater]],
+    ['sibling with extra member', [both, await extend(both, true)]],
+    ['sibling without extra member', [alone, await extend(alone, false)]],
+    ['short DID from sibling', [alone, await extend(alone, true)]],
+    ['later short DID', [checkpoint, later]],
+    ['drop and return', [checkpoint, dropped, returned]],
+    [
+      'removed first',
+      [
+        removed,
+        await signed(
+          json({ ...rot2.event, p: digestOf(removed.event), m: [], u: [reference], d: [] }),
+          [rootKey(0, 2).privateKey],
+        ),
+      ],
+    ],
+    ['shared by live and removed', [shared]],
+    ['reset after short DID', [checkpoint, later, fresh]],
+    ['missing', [await signed(json({ ...checkpoint.event, m: [reference] }), [k01.privateKey])]],
+    ['repeated', [checkpoint, await repeated(first.key)]],
+    ['repeated before wrong pin', [checkpoint, await repeated(d2.key)]],
+    [
+      'wrong hash',
+      [
+        await signed(json({ ...checkpoint.event, m: [{ ...first, did: wrongHash }] }), [
+          k01.privateKey,
+        ]),
+      ],
+    ],
+    [
+      'wrong pin after resolution',
+      [
+        checkpoint,
+        await signed(json({ ...later.event, m: [{ ...reference, key: d2.key }] }), [
+          rootKey(0, 2).privateKey,
+        ]),
+      ],
+    ],
+  ]
+  for (const [label, rotations] of documentCases) {
+    cases.push(
+      await foldCase(`documents: ${label}`, did, { chain: [icp, ...rotations], events: [] }),
+    )
+  }
   const advanced = await foldLog({
     did,
     input: { chain: [icp, checkpoint], events: [add1, deniedNextAttempt] },

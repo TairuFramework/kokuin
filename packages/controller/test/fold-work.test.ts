@@ -4,6 +4,7 @@ import { createRevoke } from '../src/epoch-events.js'
 import * as events from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { ControllerFoldScope } from '../src/fold-scope.js'
+import { chainHead } from './chain-head.js'
 import { createMember } from './member-fixture.js'
 
 afterEach(() => vi.restoreAllMocks())
@@ -51,6 +52,7 @@ test('retained members stay effective across rotations and unrelated denials', a
         profile: 0,
         did,
         prior: prior.event,
+        state: await chainHead(did, chain),
         snapshot: {
           members: [
             { did: member.did, key: member.key, add: events.keyTarget(member.key), lease: 1000 },

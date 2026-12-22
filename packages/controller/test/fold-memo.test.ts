@@ -1,11 +1,14 @@
+import { serialize } from 'node:v8'
+import { nobleCrypto } from '@kokuin/crypto'
 import type { DIDMethodResolver } from '@kokuin/token'
-import { encodePublicKey } from '@kokuin/token'
+import { encodePublicKey, normalizeDID } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type * as canonicalModule from '../src/canonical.js'
 import * as canonical from '../src/canonical.js'
 import { digestOf } from '../src/canonical.js'
+import { foldEpoch } from '../src/epoch.js'
 import { createRevoke, type EpochEvent } from '../src/epoch-events.js'
 import {
   createInception,
@@ -18,6 +21,7 @@ import {
 } from '../src/events.js'
 import { foldLog, type KeyState } from '../src/fold.js'
 import { clearFoldMemo } from '../src/fold-memo.js'
+import { ControllerFoldScope } from '../src/fold-scope.js'
 import type * as historyModule from '../src/history.js'
 import * as history from '../src/history.js'
 import { createMemoryLogStore, LOG_NOT_AUTHORITATIVE } from '../src/history.js'
@@ -31,6 +35,7 @@ import type * as logSnapshotModule from '../src/log-snapshot.js'
 import * as logSnapshot from '../src/log-snapshot.js'
 import { createControllerResolver, createControllerResolverWithin } from '../src/resolver.js'
 import { EPOCH_SATURATED } from '../src/state-resolver.js'
+import { chainHead } from './chain-head.js'
 import { memberDID } from './member-fixture.js'
 
 vi.mock('../src/history.js', async (importOriginal) => {
@@ -69,7 +74,14 @@ const member: MemberEntry = {
 }
 
 async function settle(prior: EventCommon, deny: Array<string> = []): Promise<SignedEvent> {
-  return await createRotate({ seed, profile, did, prior, snapshot: { members: [member], deny } })
+  return await createRotate({
+    seed,
+    profile,
+    did,
+    prior,
+    state: prior === icp.event ? await chainHead(did, [icp]) : head,
+    snapshot: { members: [member], deny },
+  })
 }
 
 const rot = await settle(icp.event)
@@ -472,4 +484,124 @@ describe('the fold memo with a supplied digest', () => {
     ).rejects.toThrow()
     expect(folds).toHaveBeenCalledTimes(2)
   })
+})
+
+test('an epoch fold with members is served from its cache', async () => {
+  const verifyBatch = vi.fn(nobleCrypto.verifyBatch)
+  const crypto = { ...nobleCrypto, verifyBatch }
+  const foldScope = new ControllerFoldScope()
+  const result = await foldLog({ did, input: { chain, events: [] }, crypto, foldScope })
+  if (!result.ok) throw new Error(result.reason)
+  const params = { did, chainStates: result.states, events: [revA], crypto, foldScope }
+  verifyBatch.mockClear()
+  const first = await foldEpoch(params)
+  if (!first.ok) throw new Error(first.reason)
+  expect(first.head.deny.has('did:key:zA')).toBe(true)
+  expect(verifyBatch).toHaveBeenCalled()
+  expect(hashes).toHaveBeenCalledWith(revA.event)
+
+  verifyBatch.mockClear()
+  hashes.mockClear()
+  expect(await foldEpoch(params)).toEqual(first)
+  expect(verifyBatch).not.toHaveBeenCalled()
+  expect(hashes).not.toHaveBeenCalledWith(revA.event)
+})
+
+test('states from separate folds never share a documents map', async () => {
+  const params = { did, input: { chain, events: [] }, foldScope: new ControllerFoldScope() }
+  const first = await foldLog(params)
+  const second = await foldLog(params)
+  if (!first.ok) throw new Error(first.reason)
+  if (!second.ok) throw new Error(second.reason)
+  expect(second.states).toHaveLength(chain.length)
+  for (const [index, state] of first.states.entries()) {
+    const documents = second.states[index]?.documents
+    expect(documents).toEqual(state.documents)
+    expect(documents).not.toBe(state.documents)
+  }
+})
+
+test('the epoch key distinguishes a changed agreement prefix', async () => {
+  const scope = new ControllerFoldScope()
+  const result = await scope.fold({ did, input: { chain, events: [] } })
+  if (!result.ok) throw new Error(result.reason)
+  const params = { did, chainStates: result.states, events: [] }
+  expect((await scope.epoch(params)).ok).toBe(true)
+  const history = result.states.at(-1)?.agreementHistory
+  const record = history?.[0]
+  if (!history || !record) throw new Error('Missing agreement')
+  history[0] = { ...record, keySeq: record.keySeq + 1 }
+  const epoch = await scope.epoch(params)
+  if (!epoch.ok) throw new Error(epoch.reason)
+  expect(epoch.head.agreementHistory).toEqual(history)
+})
+
+test('a caller cannot poison the epoch cache with a changed document', async () => {
+  const scope = new ControllerFoldScope()
+  const params = { did, input: { chain, events: [] } }
+  const first = await scope.fold(params)
+  if (!first.ok) throw new Error(first.reason)
+  const short = normalizeDID(member.did)
+  const document = first.states.at(-1)?.documents.get(short)
+  expect(first.head.documents.get(short)).toBe(document)
+  if (!document) throw new Error('Missing document')
+  document.did = memberDID(
+    encodePublicKey({
+      publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(44)),
+      alg: 'EdDSA',
+    }),
+  )
+  expect((await scope.epoch({ did, chainStates: first.states, events: [] })).ok).toBe(false)
+  const second = await scope.fold(params)
+  if (!second.ok) throw new Error(second.reason)
+  expect(second.head.documents.get(short)?.did).toBe(member.did)
+  const epoch = await scope.epoch({ did, chainStates: second.states, events: [] })
+  if (!epoch.ok) throw new Error(epoch.reason)
+  expect(epoch.head.documents.get(short)?.did).toBe(member.did)
+})
+
+test('fold serialization and epoch key work grow with changing membership history', async () => {
+  const chain: Array<SignedEvent> = [icp]
+  const scope = new ControllerFoldScope()
+  async function measure() {
+    const result = await scope.fold({ did, input: { chain, events: [] } })
+    if (!result.ok) throw new Error(result.reason)
+    hashes.mockClear()
+    const epoch = await scope.epoch({ did, chainStates: result.states, events: [] })
+    expect(epoch.ok).toBe(true)
+    const keys = hashes.mock.calls.filter(
+      ([value]) => typeof value === 'object' && value !== null && 'chainStates' in value,
+    )
+    expect(keys).toHaveLength(1)
+    return {
+      bytes: serialize(result).length,
+      characters: JSON.stringify(keys[0]?.[0]).length,
+    }
+  }
+  async function extend(length: number) {
+    while (chain.length <= length) {
+      const prior = chain.at(-1)
+      if (!prior) throw new Error('Missing prior')
+      const key = encodePublicKey({
+        publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(chain.length + 50)),
+        alg: 'EdDSA',
+      })
+      const entry = { ...member, key, did: memberDID(key), add: digestOf(key) }
+      chain.push(
+        await createRotate({
+          seed,
+          profile,
+          did,
+          prior: prior.event,
+          state: await chainHead(did, chain),
+          snapshot: { members: [entry], deny: [] },
+        }),
+      )
+    }
+    return measure()
+  }
+  const short = await extend(4)
+  const long = await extend(12)
+  expect.soft(long.bytes).toBeLessThan(3.5 * short.bytes)
+  expect(long.characters).toBeLessThan(3.5 * short.characters)
 })

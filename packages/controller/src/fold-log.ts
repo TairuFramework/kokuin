@@ -17,6 +17,7 @@ import type { ControllerFoldOptions } from './fold-types.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log-shape.js'
 import { snapshotLog } from './log-snapshot.js'
+import type { MemberDocument } from './member-documents.js'
 
 type InitFoldParams = { did: string; events: Array<SignedEvent>; options?: ControllerFoldOptions }
 
@@ -49,6 +50,7 @@ export type KeyState = {
   next: Array<string>
   recovery: string
   deny: ReadonlySet<string>
+  documents: ReadonlyMap<string, MemberDocument>
   members: ReadonlyMap<string, MemberState>
   tombstones?: ReadonlyMap<string, MemberEntry>
   epoch: string
@@ -152,7 +154,7 @@ async function stepEvent({
     if (rot.event.u !== undefined && (rot.event.m == null || rot.event.d == null)) {
       return { status: 'fail', reason: ROTATE_NEEDS_SNAPSHOT }
     }
-    const snapshot: StateSnapshot =
+    const signedSnapshot: StateSnapshot =
       rot.event.m == null
         ? { members: [], deny: [] }
         : { members: rot.event.m, removed: rot.event.u, deny: rot.event.d ?? [] }
@@ -171,16 +173,18 @@ async function stepEvent({
         if (generationTargets.has(entry)) tombstones.add(entry)
       }
     }
-    const invalid = validateSnapshot({
-      snapshot,
+    const resolved = validateSnapshot({
+      snapshot: signedSnapshot,
+      carried: isReset ? new Map() : prior.documents,
       generationKeys: [...generationKeys],
       generationCommitments: [...generationCommitments],
       recovery: prior.recovery,
       tombstones,
     })
-    if (invalid != null) {
-      return { status: 'fail', reason: invalid }
+    if (!resolved.ok) {
+      return { status: 'fail', reason: resolved.reason }
     }
+    const { snapshot, documents } = resolved
 
     const denyAfter = new Set(snapshot.deny)
     const establishedButDenied = snapshot.deny.find(
@@ -229,6 +233,7 @@ async function stepEvent({
         next: rot.event.n,
         recovery: prior.recovery,
         deny: denyAfter,
+        documents,
         members,
         tombstones: memberTombstones,
         epoch: digest,
@@ -317,6 +322,7 @@ async function initFold({ did, events, options = {} }: InitFoldParams): Promise<
         next: first.event.n,
         recovery: first.event.r,
         deny: new Set<string>(),
+        documents: new Map(),
         members: new Map<string, MemberState>(),
         tombstones: new Map<string, MemberEntry>(),
         epoch: digestOf(first.event),
@@ -410,11 +416,15 @@ export async function foldLogWithTarget({
   return {
     ok: true,
     states,
-    head: merged.head,
+    head: withChainDocuments(merged.head, states),
     applied: merged.applied,
     pending: merged.pending,
     rejected: merged.rejected,
   }
+}
+
+export function withChainDocuments(head: KeyState, states: Array<KeyState>): KeyState {
+  return { ...head, documents: states.at(-1)?.documents ?? head.documents }
 }
 
 export type KeyStateAtParams = { result: FoldResult; position: number }

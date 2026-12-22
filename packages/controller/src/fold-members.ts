@@ -12,6 +12,11 @@ import {
 } from './events.js'
 import type { KeyState } from './fold-log.js'
 import { tryDecodeKeyIn } from './keys.js'
+import {
+  type ResolvedMemberDocuments,
+  resolveMemberDocuments,
+  SNAPSHOT_MEMBER_DID_MISMATCH,
+} from './member-documents.js'
 import { MEMBER_PIN_ALGORITHMS } from './policy.js'
 
 export const ROTATE_NEEDS_SNAPSHOT = 'rotate carries no state snapshot'
@@ -20,7 +25,11 @@ export const SNAPSHOT_MALFORMED = 'malformed state snapshot'
 
 export const SNAPSHOT_MEMBER_KEY_IS_ROOT = 'snapshot member key is a root key'
 
-export const SNAPSHOT_MEMBER_DID_MISMATCH = 'snapshot member DID does not carry its key'
+export {
+  SNAPSHOT_MEMBER_DID_MISMATCH,
+  SNAPSHOT_MEMBER_DOCUMENT_MISSING,
+  SNAPSHOT_MEMBER_DOCUMENT_REPEATED,
+} from './member-documents.js'
 
 export const SNAPSHOT_DROPS_RETIRED_KEY = 'snapshot drops a retired key denial'
 
@@ -100,6 +109,7 @@ export function isRootKey(key: string, root: RootKeySet): boolean {
 }
 
 export type ValidateSnapshotParams = {
+  carried: KeyState['documents']
   snapshot: StateSnapshot
   generationKeys: Array<string>
   generationCommitments: Array<string>
@@ -107,16 +117,16 @@ export type ValidateSnapshotParams = {
   tombstones: ReadonlySet<string>
 }
 
-export function validateSnapshot(params: ValidateSnapshotParams): string | null {
+export function validateSnapshot(params: ValidateSnapshotParams): ResolvedMemberDocuments {
   const { snapshot, generationKeys, generationCommitments, recovery, tombstones } = params
   const members: unknown = snapshot.members
   const removed: unknown = snapshot.removed === undefined ? [] : snapshot.removed
   const deny: unknown = snapshot.deny
   if (!Array.isArray(members) || !Array.isArray(removed) || !isKeyList(deny)) {
-    return SNAPSHOT_MALFORMED
+    return { ok: false, reason: SNAPSHOT_MALFORMED }
   }
   if (deny.some((target) => target.startsWith('#') && !isKeyTarget(target)))
-    return SNAPSHOT_MALFORMED
+    return { ok: false, reason: SNAPSHOT_MALFORMED }
   const adds = new Set<string>()
   const pins = new Set<string>()
   for (const entry of members) {
@@ -124,10 +134,10 @@ export function validateSnapshot(params: ValidateSnapshotParams): string | null 
       !isMemberEntry(entry) ||
       tryDecodeKeyIn({ value: entry.key, signing: MEMBER_PIN_ALGORITHMS, agreement: [] }) == null
     ) {
-      return SNAPSHOT_MALFORMED
+      return { ok: false, reason: SNAPSHOT_MALFORMED }
     }
     if (adds.has(entry.add) || pins.has(entry.key)) {
-      return SNAPSHOT_MALFORMED
+      return { ok: false, reason: SNAPSHOT_MALFORMED }
     }
     adds.add(entry.add)
     pins.add(entry.key)
@@ -138,7 +148,7 @@ export function validateSnapshot(params: ValidateSnapshotParams): string | null 
       tryDecodeKeyIn({ value: entry.key, signing: MEMBER_PIN_ALGORITHMS, agreement: [] }) == null ||
       adds.has(entry.add)
     ) {
-      return SNAPSHOT_MALFORMED
+      return { ok: false, reason: SNAPSHOT_MALFORMED }
     }
     adds.add(entry.add)
   }
@@ -150,19 +160,21 @@ export function validateSnapshot(params: ValidateSnapshotParams): string | null 
   }
   for (const entry of entries) {
     if (isRootKey(entry.key, root)) {
-      return SNAPSHOT_MEMBER_KEY_IS_ROOT
+      return { ok: false, reason: SNAPSHOT_MEMBER_KEY_IS_ROOT }
     }
   }
-  for (const entry of entries) {
+  const resolved = resolveMemberDocuments({ snapshot, carried: params.carried })
+  if (!resolved.ok) return resolved
+  for (const entry of [...resolved.snapshot.members, ...(resolved.snapshot.removed ?? [])]) {
     if (!memberCarriesKey(entry.did, entry.key)) {
-      return SNAPSHOT_MEMBER_DID_MISMATCH
+      return { ok: false, reason: SNAPSHOT_MEMBER_DID_MISMATCH }
     }
   }
   const denied = new Set(deny)
   for (const tombstone of tombstones) {
     if (!denied.has(tombstone)) {
-      return SNAPSHOT_DROPS_RETIRED_KEY
+      return { ok: false, reason: SNAPSHOT_DROPS_RETIRED_KEY }
     }
   }
-  return null
+  return resolved
 }

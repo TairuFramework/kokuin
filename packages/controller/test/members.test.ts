@@ -40,6 +40,7 @@ import { type FoldResult, foldLog, snapshotOf } from '../src/fold.js'
 import { ControllerFoldScope } from '../src/fold-scope.js'
 import type { ControllerLog } from '../src/log.js'
 import { createDenialMatcher, denialTargetsMember } from '../src/members.js'
+import { chainHead } from './chain-head.js'
 import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 type RenewParams = { signer: EpochSigner; target: string; lease: number; parents?: Array<string> }
@@ -102,6 +103,7 @@ const rot = await createRotate({
   profile,
   did,
   prior: inception.event,
+  state: await chainHead(did, [inception]),
   snapshot: { members: [memberA, memberB, memberC], deny: [] },
 })
 const chain: Array<SignedEvent> = [inception, rot]
@@ -596,6 +598,7 @@ describe('revoking', () => {
       profile,
       did,
       prior: rot.event,
+      state: after.head,
       snapshot: snapshotOf({ state: after.head }),
     })
     const rotated = await foldLog({
@@ -705,14 +708,15 @@ test('add with a did:key member is rejected', async () => {
 })
 
 test('snapshot with a did:key member is rejected', async () => {
-  const rot = await createRotate({
+  const event = { ...rot.event, m: [{ ...memberA, did: `did:key:${memberA.key}` }] }
+  const alg = 'ML-DSA-65-Ed25519'
+  const { privateKey } = deriveKeyPair({
     seed,
-    profile,
-    did,
-    prior: inception.event,
-    snapshot: { members: [{ ...memberA, did: `did:key:${memberA.key}` }], deny: [] },
+    path: authorityPath({ profile, gen: 0, seq: 1 }),
+    alg,
   })
-  expect(await foldLog({ did, input: { chain: [inception, rot], events: [] } })).toMatchObject({
+  const invalid = { event, sigs: await signEvent(event, [{ alg, privateKey }]) }
+  expect(await foldLog({ did, input: { chain: [inception, invalid], events: [] } })).toMatchObject({
     ok: false,
     reason: 'snapshot member DID does not carry its key',
   })
