@@ -17,6 +17,7 @@ import type { ControllerFoldOptions } from './fold-types.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log-shape.js'
 import { snapshotLog } from './log-snapshot.js'
+import type { MemberDocument } from './member-documents.js'
 
 type InitFoldParams = { did: string; events: Array<SignedEvent>; options?: ControllerFoldOptions }
 
@@ -49,7 +50,7 @@ export type KeyState = {
   next: Array<string>
   recovery: string
   deny: ReadonlySet<string>
-  documents: ReadonlyMap<string, string>
+  documents: ReadonlyMap<string, MemberDocument>
   members: ReadonlyMap<string, MemberState>
   tombstones?: ReadonlyMap<string, MemberEntry>
   epoch: string
@@ -415,11 +416,15 @@ export async function foldLogWithTarget({
   return {
     ok: true,
     states,
-    head: merged.head,
+    head: withChainDocuments(merged.head, states),
     applied: merged.applied,
     pending: merged.pending,
     rejected: merged.rejected,
   }
+}
+
+export function withChainDocuments(head: KeyState, states: Array<KeyState>): KeyState {
+  return { ...head, documents: states.at(-1)?.documents ?? head.documents }
 }
 
 export type KeyStateAtParams = { result: FoldResult; position: number }

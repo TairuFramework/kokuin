@@ -1,6 +1,7 @@
+import { serialize } from 'node:v8'
 import { nobleCrypto } from '@kokuin/crypto'
 import type { DIDMethodResolver } from '@kokuin/token'
-import { encodePublicKey } from '@kokuin/token'
+import { encodePublicKey, normalizeDID } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -518,4 +519,89 @@ test('states from separate folds never share a documents map', async () => {
     expect(documents).toEqual(state.documents)
     expect(documents).not.toBe(state.documents)
   }
+})
+
+test('the epoch key distinguishes a changed agreement prefix', async () => {
+  const scope = new ControllerFoldScope()
+  const result = await scope.fold({ did, input: { chain, events: [] } })
+  if (!result.ok) throw new Error(result.reason)
+  const params = { did, chainStates: result.states, events: [] }
+  expect((await scope.epoch(params)).ok).toBe(true)
+  const history = result.states.at(-1)?.agreementHistory
+  const record = history?.[0]
+  if (!history || !record) throw new Error('Missing agreement')
+  history[0] = { ...record, keySeq: record.keySeq + 1 }
+  const epoch = await scope.epoch(params)
+  if (!epoch.ok) throw new Error(epoch.reason)
+  expect(epoch.head.agreementHistory).toEqual(history)
+})
+
+test('a caller cannot poison the epoch cache with a changed document', async () => {
+  const scope = new ControllerFoldScope()
+  const params = { did, input: { chain, events: [] } }
+  const first = await scope.fold(params)
+  if (!first.ok) throw new Error(first.reason)
+  const short = normalizeDID(member.did)
+  const document = first.states.at(-1)?.documents.get(short)
+  expect(first.head.documents.get(short)).toBe(document)
+  if (!document) throw new Error('Missing document')
+  document.did = memberDID(
+    encodePublicKey({
+      publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(44)),
+      alg: 'EdDSA',
+    }),
+  )
+  expect((await scope.epoch({ did, chainStates: first.states, events: [] })).ok).toBe(false)
+  const second = await scope.fold(params)
+  if (!second.ok) throw new Error(second.reason)
+  expect(second.head.documents.get(short)?.did).toBe(member.did)
+  const epoch = await scope.epoch({ did, chainStates: second.states, events: [] })
+  if (!epoch.ok) throw new Error(epoch.reason)
+  expect(epoch.head.documents.get(short)?.did).toBe(member.did)
+})
+
+test('fold serialization and epoch key work grow with changing membership history', async () => {
+  const chain: Array<SignedEvent> = [icp]
+  const scope = new ControllerFoldScope()
+  async function measure() {
+    const result = await scope.fold({ did, input: { chain, events: [] } })
+    if (!result.ok) throw new Error(result.reason)
+    hashes.mockClear()
+    const epoch = await scope.epoch({ did, chainStates: result.states, events: [] })
+    expect(epoch.ok).toBe(true)
+    const keys = hashes.mock.calls.filter(
+      ([value]) => typeof value === 'object' && value !== null && 'chainStates' in value,
+    )
+    expect(keys).toHaveLength(1)
+    return {
+      bytes: serialize(result).length,
+      characters: JSON.stringify(keys[0]?.[0]).length,
+    }
+  }
+  async function extend(length: number) {
+    while (chain.length <= length) {
+      const prior = chain.at(-1)
+      if (!prior) throw new Error('Missing prior')
+      const key = encodePublicKey({
+        publicKey: ed25519.getPublicKey(new Uint8Array(32).fill(chain.length + 50)),
+        alg: 'EdDSA',
+      })
+      const entry = { ...member, key, did: memberDID(key), add: digestOf(key) }
+      chain.push(
+        await createRotate({
+          seed,
+          profile,
+          did,
+          prior: prior.event,
+          state: await chainHead(did, chain),
+          snapshot: { members: [entry], deny: [] },
+        }),
+      )
+    }
+    return measure()
+  }
+  const short = await extend(4)
+  const long = await extend(12)
+  expect.soft(long.bytes).toBeLessThan(3.5 * short.bytes)
+  expect(long.characters).toBeLessThan(3.5 * short.characters)
 })

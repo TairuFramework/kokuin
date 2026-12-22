@@ -3,6 +3,7 @@ import { DEFAULT_EPOCH_LIMITS, type EpochLimits, foldEpochDetailed } from './epo
 import { type EpochEvent, isEpochEventShape } from './epoch-events.js'
 import type { SignedEvent } from './events.js'
 import { type FoldResult, foldLog, type KeyState } from './fold.js'
+import { withChainDocuments } from './fold-log.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_EPOCH_EVENTS, MAX_EVENT_PARENTS, MAX_LOG_EVENTS } from './limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log-shape.js'
@@ -111,7 +112,7 @@ export async function withEpoch({
     result: {
       ok: true,
       states,
-      head: merged.head,
+      head: withChainDocuments(merged.head, states),
       applied: merged.applied,
       pending: merged.pending,
       rejected: merged.rejected,

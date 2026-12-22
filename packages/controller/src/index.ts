@@ -154,6 +154,7 @@ export {
   mergeLogs,
   pruneLog,
 } from './log.js'
+export type { MemberDocument } from './member-documents.js'
 export {
   CONTROLLER_AGREEMENT_ALGORITHMS,
   CONTROLLER_SIGNING_ALGORITHMS,

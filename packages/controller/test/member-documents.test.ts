@@ -81,11 +81,11 @@ test('a dropped member returns by short DID on the third rotation', async () => 
   await append(chain, { members: [], deny: [] })
   const dropped = await headOf(chain)
   expect(dropped.members.size).toBe(0)
-  expect(dropped.documents.get(short)).toBe(a.did)
+  expect(dropped.documents.get(short)?.did).toBe(a.did)
   expect((await append(chain, snapshot)).m?.[0]?.did).toBe(short)
   expect((await headOf(chain)).members.get(a.add)?.did).toBe(a.did)
   expect(initial.documents.size).toBe(0)
-  expect(first.documents.get(short)).toBe(a.did)
+  expect(first.documents.get(short)?.did).toBe(a.did)
 })
 
 test('removed entries carry documents and resolve to long forms', async () => {
@@ -111,7 +111,7 @@ test('members precede removed entries and reset starts fresh', async () => {
   expect(reset.event.m?.[0]?.did).toBe(a.did)
   expect(reset.event.u).toBeUndefined()
   const fresh = await headOf([icp, reset])
-  expect(fresh.documents.get(short)).toBe(a.did)
+  expect(fresh.documents.get(short)?.did).toBe(a.did)
   expect(fresh.members.get(a.add)?.did).toBe(a.did)
 })
 

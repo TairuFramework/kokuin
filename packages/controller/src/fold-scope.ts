@@ -1,4 +1,5 @@
 import { type CryptoProvider, nobleCrypto, type VerifyItem } from '@kokuin/crypto'
+import { decodePeer4 } from '@kokuin/token'
 import { toB64U } from '@sozai/codec'
 
 import { digestOf, isCanonicalizable } from './canonical.js'
@@ -10,11 +11,18 @@ import {
   foldEpoch,
   foldEpochWithTarget,
 } from './fold-epoch.js'
-import { type FoldLogParams, type FoldResult, foldLog, foldLogWithTarget } from './fold-log.js'
+import {
+  type FoldLogParams,
+  type FoldResult,
+  foldLog,
+  foldLogWithTarget,
+  withChainDocuments,
+} from './fold-log.js'
 import { createKeyTarget } from './fold-members.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import { type ControllerLog, isControllerLog, MALFORMED_LOG } from './log-shape.js'
 import { snapshotEntries, snapshotLog } from './log-snapshot.js'
+import { type MemberDocument, SNAPSHOT_MEMBER_DID_MISMATCH } from './member-documents.js'
 import { hasOnlyWireFields } from './wire-fields.js'
 
 export type { ControllerFoldOptions } from './fold-types.js'
@@ -136,7 +144,7 @@ export class ControllerFoldScope {
       foldScope: this,
     })
     if (!merged.ok) return { ok: false, reason: merged.reason, index: -1 }
-    return { ...merged, states: chain.states }
+    return { ...merged, head: withChainDocuments(merged.head, chain.states), states: chain.states }
   }
 
   async epoch({
@@ -158,16 +166,42 @@ export class ControllerFoldScope {
       limits: input.limits === undefined ? undefined : { ...input.limits },
       crypto: this.#verificationCrypto(crypto),
     }
+    const verified = new Map<MemberDocument, string>()
+    for (const state of params.chainStates) {
+      for (const [short, document] of state.documents) {
+        let expected = verified.get(document)
+        if (expected === undefined) {
+          try {
+            expected = decodePeer4({ longForm: document.did }).shortForm
+          } catch {
+            return { ok: false, reason: SNAPSHOT_MEMBER_DID_MISMATCH }
+          }
+          verified.set(document, expected)
+        }
+        if (expected !== short) return { ok: false, reason: SNAPSHOT_MEMBER_DID_MISMATCH }
+      }
+    }
     const content = {
       ...params,
       crypto: undefined,
-      chainStates: params.chainStates.map((state) => ({
-        ...state,
-        deny: [...state.deny],
-        documents: [...state.documents],
-        members: [...state.members],
-        tombstones: state.tombstones === undefined ? undefined : [...state.tombstones],
-      })),
+      chainStates: params.chainStates.map((state, index) => {
+        const previous = params.chainStates[index - 1]?.agreementHistory
+        const history = state.agreementHistory
+        const extendsPrevious =
+          previous !== undefined &&
+          previous.length <= history.length &&
+          previous.every((record, i) => record === history[i])
+        return {
+          ...state,
+          agreementHistory: extendsPrevious
+            ? { appended: history.slice(previous.length) }
+            : history,
+          deny: [...state.deny],
+          documents: [...state.documents.keys()],
+          members: [...state.members],
+          tombstones: state.tombstones === undefined ? undefined : [...state.tombstones],
+        }
+      }),
     }
     if (!isCanonicalizable({ value: content }))
       return foldEpochWithTarget({ params, target: this.#target })

@@ -109,7 +109,7 @@ export function isRootKey(key: string, root: RootKeySet): boolean {
 }
 
 export type ValidateSnapshotParams = {
-  carried: ReadonlyMap<string, string>
+  carried: KeyState['documents']
   snapshot: StateSnapshot
   generationKeys: Array<string>
   generationCommitments: Array<string>

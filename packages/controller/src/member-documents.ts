@@ -6,19 +6,21 @@ export const SNAPSHOT_MEMBER_DID_MISMATCH = 'snapshot member DID does not carry 
 export const SNAPSHOT_MEMBER_DOCUMENT_MISSING = 'snapshot member document is missing'
 export const SNAPSHOT_MEMBER_DOCUMENT_REPEATED = 'snapshot repeats a member document'
 
+export type MemberDocument = { did: string }
+
 export type ResolveMemberDocumentsParams = {
   snapshot: StateSnapshot
-  carried: ReadonlyMap<string, string>
+  carried: ReadonlyMap<string, MemberDocument>
 }
 export type ResolvedMemberDocuments =
-  | { ok: true; snapshot: StateSnapshot; documents: ReadonlyMap<string, string> }
+  | { ok: true; snapshot: StateSnapshot; documents: ReadonlyMap<string, MemberDocument> }
   | { ok: false; reason: string }
 
 export function resolveMemberDocuments({
   snapshot,
   carried,
 }: ResolveMemberDocumentsParams): ResolvedMemberDocuments {
-  let additions: Map<string, string> | undefined
+  let additions: Map<string, MemberDocument> | undefined
   const members: Array<MemberEntry> = []
   const removed: Array<MemberEntry> = []
   for (const [entries, result] of [
@@ -30,9 +32,9 @@ export function resolveMemberDocuments({
       if (!isPeer4DID(did)) return { ok: false, reason: SNAPSHOT_MEMBER_DID_MISMATCH }
       const documents = additions ?? carried
       if (isShortPeer4DID(did)) {
-        const long = documents.get(did)
-        if (long === undefined) return { ok: false, reason: SNAPSHOT_MEMBER_DOCUMENT_MISSING }
-        result.push({ ...entry, did: long })
+        const document = documents.get(did)
+        if (document === undefined) return { ok: false, reason: SNAPSHOT_MEMBER_DOCUMENT_MISSING }
+        result.push({ ...entry, did: document.did })
       } else {
         let shortForm: string
         try {
@@ -43,7 +45,7 @@ export function resolveMemberDocuments({
         if (documents.has(shortForm))
           return { ok: false, reason: SNAPSHOT_MEMBER_DOCUMENT_REPEATED }
         additions ??= new Map(carried)
-        additions.set(shortForm, did)
+        additions.set(shortForm, { did })
         result.push(entry)
       }
     }
