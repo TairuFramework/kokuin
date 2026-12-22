@@ -39,6 +39,8 @@ describe('public surface', () => {
       'SNAPSHOT_MALFORMED',
       'SNAPSHOT_MEMBER_KEY_IS_ROOT',
       'SNAPSHOT_MEMBER_DID_MISMATCH',
+      'SNAPSHOT_MEMBER_DOCUMENT_MISSING',
+      'SNAPSHOT_MEMBER_DOCUMENT_REPEATED',
       'SNAPSHOT_DROPS_RETIRED_KEY',
       'createAdd',
       'createRenew',

@@ -28,7 +28,9 @@ import {
   recoveryPath,
 } from './derivation.js'
 import type { EpochEventCommon } from './epoch-events.js'
+import type { KeyState } from './fold-log.js'
 import { tryDecodeKeyIn } from './keys.js'
+import { encodeMemberDocuments } from './member-documents.js'
 import {
   CONTROLLER_AGREEMENT_ALGORITHM,
   CONTROLLER_AGREEMENT_ALGORITHMS,
@@ -392,6 +394,7 @@ export type CreateRotateParams = CryptoOptions & {
   profile: number
   did: string
   prior: EventCommon
+  state?: KeyState
   snapshot: StateSnapshot
   seal?: string
 }
@@ -401,6 +404,7 @@ export async function createRotate({
   profile,
   did,
   prior,
+  state,
   snapshot,
   seal,
   crypto,
@@ -410,6 +414,16 @@ export async function createRotate({
   if (priorDID !== did) {
     throw new Error('createRotate: prior event does not belong to the supplied DID')
   }
+  const digest = digestOf(prior)
+  if (state === undefined && (snapshot.members.length || snapshot.removed?.length))
+    throw new Error('createRotate: state is required to name members')
+  if (state !== undefined && state.digest !== digest)
+    throw new Error('createRotate: state does not match the prior event')
+  snapshot = encodeMemberDocuments({
+    snapshot,
+    carried: state?.documents ?? new Map(),
+    context: 'createRotate',
+  })
   const gen = prior.g
   const seq = prior.s + 1
   const committed = (prior as { n?: unknown }).n
@@ -449,7 +463,7 @@ export async function createRotate({
     i: did,
     g: gen,
     s: seq,
-    p: digestOf(prior),
+    p: digest,
     crit: true,
     k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
     ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
@@ -572,7 +586,13 @@ export async function createReset({
   if (snapshot == null || (snapshot.members.length === 0 && snapshot.deny.length === 0)) {
     event.d = []
   } else {
-    event.m = cloneData(snapshot.members)
+    event.m = cloneData(
+      encodeMemberDocuments({
+        snapshot: { members: snapshot.members, deny: snapshot.deny },
+        carried: new Map(),
+        context: 'createReset',
+      }).members,
+    )
     event.d = [...snapshot.deny]
   }
 

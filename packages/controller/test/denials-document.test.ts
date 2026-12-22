@@ -8,6 +8,7 @@ import { createRemove, createRenew, createRevoke } from '../src/epoch-events.js'
 import { createInception, createRotate, didFromInception, keyTarget } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createControllerResolver } from '../src/resolver.js'
+import { chainHead } from './chain-head.js'
 import { createMember } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(1)
@@ -42,6 +43,7 @@ for (const item of cases.cases) {
         profile: 0,
         did,
         prior: inception.event,
+        state: await chainHead(did, [inception]),
         snapshot: { members: [member, other], deny: source === 'snapshot' ? [target] : [] },
       })
       const chain = [inception, rot]
@@ -77,6 +79,7 @@ for (const item of cases.cases) {
         profile: 0,
         did,
         prior: inception.event,
+        state: await chainHead(did, [inception]),
         snapshot: { members: [member, other], deny: source === 'snapshot' ? [target] : [] },
       })
       const chain = [inception, rot]

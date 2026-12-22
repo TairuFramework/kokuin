@@ -1,5 +1,6 @@
 use kokuin_token::document::{Relationship, signing_keys_of};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use kokuin_token::{KeyAlgorithm, OrderedSet, document_denied, peer4};
 use serde_json::Value;
@@ -13,6 +14,8 @@ pub const ROTATE_NEEDS_SNAPSHOT: &str = "rotate carries no state snapshot";
 pub const SNAPSHOT_MALFORMED: &str = "malformed state snapshot";
 pub const SNAPSHOT_MEMBER_KEY_IS_ROOT: &str = "snapshot member key is a root key";
 pub const SNAPSHOT_MEMBER_DID_MISMATCH: &str = "snapshot member DID does not carry its key";
+pub const SNAPSHOT_MEMBER_DOCUMENT_MISSING: &str = "snapshot member document is missing";
+pub const SNAPSHOT_MEMBER_DOCUMENT_REPEATED: &str = "snapshot repeats a member document";
 pub const SNAPSHOT_DROPS_RETIRED_KEY: &str = "snapshot drops a retired key denial";
 
 pub(crate) fn member_carries_key(did: &str, key: &str) -> bool {
@@ -51,7 +54,10 @@ pub(crate) struct WireSnapshot<'a> {
     pub deny: Option<&'a Value>,
 }
 
+pub type MemberDocuments = Arc<HashMap<Arc<str>, Arc<str>>>;
+
 pub(crate) struct Snapshot {
+    pub documents: MemberDocuments,
     pub members: Vec<MemberEntry>,
     pub removed: Vec<MemberEntry>,
     pub deny: Vec<String>,
@@ -61,6 +67,7 @@ pub(crate) fn validate_snapshot(
     snapshot: &WireSnapshot<'_>,
     root: &RootKeySet,
     tombstones: &HashSet<String>,
+    mut documents: MemberDocuments,
 ) -> Result<Snapshot, &'static str> {
     let empty = Vec::new();
     let (Some(members), Some(removed), Some(deny)) = (
@@ -115,6 +122,25 @@ pub(crate) fn validate_snapshot(
     {
         return Err(SNAPSHOT_MEMBER_KEY_IS_ROOT);
     }
+    for entry in live.iter_mut().chain(&mut gone) {
+        if !peer4::is_peer4_did(&entry.did) {
+            return Err(SNAPSHOT_MEMBER_DID_MISMATCH);
+        }
+        if peer4::is_short_peer4_did(&entry.did) {
+            entry.did = documents
+                .get(entry.did.as_str())
+                .ok_or(SNAPSHOT_MEMBER_DOCUMENT_MISSING)?
+                .to_string();
+        } else {
+            let decoded =
+                peer4::decode(&entry.did, None).map_err(|_| SNAPSHOT_MEMBER_DID_MISMATCH)?;
+            if documents.contains_key(decoded.short_form.as_str()) {
+                return Err(SNAPSHOT_MEMBER_DOCUMENT_REPEATED);
+            }
+            Arc::make_mut(&mut documents)
+                .insert(decoded.short_form.into(), decoded.long_form.into());
+        }
+    }
     if live
         .iter()
         .chain(&gone)
@@ -130,6 +156,7 @@ pub(crate) fn validate_snapshot(
         return Err(SNAPSHOT_DROPS_RETIRED_KEY);
     }
     Ok(Snapshot {
+        documents,
         members: live,
         removed: gone,
         deny,

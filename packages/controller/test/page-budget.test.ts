@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { digestOf } from '../src/canonical.js'
 import { createInception, createRotate, didFromInception } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
+import { chainHead } from './chain-head.js'
 import { createMember } from './member-fixture.js'
 
 const CONTROLLER_LOG_PAGE_BYTES = 65_536
@@ -25,6 +26,7 @@ test('rot with four long-form members fits the page budget', async () => {
     profile,
     did,
     prior: inception.event,
+    state: await chainHead(did, [inception]),
     snapshot: {
       members: members.map(({ did, key, add, lease }) => ({ did, key, add, lease })),
       deny: [],

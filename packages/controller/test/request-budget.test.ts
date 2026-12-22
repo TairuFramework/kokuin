@@ -20,6 +20,7 @@ import { authoritativeLog, createMemoryLogStore } from '../src/history.js'
 import { MAX_FAILED_SIGNATURES } from '../src/limits.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
+import { chainHead } from './chain-head.js'
 import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 const checks = vi.hoisted(() => ({ count: 0 }))
@@ -52,6 +53,7 @@ const rot = await createRotate({
   profile,
   did,
   prior: inception.event,
+  state: await chainHead(did, [inception]),
   snapshot: { members: [member], deny: [] },
 })
 const chain: Array<SignedEvent> = [inception, rot]
@@ -233,6 +235,7 @@ describe('held memory', async () => {
       profile,
       did,
       prior: rot.event,
+      state: head,
       snapshot: { members: [member], deny: [] },
     })
     const result = await authoritativeLog({

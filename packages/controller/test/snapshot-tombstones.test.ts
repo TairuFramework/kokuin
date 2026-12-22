@@ -1,4 +1,4 @@
-import { encodePublicKey } from '@kokuin/token'
+import { encodePublicKey, normalizeDID } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -16,6 +16,7 @@ import {
 } from '../src/events.js'
 import { foldLog, RESET_HAS_TOMBSTONES, snapshotOf } from '../src/fold.js'
 import { SNAPSHOT_MALFORMED, SNAPSHOT_MEMBER_DID_MISMATCH } from '../src/members.js'
+import { chainHead } from './chain-head.js'
 import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
@@ -36,6 +37,7 @@ async function folded(members: Array<MemberEntry>, removed: unknown) {
     profile: 0,
     did,
     prior: icp.event,
+    state: await chainHead(did, [icp]),
     snapshot: { members, deny: [] },
   })
   const event = { ...rot.event, u: removed }
@@ -72,6 +74,7 @@ describe('snapshot removed incarnations', () => {
           profile: 0,
           did,
           prior: icp.event,
+          state: await chainHead(did, [icp]),
           snapshot: { members: [entry], deny: [] },
         })
         const settled = await createRotate({
@@ -79,6 +82,7 @@ describe('snapshot removed incarnations', () => {
           profile: 0,
           did,
           prior: admitted.event,
+          state: await chainHead(did, [icp, admitted]),
           snapshot: { members: [live], ...(withTombstone ? { removed: [entry] } : {}), deny: [] },
         })
         const carried = await createRotate({
@@ -86,6 +90,7 @@ describe('snapshot removed incarnations', () => {
           profile: 0,
           did,
           prior: settled.event,
+          state: await chainHead(did, [icp, admitted, settled]),
           snapshot: { members: [live], ...(withTombstone ? { removed: [entry] } : {}), deny: [] },
         })
         return { chain: [icp, admitted, settled, carried], events: [] }
@@ -135,7 +140,10 @@ describe('snapshot removed incarnations', () => {
   })
 
   test('live re-add may share a tombstone pin', async () => {
-    const result = await folded([{ ...entry, add: 'new-add' }], [entry])
+    const result = await folded(
+      [{ ...entry, add: 'new-add' }],
+      [{ ...entry, did: normalizeDID(entry.did) }],
+    )
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.head.members.has(entry.add)).toBe(false)
@@ -187,6 +195,7 @@ describe('tombstones in resets', () => {
       profile: 0,
       did,
       prior: icp.event,
+      state: await chainHead(did, [icp]),
       snapshot: { members: [entry], deny: [] },
     })
     const before = await foldLog({ did, input: { chain: [icp, admitted], events: [] } })

@@ -1,13 +1,5 @@
 import { HozonDB } from '@hozon/db'
-import {
-  type ControllerLog,
-  createInception,
-  createRevoke,
-  didFromInception,
-  foldLog,
-  type RevokeEvent,
-  type SignedEvent,
-} from '@kokuin/controller'
+import { createInception, createRevoke, didFromInception, foldLog } from '@kokuin/controller'
 import {
   type ControllerStoreAPI,
   controllerStoreDefinition,
@@ -126,40 +118,37 @@ describe.each(postgresBackends)('$name controller log merges', (b) => {
     await b.cleanup()
   })
 
-  function append(marker: SignedEvent<RevokeEvent>) {
-    return async (current: ControllerLog | undefined): Promise<ControllerLog> => {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-      return { chain: current?.chain ?? [], events: [...(current?.events ?? []), marker] }
-    }
-  }
-
   test('concurrent merges on an existing row from two connections both land', async () => {
-    const root = { seed: new Uint8Array(32).fill(3), profile: 0 }
-    const first = await createInception(root)
-    const controller = didFromInception(first.event)
-    const folded = await foldLog({ did: controller, input: { chain: [first], events: [] } })
-    if (!folded.ok) throw new Error(folded.reason)
-    const marker = (target: string) => {
-      return createRevoke({
-        did: controller,
-        head: folded.head,
-        signer: { root },
-        parents: [folded.head.epoch],
-        target,
-      })
-    }
-    const one = await marker('event-1')
-    const two = await marker('event-2')
     for (let round = 0; round < ROUNDS; round++) {
-      const did = `did:kokuin:merge-race-${round}`
-      await stores[0].merge({ did, update: async () => ({ chain: [], events: [] }) })
+      const root = { seed: new Uint8Array(32).fill(round + 1), profile: 0 }
+      const inception = await createInception(root)
+      const did = didFromInception(inception.event)
+      await stores[0].merge({ did, update: async () => ({ chain: [inception], events: [] }) })
       await race(round, (store, counter) =>
-        stores[store].merge({ did, update: append(counter === 1 ? one : two) }),
+        stores[store].merge({
+          did,
+          update: async (current) => {
+            if (!current) throw new Error('Missing inception')
+            const result = await foldLog({ did, input: current })
+            if (!result.ok) throw new Error(result.reason)
+            const { head } = result
+            const revoke = await createRevoke({
+              did,
+              head,
+              parents: [head.epoch],
+              signer: { root },
+              target: `did:key:z${counter}`,
+            })
+            return { ...current, events: [...current.events, revoke] }
+          },
+        }),
       )
-      const names = (await stores[0].get(did))?.events.map((signed) =>
-        signed.event.t === 'rev' ? signed.event.x : undefined,
-      )
-      expect(names?.sort()).toEqual(['event-1', 'event-2'])
+      const input = await stores[0].get(did)
+      if (!input) throw new Error('Missing merged log')
+      const result = await foldLog({ did, input })
+      if (!result.ok) throw new Error(result.reason)
+      expect(result.applied).toHaveLength(2)
+      expect([...result.head.deny].sort()).toEqual(['did:key:z1', 'did:key:z2'])
     }
   })
 })

@@ -2,6 +2,7 @@ export type CreateRotateParams = {
   seed: Uint8Array
   profile: number
   did: string
+  state?: ConformanceKeyState
   prior: ConformanceEvent
   snapshot: ConformanceStateSnapshot
 }
@@ -20,6 +21,7 @@ export type AuthorityPrivateKeyParams = {
 type RotateParams = {
   seed: Uint8Array
   did: string
+  state?: ConformanceKeyState
   prior: ConformanceEvent
   snapshot?: ConformanceStateSnapshot
 }
@@ -64,6 +66,7 @@ export type ConformanceKeyState = {
   next: Array<string>
   recovery: string
   deny: ReadonlySet<string>
+  documents: ReadonlyMap<string, string>
   members: ReadonlyMap<string, ConformanceMemberEntry & { removed: boolean; effective: boolean }>
   epoch: string
   saturated: boolean
@@ -192,10 +195,16 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
     return { did: impl.memberPeerDID(key), key, add, lease: 1_900_000_000 }
   }
 
+  async function initialState(did: string, icp: ConformanceSigned) {
+    const result = await impl.foldLog({ did, input: { chain: [icp], events: [] } })
+    if (!result.ok) throw new Error(result.reason)
+    return result.head
+  }
   async function rotate({
     seed,
     did,
     prior,
+    state,
     snapshot = { members: [], deny: [] },
   }: RotateParams): Promise<ConformanceSigned> {
     return await impl.createRotate({
@@ -203,6 +212,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       profile: 0,
       did,
       prior,
+      state,
       snapshot,
     })
   }
@@ -353,6 +363,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
           seed: seedA,
           did,
           prior: icp.event,
+          state: await initialState(did, icp),
           snapshot: { members: [member], deny: [peerA] },
         })
         const second = await rotate({ seed: seedA, did, prior: first.event })
@@ -419,7 +430,8 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
           seed: seedA,
           did,
           prior: icp.event,
-          snapshot: { members: [root], deny: [] },
+          state: await initialState(did, icp),
+          snapshot: { members: [{ ...root, did: other.did }], deny: [] },
         })
         expect((await impl.foldLog({ did, input: { chain: [icp, refused], events: [] } })).ok).toBe(
           false,
@@ -428,6 +440,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
           seed: seedA,
           did,
           prior: icp.event,
+          state: await initialState(did, icp),
           snapshot: { members: [other], deny: [] },
         })
         expect((await impl.foldLog({ did, input: { chain: [icp, control], events: [] } })).ok).toBe(
@@ -971,6 +984,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         seed: seedA,
         did,
         prior: icp.event,
+        state: await initialState(did, icp),
         snapshot: {
           members: [toEntry(entryA), toEntry(entryB)],
           deny: [],
@@ -1130,6 +1144,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
           seed: seedA,
           did,
           prior: icp.event,
+          state: await initialState(did, icp),
           snapshot: { members: entries, deny: [] },
         }),
       ]

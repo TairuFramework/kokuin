@@ -310,7 +310,7 @@ fn same(actual: &Value, expected: &Value) -> bool {
 #[test]
 fn golden_controller() {
     let cases = load();
-    assert_eq!(cases.len(), 127, "case count");
+    assert_eq!(cases.len(), 141, "case count");
     let failures: Vec<String> = cases
         .iter()
         .filter_map(|case| match run(case) {

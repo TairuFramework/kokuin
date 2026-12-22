@@ -117,6 +117,10 @@
   dir: packages/controller-conformance
   intents:
     - key-purpose
+"@kokuin/controller-conformance@0.9.3":
+  dir: packages/controller-conformance
+  intents:
+    - member-documents-once
 "@kokuin/controller@0.1.0":
   dir: packages/controller
   intents:
@@ -187,6 +191,10 @@
   dir: packages/controller
   intents:
     - key-purpose
+"@kokuin/controller@0.9.7":
+  dir: packages/controller
+  intents:
+    - member-documents-once
 "@kokuin/crypto-conformance@0.1.1":
   dir: packages/crypto-conformance
   intents:

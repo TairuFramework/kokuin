@@ -15,6 +15,7 @@ import {
   subjectRevokeIndex,
   subjectRevokeIndices,
 } from '../src/index.js'
+import { chainHead } from './chain-head.js'
 import { createMember, memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(1)
@@ -221,6 +222,7 @@ describe('createSubjectRevoke()', () => {
       profile,
       did,
       prior: inception.event,
+      state: await chainHead(did, [inception]),
       snapshot: { members: [member], deny: ['did:key:zOtherPeer'] },
     })
     const chain = [inception, prior]
