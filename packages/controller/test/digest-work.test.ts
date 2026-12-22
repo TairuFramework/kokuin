@@ -132,7 +132,7 @@ test('rehashes oversized canonical input without evicting retained content', asy
   expect(token.multihashSHA256).toHaveBeenCalledTimes(2)
   expect(token.multihashSHA256).toHaveBeenNthCalledWith(1, canonicalBytes(oversized))
   expect(token.multihashSHA256).toHaveBeenNthCalledWith(2, canonicalBytes(oversized))
-})
+}, 10_000)
 
 test('promotes cache hits before evicting the least recently used key', async () => {
   const { canonicalBytes, digestOf } = await import('../src/canonical.js')

@@ -1,5 +1,11 @@
 # @kokuin/controller-conformance
 
+## 0.9.3
+
+### Patch Changes
+
+- Carry each member document once per controller generation. Later snapshots must use the short DID. Rotations with members or removed members now require the folded prior state.
+
 ## 0.9.2
 
 ### Patch Changes
