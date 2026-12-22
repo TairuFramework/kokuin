@@ -11,7 +11,7 @@ use crate::log::{
     ControllerLog, LOG_TOO_LARGE, MALFORMED_LOG, has_only_wire_fields, snapshot_entries,
 };
 use crate::members::{
-    KeyTargets, ROTATE_NEEDS_SNAPSHOT, RootKeySet, WireSnapshot, validate_snapshot,
+    KeyTargets, MemberDocuments, ROTATE_NEEDS_SNAPSHOT, RootKeySet, WireSnapshot, validate_snapshot,
 };
 use crate::ordered::{OrderedMap, OrderedSet};
 
@@ -47,6 +47,7 @@ pub struct KeyState {
     pub next: Vec<String>,
     pub recovery: String,
     pub deny: OrderedSet,
+    pub documents: MemberDocuments,
     pub members: OrderedMap<MemberState>,
     pub tombstones: OrderedMap<MemberEntry>,
     pub epoch: String,
@@ -251,7 +252,13 @@ fn rotate(
         commitments,
         recovery: prior.recovery.clone(),
     };
-    let snapshot = validate_snapshot(&wire, &root, &tombstones).map_err(str::to_owned)?;
+    let documents = if is_reset {
+        MemberDocuments::default()
+    } else {
+        prior.documents.clone()
+    };
+    let snapshot =
+        validate_snapshot(&wire, &root, &tombstones, documents).map_err(str::to_owned)?;
 
     let deny: OrderedSet = snapshot.deny.iter().cloned().collect();
     if let Some(target) = snapshot.deny.iter().find(|target| {
@@ -307,6 +314,7 @@ fn rotate(
         next,
         recovery: prior.recovery.clone(),
         deny,
+        documents: snapshot.documents,
         members,
         tombstones: member_tombstones,
         epoch: digest.clone(),
@@ -359,6 +367,7 @@ fn init_fold(did: &str, events: &[Value]) -> Result<KeyState, FoldFailure> {
             .unwrap_or_default()
             .to_owned(),
         deny: OrderedSet::new(),
+        documents: MemberDocuments::default(),
         members: OrderedMap::new(),
         tombstones: OrderedMap::new(),
         epoch: digest.clone(),
@@ -492,11 +501,18 @@ mod work_tests {
         let did = crate::events::did_from_inception(&inception["event"]);
         let mut chain = vec![inception];
         for sequence in 1..=8 {
-            chain.push(sign(json!({"v":1,"t":"rot","crit":true,"i":did,"g":0,"s":sequence,
+            let member_did = if sequence == 1 {
+                &peer.long_form
+            } else {
+                &peer.short_form
+            };
+            chain.push(sign(
+                json!({"v":1,"t":"rot","crit":true,"i":did,"g":0,"s":sequence,
                 "p":digest_of(&chain.last().unwrap()["event"]),"k":[key],"kt":1,
                 "n":[digest_of(&json!(key))],"nt":1,"ka":[agreement],
-                "m":[{"did":peer.long_form,"key":member_key,"add":digest_of(&json!(11)),"lease":1000}],
-                "d":["did:key:unrelated-a","did:key:unrelated-b","did:key:unrelated-c"]})));
+                "m":[{"did":member_did,"key":member_key,"add":digest_of(&json!(11)),"lease":1000}],
+                "d":["did:key:unrelated-a","did:key:unrelated-b","did:key:unrelated-c"]}),
+            ));
         }
         let epoch = digest_of(&chain.last().unwrap()["event"]);
         let revoke = sign(json!({"v":1,"t":"rev","crit":true,"i":did,"g":0,
@@ -507,6 +523,31 @@ mod work_tests {
         crate::events::TARGET_WORK.with_borrow(|work| {
             assert_eq!(work.len(), work.iter().collect::<HashSet<_>>().len());
         });
+    }
+
+    #[test]
+    fn documents_are_shared_until_reset() {
+        let vectors: Value = serde_json::from_str(crate::golden::CONTROLLER_VECTORS).unwrap();
+        let case = vectors["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["name"] == "documents: reset after short DID")
+            .unwrap();
+        let input = &case["input"];
+        let chain = input["log"]["chain"].as_array().unwrap();
+        let states = fold_chain(input["did"].as_str().unwrap(), chain).unwrap();
+        let short = chain[2]["event"]["m"][0]["did"].as_str().unwrap();
+        let long = chain[1]["event"]["m"][0]["did"].as_str().unwrap();
+        assert!(states[0].documents.is_empty());
+        let first = &states[1].documents;
+        assert_eq!(first.len(), 1);
+        assert_eq!(first.get(short).unwrap().as_ref(), long);
+        assert!(std::sync::Arc::ptr_eq(first, &states[2].documents));
+        let reset = &states[3].documents;
+        assert!(!std::sync::Arc::ptr_eq(first, reset));
+        assert_eq!(reset.len(), 1);
+        assert_eq!(reset.get(short).unwrap().as_ref(), long);
     }
 
     #[test]
