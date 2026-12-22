@@ -48,6 +48,7 @@ export {
   type RevokeEvent,
   verifyEpochSignature,
 } from './epoch-events.js'
+export { ControllerErrors } from './error-registry.js'
 export type {
   CreateInceptionParams,
   CreateResetParams,
@@ -98,6 +99,7 @@ export {
   snapshotOf,
   TOO_MANY_UNKNOWN_EVENTS,
 } from './fold.js'
+export { isDetachedFoldReason } from './fold-error.js'
 export { type ControllerFoldOptions, ControllerFoldScope } from './fold-scope.js'
 export type { LogStoreMergeParams } from './history.js'
 export {

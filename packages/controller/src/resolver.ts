@@ -3,6 +3,7 @@ import type { DIDMethodResolver } from '@kokuin/token'
 import { isControllerDID } from '@kokuin/token'
 
 import type { EpochLimits } from './epoch.js'
+import { ControllerErrors } from './error-registry.js'
 import { memoizedAuthoritativeLog } from './fold-memo.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
 import type { LogStore } from './history.js'
@@ -52,7 +53,7 @@ export function createControllerResolverWithin({
         ? loaded
         : { log: loaded, digest: undefined }
     if (log == null || (isControllerLog(log) && log.chain.length === 0)) {
-      throw new Error(`Unknown DID: ${did}`)
+      throw ControllerErrors.create('CONTROLLER_UNKNOWN', { message: `Unknown DID: ${did}` })
     }
     if (history == null) {
       return (
@@ -98,7 +99,7 @@ export function createControllerResolverWithin({
 
   async function loadView(did: string): Promise<FoldedView> {
     if (!isControllerDID(did)) {
-      throw new Error(`Unknown DID: ${did}`)
+      throw ControllerErrors.create('CONTROLLER_UNKNOWN', { message: `Unknown DID: ${did}` })
     }
     const pending = inFlight.get(did)
     if (pending != null) {

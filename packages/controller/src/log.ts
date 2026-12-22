@@ -1,8 +1,10 @@
 import { digestOf } from './canonical.js'
 import { DEFAULT_EPOCH_LIMITS, type EpochLimits, foldEpochDetailed } from './epoch.js'
 import { type EpochEvent, isEpochEventShape } from './epoch-events.js'
+import { ControllerErrors } from './error-registry.js'
 import type { SignedEvent } from './events.js'
 import { type FoldResult, foldLog, type KeyState } from './fold.js'
+import { foldError } from './fold-error.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_EPOCH_EVENTS, MAX_EVENT_PARENTS, MAX_LOG_EVENTS } from './limits.js'
 import { type ControllerLog, isControllerLog, LOG_TOO_LARGE, MALFORMED_LOG } from './log-shape.js'
@@ -129,7 +131,7 @@ export async function epochHeads({
 }: EpochHeadsParams): Promise<Array<string>> {
   const held = await foldHeld({ ...options, did, log, limits: undefined })
   if ('ok' in held) {
-    throw new Error(`${held.reason}: ${did}`)
+    throw foldError(held.reason, `${held.reason}: ${did}`)
   }
   const { result, authentic } = held
   const named = new Set<string>()
@@ -206,7 +208,9 @@ async function settledChain({
   }
   const resolved = await resolveBranches({ ...options, did, chains: [a, b] })
   if (!resolved.ok) {
-    throw new Error(`${resolved.failure === 'duplicity' ? LOG_FORKED : LOG_UNFOLDABLE}: ${did}`)
+    if (resolved.failure === 'duplicity')
+      throw ControllerErrors.create('CONTROLLER_LOG_FORKED', { message: `${LOG_FORKED}: ${did}` })
+    throw new Error(`${LOG_UNFOLDABLE}: ${did}`)
   }
   return await retainChainHistory({
     ...options,
@@ -226,7 +230,7 @@ export async function mergeLogs({
     throw new Error(`${MALFORMED_LOG}: ${did}`)
   }
   if (left.events.length > MAX_HELD_EVENTS || right.events.length > MAX_HELD_EVENTS) {
-    throw new Error(`${LOG_TOO_LARGE}: ${did}`)
+    throw foldError(LOG_TOO_LARGE, `${LOG_TOO_LARGE}: ${did}`)
   }
   const a = snapshotLog(left)
   const b = snapshotLog(right)
@@ -254,7 +258,8 @@ export async function pruneLog({ input, did, ...options }: PruneLogParams): Prom
   const log = snapshotLog(input)
   const held = await foldHeld({ ...options, did, log, limits: undefined })
   if (!('result' in held)) {
-    throw new Error(
+    throw foldError(
+      held.reason,
       held.index === -1
         ? `${held.reason}: ${did}`
         : `${LOG_UNFOLDABLE}: ${did}: ${held.reason} at event ${held.index}`,

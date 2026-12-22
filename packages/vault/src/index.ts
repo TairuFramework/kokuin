@@ -9,6 +9,7 @@ export type {
   VaultWrappingDigestParams,
 } from './digest.js'
 export * from './digest.js'
+export { VaultErrors } from './error-registry.js'
 export * from './errors.js'
 export type {
   FactorsFromDescriptorsParams,

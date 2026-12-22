@@ -346,9 +346,12 @@ Revocation and erasure cannot recover plaintext or old keys already retained by 
 | Package | Names |
 | --- | --- |
 | `@kokuin/vault` | `VaultError`, `NoAvailableFactor`, `InvalidVaultFactors`, `UnsupportedVaultSuite`, `VaultTampered`, `VaultSecretRejected`, `VaultPinRejected`, `VaultRecordPayloadError` |
-| `@kokuin/store-vault` | `VaultModeConflict`, `VaultWriteConflict`, `VaultRecordRowError`, `VaultNotAuthorized`, `VaultNotFound`, `VaultRepairPending`, `VaultSupersededBranch`, `VaultKeyLocked` |
+| `@kokuin/store-vault` | `VaultModeConflict`, `VaultWriteConflict`, `VaultRecordRowError`, `VaultNotAuthorized`, `VaultSecretUnverifiable`, `VaultNotFound`, `VaultRepairPending`, `VaultSupersededBranch`, `VaultKeyLocked` |
 
-`VaultError.code` distinguishes crypto error categories. Store and codec errors use their exported classes and names.
+The code identifies the category. The reason in `data.reason` identifies the failure.
+The vault exports `VaultErrors` and the store exports `StoreVaultErrors`.
+For example, `StoreVaultErrors.is(error, 'VAULT_KEY_LOCKED')` checks for missing factors.
+`VaultRecordRowError` remains a plain error.
 `VaultRepairPending` reports missing authenticated branch material. `VaultSupersededBranch` reports an entry on a non-selected branch.
 `VaultKeyLocked` reports required supplied factors. `VaultNotFound` covers missing keys, entries or authenticated evidence.
 Invalid API configuration can also throw standard `TypeError`, `RangeError` or `Error`.

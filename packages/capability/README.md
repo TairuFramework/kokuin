@@ -73,3 +73,8 @@ Existing params objects also flatten their options fields:
 `yield: false` skips cooperative timers for these signing and verification paths.
 Omitting the option preserves default yielding and all cryptographic checks.
 Callers must yield between transactions when disabling yields inside a transaction.
+
+## Error reasons
+
+Use `CapabilityErrors.is(error, 'CAPABILITY_EXPIRED')` to recognise an expired capability.
+`TOKEN_REVOKED` identifies revocation. `DENY_SET_UNAVAILABLE` means the verifier could not check the deny set.

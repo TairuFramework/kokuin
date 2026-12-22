@@ -4106,7 +4106,7 @@
         "controllerLogs": {}
       },
       "expected": {
-        "error": "Error",
+        "reason": "CONTROLLER_UNKNOWN",
         "message": "Unknown DID: did:kokuin:zQmWo7zTS2BzdwDyrCA7Ad3rGWdeKY7eX64KZ1mMQJCD9Lo"
       }
     },

@@ -538,3 +538,11 @@ The fold still refuses any reset carrying `u` with `RESET_HAS_TOMBSTONES`.
 Signing, verification and fold-dependent operations now return Promises. Positional APIs append `CryptoOptions`, while existing parameter objects gain `crypto?`.
 The [complete Promise migration list](crypto-provider.md#controller-promise-migration) covers public and internal source-module operations.
 Strict reverification applies without a historical rescan or version gate. Stored epoch authentication remains trusted across provider changes.
+
+## Controller errors
+
+`ControllerErrors.is(error, 'CONTROLLER_LOG_FORKED', 'CONTROLLER_LOG_NOT_AUTHORITATIVE')` recognises conflicting histories.
+`CONTROLLER_LOG_DETACHED` identifies a sequence gap, a reset with the wrong sequence or a mismatch with the previous digest.
+For a failed fold result, use `isDetachedFoldReason(result.reason)`.
+`CONTROLLER_LOG_TOO_LARGE` identifies the log size limit. `CONTROLLER_UNKNOWN` means the resolver found no log.
+`StoreControllerErrors.is(error, 'CONTROLLER_LOG_UNREADABLE')` recognises an unreadable stored log. Its data includes the DID.

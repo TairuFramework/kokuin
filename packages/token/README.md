@@ -97,3 +97,8 @@ Method and callback contracts follow the same convention.
 | `DIDMethodResolver.resolveMember` | `DIDMethodResolverResolveMemberParams` | `resolveMember(subject, member)` |
 | `DIDMethodResolver.resolveMemberHistoric` | `DIDMethodResolverResolveMemberHistoricParams` | `resolveMemberHistoric(subject, member)` |
 | `Verifier` | `VerifierParams` | `verifier(signature, message, publicKey)` |
+
+## Error reasons
+
+Use `TokenErrors.is(error, 'TOKEN_EXPIRED')` to recognise an expired token.
+The code identifies the category. The reason in `data.reason` distinguishes expiry from other invalid tokens.

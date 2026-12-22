@@ -5,7 +5,6 @@ import {
   factorsFromDescriptors,
   getSuite,
   isSecretFactorKind,
-  NoAvailableFactor,
   satisfiableFactors,
   vaultRevocationRecordID,
 } from '@kokuin/vault'
@@ -25,6 +24,7 @@ import { VaultWriteConflict } from './record-context.js'
 import { settleAll } from './settle.js'
 import { snapshotCall } from './snapshot.js'
 import type { EntryRow, KeyRow, VaultStoreAPI, WrappingRow } from './types.js'
+import { isVaultError } from './vault-error.js'
 
 type Selection = {
   entryID: string
@@ -690,7 +690,7 @@ export function createRotateFunctions(
       if (
         error instanceof VaultRepairPending ||
         error instanceof VaultKeyLocked ||
-        error instanceof NoAvailableFactor
+        isVaultError(error, 'VAULT_FACTOR_UNAVAILABLE')
       )
         return { status: 'pending' }
 

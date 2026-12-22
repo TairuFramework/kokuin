@@ -1,7 +1,9 @@
 import { digestOf, isCanonicalizable } from './canonical.js'
 import type { EpochLimits } from './epoch.js'
+import { ControllerErrors } from './error-registry.js'
 import type { SignedEvent } from './events.js'
 import { type FoldResult, foldLog, type KeyState } from './fold.js'
+import { foldError } from './fold-error.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
 import { MAX_LOG_EVENTS } from './limits.js'
 import {
@@ -122,7 +124,7 @@ export async function authoritativeLogWithin({
   limits,
 }: AuthoritativeLogWithinParams): Promise<AuthoritativeLog> {
   const invalid = (reason: string, index: number) => {
-    return new Error(`${context}: invalid log for ${did}: ${reason} at event ${index}`)
+    return foldError(reason, `${context}: invalid log for ${did}: ${reason} at event ${index}`)
   }
   if (!isControllerLog(loaded)) {
     throw invalid(MALFORMED_LOG, 0)
@@ -158,9 +160,11 @@ export async function authoritativeLogWithin({
       foldScope,
     })
     if (!resolved.ok) {
-      throw new Error(
-        `${resolved.failure === 'duplicity' ? LOG_FORKED : LOG_NOT_AUTHORITATIVE}: ${did}`,
-      )
+      if (resolved.failure === 'duplicity')
+        throw ControllerErrors.create('CONTROLLER_LOG_FORKED', { message: `${LOG_FORKED}: ${did}` })
+      throw ControllerErrors.create('CONTROLLER_LOG_NOT_AUTHORITATIVE', {
+        message: `${LOG_NOT_AUTHORITATIVE}: ${did}`,
+      })
     }
     const winner = await foldLog({
       did,
@@ -170,7 +174,9 @@ export async function authoritativeLogWithin({
     })
     const winnerHead = winner.ok ? winner.states[winner.states.length - 1] : undefined
     if (!winner.ok || winnerHead === undefined || winnerHead.digest !== loadedHead.digest) {
-      throw new Error(`${LOG_NOT_AUTHORITATIVE}: ${did}`)
+      throw ControllerErrors.create('CONTROLLER_LOG_NOT_AUTHORITATIVE', {
+        message: `${LOG_NOT_AUTHORITATIVE}: ${did}`,
+      })
     }
     chain = resolved.winner
     states = winner.states

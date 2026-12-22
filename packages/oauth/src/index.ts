@@ -14,6 +14,7 @@ export {
   requestClientCredentialsToken,
 } from './client-credentials.js'
 export { type DeviceAuthorization, pollDeviceToken, startDeviceAuthorization } from './device.js'
+export { OAuthErrors } from './error-registry.js'
 export { exchangeCode, type RefreshTokenParams, refreshToken } from './exchange.js'
 export {
   type FetchOAuthJSONParams,

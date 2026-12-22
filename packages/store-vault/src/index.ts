@@ -19,6 +19,7 @@ export type {
   VaultCoordinatorLockAllParams,
 } from './coordinator-types.js'
 export { getVaultStore, VAULT_STORE, vaultStoreDefinition } from './definition.js'
+export { StoreVaultErrors } from './error-registry.js'
 export { VaultModeConflict, VaultWriteConflict } from './record-context.js'
 export type { GetVaultRecordsStoreParams } from './record-definition.js'
 export {

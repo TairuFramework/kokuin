@@ -7199,7 +7199,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "reason": "CONTROLLER_LOG_NOT_AUTHORITATIVE",
         "message": "the loaded log does not supersede the one already seen: did:kokuin:zQmPNUHnjRi3LYEx4JDxRV22ff58ttrTXtnt8NMQcqPfX7S"
       }
     },
@@ -7975,7 +7975,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "reason": "CONTROLLER_LOG_FORKED",
         "message": "the loaded log and the one already seen are a fork: did:kokuin:zQmPNUHnjRi3LYEx4JDxRV22ff58ttrTXtnt8NMQcqPfX7S"
       }
     },
@@ -8566,7 +8566,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "reason": "CONTROLLER_LOG_NOT_AUTHORITATIVE",
         "message": "the loaded log does not supersede the one already seen: did:kokuin:zQmPNUHnjRi3LYEx4JDxRV22ff58ttrTXtnt8NMQcqPfX7S"
       }
     },
@@ -8878,7 +8878,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "reason": "CONTROLLER_LOG_DETACHED",
         "message": "Controller resolver: invalid log for did:kokuin:zQmPNUHnjRi3LYEx4JDxRV22ff58ttrTXtnt8NMQcqPfX7S: event does not chain to the previous digest at event 1"
       }
     },
@@ -9024,7 +9024,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "reason": "CONTROLLER_LOG_NOT_AUTHORITATIVE",
         "message": "the loaded log does not supersede the one already seen: did:kokuin:zQmPNUHnjRi3LYEx4JDxRV22ff58ttrTXtnt8NMQcqPfX7S"
       }
     },
@@ -12053,7 +12053,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "reason": "CONTROLLER_UNKNOWN",
         "message": "Unknown DID: did:kokuin:zUnknown"
       }
     },
@@ -12074,7 +12074,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "reason": "CONTROLLER_UNKNOWN",
         "message": "Unknown DID: did:kokuin:zQmPNUHnjRi3LYEx4JDxRV22ff58ttrTXtnt8NMQcqPfX7S"
       }
     },
@@ -12143,7 +12143,7 @@
         }
       },
       "expected": {
-        "error": "Error",
+        "reason": "CONTROLLER_LOG_DETACHED",
         "message": "Controller resolver: invalid log for did:kokuin:zQmPNUHnjRi3LYEx4JDxRV22ff58ttrTXtnt8NMQcqPfX7S: event does not chain to the previous digest at event 1"
       }
     },
