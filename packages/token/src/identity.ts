@@ -239,9 +239,7 @@ export function randomIdentity(options: CryptoOptions = {}): OwnIdentity {
 
 export type KeyPurpose = SigningKeyPurpose | 'kem'
 export type KeyAlg =
-  | typeof WRITE_KEY_ALGORITHM
-  | typeof AUTHORITY_KEY_ALGORITHM
-  | typeof AGREEMENT_KEY_ALGORITHM
+  typeof WRITE_KEY_ALGORITHM | typeof AUTHORITY_KEY_ALGORITHM | typeof AGREEMENT_KEY_ALGORITHM
 
 export type IdentityKeySpec = {
   purpose: KeyPurpose

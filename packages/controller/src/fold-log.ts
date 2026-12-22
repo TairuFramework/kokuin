@@ -92,8 +92,7 @@ function isSignedEventShape(value: unknown): value is SignedEvent {
 }
 
 type StepOutcome =
-  | { status: 'ok'; state: KeyState; skipped?: boolean }
-  | { status: 'fail'; reason: string }
+  { status: 'ok'; state: KeyState; skipped?: boolean } | { status: 'fail'; reason: string }
 
 async function stepEvent({
   did,
