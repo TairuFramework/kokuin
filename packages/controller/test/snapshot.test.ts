@@ -4,6 +4,7 @@ import {
   encodePeer4,
   encodePublicKey,
   getPeer4ShortForm,
+  isShortPeer4DID,
 } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
@@ -30,9 +31,11 @@ import {
   SNAPSHOT_DROPS_RETIRED_KEY,
   SNAPSHOT_MALFORMED,
   SNAPSHOT_MEMBER_DID_MISMATCH,
+  SNAPSHOT_MEMBER_DOCUMENT_MISSING,
   snapshotOf,
 } from '../src/fold.js'
 import { denialTargetsMember, memberCarriesKey, validateSnapshot } from '../src/members.js'
+import { chainHead } from './chain-head.js'
 import { memberDID } from './member-fixture.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
@@ -92,7 +95,14 @@ async function rotate(
   prior: EventCommon,
   snapshot: StateSnapshot,
 ): Promise<SignedEvent<RotateEvent>> {
-  return await createRotate({ seed, profile, did, prior, snapshot })
+  return await createRotate({
+    seed,
+    profile,
+    did,
+    prior,
+    state: prior === icp.event ? await chainHead(did, [icp]) : undefined,
+    snapshot,
+  })
 }
 
 async function resignedRotate(
@@ -197,7 +207,7 @@ describe('a rotate carries the whole state', () => {
 describe('snapshot members and root keys are disjoint', () => {
   test('a snapshot member pinning a root key is refused', async () => {
     for (const key of [rootKeyAt(0, 1), rootKeyAt(0, 0)]) {
-      const rot = await rotate(icp.event, { members: [peerMember(key)], deny: [] })
+      const rot = await rotate(icp.event, { members: [{ ...member, key }], deny: [] })
       expect(rot.event.k).toEqual([rootKeyAt(0, 1)])
       expect(await foldReason([icp, rot])).toEqual({
         reason: SNAPSHOT_MALFORMED,
@@ -208,7 +218,7 @@ describe('snapshot members and root keys are disjoint', () => {
 
   test('a snapshot member pinning a committed next key is refused', async () => {
     const next = rootKeyAt(0, 2)
-    const rot = await rotate(icp.event, { members: [peerMember(next)], deny: [] })
+    const rot = await rotate(icp.event, { members: [{ ...member, key: next }], deny: [] })
     expect(rot.event.n).toEqual([digestOf(next)])
     expect(await foldReason([icp, rot])).toEqual({ reason: SNAPSHOT_MALFORMED, index: 1 })
   })
@@ -220,7 +230,7 @@ describe('snapshot members and root keys are disjoint', () => {
       alg: 'ML-DSA-65-Ed25519',
     })
     expect(digestOf(recoveryKey)).toBe(icp.event.r)
-    const pinned = peerMember(recoveryKey)
+    const pinned = { ...member, key: recoveryKey }
     const rot = await rotate(icp.event, { members: [pinned], deny: [] })
     expect(await foldReason([icp, rot])).toEqual({ reason: SNAPSHOT_MALFORMED, index: 1 })
     const reset = await createReset({
@@ -252,7 +262,7 @@ describe('snapshot members and root keys are disjoint', () => {
       seed,
       profile,
       gen: 1,
-      snapshot: { members: [peerMember(newKey)], deny: [] },
+      snapshot: { members: [{ ...member, key: newKey }], deny: [] },
     })
     expect(reset.event.k).toEqual([newKey])
     expect(await foldReason([icp, reset])).toEqual({
@@ -266,7 +276,7 @@ describe('snapshot members and root keys are disjoint', () => {
       profile,
       gen: 1,
       snapshot: {
-        members: [peerMember(newNext)],
+        members: [{ ...member, key: newNext }],
         deny: [],
       },
     })
@@ -282,7 +292,7 @@ describe('snapshot members and root keys are disjoint', () => {
       seed,
       profile,
       gen: 1,
-      snapshot: { members: [peerMember(oldKey)], deny: [] },
+      snapshot: { members: [{ ...member, key: oldKey }], deny: [] },
     })
     expect((await foldLog({ did, input: { chain: [icp, reset], events: [] } })).ok).toBe(false)
   })
@@ -313,12 +323,14 @@ describe('a snapshot member DID carries its pinned key', () => {
     const key = edKey(8)
     const peer = peerDID([key])
     for (const memberDID of [`did:key:${edKey(9)}`, getPeer4ShortForm(peer), 'did:web:x', did]) {
-      const rot = await rotate(icp.event, {
-        members: [{ ...peerMember(key), did: memberDID }],
-        deny: [],
-      })
+      const rot = await resignedRotate((event) => ({
+        ...event,
+        m: [{ ...peerMember(key), did: memberDID }],
+      }))
       expect(await foldReason([icp, rot])).toEqual({
-        reason: SNAPSHOT_MEMBER_DID_MISMATCH,
+        reason: isShortPeer4DID(memberDID)
+          ? SNAPSHOT_MEMBER_DOCUMENT_MISSING
+          : SNAPSHOT_MEMBER_DID_MISMATCH,
         index: 1,
       })
     }
@@ -391,7 +403,12 @@ describe('a snapshot entry is well formed', () => {
 
   for (const [name, snapshot] of cases) {
     test(`a snapshot with ${name} is refused`, async () => {
-      expect(await foldReason([icp, await rotate(icp.event, snapshot)])).toEqual({
+      expect(
+        await foldReason([
+          icp,
+          await resignedRotate((event) => ({ ...event, m: snapshot.members, d: snapshot.deny })),
+        ]),
+      ).toEqual({
         reason: SNAPSHOT_MALFORMED,
         index: 1,
       })
@@ -628,28 +645,30 @@ describe('snapshotOf()', () => {
 })
 
 describe('validateSnapshot()', () => {
-  test('answers null for a valid snapshot', () => {
+  test('resolves a valid snapshot', () => {
     expect(
       validateSnapshot({
+        carried: new Map(),
         snapshot: { members: [member], deny: [] },
         generationKeys: [rootKeyAt(0, 0)],
         generationCommitments: [],
         recovery: icp.event.r,
         tombstones: new Set(),
       }),
-    ).toBeNull()
+    ).toMatchObject({ ok: true, snapshot: { members: [member], deny: [] } })
   })
 
   test('a tombstone missing from the deny set is the retired-key reason', () => {
     expect(
       validateSnapshot({
+        carried: new Map(),
         snapshot: { members: [], deny: [] },
         generationKeys: [rootKeyAt(0, 0)],
         generationCommitments: [],
         recovery: icp.event.r,
         tombstones: new Set([keyTarget(rootKeyAt(0, 0))]),
       }),
-    ).toBe(SNAPSHOT_DROPS_RETIRED_KEY)
+    ).toEqual({ ok: false, reason: SNAPSHOT_DROPS_RETIRED_KEY })
   })
 })
 

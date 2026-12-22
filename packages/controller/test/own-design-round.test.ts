@@ -17,13 +17,13 @@ import { createMemoryLogStore, LOG_NOT_AUTHORITATIVE } from '../src/history.js'
 import { createControllerIdentityWithKey } from '../src/identity.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { resolveBranches } from '../src/supersede.js'
+import { chainHead } from './chain-head.js'
 import { memberDID } from './member-fixture.js'
 
 type SettleParams = {
   did: string
   prior: EventCommon
   deny: Array<string>
-  members?: Array<MemberEntry>
 }
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
@@ -49,8 +49,8 @@ async function build() {
   return { inception, did: didFromInception(inception.event) }
 }
 
-async function settle({ did, prior, deny, members = [] }: SettleParams): Promise<SignedEvent> {
-  return await createRotate({ seed, profile: 0, did, prior, snapshot: { members, deny } })
+async function settle({ did, prior, deny }: SettleParams): Promise<SignedEvent> {
+  return await createRotate({ seed, profile: 0, did, prior, snapshot: { members: [], deny } })
 }
 
 function padding(did: string, prior: SignedEvent, index: number): SignedEvent {
@@ -191,11 +191,13 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
       lease: 1_900_000_000,
     }
     const leaked = keyTarget(at(inception.event.k, 0))
-    const settled = await settle({
+    const settled = await createRotate({
+      seed,
+      profile: 0,
+      state: await chainHead(did, [inception]),
       did,
       prior: inception.event,
-      deny: [peer, leaked],
-      members: [member],
+      snapshot: { deny: [peer, leaked], members: [member] },
     })
     const folded = await foldLog({ did, input: { chain: [inception, settled], events: [] } })
     expect(folded.ok).toBe(true)
@@ -224,6 +226,7 @@ describe('carrying a state forward cannot silently drop the rest of it', () => {
       profile: 0,
       did,
       prior: settled.event,
+      state,
       snapshot: snapshotOf({ state, deny: [peer] }),
     })
     const kept = await foldLog({

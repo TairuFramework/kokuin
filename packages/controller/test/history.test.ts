@@ -23,7 +23,6 @@ import {
   createReset,
   createRotate,
   didFromInception,
-  type EventCommon,
   type MemberEntry,
   type RotateEvent,
   type SignedEvent,
@@ -70,14 +69,17 @@ const member: MemberEntry = {
 }
 
 async function settle(
-  prior: EventCommon,
+  prefix: Array<SignedEvent>,
   deny: Array<string> = [],
 ): Promise<SignedEvent<RotateEvent>> {
+  const prior = prefix.at(-1)
+  if (!prior) throw new Error('Missing prior')
   return await createRotate({
     seed,
     profile,
     did,
-    prior,
+    prior: prior.event,
+    state: (await folded({ chain: prefix, events: [] })).head,
     snapshot: { members: [member], deny },
   })
 }
@@ -90,7 +92,7 @@ async function folded(log: ControllerLog): Promise<Extract<FoldResult, { ok: tru
   return result
 }
 
-const rot = await settle(icp.event)
+const rot = await settle([icp])
 const chain = [icp, rot]
 const head = (await folded({ chain, events: [] })).head
 
@@ -338,7 +340,7 @@ describe('authoritativeLog()', () => {
   })
 
   test('a truncated chain is refused once the longer one has been seen', async () => {
-    const later = await settle(rot.event, ['did:key:zLater'])
+    const later = await settle(chain, ['did:key:zLater'])
     const seen = (
       await authoritativeLog({
         did,
@@ -353,8 +355,8 @@ describe('authoritativeLog()', () => {
   })
 
   test('a forked chain is refused', async () => {
-    const seen = { chain: [icp, rot, await settle(rot.event, ['did:key:zOne'])], events: [] }
-    const loaded = { chain: [icp, rot, await settle(rot.event, ['did:key:zTwo'])], events: [] }
+    const seen = { chain: [icp, rot, await settle(chain, ['did:key:zOne'])], events: [] }
+    const loaded = { chain: [icp, rot, await settle(chain, ['did:key:zTwo'])], events: [] }
     await expect(
       async () => await authoritativeLog({ did, loaded, seen, context }),
     ).rejects.toThrow(LOG_FORKED)
@@ -377,7 +379,7 @@ describe('authoritativeLog()', () => {
     })
     expect(flooded.result.head.saturated).toBe(true)
 
-    const settled = await settle(rot.event, ['did:key:zA'])
+    const settled = await settle(chain, ['did:key:zA'])
     const nextHead = (await folded({ chain: [icp, rot, settled], events: [] })).head
     const next = await revoke({
       target: 'did:key:zNext',
@@ -408,7 +410,6 @@ describe('authoritativeLog()', () => {
   test('memory holds one epoch: saturating epoch after epoch never grows it', async () => {
     const limits = { MAX_EPOCH_EVENTS: 2 }
     let seen: ControllerLog | undefined
-    let prior = rot
     let presented = chain
     for (let round = 0; round < 3; round++) {
       const on = (await folded({ chain: presented, events: [] })).head
@@ -433,9 +434,8 @@ describe('authoritativeLog()', () => {
       expect(log.events).toHaveLength(limits.MAX_EPOCH_EVENTS + 1)
       expect(log.events.every(({ event }) => event.e === on.epoch)).toBe(true)
       seen = log
-      const next = await settle(prior.event)
+      const next = await settle(presented)
       presented = [...presented, next]
-      prior = next
     }
   })
 })
@@ -445,9 +445,9 @@ describe('mergeLogs()', () => {
     '%s: merge keeps rotations superseded by a reset so their ka still decapsulates',
     { timeout: 30_000 },
     async (path) => {
-      const r2 = await settle(rot.event)
+      const r2 = await settle(chain)
       const reset = await createReset({ seed, profile, gen: 1 })
-      const next = await settle(reset.event)
+      const next = await settle([icp, reset])
       const key = rot.event.ka?.[0]
       if (key === undefined) throw new Error('Missing rotation ka')
       const sealed = xwing.encapsulate(decodeKey(key).publicKey)
@@ -500,7 +500,7 @@ describe('mergeLogs()', () => {
   )
 
   test('a chain that extends the other wins, whichever side it is on', async () => {
-    const longer = { chain: [icp, rot, await settle(rot.event)], events: [] }
+    const longer = { chain: [icp, rot, await settle(chain)], events: [] }
     const shorter = { chain: [icp, rot], events: [] }
     expect((await mergeLogs({ did, left: shorter, right: longer })).chain).toEqual(longer.chain)
     expect((await mergeLogs({ did, left: longer, right: shorter })).chain).toEqual(longer.chain)
@@ -534,8 +534,8 @@ describe('mergeLogs()', () => {
   })
 
   test('a fork does not merge', async () => {
-    const one = { chain: [icp, rot, await settle(rot.event, ['did:key:zOne'])], events: [] }
-    const two = { chain: [icp, rot, await settle(rot.event, ['did:key:zTwo'])], events: [] }
+    const one = { chain: [icp, rot, await settle(chain, ['did:key:zOne'])], events: [] }
+    const two = { chain: [icp, rot, await settle(chain, ['did:key:zTwo'])], events: [] }
     await expect(async () => await mergeLogs({ did, left: one, right: two })).rejects.toThrow(
       LOG_FORKED,
     )
@@ -543,7 +543,7 @@ describe('mergeLogs()', () => {
 
   test('a higher-generation reset wins over a longer lower generation', async () => {
     const reset = await createReset({ seed, profile, gen: 1 })
-    const lower = { chain: [icp, rot, await settle(rot.event)], events: [revA] }
+    const lower = { chain: [icp, rot, await settle(chain)], events: [revA] }
     const higher = { chain: [icp, reset], events: [] }
     const expected = [...lower.chain, reset]
     expect((await mergeLogs({ did, left: lower, right: higher })).chain).toEqual(expected)
@@ -623,17 +623,17 @@ describe('pruneLog()', () => {
         deny: ['did:key:zCarried'],
       },
     })
-    const resetHead = (
-      await folded({ chain: [icp, rot, await settle(rot.event), reset], events: [] })
-    ).head
+    const resetHead = (await folded({ chain: [icp, rot, await settle(chain), reset], events: [] }))
+      .head
     const genOneRot = await createRotate({
       seed,
       profile,
       did,
       prior: reset.event,
+      state: resetHead,
       snapshot: { members: [member], deny: ['did:key:zCarried'] },
     })
-    const fullChain = [icp, rot, await settle(rot.event), reset, genOneRot]
+    const fullChain = [icp, rot, await settle(chain), reset, genOneRot]
     const liveHead = (await folded({ chain: fullChain, events: [] })).head
     expect(liveHead.gen).toBe(1)
     const live = await revoke({
@@ -670,7 +670,7 @@ describe('pruneLog()', () => {
   })
 
   test('generation 0 keeps its whole chain', async () => {
-    const longer = [icp, rot, await settle(rot.event)]
+    const longer = [icp, rot, await settle(chain)]
     expect((await pruneLog({ did, input: { chain: longer, events: [] } })).chain).toEqual(longer)
   })
 })

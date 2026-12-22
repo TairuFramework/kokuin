@@ -31,6 +31,7 @@ import type * as logSnapshotModule from '../src/log-snapshot.js'
 import * as logSnapshot from '../src/log-snapshot.js'
 import { createControllerResolver, createControllerResolverWithin } from '../src/resolver.js'
 import { EPOCH_SATURATED } from '../src/state-resolver.js'
+import { chainHead } from './chain-head.js'
 import { memberDID } from './member-fixture.js'
 
 vi.mock('../src/history.js', async (importOriginal) => {
@@ -69,7 +70,14 @@ const member: MemberEntry = {
 }
 
 async function settle(prior: EventCommon, deny: Array<string> = []): Promise<SignedEvent> {
-  return await createRotate({ seed, profile, did, prior, snapshot: { members: [member], deny } })
+  return await createRotate({
+    seed,
+    profile,
+    did,
+    prior,
+    state: prior === icp.event ? await chainHead(did, [icp]) : head,
+    snapshot: { members: [member], deny },
+  })
 }
 
 const rot = await settle(icp.event)

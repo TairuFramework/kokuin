@@ -38,6 +38,7 @@ type CreateRotateParams = {
   seed: Uint8Array
   profile: number
   did: string
+  state?: KeyState
   prior: EventCommon
   snapshot: StateSnapshot
 }
@@ -107,8 +108,8 @@ const suite: ConformanceSuite = {
 const implementation = {
   name: '@kokuin/controller',
   createInception,
-  createRotate: async ({ seed, profile, did, prior, snapshot }: CreateRotateParams) => {
-    return await createRotate({ seed, profile, did, prior, snapshot })
+  createRotate: async ({ seed, profile, did, prior, state, snapshot }: CreateRotateParams) => {
+    return await createRotate({ seed, profile, did, prior, state, snapshot })
   },
   createReset,
   didFromInception,

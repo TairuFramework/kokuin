@@ -19,6 +19,7 @@ import {
 import { foldLog } from '../src/fold.js'
 import { createControllerIdentity } from '../src/identity.js'
 import { snapshotEntries } from '../src/log-snapshot.js'
+import { chainHead } from './chain-head.js'
 import { memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
@@ -43,7 +44,14 @@ async function fixture() {
   const member = memberEntry('live member')
   const removed = memberEntry('removed member')
   const snapshot = { members: [member], removed: [removed], deny: ['did:key:denied'] }
-  const rotate = await createRotate({ seed, profile, did, prior: inception.event, snapshot })
+  const rotate = await createRotate({
+    seed,
+    profile,
+    did,
+    prior: inception.event,
+    state: await chainHead(did, [inception]),
+    snapshot,
+  })
   const input = { chain: [inception, rotate], events: [] }
   return { inception, did, member, removed, snapshot, rotate, input }
 }

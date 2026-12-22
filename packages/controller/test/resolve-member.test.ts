@@ -480,14 +480,16 @@ describe('historic management membership', async () => {
   const settle = async (log: ControllerLog, deny?: ReadonlySet<string>) => {
     const prior = log.chain.at(-1)
     if (prior === undefined) throw new Error('fixture has no chain')
+    const state = await headOf(log)
     return await createRotate({
       seed,
       profile,
       did,
       prior: prior.event,
+      state,
       snapshot: {
-        ...snapshotOf({ state: await headOf(log) }),
-        deny: [...(deny ?? (await headOf(log)).deny)],
+        ...snapshotOf({ state }),
+        deny: [...(deny ?? state.deny)],
       },
     })
   }

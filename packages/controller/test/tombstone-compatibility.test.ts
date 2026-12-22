@@ -11,6 +11,7 @@ import { foldLog, type KeyState, snapshotOf } from '../src/fold.js'
 import type { ControllerLog } from '../src/log.js'
 import { createControllerResolver } from '../src/resolver.js'
 import { MEMBER_NOT_HISTORIC, resolverOver } from '../src/state-resolver.js'
+import { chainHead } from './chain-head.js'
 import { memberAuthorityPrivateKey, memberDID } from './member-fixture.js'
 
 const seed = new Uint8Array(32).fill(7)
@@ -29,6 +30,7 @@ const settled = await createRotate({
   profile: 0,
   did,
   prior: icp.event,
+  state: await chainHead(did, [icp]),
   snapshot: { members: [live.entry], removed: [old.entry], deny: [] },
 })
 const chain = [icp, settled]
@@ -63,6 +65,7 @@ describe('settled tombstones and epoch compatibility', () => {
       profile: 0,
       did,
       prior: settled.event,
+      state: result.head,
       snapshot: snapshotOf({ state: result.head }),
     })
     for (const presented of [log, { chain: [...chain, checkpoint], events: [] }]) {
