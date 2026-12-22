@@ -7,10 +7,44 @@ import {
   didFromInception,
   type SignedEvent,
 } from '../src/events.js'
+import {
+  ADD_DID_MISMATCH,
+  ADD_KEY_ALREADY_MEMBER,
+  ADD_KEY_DENIED,
+  ADD_KEY_IS_ROOT,
+  ADD_NOT_ROOT,
+  MEMBER_REVOKES_MEMBER,
+  REVOKE_NAMES_ROOT_KEY,
+  SELF_REMOVE,
+  SELF_RENEW,
+  TOO_MANY_FAILED_SIGNATURES,
+  UNKNOWN_MEMBER,
+} from '../src/fold-epoch.js'
+import { PREVIOUS_DIGEST, RESET_SEQUENCE, SEQUENCE_GAP } from '../src/fold-error.js'
+import {
+  INTERNAL_FOLD_INVARIANT,
+  RESET_HAS_TOMBSTONES,
+  TOO_MANY_UNKNOWN_EVENTS,
+} from '../src/fold-log.js'
+import {
+  ROTATE_NEEDS_SNAPSHOT,
+  SNAPSHOT_DROPS_RETIRED_KEY,
+  SNAPSHOT_MALFORMED,
+  SNAPSHOT_MEMBER_DID_MISMATCH,
+  SNAPSHOT_MEMBER_KEY_IS_ROOT,
+} from '../src/fold-members.js'
 import { authoritativeLog } from '../src/history.js'
-import { isDetachedFoldReason } from '../src/index.js'
-import { MAX_LOG_EVENTS } from '../src/limits.js'
+import {
+  createSubjectRevoke,
+  epochHeads,
+  isDetachedFoldReason,
+  mergeLogs,
+  pruneLog,
+} from '../src/index.js'
+import { MAX_EPOCH_EVENTS, MAX_LOG_EVENTS } from '../src/limits.js'
 import type { ControllerLog } from '../src/log.js'
+import { LOG_FORKED, LOG_NOT_AUTHORITATIVE, LOG_UNFOLDABLE } from '../src/log.js'
+import { LOG_TOO_LARGE, MALFORMED_LOG } from '../src/log-shape.js'
 import { createControllerResolver } from '../src/resolver.js'
 
 const options = { seed: new Uint8Array(32).fill(3), profile: 0 }
@@ -33,16 +67,61 @@ const settle = (chain: Array<SignedEvent>, seen?: ControllerLog) => {
 }
 const resolver = createControllerResolver({ loadLog: async () => undefined })
 
+const detached = log(first, { ...next, event: { ...next.event, p: 'wrong' } })
+const other = 'did:key:zOne'
+
 test.each([
   {
+    run: () => mergeLogs({ did, left: log(first, next), right: log(first, fork) }),
+    message: `${LOG_FORKED}: ${did}`,
+    code: 'KK06',
+    data: { reason: 'CONTROLLER_LOG_FORKED' },
+  },
+  {
+    run: () =>
+      mergeLogs({
+        did,
+        left: log(first),
+        right: { chain: [first], events: Array(MAX_LOG_EVENTS + MAX_EPOCH_EVENTS + 2).fill(first) },
+      }),
+    message: `${LOG_TOO_LARGE}: ${did}`,
+    code: 'KK02',
+    data: { reason: 'CONTROLLER_LOG_TOO_LARGE' },
+  },
+  {
+    run: () => pruneLog({ did, input: detached }),
+    message: `${LOG_UNFOLDABLE}: ${did}: ${PREVIOUS_DIGEST} at event 1`,
+    code: 'KK06',
+    data: { reason: 'CONTROLLER_LOG_DETACHED' },
+  },
+  {
+    run: () => epochHeads({ did, log: detached }),
+    message: `${PREVIOUS_DIGEST}: ${did}`,
+    code: 'KK06',
+    data: { reason: 'CONTROLLER_LOG_DETACHED' },
+  },
+  {
+    run: () => createSubjectRevoke({ ...options, did, chain: detached.chain, subject: other }),
+    message: PREVIOUS_DIGEST,
+    code: 'KK06',
+    data: { reason: 'CONTROLLER_LOG_DETACHED' },
+  },
+  {
+    run: () =>
+      resolver.resolve({ did: other, header: { keyPurpose: 'authority', kid: '#unknown' } }),
+    message: `Unknown DID: ${other}`,
+    code: 'KK08',
+    data: { reason: 'CONTROLLER_UNKNOWN' },
+  },
+  {
     run: () => settle([first, next], log(first, fork)),
-    message: `the loaded log and the one already seen are a fork: ${did}`,
+    message: `${LOG_FORKED}: ${did}`,
     code: 'KK06',
     data: { reason: 'CONTROLLER_LOG_FORKED' },
   },
   {
     run: () => settle([first], log(first, next)),
-    message: `the loaded log does not supersede the one already seen: ${did}`,
+    message: `${LOG_NOT_AUTHORITATIVE}: ${did}`,
     code: 'KK06',
     data: { reason: 'CONTROLLER_LOG_NOT_AUTHORITATIVE' },
   },
@@ -55,7 +134,7 @@ test.each([
         loaded: { chain: [first], events: Array(MAX_LOG_EVENTS + 1).fill(first) },
       })
     },
-    message: `test: invalid log for ${did}: controller log exceeds request limits at event -1`,
+    message: `test: invalid log for ${did}: ${LOG_TOO_LARGE} at event -1`,
     code: 'KK02',
     data: { reason: 'CONTROLLER_LOG_TOO_LARGE' },
   },
@@ -72,13 +151,13 @@ test.each([
 test.each([
   {
     event: { ...reset, event: { ...reset.event, s: 1 } },
-    reason: 'reset must restart the sequence',
+    reason: RESET_SEQUENCE,
   },
   {
     event: { ...next, event: { ...next.event, p: 'wrong' } },
-    reason: 'event does not chain to the previous digest',
+    reason: PREVIOUS_DIGEST,
   },
-  { event: { ...next, event: { ...next.event, s: 3 } }, reason: 'sequence gap' },
+  { event: { ...next, event: { ...next.event, s: 3 } }, reason: SEQUENCE_GAP },
 ])('$reason', async ({ event, reason }) => {
   await expect(settle([first, event])).rejects.toMatchObject({
     message: `test: invalid log for ${did}: ${reason} at event 1`,
@@ -95,30 +174,30 @@ test('invalid inception signature stays plain', async () => {
 })
 
 test.each([
-  'reset must not carry removed incarnations',
+  RESET_HAS_TOMBSTONES,
   'malformed event',
   'event names a different controller',
   'invalid reset',
-  'reset must restart the sequence',
-  'event does not chain to the previous digest',
-  'sequence gap',
+  RESET_SEQUENCE,
+  PREVIOUS_DIGEST,
+  SEQUENCE_GAP,
   'invalid rotate',
-  'too many unknown events',
-  'internal fold invariant: missing event or prior state',
+  TOO_MANY_UNKNOWN_EVENTS,
+  INTERNAL_FOLD_INVARIANT,
   'empty log',
   'first event must be an inception',
   'invalid inception',
-  'only root may add a member',
-  'member key is a root key',
-  'member DID does not carry its key',
-  'member is denied in the causal state',
-  'member key is already an effective member',
-  'a member may not renew itself',
-  'a member may not remove itself',
-  'target is not a member of the causal state',
-  'a member may not revoke a member',
-  'revoke targets a key the chain publishes',
-  'controller log exceeds request limits: too many signatures fail to verify',
+  ADD_NOT_ROOT,
+  ADD_KEY_IS_ROOT,
+  ADD_DID_MISMATCH,
+  ADD_KEY_DENIED,
+  ADD_KEY_ALREADY_MEMBER,
+  SELF_RENEW,
+  SELF_REMOVE,
+  UNKNOWN_MEMBER,
+  MEMBER_REVOKES_MEMBER,
+  REVOKE_NAMES_ROOT_KEY,
+  TOO_MANY_FAILED_SIGNATURES,
   'event names a different generation',
   'invalid root signature',
   'signer is not a member of the causal state',
@@ -128,13 +207,13 @@ test.each([
   'unknown epoch event type',
   'event lists a parent outside its epoch',
   'a parent is missing or was not applied',
-  'rotate carries no state snapshot',
-  'malformed state snapshot',
-  'snapshot member key is a root key',
-  'snapshot member DID does not carry its key',
-  'snapshot drops a retired key denial',
-  'controller log exceeds request limits',
-  'malformed log',
+  ROTATE_NEEDS_SNAPSHOT,
+  SNAPSHOT_MALFORMED,
+  SNAPSHOT_MEMBER_KEY_IS_ROOT,
+  SNAPSHOT_MEMBER_DID_MISMATCH,
+  SNAPSHOT_DROPS_RETIRED_KEY,
+  LOG_TOO_LARGE,
+  MALFORMED_LOG,
   'unknown critical event type: x',
   'unknown event type with no criticality flag: x',
   'rotate establishes a denied key: zKey',

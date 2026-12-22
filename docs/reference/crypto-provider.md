@@ -500,7 +500,7 @@ Verification uses `verify({ alg, signature, message, publicKey })` across all pr
 
 | Export | Named params type | Fields |
 | --- | --- | --- |
-| `new VaultError` | `VaultErrorParams` | `message, options` |
+| `new VaultError` | `CodedErrorParams` | `code, data, message?, cause?` |
 | `new NoAvailableFactor` | `NoAvailableFactorParams` | `kind` |
 | `new InvalidVaultFactors` | `InvalidVaultFactorsParams` | `reason` |
 | `new UnsupportedVaultSuite` | `UnsupportedVaultSuiteParams` | `suite` |

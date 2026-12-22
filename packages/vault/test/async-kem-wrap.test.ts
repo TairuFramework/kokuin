@@ -75,56 +75,60 @@ describe('async recipient agreement', () => {
   })
 })
 
-test.each(['direct', 'wrapped'])(
-  'a %s missing DID key error is a typed rejection',
-  async (mode) => {
-    const identity = await createIdentity({
-      keys: [
-        { purpose: 'write', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X-Wing' },
-        {
-          purpose: 'authority',
-          alg: 'ML-DSA-65-Ed25519',
-          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
-        },
-      ],
-    })
-    const other = await createIdentity({
-      keys: [
-        { purpose: 'write', alg: 'EdDSA' },
-        { purpose: 'kem', alg: 'X-Wing' },
-        {
-          purpose: 'authority',
-          alg: 'ML-DSA-65-Ed25519',
-          privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
-        },
-      ],
-    })
-    const wrapped = await suite.wrap({
-      ...address,
-      runtime,
-      contentKey: suite.generateContentKey(runtime),
-      factors: [{ kind: 'did', recipientDID: other.longForm }],
-    })
-    const opened = suite.unwrap({
-      ...address,
-      ...wrapped,
-      identity: {
-        id: identity.id,
-        async decapsulate(params) {
-          try {
-            return await identity.decapsulate(params)
-          } catch (cause) {
-            if (mode === 'direct') throw cause
-            throw new Error('Decapsulation failed', { cause })
-          }
-        },
+test.each(['direct', 'copy', 'wrapped'])('classifies a %s missing DID key error', async (mode) => {
+  const identity = await createIdentity({
+    keys: [
+      { purpose: 'write', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing' },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
       },
-    })
-    await expect(opened).rejects.toBeInstanceOf(VaultSecretRejected)
-    await expect(opened).rejects.toMatchObject({ kinds: ['did'] })
-  },
-)
+    ],
+  })
+  const other = await createIdentity({
+    keys: [
+      { purpose: 'write', alg: 'EdDSA' },
+      { purpose: 'kem', alg: 'X-Wing' },
+      {
+        purpose: 'authority',
+        alg: 'ML-DSA-65-Ed25519',
+        privateKey: Uint8Array.from({ length: 64 }, (_, index) => index),
+      },
+    ],
+  })
+  const wrapped = await suite.wrap({
+    ...address,
+    runtime,
+    contentKey: suite.generateContentKey(runtime),
+    factors: [{ kind: 'did', recipientDID: other.longForm }],
+  })
+  const opened = suite.unwrap({
+    ...address,
+    ...wrapped,
+    identity: {
+      id: identity.id,
+      async decapsulate(params) {
+        try {
+          return await identity.decapsulate(params)
+        } catch (cause) {
+          if (mode === 'direct') throw cause
+          if (mode === 'copy' && cause instanceof Error && 'code' in cause && 'data' in cause) {
+            throw Object.assign(new Error(cause.message), { code: cause.code, data: cause.data })
+          }
+          throw new Error('Decapsulation failed', { cause })
+        }
+      },
+    },
+  })
+  if (mode === 'wrapped') {
+    await expect(opened).rejects.toBeInstanceOf(VaultTampered)
+    return
+  }
+  await expect(opened).rejects.toBeInstanceOf(VaultSecretRejected)
+  await expect(opened).rejects.toMatchObject({ kinds: ['did'] })
+})
 
 test.each(['decode', 'short', 'long', 'decapsulation'])(
   'a DID %s failure is tampering',

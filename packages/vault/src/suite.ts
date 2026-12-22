@@ -7,6 +7,7 @@ import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { concatBytes } from '@noble/hashes/utils.js'
 import { fromB64, fromUTF, toB64 } from '@sozai/codec'
+import { findCodedErrors } from '@sozai/error'
 import { canonicalStringify } from '@sozai/json'
 import type { Runtime } from '@sozai/runtime'
 
@@ -299,7 +300,10 @@ async function didFactorSecretForRecipient(
     }
     return await identity.decapsulate({ enc: decoded, key })
   } catch (cause) {
-    if (TokenErrors.is(cause, 'KEM_KEY_NOT_HELD')) {
+    if (
+      findCodedErrors(cause).some((item) => item.error === cause) &&
+      TokenErrors.is(cause, 'KEM_KEY_NOT_HELD')
+    ) {
       // biome-ignore lint/style/useErrorCause: the params object forwards options.cause.
       throw new VaultSecretRejected({ kinds: ['did'], options: { cause } })
     }

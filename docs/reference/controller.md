@@ -544,5 +544,5 @@ Strict reverification applies without a historical rescan or version gate. Store
 `ControllerErrors.is(error, 'CONTROLLER_LOG_FORKED', 'CONTROLLER_LOG_NOT_AUTHORITATIVE')` recognises conflicting histories.
 `CONTROLLER_LOG_DETACHED` identifies a sequence gap, a reset with the wrong sequence or a mismatch with the previous digest.
 For a failed fold result, use `isDetachedFoldReason(result.reason)`.
-`CONTROLLER_LOG_TOO_LARGE` identifies the log size limit. `CONTROLLER_UNKNOWN` means the resolver found no log.
+`CONTROLLER_LOG_TOO_LARGE` identifies the log size limit. `CONTROLLER_UNKNOWN` means the DID is not a controller DID or the resolver found no log.
 `StoreControllerErrors.is(error, 'CONTROLLER_LOG_UNREADABLE')` recognises an unreadable stored log. Its data includes the DID.

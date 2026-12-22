@@ -12,4 +12,4 @@
 "@kokuin/browser": patch
 ---
 
-Report token, capability, controller, record, vault and OAuth failures with shared categories and reasons. Keep existing messages. Vault callers can use `data.reason` for the specific failure and `code` for its category.
+Report token, capability, controller, record, vault and OAuth failures with shared categories and reasons. Keep existing messages. The `VaultErrorCode` type is gone and `VaultError.code` now holds a `KK` category code, with the old value in `data.reason`.
