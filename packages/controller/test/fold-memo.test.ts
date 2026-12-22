@@ -503,7 +503,6 @@ test('an epoch fold with members is served from its cache', async () => {
   hashes.mockClear()
   expect(await foldEpoch(params)).toEqual(first)
   expect(verifyBatch).not.toHaveBeenCalled()
-  // Signature memoization alone would still hash each epoch event.
   expect(hashes).not.toHaveBeenCalledWith(revA.event)
 })
 

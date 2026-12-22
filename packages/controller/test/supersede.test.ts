@@ -1,3 +1,4 @@
+import { normalizeDID } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -353,4 +354,42 @@ test('each branch carries its own documents', async () => {
   const extended = await scope.fold({ did, input: { chain: [...chain, next], events: [] } })
   if (!extended.ok) throw new Error(extended.reason)
   expect(extended.head.members.get(member.add)?.did).toBe(document)
+})
+
+test('siblings carry a common document independently through their next rotations', async () => {
+  const { did, icp } = await build()
+  const member = async (index: number) => {
+    const { did, key } = await createMember(index)
+    return { did, key, add: digestOf(index), lease: 1_900_000_000 }
+  }
+  const common = await member(43)
+  const extra = await member(44)
+  const state = await chainHead(did, [icp])
+  const scope = new ControllerFoldScope()
+  const check = async (chain: Array<SignedEvent>) => {
+    const params = { did, input: { chain, events: [] } }
+    const cached = await scope.fold(params)
+    expect(cached).toEqual(await foldLog(params))
+    if (!cached.ok) throw new Error(cached.reason)
+    return cached.head
+  }
+  const siblings = await Promise.all(
+    [[extra, common], [common]].map(async (members) => {
+      const writer = { seed, profile: 0, did, snapshot: { members, deny: [] } }
+      const rotation = await createRotate({ ...writer, prior: icp.event, state })
+      expect(rotation.event.m).toEqual(members)
+      return { writer, rotation }
+    }),
+  )
+  for (const { rotation } of siblings) await check([icp, rotation])
+  for (const { writer, rotation } of siblings) {
+    const chain = [icp, rotation]
+    const head = await check(chain)
+    const next = await createRotate({ ...writer, prior: rotation.event, state: head })
+    const { members } = writer.snapshot
+    expect(next.event.m?.map(({ did }) => did)).toEqual(members.map(({ did }) => normalizeDID(did)))
+    const extended = await check([...chain, next])
+    expect(extended.documents.has(normalizeDID(extra.did))).toBe(members.includes(extra))
+    for (const entry of members) expect(extended.members.get(entry.add)?.did).toBe(entry.did)
+  }
 })

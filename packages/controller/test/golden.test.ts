@@ -1401,7 +1401,30 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     ])
   }
   const wrongHash = first.did.replace(reference.did, normalizeDID(d2.did))
+  const common = { did: d2.did, key: d2.key, add: digestOf('common'), lease: LEASE }
+  const commonShort = { ...common, did: normalizeDID(common.did) }
+  const sibling = async (includeExtra: boolean) => {
+    return await createRotate({
+      seed,
+      profile,
+      did,
+      state: head0.head,
+      prior: icp.event,
+      snapshot: { members: includeExtra ? [first, common] : [common], deny: [] },
+    })
+  }
+  const both = await sibling(true)
+  const alone = await sibling(false)
+  const extend = async (prior: SignedEvent, includeExtra: boolean) => {
+    const m = includeExtra ? [reference, commonShort] : [commonShort]
+    return await signed(json({ ...later.event, p: digestOf(prior.event), m }), [
+      rootKey(0, 2).privateKey,
+    ])
+  }
   const documentCases: Array<[string, Array<SignedEvent>]> = [
+    ['sibling with extra member', [both, await extend(both, true)]],
+    ['sibling without extra member', [alone, await extend(alone, false)]],
+    ['short DID from sibling', [alone, await extend(alone, true)]],
     ['later short DID', [checkpoint, later]],
     ['drop and return', [checkpoint, dropped, returned]],
     [
