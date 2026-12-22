@@ -30,11 +30,13 @@ import { DID_SIGNING_ALGORITHMS, type DIDSigningAlgorithm, didSigningAlgorithms 
 import { encodePublicKey } from './public-key.js'
 import type { DIDString } from './types.js'
 
+const MISSING_DOCUMENT = Symbol('missing document')
+
 export type UnresolvableIssuerErrorParams = {
   message: string
   options?: ErrorOptions
-  reason?: 'ISSUER_UNRESOLVABLE' | 'ISSUER_RESOLUTION_FAILED' | 'DID_DOCUMENT_MISSING'
-  shortForm?: string
+  reason?: 'ISSUER_UNRESOLVABLE' | 'ISSUER_RESOLUTION_FAILED'
+  [MISSING_DOCUMENT]?: string
 }
 export type IssuerKeyNotFoundErrorParams = { message: string; options?: ErrorOptions }
 
@@ -150,13 +152,17 @@ export class UnresolvableIssuerError extends CodedError {
     const params: UnresolvableIssuerErrorParams =
       typeof message === 'object' ? message : { message: message ?? '' }
     const source = options ?? params.options
+    const shortForm = params[MISSING_DOCUMENT]
     const reason =
-      params.reason ?? (source?.cause != null ? 'ISSUER_RESOLUTION_FAILED' : 'ISSUER_UNRESOLVABLE')
+      shortForm != null
+        ? 'DID_DOCUMENT_MISSING'
+        : (params.reason ??
+          (source?.cause != null ? 'ISSUER_RESOLUTION_FAILED' : 'ISSUER_UNRESOLVABLE'))
     super(
       TokenErrors.params(reason, {
         message: params.message,
         ...(source && 'cause' in source ? { cause: source.cause } : {}),
-        data: params.shortForm == null ? undefined : { shortForm: params.shortForm },
+        data: shortForm == null ? undefined : { shortForm },
       }),
     )
     this.name = 'UnresolvableIssuerError'
@@ -190,8 +196,7 @@ export class DIDDocumentMissingError extends UnresolvableIssuerError {
     super({
       message: `DID document missing: ${shortForm}`,
       options,
-      reason: 'DID_DOCUMENT_MISSING',
-      shortForm,
+      [MISSING_DOCUMENT]: shortForm,
     })
     this.name = 'DIDDocumentMissingError'
     this.#shortForm = shortForm

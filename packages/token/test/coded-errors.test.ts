@@ -1,6 +1,7 @@
 import { isPublicError } from '@sozai/error'
-import { expect, test } from 'vitest'
+import { expect, expectTypeOf, test } from 'vitest'
 
+import type { UnresolvableIssuerErrorParams } from '../src/index.js'
 import {
   DIDDocumentMissingError,
   isDIDDocumentMissingError,
@@ -8,6 +9,14 @@ import {
   TokenErrors,
   UnresolvableIssuerError,
 } from '../src/index.js'
+
+test('the issuer constructor excludes the missing document reason', () => {
+  expectTypeOf<{
+    message: string
+    reason: 'DID_DOCUMENT_MISSING'
+    shortForm: string
+  }>().not.toExtend<UnresolvableIssuerErrorParams>()
+})
 
 test('missing documents retain their short form and issuer error brands', () => {
   const shortForm = 'did:peer:4z1'

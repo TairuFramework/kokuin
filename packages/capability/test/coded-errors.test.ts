@@ -150,6 +150,20 @@ async function failure(run: () => unknown) {
 test.each([
   {
     code: 'KK02',
+    reason: 'INVALID_TOKEN',
+    message: 'Invalid token: audience "did:example:a" not accepted',
+    run: () => verifyToken({ token: grant, keyPurpose: 'authority', audience: 'did:example:b' }),
+    permanent: true,
+  },
+  {
+    code: 'KK02',
+    reason: 'INVALID_TOKEN',
+    message: 'Invalid token: audience missing not accepted',
+    run: () => verifyToken({ token: invalidRecord, keyPurpose: 'authority', audience: iss }),
+    permanent: true,
+  },
+  {
+    code: 'KK02',
     reason: 'TOKEN_EXPIRED',
     message: 'Token expired',
     run: () => unsigned({ exp: 1 }),

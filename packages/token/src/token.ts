@@ -148,9 +148,9 @@ function assertAudienceValid(
   const aud = payload.aud
   const allowed = Array.isArray(audience) ? audience : [audience]
   if (typeof aud !== 'string' || !allowed.includes(aud as DIDString)) {
-    throw new Error(
-      `Invalid token: audience ${typeof aud === 'string' ? `"${aud}"` : 'missing'} not accepted`,
-    )
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: `Invalid token: audience ${typeof aud === 'string' ? `"${aud}"` : 'missing'} not accepted`,
+    })
   }
 }
 
