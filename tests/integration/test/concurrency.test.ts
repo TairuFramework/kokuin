@@ -1,5 +1,13 @@
 import { HozonDB } from '@hozon/db'
-import type { ControllerLog, EpochEvent, SignedEvent } from '@kokuin/controller'
+import {
+  type ControllerLog,
+  createInception,
+  createRevoke,
+  didFromInception,
+  foldLog,
+  type RevokeEvent,
+  type SignedEvent,
+} from '@kokuin/controller'
 import {
   type ControllerStoreAPI,
   controllerStoreDefinition,
@@ -118,26 +126,38 @@ describe.each(postgresBackends)('$name controller log merges', (b) => {
     await b.cleanup()
   })
 
-  const marker = (name: string) => {
-    return { event: { name }, sigs: [] } as unknown as SignedEvent<EpochEvent>
-  }
-
-  function append(name: string) {
+  function append(marker: SignedEvent<RevokeEvent>) {
     return async (current: ControllerLog | undefined): Promise<ControllerLog> => {
       await new Promise((resolve) => setTimeout(resolve, 20))
-      return { chain: current?.chain ?? [], events: [...(current?.events ?? []), marker(name)] }
+      return { chain: current?.chain ?? [], events: [...(current?.events ?? []), marker] }
     }
   }
 
   test('concurrent merges on an existing row from two connections both land', async () => {
+    const root = { seed: new Uint8Array(32).fill(3), profile: 0 }
+    const first = await createInception(root)
+    const controller = didFromInception(first.event)
+    const folded = await foldLog({ did: controller, input: { chain: [first], events: [] } })
+    if (!folded.ok) throw new Error(folded.reason)
+    const marker = (target: string) => {
+      return createRevoke({
+        did: controller,
+        head: folded.head,
+        signer: { root },
+        parents: [folded.head.epoch],
+        target,
+      })
+    }
+    const one = await marker('event-1')
+    const two = await marker('event-2')
     for (let round = 0; round < ROUNDS; round++) {
       const did = `did:kokuin:merge-race-${round}`
       await stores[0].merge({ did, update: async () => ({ chain: [], events: [] }) })
       await race(round, (store, counter) =>
-        stores[store].merge({ did, update: append(`event-${counter}`) }),
+        stores[store].merge({ did, update: append(counter === 1 ? one : two) }),
       )
-      const names = (await stores[0].get(did))?.events.map(
-        (signed) => (signed.event as unknown as { name: string }).name,
+      const names = (await stores[0].get(did))?.events.map((signed) =>
+        signed.event.t === 'rev' ? signed.event.x : undefined,
       )
       expect(names?.sort()).toEqual(['event-1', 'event-2'])
     }
