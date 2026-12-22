@@ -3,6 +3,7 @@
 mod canonical;
 mod epoch;
 mod error;
+pub mod error_registry;
 mod events;
 mod fold;
 #[cfg(feature = "golden-vectors")]

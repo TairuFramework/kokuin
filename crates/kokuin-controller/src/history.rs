@@ -151,10 +151,21 @@ pub fn authoritative_log(
     limits: EpochLimits,
 ) -> Result<AuthoritativeLog, ControllerError> {
     let invalid = |failure: FoldFailure| {
-        ControllerError::plain(format!(
+        let message = format!(
             "{context}: invalid log for {did}: {} at event {}",
             failure.reason, failure.index
-        ))
+        );
+        match failure.reason.as_str() {
+            LOG_TOO_LARGE => {
+                ControllerError::refused(crate::error_registry::CONTROLLER_LOG_TOO_LARGE, message)
+            }
+            crate::fold::RESET_SEQUENCE
+            | crate::fold::PREVIOUS_DIGEST
+            | crate::fold::SEQUENCE_GAP => {
+                ControllerError::refused(crate::error_registry::CONTROLLER_LOG_DETACHED, message)
+            }
+            _ => ControllerError::plain(message),
+        }
     };
     let Some(loaded) = ControllerLog::from_value(loaded) else {
         return Err(invalid(FoldFailure::new(MALFORMED_LOG, 0)));
@@ -182,12 +193,18 @@ pub fn authoritative_log(
         {
             ResolveResult::Winner { winner, .. } => winner,
             ResolveResult::Failed { failure, .. } => {
-                let reason = if failure == ResolveFailure::Duplicity {
-                    LOG_FORKED
+                let (reason, message) = if failure == ResolveFailure::Duplicity {
+                    (crate::error_registry::CONTROLLER_LOG_FORKED, LOG_FORKED)
                 } else {
-                    LOG_NOT_AUTHORITATIVE
+                    (
+                        crate::error_registry::CONTROLLER_LOG_NOT_AUTHORITATIVE,
+                        LOG_NOT_AUTHORITATIVE,
+                    )
                 };
-                return Err(ControllerError::plain(format!("{reason}: {did}")));
+                return Err(ControllerError::refused(
+                    reason,
+                    format!("{message}: {did}"),
+                ));
             }
         };
         let winner_states = fold_chain_only(did, &winner).ok();
@@ -196,9 +213,10 @@ pub fn authoritative_log(
             .and_then(|states| states.last())
             .map(|state| state.digest.clone());
         let Some(winner_states) = winner_states.filter(|_| winner_head == Some(loaded_head)) else {
-            return Err(ControllerError::plain(format!(
-                "{LOG_NOT_AUTHORITATIVE}: {did}"
-            )));
+            return Err(ControllerError::refused(
+                crate::error_registry::CONTROLLER_LOG_NOT_AUTHORITATIVE,
+                format!("{LOG_NOT_AUTHORITATIVE}: {did}"),
+            ));
         };
         chain = winner;
         states = winner_states;

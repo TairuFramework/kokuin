@@ -121,7 +121,10 @@ fn separator(did: &str) -> Option<usize> {
 
 pub fn short_form(did: &str) -> Result<String, TokenError> {
     if !is_peer4_did(did) {
-        return Err(TokenError::invalid("Invalid did:peer:4 identifier"));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Invalid did:peer:4 identifier",
+        ));
     }
     Ok(match separator(did) {
         Some(index) => did[..index].to_owned(),
@@ -151,7 +154,10 @@ pub fn assert_doc_within_max_size(doc: &Value, max_size: usize) -> Result<(), To
 
 pub fn decode(long_form: &str, max_doc_size: Option<usize>) -> Result<DecodedPeer4, TokenError> {
     if !is_peer4_did(long_form) {
-        return Err(TokenError::invalid("Invalid did:peer:4 identifier"));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Invalid did:peer:4 identifier",
+        ));
     }
     let Some(index) = separator(long_form) else {
         return Err(TokenError::invalid(
@@ -226,7 +232,7 @@ pub fn validate_long_form(long_form: &str) -> Result<(String, DIDDoc), TokenErro
         }
         Ok((decoded.short_form, decoded.doc))
     };
-    validate().map_err(|error| TokenError::UnresolvableIssuer(error.to_string()))
+    validate().map_err(|error| TokenError::ResolutionFailed(error.to_string()))
 }
 
 #[cfg(test)]
@@ -301,7 +307,7 @@ mod tests {
                 assert_eq!(encode(doc.as_value()).unwrap().long_form, long_form);
             } else {
                 assert!(
-                    matches!(result, Err(TokenError::UnresolvableIssuer(_))),
+                    matches!(result, Err(TokenError::ResolutionFailed(_))),
                     "{}",
                     vector["name"]
                 );

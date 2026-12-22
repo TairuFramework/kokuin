@@ -73,13 +73,18 @@ pub(crate) fn assert_member_root(
     let iss = payload.get("iss");
     let sub = payload.get("sub");
     let Some(claim) = member_claim(payload.get("mbr")) else {
-        return Err(CapabilityError::invalid(format!(
-            "{MEMBER_GRANT_NOT_MEMBER}: malformed mbr claim"
-        )));
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
+            format!("{MEMBER_GRANT_NOT_MEMBER}: malformed mbr claim"),
+        ));
     };
 
-    let no_resolver =
-        || CapabilityError::invalid(format!("{MEMBER_GRANT_NO_RESOLVER}: {}", display(sub)));
+    let no_resolver = || {
+        CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
+            format!("{MEMBER_GRANT_NO_RESOLVER}: {}", display(sub)),
+        )
+    };
     let subject = sub.and_then(Value::as_str).ok_or_else(no_resolver)?;
     let resolver = find_method_resolver(options.methods, subject).ok_or_else(no_resolver)?;
 
@@ -92,35 +97,38 @@ pub(crate) fn assert_member_root(
         None => return Err(no_resolver()),
         Some(Ok(member)) => member,
         Some(Err(_)) => {
-            return Err(CapabilityError::invalid(format!(
-                "{MEMBER_GRANT_NOT_MEMBER}: {}",
-                display(iss)
-            )));
+            return Err(CapabilityError::refused(
+                crate::error_registry::INVALID_CAPABILITY,
+                format!("{MEMBER_GRANT_NOT_MEMBER}: {}", display(iss)),
+            ));
         }
     };
 
     if !carries_exactly(iss, &member.authority_key) {
-        return Err(CapabilityError::invalid(format!(
-            "{MEMBER_GRANT_KEY_MISMATCH}: {}",
-            display(iss)
-        )));
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
+            format!("{MEMBER_GRANT_KEY_MISMATCH}: {}", display(iss)),
+        ));
     }
 
     let exp = payload.get("exp").and_then(Value::as_f64);
     if !exp.is_some_and(|exp| exp <= member.lease as f64) {
-        return Err(CapabilityError::invalid(format!(
-            "{MEMBER_GRANT_PAST_LEASE}: {}",
-            member.lease
-        )));
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
+            format!("{MEMBER_GRANT_PAST_LEASE}: {}", member.lease),
+        ));
     }
     let Some(iat) = payload.get("iat").and_then(Value::as_f64) else {
-        return Err(CapabilityError::invalid(MEMBER_GRANT_NO_IAT));
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
+            MEMBER_GRANT_NO_IAT,
+        ));
     };
     if !exp.is_some_and(|exp| exp - iat <= max_lifetime) {
-        return Err(CapabilityError::invalid(format!(
-            "{MEMBER_GRANT_TOO_LONG}: {}s",
-            number_string(max_lifetime)
-        )));
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
+            format!("{MEMBER_GRANT_TOO_LONG}: {}s", number_string(max_lifetime)),
+        ));
     }
 
     assert_time_claims(payload, time)?;

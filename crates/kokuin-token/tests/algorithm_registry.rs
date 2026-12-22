@@ -197,7 +197,10 @@ fn refuses_a_token_whose_header_alg_differs_from_the_resolved_key_alg() {
             },
         )
         .unwrap_err();
-        assert!(matches!(error, kokuin_token::TokenError::Invalid(_)));
+        assert_eq!(
+            error.reason(),
+            Some(kokuin_token::error_registry::INVALID_TOKEN)
+        );
         assert_eq!(
             error.to_string(),
             "Invalid token: header algorithm does not match issuer key"

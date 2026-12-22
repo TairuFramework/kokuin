@@ -31,7 +31,7 @@ pub struct ResolveIssuerParams<'a> {
 fn from_method(error: MethodError) -> TokenError {
     match error {
         MethodError::IssuerKeyNotFound(message) => TokenError::IssuerKeyNotFound(message),
-        MethodError::Unresolvable(message) => TokenError::UnresolvableIssuer(message),
+        MethodError::Unresolvable(message) => TokenError::ResolutionFailed(message),
     }
 }
 
@@ -100,13 +100,18 @@ pub fn resolve_issuer(
         let doc = match resolver.resolve(&short_form) {
             Ok(Some(doc)) if !doc.is_null() => doc,
             Ok(None) => return Err(TokenError::DocumentMissing(short_form)),
-            _ => return Err(unknown()),
+            Ok(Some(_)) => return Err(unknown()),
+            Err(_) => {
+                return Err(TokenError::ResolutionFailed(format!(
+                    "Unknown DID: {short_form}"
+                )));
+            }
         };
         if let Err(error) = peer4::assert_doc_within_max_size(&doc, DEFAULT_MAX_DOC_SIZE) {
             dismantle(doc);
-            return Err(TokenError::UnresolvableIssuer(error.to_string()));
+            return Err(TokenError::ResolutionFailed(error.to_string()));
         }
-        let unusable = |error: TokenError| TokenError::UnresolvableIssuer(error.to_string());
+        let unusable = |error: TokenError| TokenError::ResolutionFailed(error.to_string());
         if peer4::encode(&doc).map_err(unusable)?.short_form != short_form {
             return Err(TokenError::UnresolvableIssuer(
                 "DIDResolver: short form/doc hash mismatch".into(),
@@ -161,10 +166,10 @@ fn resolve_kid_or_auth(
     let refs = doc.as_value()[relationship].as_array().unwrap();
     let kid = kid.unwrap_or(&refs[0]);
     if doc.verification_method(kid).is_none() {
-        return Err(TokenError::invalid(format!(
-            "KidNotFound: {}",
-            js_string(kid)
-        )));
+        return Err(TokenError::refused(
+            crate::error_registry::KEY_NOT_FOUND,
+            format!("KidNotFound: {}", js_string(kid)),
+        ));
     }
     if !refs.contains(kid) {
         return Err(TokenError::KeyRelationship(format!(
@@ -181,10 +186,10 @@ fn resolve_kid_from_doc(
     kid: &Value,
 ) -> Result<(SignatureAlgorithm, Vec<u8>), TokenError> {
     let Some(key) = doc.verification_method(kid) else {
-        return Err(TokenError::invalid(format!(
-            "KidNotFound: {}",
-            js_string(kid)
-        )));
+        return Err(TokenError::refused(
+            crate::error_registry::KEY_NOT_FOUND,
+            format!("KidNotFound: {}", js_string(kid)),
+        ));
     };
     if js_length(key) > did_key::max_encoded_key(table) {
         return Err(TokenError::invalid(

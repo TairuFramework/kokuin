@@ -1,13 +1,20 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compositePublicKey, compositeSign, signatureAlgorithms } from '@kokuin/crypto'
-import { checkGolden, type GoldenCase, type GoldenError, goldenError } from '@kokuin/test-utils'
+import {
+  checkGolden,
+  type GoldenCase,
+  type GoldenError,
+  goldenError,
+  writeGoldenJSON,
+} from '@kokuin/test-utils'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { canonicalStringify } from '@sozai/json'
 import { expect, test } from 'vitest'
 
 import { CODECS, getDID, getSignatureInfo, normalizeDID } from '../src/did.js'
+import { TokenErrors } from '../src/error-registry.js'
 import { createIdentity, createSigningIdentity } from '../src/identity.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256 } from '../src/multibase.js'
 import {
@@ -29,6 +36,12 @@ const scalar = `${'00'.repeat(31)}01`
 
 async function tokenCases(): Promise<Array<GoldenCase>> {
   const cases: Array<GoldenCase> = []
+  const unsupported = 'did:key:z1111'
+  cases.push({
+    name: 'did:key: unsupported signature codec',
+    input: { did: unsupported },
+    expected: await rejectionOf(() => getSignatureInfo(unsupported)),
+  })
   const identities = seeds.map((seed) =>
     createSigningIdentity({ privateKey: Buffer.from(seed, 'hex') }),
   )
@@ -212,14 +225,20 @@ async function verifiedCase(
 
 async function rejectedCase(
   name: string,
-  input: { token: string; resolver?: Record<string, DIDDoc> },
+  input: { token: string; resolver?: Record<string, DIDDoc> | 'fail' },
 ): Promise<GoldenCase> {
   const docs = input.resolver
   const expected = await rejectionOf(() =>
     verifyToken({
       keyPurpose: 'write',
       token: input.token,
-      resolver: docs === undefined ? undefined : (did) => docs[did],
+      resolver:
+        docs === undefined
+          ? undefined
+          : (did) => {
+              if (docs === 'fail') throw new Error('Resolver failed')
+              return docs[did]
+            },
     }),
   )
   return { name, input, expected }
@@ -306,6 +325,12 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
   cases.push(
     await rejectedCase('did:peer:4: reject short-form issuer without a resolver', {
       token: shortToken,
+    }),
+  )
+  cases.push(
+    await rejectedCase('did:peer:4: reject short-form issuer with a failing resolver', {
+      token: shortToken,
+      resolver: 'fail',
     }),
   )
   cases.push(
@@ -500,4 +525,16 @@ test('golden: maximum-size encodings', () => {
     },
     { name: 'did:peer:4: maximum document', input: { doc }, expected: { longForm, shortForm } },
   ])
+})
+
+test('golden: error reasons', () => {
+  const path = new URL('./golden/error-reasons.json', import.meta.url)
+  const reasons = Object.fromEntries(
+    Object.keys(TokenErrors.definitions).map((reason) => [
+      reason,
+      TokenErrors.params(reason as keyof typeof TokenErrors.definitions).code,
+    ]),
+  )
+  if (process.env.UPDATE_GOLDEN === '1') writeGoldenJSON(path, reasons)
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(reasons)
 })

@@ -78,6 +78,9 @@ fn str_of<'a>(input: &'a Value, key: &str) -> Result<&'a str, String> {
 }
 
 fn capability_error(error: &CapabilityError) -> Value {
+    if let Some(reason) = error.reason() {
+        return json!({ "reason": reason.name, "message": error.to_string() });
+    }
     json!({ "error": error.name(), "message": error.message() })
 }
 
@@ -265,6 +268,13 @@ impl DIDMethodResolver for Stripped<'_> {
             return None;
         }
         self.inner.resolve_deny_set(did)
+    }
+
+    fn resolve_deny_set_with_reason(&self, did: &str) -> Option<kokuin_token::DenySetResult> {
+        if self.deny_set {
+            return None;
+        }
+        self.inner.resolve_deny_set_with_reason(did)
     }
 
     fn resolve_member(
@@ -482,8 +492,19 @@ fn missing_peer4_document_escapes_revocation_check() {
     assert_eq!(
         run_revocation_check(&case).unwrap(),
         json!({
-            "error": "DIDDocumentMissingError",
+            "reason": "DID_DOCUMENT_MISSING",
             "message": format!("DID document missing: {issuer}"),
         })
     );
+}
+
+#[test]
+fn golden_error_reasons() {
+    let expected: Value = serde_json::from_str(include_str!(
+        "../../../packages/capability/test/golden/error-reasons.json"
+    ))
+    .unwrap();
+    for reason in kokuin_capability::error_registry::REASONS {
+        assert_eq!(expected[reason.name], reason.code, "{}", reason.name);
+    }
 }

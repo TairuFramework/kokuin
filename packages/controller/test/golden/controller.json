@@ -8805,6 +8805,18 @@
       }
     },
     {
+      "name": "history: loaded log exceeds request limits",
+      "input": {
+        "kind": "authoritative",
+        "did": "did:kokuin:zQmPNUHnjRi3LYEx4JDxRV22ff58ttrTXtnt8NMQcqPfX7S",
+        "eventCount": 8193
+      },
+      "expected": {
+        "reason": "CONTROLLER_LOG_TOO_LARGE",
+        "message": "Controller resolver: invalid log for did:kokuin:zQmPNUHnjRi3LYEx4JDxRV22ff58ttrTXtnt8NMQcqPfX7S: controller log exceeds request limits at event -1"
+      }
+    },
+    {
       "name": "history: malformed loaded log",
       "input": {
         "kind": "authoritative",

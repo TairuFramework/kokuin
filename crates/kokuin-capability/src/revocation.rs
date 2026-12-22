@@ -62,7 +62,7 @@ impl RevocationChecker<'_> {
         let Some(resolver) = find_method_resolver(self.verify.methods, iss) else {
             return Ok(false);
         };
-        match resolver.resolve_deny_set(iss) {
+        match resolver.resolve_deny_set_with_reason(iss) {
             None => Ok(false),
             Some(denied) => Ok(denied.map_err(method_error)?.contains(kid)),
         }
@@ -77,7 +77,10 @@ fn revokes_jti(payload: &Map<String, Value>, jti: &str) -> bool {
 fn issuer_of(payload: &Map<String, Value>) -> Result<&str, CapabilityError> {
     match payload.get("iss") {
         Some(Value::String(iss)) => Ok(iss),
-        _ => Err(CapabilityError::invalid(ISS_NOT_STRING)),
+        _ => Err(CapabilityError::refused(
+            kokuin_token::error_registry::INVALID_TOKEN,
+            ISS_NOT_STRING,
+        )),
     }
 }
 
@@ -86,7 +89,12 @@ impl RevocationCheck for RevocationChecker<'_> {
         let jti = match token.payload.get("jti") {
             None | Some(Value::Null) => return Ok(()),
             Some(Value::String(jti)) => jti.as_str(),
-            Some(_) => return Err(CapabilityError::invalid(JTI_NOT_STRING)),
+            Some(_) => {
+                return Err(CapabilityError::refused(
+                    kokuin_token::error_registry::INVALID_TOKEN,
+                    JTI_NOT_STRING,
+                ));
+            }
         };
         let issuer = normalize_did(issuer_of(&token.payload)?);
         let Some(record) = self.lookup.get(jti, &issuer)? else {

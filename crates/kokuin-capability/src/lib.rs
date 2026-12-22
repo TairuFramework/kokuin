@@ -3,6 +3,7 @@
 mod audience;
 mod chain;
 mod error;
+pub mod error_registry;
 mod js;
 mod member;
 mod patterns;

@@ -49,6 +49,8 @@ pub enum MethodError {
     Unresolvable(String),
 }
 
+pub type DenySetResult = Result<BTreeSet<String>, (MethodError, Option<crate::ErrorReason>)>;
+
 pub trait DIDMethodResolver {
     fn method(&self) -> &str;
 
@@ -75,6 +77,11 @@ pub trait DIDMethodResolver {
 
     fn resolve_deny_set(&self, _did: &str) -> Option<Result<BTreeSet<String>, MethodError>> {
         None
+    }
+
+    fn resolve_deny_set_with_reason(&self, did: &str) -> Option<DenySetResult> {
+        self.resolve_deny_set(did)
+            .map(|result| result.map_err(|error| (error, None)))
     }
 
     fn resolve_member(

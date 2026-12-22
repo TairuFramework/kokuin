@@ -59,7 +59,12 @@ impl ControllerResolver {
     }
 
     fn compute_view(&self, did: &str) -> Result<FoldedView, ControllerError> {
-        let unknown = || ControllerError::plain(format!("Unknown DID: {did}"));
+        let unknown = || {
+            ControllerError::refused(
+                crate::error_registry::CONTROLLER_UNKNOWN,
+                format!("Unknown DID: {did}"),
+            )
+        };
         if !kokuin_token::is_controller_did(did) {
             return Err(unknown());
         }
@@ -262,6 +267,16 @@ macro_rules! answers {
 
             fn resolve_deny_set(&self, did: &str) -> Option<Result<BTreeSet<String>, MethodError>> {
                 Some(self.deny_set(did).map_err(MethodError::from))
+            }
+
+            fn resolve_deny_set_with_reason(
+                &self,
+                did: &str,
+            ) -> Option<kokuin_token::DenySetResult> {
+                Some(self.deny_set(did).map_err(|error| {
+                    let reason = error.reason();
+                    (error.into(), reason)
+                }))
             }
 
             fn resolve_member(

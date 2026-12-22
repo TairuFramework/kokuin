@@ -14,10 +14,15 @@ fn carries_own_keys(did: &str) -> bool {
     kokuin_token::is_key_did(did) || kokuin_token::is_peer_did(did)
 }
 
-pub(crate) fn method_error(error: MethodError) -> CapabilityError {
+pub(crate) fn method_error(
+    (error, reason): (MethodError, Option<kokuin_token::ErrorReason>),
+) -> CapabilityError {
     match error {
         MethodError::IssuerKeyNotFound(message) => TokenError::IssuerKeyNotFound(message).into(),
-        MethodError::Unresolvable(message) => CapabilityError::Invalid(message),
+        MethodError::Unresolvable(message) => match reason {
+            Some(reason) => CapabilityError::refused(reason, message),
+            None => CapabilityError::Invalid(message),
+        },
     }
 }
 
@@ -32,11 +37,12 @@ pub(crate) fn assert_audience_not_revoked(
         if carries_own_keys(sub) {
             return Ok(());
         }
-        return Err(CapabilityError::invalid(format!(
-            "{DENY_SET_UNAVAILABLE}: {sub}"
-        )));
+        return Err(CapabilityError::refused(
+            crate::error_registry::DENY_SET_UNAVAILABLE,
+            format!("{DENY_SET_UNAVAILABLE}: {sub}"),
+        ));
     };
-    let Some(denied) = resolver.resolve_deny_set(sub) else {
+    let Some(denied) = resolver.resolve_deny_set_with_reason(sub) else {
         return Ok(());
     };
     let denied: OrderedSet = denied.map_err(method_error)?.into_iter().collect();
@@ -73,9 +79,10 @@ pub(crate) fn assert_audience_not_revoked(
         }
     }
     if document_denied(&denied, &document_did) {
-        return Err(CapabilityError::invalid(format!(
-            "{AUDIENCE_REVOKED}: {aud}"
-        )));
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
+            format!("{AUDIENCE_REVOKED}: {aud}"),
+        ));
     }
     Ok(())
 }

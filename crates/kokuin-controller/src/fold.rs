@@ -20,6 +20,12 @@ pub const TOO_MANY_UNKNOWN_EVENTS: &str = "too many unknown events";
 pub const MAX_SKIPPED_SLACK: usize = 8;
 const MALFORMED_EVENT: &str = "malformed event";
 
+pub(crate) const RESET_SEQUENCE: &str = "reset must restart the sequence";
+
+pub(crate) const PREVIOUS_DIGEST: &str = "event does not chain to the previous digest";
+
+pub(crate) const SEQUENCE_GAP: &str = "sequence gap";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemberState {
     pub entry: MemberEntry,
@@ -135,7 +141,7 @@ fn step_event(
     }
 
     if !prop_is(event, "p", &prior.digest) {
-        return Err("event does not chain to the previous digest".into());
+        return Err(PREVIOUS_DIGEST.into());
     }
     let crit = prop(event, "crit");
     if crit != Some(&Value::Bool(false)) {
@@ -149,7 +155,7 @@ fn step_event(
     if !strict_eq_number(prop(event, "g"), prior.generation)
         || !strict_eq_number(prop(event, "s"), prior.seq + 1.0)
     {
-        return Err("sequence gap".into());
+        return Err(SEQUENCE_GAP.into());
     }
     Ok(Step::Skipped(prior.clone()))
 }
@@ -175,19 +181,19 @@ fn rotate(
             return Err(RESET_HAS_TOMBSTONES.into());
         }
         if !strict_eq_number(prop(event, "s"), 0.0) {
-            return Err("reset must restart the sequence".into());
+            return Err(RESET_SEQUENCE.into());
         }
         if !verify_reset(event, sigs, prop(signed, "recoveryKey"), inception) {
             return Err("invalid reset".into());
         }
     } else {
         if !prop_is(event, "p", &prior.digest) {
-            return Err("event does not chain to the previous digest".into());
+            return Err(PREVIOUS_DIGEST.into());
         }
         if !strict_eq_number(g, prior.generation)
             || !strict_eq_number(prop(event, "s"), prior.seq + 1.0)
         {
-            return Err("sequence gap".into());
+            return Err(SEQUENCE_GAP.into());
         }
         if !verify_rotate(event, sigs, &prior.digest, &prior.next) {
             return Err("invalid rotate".into());

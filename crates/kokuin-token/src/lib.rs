@@ -8,6 +8,7 @@ mod ordered;
 pub use denial::document_denied;
 pub use ordered::OrderedSet;
 mod error;
+pub mod error_registry;
 mod json;
 mod method;
 pub mod multibase;
@@ -31,10 +32,11 @@ mod token;
 
 pub use cache::{DEFAULT_MAX_ENTRIES, DIDCache, InMemoryDIDCache};
 pub use error::TokenError;
+pub use error_registry::ErrorReason;
 pub use method::{
-    AgreementAlgorithm, DIDMethodResolver, MemberQuery, MethodError, ResolveIssuerHeader,
-    ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember, ResolvedSigningKey,
-    find_method_resolver,
+    AgreementAlgorithm, DIDMethodResolver, DenySetResult, MemberQuery, MethodError,
+    ResolveIssuerHeader, ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember,
+    ResolvedSigningKey, find_method_resolver,
 };
 pub use resolve::{
     DIDResolver, ResolveIssuerParams, ResolvedIssuer, normalize_did, resolve_issuer,

@@ -20,7 +20,10 @@ pub fn assert_peer4_did(did: &str) -> Result<(), TokenError> {
     if is_peer4_did(did) {
         Ok(())
     } else {
-        Err(TokenError::invalid("Invalid did:peer:4 DID"))
+        Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Invalid did:peer:4 DID",
+        ))
     }
 }
 

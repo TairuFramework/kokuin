@@ -24,7 +24,7 @@ import {
   snapshotOf,
 } from '@kokuin/controller'
 import { HDKeyStore } from '@kokuin/deterministic'
-import { checkGolden, type GoldenCase, goldenError } from '@kokuin/test-utils'
+import { checkGolden, type GoldenCase, goldenError, writeGoldenJSON } from '@kokuin/test-utils'
 import {
   CODECS,
   createIdentity,
@@ -53,6 +53,7 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { expect, test } from 'vitest'
 
 import documentCases from '../../token/test/fixtures/document-denials.json' with { type: 'json' }
+import { CapabilityErrors } from '../src/error-registry.js'
 import {
   assertValidPattern,
   type CapabilityPayload,
@@ -3555,3 +3556,15 @@ test.skipIf(process.env.UPDATE_GOLDEN === '1')(
   },
   TIMEOUT,
 )
+
+test('golden: error reasons', () => {
+  const path = new URL('./golden/error-reasons.json', import.meta.url)
+  const reasons = Object.fromEntries(
+    Object.keys(CapabilityErrors.definitions).map((reason) => [
+      reason,
+      CapabilityErrors.params(reason as keyof typeof CapabilityErrors.definitions).code,
+    ]),
+  )
+  if (process.env.UPDATE_GOLDEN === '1') writeGoldenJSON(path, reasons)
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(reasons)
+})
