@@ -1421,7 +1421,12 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
       rootKey(0, 2).privateKey,
     ])
   }
+  const admitsLater = await signed(
+    json({ ...later.event, p: digestOf(alone.event), m: [first, commonShort] }),
+    [rootKey(0, 2).privateKey],
+  )
   const documentCases: Array<[string, Array<SignedEvent>]> = [
+    ['first carried by a later rotation', [alone, admitsLater]],
     ['sibling with extra member', [both, await extend(both, true)]],
     ['sibling without extra member', [alone, await extend(alone, false)]],
     ['short DID from sibling', [alone, await extend(alone, true)]],
