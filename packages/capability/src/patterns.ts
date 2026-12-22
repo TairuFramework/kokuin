@@ -1,3 +1,4 @@
+import { CapabilityErrors } from './error-registry.js'
 import type { Permission } from './types.js'
 
 export function isStringOrStringArray(value: unknown): value is string | Array<string> {
@@ -27,35 +28,45 @@ export function assertValidPattern(value: string | Array<string>): void {
   }
 
   if (value === '') {
-    throw new Error('Invalid pattern: empty string')
+    throw CapabilityErrors.create('INVALID_PATTERN', { message: 'Invalid pattern: empty string' })
   }
 
   if (CONTROL_CHAR_RE.test(value)) {
-    throw new Error('Invalid pattern: contains control characters')
+    throw CapabilityErrors.create('INVALID_PATTERN', {
+      message: 'Invalid pattern: contains control characters',
+    })
   }
 
   if (value.startsWith('/') || value.endsWith('/')) {
-    throw new Error('Invalid pattern: leading or trailing slash')
+    throw CapabilityErrors.create('INVALID_PATTERN', {
+      message: 'Invalid pattern: leading or trailing slash',
+    })
   }
 
   if (value.includes('//')) {
-    throw new Error('Invalid pattern: double slash')
+    throw CapabilityErrors.create('INVALID_PATTERN', { message: 'Invalid pattern: double slash' })
   }
 
   if (value.includes('../') || value.includes('./')) {
-    throw new Error('Invalid pattern: path traversal')
+    throw CapabilityErrors.create('INVALID_PATTERN', { message: 'Invalid pattern: path traversal' })
   }
 
   const parts = value.split('/')
   for (const [i, part] of parts.entries()) {
     if (part === '*') {
       if (i !== parts.length - 1) {
-        throw new Error('Invalid pattern: wildcard must be the last component')
+        throw CapabilityErrors.create('INVALID_PATTERN', {
+          message: 'Invalid pattern: wildcard must be the last component',
+        })
       }
     } else if (part.includes('*')) {
-      throw new Error('Invalid pattern: wildcard must be a standalone component')
+      throw CapabilityErrors.create('INVALID_PATTERN', {
+        message: 'Invalid pattern: wildcard must be a standalone component',
+      })
     } else if (!VALID_COMPONENT_RE.test(part)) {
-      throw new Error('Invalid pattern: invalid characters')
+      throw CapabilityErrors.create('INVALID_PATTERN', {
+        message: 'Invalid pattern: invalid characters',
+      })
     }
   }
 }

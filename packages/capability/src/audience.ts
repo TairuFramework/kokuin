@@ -11,6 +11,7 @@ import {
   validatePeer4LongForm,
 } from '@kokuin/token'
 
+import { CapabilityErrors } from './error-registry.js'
 import type { DelegationChainOptions } from './types.js'
 
 export const AUDIENCE_REVOKED = 'Invalid capability: audience is revoked by the subject'
@@ -38,7 +39,9 @@ export async function assertAudienceNotRevoked(
     if (carriesOwnKeys(sub)) {
       return
     }
-    throw new Error(`${DENY_SET_UNAVAILABLE}: ${sub}`)
+    throw CapabilityErrors.create('DENY_SET_UNAVAILABLE', {
+      message: `${DENY_SET_UNAVAILABLE}: ${sub}`,
+    })
   }
   const { resolveDenySet } = resolver
   if (resolveDenySet == null) {
@@ -63,6 +66,6 @@ export async function assertAudienceNotRevoked(
     }
   }
   if (documentDenied({ deny: denied, did: documentDID })) {
-    throw new Error(`${AUDIENCE_REVOKED}: ${aud}`)
+    throw CapabilityErrors.create('INVALID_CAPABILITY', { message: `${AUDIENCE_REVOKED}: ${aud}` })
   }
 }

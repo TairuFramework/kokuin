@@ -10,10 +10,12 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { randomBytes } from '@noble/hashes/utils.js'
 import { maybeYield } from '@sozai/async'
 import { fromUTF, toB64U } from '@sozai/codec'
+import { CodedError } from '@sozai/error'
 import { b64uFromJSON } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
 
 import { getDIDForKey, normalizeDID } from './did.js'
+import { TokenErrors } from './error-registry.js'
 import type { SigningKeyPurpose } from './key-purpose.js'
 import { type DIDDoc, encodePeer4, isPeer4DID, validateMultiKeyDocument } from './peer4.js'
 import { AGREEMENT_KEY_ALGORITHM, AUTHORITY_KEY_ALGORITHM, WRITE_KEY_ALGORITHM } from './policy.js'
@@ -40,9 +42,9 @@ const tracer = createTracer('token')
 
 export type KEMKeyNotHeldErrorParams = { message?: string }
 
-export class KEMKeyNotHeldError extends Error {
+export class KEMKeyNotHeldError extends CodedError {
   constructor({ message = 'Unknown KEM key' }: KEMKeyNotHeldErrorParams = {}) {
-    super(message)
+    super(TokenErrors.params('KEM_KEY_NOT_HELD', { message }))
     this.name = 'KEMKeyNotHeldError'
   }
 }
@@ -176,7 +178,9 @@ function buildSigningIdentity({
       },
       async () => {
         if (payload.iss != null && payload.iss !== id) {
-          throw new Error('Invalid payload: issuer does not match signer')
+          throw TokenErrors.create('INVALID_PAYLOAD', {
+            message: 'Invalid payload: issuer does not match signer',
+          })
         }
 
         const fullHeader = {

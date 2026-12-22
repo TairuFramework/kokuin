@@ -5,6 +5,7 @@ import {
   type KeySigningIdentity,
   type SignedHeader,
   type SignedToken,
+  TokenErrors,
 } from '@kokuin/token'
 import { p256 } from '@noble/curves/nist.js'
 import { fromUTF, toB64U } from '@sozai/codec'
@@ -22,7 +23,9 @@ export async function createBrowserIdentity(record: BrowserKeyRecord): Promise<K
     ...options
   }: SigningIdentitySignTokenParams<Payload>): Promise<SignedToken<Payload>> {
     if (payload.iss != null && payload.iss !== id) {
-      throw new Error('Invalid payload: issuer does not match signer')
+      throw TokenErrors.create('INVALID_PAYLOAD', {
+        message: 'Invalid payload: issuer does not match signer',
+      })
     }
 
     const fullHeader = {
@@ -70,7 +73,9 @@ export async function createLegacyES256Identity(
     ...options
   }: SigningIdentitySignTokenParams<Payload>): Promise<SignedToken<Payload>> {
     if (payload.iss != null && payload.iss !== id) {
-      throw new Error('Invalid payload: issuer does not match signer')
+      throw TokenErrors.create('INVALID_PAYLOAD', {
+        message: 'Invalid payload: issuer does not match signer',
+      })
     }
 
     const fullHeader = {

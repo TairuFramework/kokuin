@@ -1,3 +1,4 @@
+import { TokenErrors } from './error-registry.js'
 export function now(): number {
   return Math.floor(Date.now() / 1000)
 }
@@ -20,10 +21,10 @@ export function assertTimeClaimsValid({ payload, ...options }: AssertTimeClaimsV
   const tolerance = options.clockTolerance ?? 0
 
   if (payload.exp != null && payload.exp + tolerance < time) {
-    throw new Error('Token expired')
+    throw TokenErrors.create('TOKEN_EXPIRED', { message: 'Token expired' })
   }
 
   if (payload.nbf != null && payload.nbf - tolerance > time) {
-    throw new Error('Token not yet valid')
+    throw TokenErrors.create('TOKEN_NOT_YET_VALID', { message: 'Token not yet valid' })
   }
 }

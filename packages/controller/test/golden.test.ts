@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compositeSign } from '@kokuin/crypto'
-import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
+import { checkGolden, type GoldenCase, goldenError } from '@kokuin/test-utils'
 import {
   type DIDDoc,
   encodePeer4,
@@ -75,11 +75,6 @@ function hex(bytes: Uint8Array): string {
 
 function json<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
-}
-
-function errorOf(error: unknown): Json {
-  if (!(error instanceof Error)) throw error
-  return { error: error.name, message: error.message }
 }
 
 function stateOf(state: KeyState): Json {
@@ -208,7 +203,7 @@ async function authoritativeCase(name: string, params: AuthoritativeInput): Prom
     })
     expected = { log: json(settled.log), result: foldOf(settled.result) }
   } catch (error) {
-    expected = errorOf(error)
+    expected = goldenError(error)
   }
   return { name, input: { kind: 'authoritative', ...input }, expected }
 }
@@ -299,7 +294,7 @@ async function resolveCase(name: string, params: ResolveInput): Promise<GoldenCa
       }
     }
   } catch (error) {
-    expected = errorOf(error)
+    expected = goldenError(error)
   }
   return { name, input: { kind: 'resolve', ...input }, expected }
 }
@@ -338,7 +333,7 @@ async function tokenCase(name: string, params: TokenInput): Promise<GoldenCase> 
       payload: verified.payload,
     }
   } catch (error) {
-    expected = errorOf(error)
+    expected = goldenError(error)
   }
   return { name, input: { kind: 'token', ...input }, expected }
 }

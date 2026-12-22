@@ -13,6 +13,7 @@ import {
   type KeySigningIdentity,
   type SignedHeader,
   type SignedToken,
+  TokenErrors,
 } from '@kokuin/token'
 import { fromUTF, toB64U } from '@sozai/codec'
 import { b64uFromJSON } from '@sozai/json'
@@ -121,7 +122,9 @@ export function createLedgerIdentityProvider({
             },
             async () => {
               if (payload.iss != null && payload.iss !== id) {
-                throw new Error('Invalid payload: issuer does not match signer')
+                throw TokenErrors.create('INVALID_PAYLOAD', {
+                  message: 'Invalid payload: issuer does not match signer',
+                })
               }
 
               const fullHeader = {

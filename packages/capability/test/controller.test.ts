@@ -17,7 +17,13 @@ test('refuses prototype names before concatenating an audience key', () => {
   vi.mocked(concatBytes).mockClear()
   expect(() => {
     audienceConfirmation({ alg: 'constructor', publicKey: new Uint8Array(32) })
-  }).toThrow(new Error('Unsupported signature algorithm'))
+  }).toThrow(
+    expect.objectContaining({
+      message: 'Unsupported signature algorithm',
+      code: 'KK02',
+      reason: 'UNSUPPORTED_ALGORITHM',
+    }),
+  )
   expect(concatBytes).not.toHaveBeenCalled()
 })
 

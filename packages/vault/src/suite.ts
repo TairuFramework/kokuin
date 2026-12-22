@@ -1,6 +1,6 @@
 import { encapsulateTo } from '@kokuin/jwe'
 import type { CryptoOptions, KEMIdentity, MethodRegistry } from '@kokuin/token'
-import { findMethodResolver, KEMKeyNotHeldError } from '@kokuin/token'
+import { findMethodResolver, TokenErrors } from '@kokuin/token'
 import { gcm } from '@noble/ciphers/aes.js'
 import { argon2idAsync } from '@noble/hashes/argon2.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
@@ -299,7 +299,7 @@ async function didFactorSecretForRecipient(
     }
     return await identity.decapsulate({ enc: decoded, key })
   } catch (cause) {
-    if (cause instanceof KEMKeyNotHeldError) {
+    if (TokenErrors.is(cause, 'KEM_KEY_NOT_HELD')) {
       // biome-ignore lint/style/useErrorCause: the params object forwards options.cause.
       throw new VaultSecretRejected({ kinds: ['did'], options: { cause } })
     }

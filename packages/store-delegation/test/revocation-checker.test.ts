@@ -118,9 +118,13 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
 
     const check = createDelegationRevocationChecker({ api: store })
     const cap = await capability(grantor, jti)
-    await expect(check({ token: cap, raw: stringifyToken(cap) })).rejects.toThrow(
-      `Token revoked: ${jti}`,
-    )
+    const result = check({ token: cap, raw: stringifyToken(cap) })
+    await expect(result).rejects.toThrow(`Token revoked: ${jti}`)
+    await expect(result).rejects.toMatchObject({
+      name: 'VerifiedRevocationError',
+      code: 'KK02',
+      data: { reason: 'TOKEN_REVOKED', jti },
+    })
   })
 
   test('a pending revocation from the capability grantor still revokes', async () => {

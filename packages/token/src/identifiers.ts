@@ -1,3 +1,4 @@
+import { TokenErrors } from './error-registry.js'
 import { PEER4_PREFIX } from './peer4-limits.js'
 
 export const CONTROLLER_DID_PREFIX = 'did:kokuin:'
@@ -30,7 +31,8 @@ export function isPeer4DID(did: unknown): did is Peer4DID {
 }
 
 export function assertPeer4DID(did: string): asserts did is Peer4DID {
-  if (!isPeer4DID(did)) throw new Error('Invalid did:peer:4 DID')
+  if (!isPeer4DID(did))
+    throw TokenErrors.create('INVALID_DID', { message: 'Invalid did:peer:4 DID' })
 }
 
 export function isShortPeer4DID(did: string): boolean {

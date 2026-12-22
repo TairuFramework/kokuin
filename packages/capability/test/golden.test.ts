@@ -24,7 +24,7 @@ import {
   snapshotOf,
 } from '@kokuin/controller'
 import { HDKeyStore } from '@kokuin/deterministic'
-import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
+import { checkGolden, type GoldenCase, goldenError } from '@kokuin/test-utils'
 import {
   CODECS,
   createIdentity,
@@ -109,11 +109,6 @@ type Input =
 
 function json<T>(value: unknown): T {
   return JSON.parse(JSON.stringify(value))
-}
-
-function errorOf(error: unknown): Json {
-  if (!(error instanceof Error)) throw error
-  return { error: error.name, message: error.message }
 }
 
 type Resolved = { methods?: MethodRegistry; cache?: DIDCache; resolver?: DIDResolver }
@@ -231,7 +226,7 @@ async function run(input: Input): Promise<Json> {
       }
     }
   } catch (error) {
-    return errorOf(error)
+    return goldenError(error)
   }
 }
 

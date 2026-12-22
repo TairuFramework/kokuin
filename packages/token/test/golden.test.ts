@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { compositePublicKey, compositeSign, signatureAlgorithms } from '@kokuin/crypto'
-import { checkGolden, type GoldenCase } from '@kokuin/test-utils'
+import { checkGolden, type GoldenCase, type GoldenError, goldenError } from '@kokuin/test-utils'
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { p256 } from '@noble/curves/nist.js'
 import { canonicalStringify } from '@sozai/json'
@@ -112,10 +112,9 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
     try {
       await verifyToken({ keyPurpose: 'write', token: tampered })
     } catch (error) {
-      if (!(error instanceof Error)) throw error
-      rejection = { error: error.name, message: error.message }
+      rejection = goldenError(error)
     }
-    expect(rejection).toEqual({ error: 'Error', message: 'Invalid signature' })
+    expect(rejection).toEqual({ reason: 'INVALID_SIGNATURE', message: 'Invalid signature' })
     cases.push({
       name: `Ed25519 seed ${index + 1}: reject re-encoded payload`,
       input: { token: tampered },
@@ -161,14 +160,11 @@ async function tokenCases(): Promise<Array<GoldenCase>> {
   return cases
 }
 
-type Rejection = { error: string; message: string }
-
-async function rejectionOf(run: () => unknown): Promise<Rejection> {
+async function rejectionOf(run: () => unknown): Promise<GoldenError> {
   try {
     await run()
   } catch (error) {
-    if (!(error instanceof Error)) throw error
-    return { error: error.name, message: error.message }
+    return goldenError(error)
   }
   throw new Error('Expected a rejection')
 }
