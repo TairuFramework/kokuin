@@ -1,3 +1,4 @@
+import { nobleCrypto } from '@kokuin/crypto'
 import type { DIDMethodResolver } from '@kokuin/token'
 import { encodePublicKey } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
@@ -6,6 +7,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type * as canonicalModule from '../src/canonical.js'
 import * as canonical from '../src/canonical.js'
 import { digestOf } from '../src/canonical.js'
+import { foldEpoch } from '../src/epoch.js'
 import { createRevoke, type EpochEvent } from '../src/epoch-events.js'
 import {
   createInception,
@@ -18,6 +20,7 @@ import {
 } from '../src/events.js'
 import { foldLog, type KeyState } from '../src/fold.js'
 import { clearFoldMemo } from '../src/fold-memo.js'
+import { ControllerFoldScope } from '../src/fold-scope.js'
 import type * as historyModule from '../src/history.js'
 import * as history from '../src/history.js'
 import { createMemoryLogStore, LOG_NOT_AUTHORITATIVE } from '../src/history.js'
@@ -480,4 +483,40 @@ describe('the fold memo with a supplied digest', () => {
     ).rejects.toThrow()
     expect(folds).toHaveBeenCalledTimes(2)
   })
+})
+
+test('an epoch fold with members is served from its cache', async () => {
+  const verifyBatch = vi.fn(nobleCrypto.verifyBatch)
+  const crypto = { ...nobleCrypto, verifyBatch }
+  const foldScope = new ControllerFoldScope()
+  const result = await foldLog({ did, input: { chain, events: [] }, crypto, foldScope })
+  if (!result.ok) throw new Error(result.reason)
+  const params = { did, chainStates: result.states, events: [revA], crypto, foldScope }
+  verifyBatch.mockClear()
+  const first = await foldEpoch(params)
+  if (!first.ok) throw new Error(first.reason)
+  expect(first.head.deny.has('did:key:zA')).toBe(true)
+  expect(verifyBatch).toHaveBeenCalled()
+  expect(hashes).toHaveBeenCalledWith(revA.event)
+
+  verifyBatch.mockClear()
+  hashes.mockClear()
+  expect(await foldEpoch(params)).toEqual(first)
+  expect(verifyBatch).not.toHaveBeenCalled()
+  // Signature memoization alone would still hash each epoch event.
+  expect(hashes).not.toHaveBeenCalledWith(revA.event)
+})
+
+test('states from separate folds never share a documents map', async () => {
+  const params = { did, input: { chain, events: [] }, foldScope: new ControllerFoldScope() }
+  const first = await foldLog(params)
+  const second = await foldLog(params)
+  if (!first.ok) throw new Error(first.reason)
+  if (!second.ok) throw new Error(second.reason)
+  expect(second.states).toHaveLength(chain.length)
+  for (const [index, state] of first.states.entries()) {
+    const documents = second.states[index]?.documents
+    expect(documents).toEqual(state.documents)
+    expect(documents).not.toBe(state.documents)
+  }
 })

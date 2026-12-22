@@ -204,3 +204,38 @@ test('50 rotations with 10 members fit the handoff budget', async () => {
   const bytes = Buffer.byteLength(JSON.stringify(chain.map((event) => JSON.stringify(event))))
   expect(bytes).toBeLessThanOrEqual(726_008)
 }, 120_000)
+
+test('a cached prefix leads to the same next rotation', async () => {
+  const chain: Array<SignedEvent> = [icp]
+  for (let i = 0; i < 5; i++) {
+    await append(chain, i < 2 ? snapshot : { members: [a, b], deny: [] })
+  }
+  const scope = new ControllerFoldScope()
+  const full = await scope.fold({ did, input: { chain, events: [] } })
+  if (!full.ok) throw new Error(full.reason)
+  const input = { chain: chain.slice(0, 3), events: [] }
+  const cached = await scope.fold({ did, input })
+  const fresh = await foldLog({ did, input })
+  if (!cached.ok) throw new Error(cached.reason)
+  if (!fresh.ok) throw new Error(fresh.reason)
+  expect(cached.head).toEqual(fresh.head)
+  const prior = chain[2]
+  if (!prior) throw new Error('missing prior')
+  const params = { ...writer, prior: prior.event, snapshot: { members: [a, b], deny: [] } }
+  const next = await createRotate({ ...params, state: cached.head })
+  expect(next.event).toEqual((await createRotate({ ...params, state: fresh.head })).event)
+  expect(next.event).toEqual(chain[3]?.event)
+})
+
+test('a delta that names a member by short DID needs its prefix', async () => {
+  const chain: Array<SignedEvent> = [icp]
+  await append(chain, snapshot)
+  expect((await append(chain, snapshot)).m?.[0]?.did).toBe(short)
+  expect((await headOf(chain)).members.get(a.add)?.did).toBe(a.did)
+  const delta = chain.slice(2)
+  expect(await foldLog({ did, input: { chain: [icp, ...delta], events: [] } })).toEqual({
+    ok: false,
+    index: 1,
+    reason: 'event does not chain to the previous digest',
+  })
+})

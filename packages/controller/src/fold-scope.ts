@@ -164,6 +164,7 @@ export class ControllerFoldScope {
       chainStates: params.chainStates.map((state) => ({
         ...state,
         deny: [...state.deny],
+        documents: [...state.documents],
         members: [...state.members],
         tombstones: state.tombstones === undefined ? undefined : [...state.tombstones],
       })),

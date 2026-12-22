@@ -10,7 +10,10 @@ import {
   type SignedEvent,
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
+import { ControllerFoldScope } from '../src/fold-scope.js'
 import { resolveBranches } from '../src/supersede.js'
+import { chainHead } from './chain-head.js'
+import { createMember } from './member-fixture.js'
 
 const at = <TValue>(items: ReadonlyArray<TValue>, i: number): TValue => {
   const v = items[i]
@@ -320,4 +323,34 @@ describe('a reset re-parented onto a different prefix', async () => {
       }
     })
   }
+})
+
+test('each branch carries its own documents', async () => {
+  const { did, icp } = await build()
+  const { did: document, key } = await createMember(42)
+  const member = { did: document, key, add: digestOf('admission'), lease: 1_900_000_000 }
+  const writer = { seed, profile: 0, did, snapshot: { members: [member], deny: [] } }
+  const scope = new ControllerFoldScope()
+  const state = await chainHead(did, [icp])
+  const added = await createRotate({ ...writer, prior: icp.event, state })
+  const other = await settle(did, icp.event, [])
+  const first = await scope.fold({ did, input: { chain: [icp, added], events: [] } })
+  if (!first.ok) throw new Error(first.reason)
+  expect(first.head.members.get(member.add)?.did).toBe(document)
+
+  const chain = [icp, other]
+  const input = { chain, events: [] }
+  const fork = await scope.fold({ did, input })
+  if (!fork.ok) throw new Error(fork.reason)
+  const cached = await scope.fold({ did, input })
+  if (!cached.ok) throw new Error(cached.reason)
+  const fresh = await chainHead(did, chain)
+  expect(cached.head).toEqual(fresh)
+  const params = { ...writer, prior: other.event }
+  const next = await createRotate({ ...params, state: cached.head })
+  expect(next.event).toEqual((await createRotate({ ...params, state: fresh })).event)
+  expect(next.event.m?.[0]?.did).toBe(document)
+  const extended = await scope.fold({ did, input: { chain: [...chain, next], events: [] } })
+  if (!extended.ok) throw new Error(extended.reason)
+  expect(extended.head.members.get(member.add)?.did).toBe(document)
 })
