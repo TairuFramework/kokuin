@@ -43,6 +43,7 @@
     "@sozai/bytes": "catalog:",
     "@sozai/cache": "catalog:",
     "@sozai/codec": "catalog:",
+    "@sozai/error": "catalog:",
     "@sozai/json": "catalog:",
     "micro-key-producer": "catalog:"
   },

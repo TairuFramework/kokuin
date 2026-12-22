@@ -40,6 +40,7 @@
     "@sozai/bytes": "catalog:",
     "@sozai/cache": "catalog:",
     "@sozai/codec": "catalog:",
+    "@sozai/error": "catalog:",
     "@sozai/hlc": "catalog:",
     "@sozai/json": "catalog:"
   },

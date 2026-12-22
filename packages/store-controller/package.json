@@ -36,7 +36,8 @@
   "dependencies": {
     "@hozon/adapter": "catalog:",
     "@hozon/db": "catalog:",
-    "@kokuin/controller": "workspace:^"
+    "@kokuin/controller": "workspace:^",
+    "@sozai/error": "catalog:"
   },
   "devDependencies": {
     "@hozon/node-sqlite": "catalog:",

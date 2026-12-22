@@ -37,7 +37,8 @@
     "@kokuin/crypto": "workspace:^",
     "@kokuin/token": "workspace:^",
     "@noble/hashes": "catalog:",
-    "@sozai/bytes": "catalog:"
+    "@sozai/bytes": "catalog:",
+    "@sozai/error": "catalog:"
   },
   "devDependencies": {
     "@kokuin/controller": "workspace:^",
