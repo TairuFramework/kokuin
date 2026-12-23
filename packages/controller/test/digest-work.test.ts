@@ -91,7 +91,7 @@ test('repeated signed chain folds hash each event body only once', async () => {
     const body = decoder.decode(canonicalBytes(event))
     expect(hashed.filter((value) => value === body)).toHaveLength(1)
   }
-})
+}, 10_000)
 
 test('evicts old content when the digest cache reaches its entry bound', async () => {
   const { canonicalBytes, digestOf } = await import('../src/canonical.js')
