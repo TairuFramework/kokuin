@@ -202,8 +202,8 @@ catalogs:
       specifier: ^0.3.0
       version: 0.3.0
     '@kigu/dev':
-      specifier: ^0.4.1
-      version: 0.4.1
+      specifier: ^0.4.2
+      version: 0.4.2
     '@napi-rs/cli':
       specifier: ^3.12.0
       version: 3.12.0
@@ -249,6 +249,9 @@ catalogs:
     '@sozai/codec':
       specifier: ^0.5.1
       version: 0.5.1
+    '@sozai/error':
+      specifier: ^0.1.0
+      version: 0.1.0
     '@sozai/hlc':
       specifier: ^0.1.2
       version: 0.1.2
@@ -358,7 +361,7 @@ importers:
     devDependencies:
       '@kigu/dev':
         specifier: 'catalog:'
-        version: 0.4.1(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
+        version: 0.4.2(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/browser:
     dependencies:
@@ -411,6 +414,9 @@ importers:
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
     devDependencies:
       '@kokuin/controller':
         specifier: workspace:^
@@ -427,6 +433,9 @@ importers:
       '@sozai/json':
         specifier: 'catalog:'
         version: 0.4.1
+      '@sozai/schema':
+        specifier: 'catalog:'
+        version: 0.1.9
 
   packages/controller:
     dependencies:
@@ -454,6 +463,9 @@ importers:
       '@sozai/codec':
         specifier: 'catalog:'
         version: 0.5.1
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/json':
         specifier: 'catalog:'
         version: 0.4.1
@@ -829,6 +841,9 @@ importers:
       '@sozai/codec':
         specifier: 'catalog:'
         version: 0.5.1
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/http-util':
         specifier: 'catalog:'
         version: 0.1.0
@@ -865,6 +880,9 @@ importers:
       '@sozai/codec':
         specifier: 'catalog:'
         version: 0.5.1
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/hlc':
         specifier: 'catalog:'
         version: 0.1.2
@@ -893,6 +911,9 @@ importers:
       '@kokuin/controller':
         specifier: workspace:^
         version: link:../controller
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
     devDependencies:
       '@hozon/node-sqlite':
         specifier: 'catalog:'
@@ -915,6 +936,9 @@ importers:
       '@kokuin/token':
         specifier: workspace:^
         version: link:../token
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/hlc':
         specifier: 'catalog:'
         version: 0.1.2
@@ -958,6 +982,9 @@ importers:
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
     devDependencies:
       '@hozon/node-sqlite':
         specifier: 'catalog:'
@@ -977,6 +1004,9 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.5.1
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1011,6 +1041,9 @@ importers:
       '@sozai/codec':
         specifier: 'catalog:'
         version: 0.5.1
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/json':
         specifier: 'catalog:'
         version: 0.4.1
@@ -1057,6 +1090,9 @@ importers:
       '@sozai/codec':
         specifier: 'catalog:'
         version: 0.5.1
+      '@sozai/error':
+        specifier: 'catalog:'
+        version: 0.1.0
       '@sozai/hlc':
         specifier: 'catalog:'
         version: 0.1.2
@@ -2386,8 +2422,8 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@kigu/dev@0.4.1':
-    resolution: {integrity: sha512-31ndeRSF79gSic3oTRxJm0oOV6B2gpgRubnw7etIZa3VgsCTXipl7GygJPD+0n9vWOa4b8hbgd0e/l+G4mI6gA==}
+  '@kigu/dev@0.4.2':
+    resolution: {integrity: sha512-t4sVodioelGHWen/zRn9/+1FQ4n4bPEz5Pt/+rJ/fEaRx1L86XiVyCkSniA5R2d4ObQWsiGoIF6puZ3/XZZnkw==}
     hasBin: true
 
   '@kwsites/file-exists@1.1.1':
@@ -3406,6 +3442,9 @@ packages:
 
   '@sozai/codec@0.5.1':
     resolution: {integrity: sha512-ebC50jlgGAH22Gs8zMALqB/kIVWKEZ68Y4huHqNmakDGuyWrP6MwPdBUzU4FxQNjfwezdABqAEFGVGiItZVnxw==}
+
+  '@sozai/error@0.1.0':
+    resolution: {integrity: sha512-lrluG6NB/fYNZUEO3CclG0m5BbZQdh3LSL9SqHkkklxZJgt5QTxcs67h5nKuRFCSper4Fg4i5fRA2kWDMiWAUA==}
 
   '@sozai/hlc@0.1.2':
     resolution: {integrity: sha512-Vhpt/Fl3bJ3vlVa1gABY+6crxQQox1BlgX49kF/5OOh19ojw7AqloK38ppr6wq1IxNsSv6CNTRnQ2/BoP6LV1g==}
@@ -8271,7 +8310,7 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@kigu/dev@0.4.1(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))':
+  '@kigu/dev@0.4.2(@opentelemetry/api@1.10.0)(supports-color@8.1.1)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@biomejs/biome': 2.6.11
       '@swc/cli': 0.8.2(@swc/core@1.16.32)(supports-color@8.1.1)
@@ -9067,6 +9106,8 @@ snapshots:
   '@sozai/cache@0.1.0': {}
 
   '@sozai/codec@0.5.1': {}
+
+  '@sozai/error@0.1.0': {}
 
   '@sozai/hlc@0.1.2': {}
 
