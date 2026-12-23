@@ -70,8 +70,9 @@ impl From<ControllerError> for MethodError {
         match error {
             ControllerError::IssuerKeyNotFound(message) => Self::IssuerKeyNotFound(message),
             ControllerError::Refused { reason, message } => Self::Refused { reason, message },
-            ControllerError::Error(message)
-            | ControllerError::TypeError(message) => Self::Unresolvable(message),
+            ControllerError::Error(message) | ControllerError::TypeError(message) => {
+                Self::Unresolvable(message)
+            }
         }
     }
 }

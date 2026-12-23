@@ -468,5 +468,8 @@ fn null_peer_document_is_missing() {
         resolver: Some(&NullDocument),
         ..VerifyOptions::default()
     };
-    assert_eq!(error(&signed, &options), TokenError::DocumentMissing(forms.short_form));
+    assert_eq!(
+        error(&signed, &options),
+        TokenError::DocumentMissing(forms.short_form)
+    );
 }
