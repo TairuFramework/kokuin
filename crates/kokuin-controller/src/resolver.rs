@@ -269,16 +269,6 @@ macro_rules! answers {
                 Some(self.deny_set(did).map_err(MethodError::from))
             }
 
-            fn resolve_deny_set_with_reason(
-                &self,
-                did: &str,
-            ) -> Option<kokuin_token::DenySetResult> {
-                Some(self.deny_set(did).map_err(|error| {
-                    let reason = error.reason();
-                    (error.into(), reason)
-                }))
-            }
-
             fn resolve_member(
                 &self,
                 subject: &str,

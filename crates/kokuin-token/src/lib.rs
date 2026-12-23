@@ -34,9 +34,9 @@ pub use cache::{DEFAULT_MAX_ENTRIES, DIDCache, InMemoryDIDCache};
 pub use error::TokenError;
 pub use error_registry::ErrorReason;
 pub use method::{
-    AgreementAlgorithm, DIDMethodResolver, DenySetResult, MemberQuery, MethodError,
-    ResolveIssuerHeader, ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember,
-    ResolvedSigningKey, find_method_resolver,
+    AgreementAlgorithm, DIDMethodResolver, MemberQuery, MethodError, ResolveIssuerHeader,
+    ResolvedAgreementKey, ResolvedHistoricMember, ResolvedMember, ResolvedSigningKey,
+    find_method_resolver,
 };
 pub use resolve::{
     DIDResolver, ResolveIssuerParams, ResolvedIssuer, normalize_did, resolve_issuer,

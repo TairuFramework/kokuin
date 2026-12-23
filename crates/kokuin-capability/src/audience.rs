@@ -14,15 +14,11 @@ fn carries_own_keys(did: &str) -> bool {
     kokuin_token::is_key_did(did) || kokuin_token::is_peer_did(did)
 }
 
-pub(crate) fn method_error(
-    (error, reason): (MethodError, Option<kokuin_token::ErrorReason>),
-) -> CapabilityError {
+pub(crate) fn method_error(error: MethodError) -> CapabilityError {
     match error {
         MethodError::IssuerKeyNotFound(message) => TokenError::IssuerKeyNotFound(message).into(),
-        MethodError::Unresolvable(message) => match reason {
-            Some(reason) => CapabilityError::refused(reason, message),
-            None => CapabilityError::Invalid(message),
-        },
+        MethodError::Refused { reason, message } => CapabilityError::refused(reason, message),
+        MethodError::Unresolvable(message) => CapabilityError::Invalid(message),
     }
 }
 
@@ -42,7 +38,7 @@ pub(crate) fn assert_audience_not_revoked(
             format!("{DENY_SET_UNAVAILABLE}: {sub}"),
         ));
     };
-    let Some(denied) = resolver.resolve_deny_set_with_reason(sub) else {
+    let Some(denied) = resolver.resolve_deny_set(sub) else {
         return Ok(());
     };
     let denied: OrderedSet = denied.map_err(method_error)?.into_iter().collect();

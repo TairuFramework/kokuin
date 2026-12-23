@@ -31,6 +31,7 @@ pub struct ResolveIssuerParams<'a> {
 fn from_method(error: MethodError) -> TokenError {
     match error {
         MethodError::IssuerKeyNotFound(message) => TokenError::IssuerKeyNotFound(message),
+        MethodError::Refused { message, .. } => TokenError::ResolutionFailed(message),
         MethodError::Unresolvable(message) => TokenError::ResolutionFailed(message),
     }
 }
@@ -99,8 +100,7 @@ pub fn resolve_issuer(
         };
         let doc = match resolver.resolve(&short_form) {
             Ok(Some(doc)) if !doc.is_null() => doc,
-            Ok(None) => return Err(TokenError::DocumentMissing(short_form)),
-            Ok(Some(_)) => return Err(unknown()),
+            Ok(_) => return Err(TokenError::DocumentMissing(short_form)),
             Err(_) => {
                 return Err(TokenError::ResolutionFailed(format!(
                     "Unknown DID: {short_form}"

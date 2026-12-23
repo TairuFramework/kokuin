@@ -62,7 +62,7 @@ impl RevocationChecker<'_> {
         let Some(resolver) = find_method_resolver(self.verify.methods, iss) else {
             return Ok(false);
         };
-        match resolver.resolve_deny_set_with_reason(iss) {
+        match resolver.resolve_deny_set(iss) {
             None => Ok(false),
             Some(denied) => Ok(denied.map_err(method_error)?.contains(kid)),
         }

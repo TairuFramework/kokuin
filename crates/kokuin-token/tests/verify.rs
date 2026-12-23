@@ -452,3 +452,21 @@ fn deep_resolver_document_is_unresolvable_on_a_small_stack() {
         "JSON exceeds maximum nesting depth of 128"
     );
 }
+
+#[test]
+fn null_peer_document_is_missing() {
+    struct NullDocument;
+    impl kokuin_token::DIDResolver for NullDocument {
+        fn resolve(&self, _: &str) -> Result<Option<Value>, String> {
+            Ok(Some(Value::Null))
+        }
+    }
+    let seed = [9; 32];
+    let (_, forms) = peer4_identity(seed);
+    let signed = token(&Signer::with_id(seed, &forms.short_form), json!({}));
+    let options = VerifyOptions {
+        resolver: Some(&NullDocument),
+        ..VerifyOptions::default()
+    };
+    assert_eq!(error(&signed, &options), TokenError::DocumentMissing(forms.short_form));
+}

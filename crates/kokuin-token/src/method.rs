@@ -47,9 +47,21 @@ pub struct ResolvedAgreementKey {
 pub enum MethodError {
     IssuerKeyNotFound(String),
     Unresolvable(String),
+    Refused {
+        reason: crate::ErrorReason,
+        message: String,
+    },
 }
 
-pub type DenySetResult = Result<BTreeSet<String>, (MethodError, Option<crate::ErrorReason>)>;
+impl MethodError {
+    pub fn reason(&self) -> Option<crate::ErrorReason> {
+        match self {
+            Self::IssuerKeyNotFound(_) => Some(crate::error_registry::ISSUER_KEY_NOT_FOUND),
+            Self::Refused { reason, .. } => Some(*reason),
+            Self::Unresolvable(_) => None,
+        }
+    }
+}
 
 pub trait DIDMethodResolver {
     fn method(&self) -> &str;
@@ -77,11 +89,6 @@ pub trait DIDMethodResolver {
 
     fn resolve_deny_set(&self, _did: &str) -> Option<Result<BTreeSet<String>, MethodError>> {
         None
-    }
-
-    fn resolve_deny_set_with_reason(&self, did: &str) -> Option<DenySetResult> {
-        self.resolve_deny_set(did)
-            .map(|result| result.map_err(|error| (error, None)))
     }
 
     fn resolve_member(

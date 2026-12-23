@@ -270,13 +270,6 @@ impl DIDMethodResolver for Stripped<'_> {
         self.inner.resolve_deny_set(did)
     }
 
-    fn resolve_deny_set_with_reason(&self, did: &str) -> Option<kokuin_token::DenySetResult> {
-        if self.deny_set {
-            return None;
-        }
-        self.inner.resolve_deny_set_with_reason(did)
-    }
-
     fn resolve_member(
         &self,
         subject: &str,
