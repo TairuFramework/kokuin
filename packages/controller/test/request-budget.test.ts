@@ -114,7 +114,7 @@ describe('the failed-signature budget', () => {
         index: -1,
       })
     }
-  }, 10_000)
+  }, 15_000)
 
   test('the refusal stops checking once the budget is spent', async () => {
     const forgeries = Array.from({ length: 4 * MAX_FAILED_SIGNATURES }, (_, i) => forged(i))

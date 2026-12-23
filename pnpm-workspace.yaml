@@ -60,20 +60,20 @@ catalog:
   '@sozai/codec': ^0.5.1
   '@sozai/error': ^0.1.0
   '@sozai/hlc': ^0.1.2
-  '@sozai/http-util': ^0.1.0
+  '@sozai/http-util': ^0.1.1
   '@sozai/json': ^0.4.1
   '@sozai/lock': ^0.1.2
   '@sozai/log': ^0.4.0
   '@sozai/otel': ^0.4.0
   '@sozai/runtime': ^0.1.1
   '@sozai/runtime-expo': ^0.3.1
-  '@sozai/schema': ^0.1.9
+  '@sozai/schema': ^0.1.10
   '@napi-rs/cli': ^3.12.0
   '@napi-rs/keyring': ^2.1.3
   '@noble/ciphers': ^2.5.0
-  '@noble/curves': ^2.5.1
+  '@noble/curves': ^2.5.2
   '@noble/hashes': ^2.5.1
-  '@noble/post-quantum': 0.8.0
+  '@noble/post-quantum': 0.8.1
   '@playwright/test': 1.66.1
   '@scure/base': ^2.5.1
   '@scure/bip39': ^2.5.0
@@ -81,7 +81,7 @@ catalog:
   '@types/node': ^26.6.12
   '@types/react': ^19.3.0
   '@types/react-dom': ^19.3.0
-  '@vitejs/plugin-react': ^6.3.1
+  '@vitejs/plugin-react': ^6.4.0
   electron: ^45.8.2
   electron-store: ^12.0.0
   expo: ^58.1.4
@@ -91,7 +91,7 @@ catalog:
   expo-secure-store: ^58.0.4
   expo-status-bar: ^58.0.6
   kysely: ^0.29.10
-  micro-key-producer: ^0.10.2
+  micro-key-producer: ^0.11.0
   postgres: ^4.3.0
   react: 19.3.0
   react-dom: 19.3.0

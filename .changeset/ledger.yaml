@@ -26,6 +26,10 @@
   dir: packages/browser
   intents:
     - key-purpose
+"@kokuin/browser@0.9.3":
+  dir: packages/browser
+  intents:
+    - coded-errors
 "@kokuin/capability@0.2.2":
   dir: packages/capability
   intents:
@@ -101,6 +105,10 @@
   dir: packages/capability
   intents:
     - key-purpose
+"@kokuin/capability@0.9.4":
+  dir: packages/capability
+  intents:
+    - coded-errors
 "@kokuin/controller-conformance@0.1.1":
   dir: packages/controller-conformance
   intents:
@@ -195,6 +203,10 @@
   dir: packages/controller
   intents:
     - member-documents-once
+"@kokuin/controller@0.9.8":
+  dir: packages/controller
+  intents:
+    - coded-errors
 "@kokuin/crypto-conformance@0.1.1":
   dir: packages/crypto-conformance
   intents:
@@ -471,6 +483,10 @@
   dir: packages/ledger-device
   intents:
     - key-purpose
+"@kokuin/ledger-device@0.9.4":
+  dir: packages/ledger-device
+  intents:
+    - coded-errors
 "@kokuin/node@0.4.0":
   dir: packages/node
   intents:
@@ -532,6 +548,10 @@
   dir: packages/oauth
   intents:
     - xwing-key-agreement
+"@kokuin/oauth@0.9.1":
+  dir: packages/oauth
+  intents:
+    - coded-errors
 "@kokuin/otel@0.3.1":
   dir: packages/otel
   intents:
@@ -593,6 +613,10 @@
   dir: packages/records
   intents:
     - key-purpose
+"@kokuin/records@0.9.6":
+  dir: packages/records
+  intents:
+    - coded-errors
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -626,6 +650,10 @@
   dir: packages/store-controller
   intents:
     - key-purpose
+"@kokuin/store-controller@0.9.3":
+  dir: packages/store-controller
+  intents:
+    - coded-errors
 "@kokuin/store-delegation@0.1.1":
   dir: packages/store-delegation
   intents:
@@ -668,6 +696,10 @@
   dir: packages/store-delegation
   intents:
     - key-purpose
+"@kokuin/store-delegation@0.9.3":
+  dir: packages/store-delegation
+  intents:
+    - coded-errors
 "@kokuin/store-vault@0.1.1":
   dir: packages/store-vault
   intents:
@@ -729,6 +761,10 @@
   dir: packages/store-vault
   intents:
     - key-purpose
+"@kokuin/store-vault@0.9.3":
+  dir: packages/store-vault
+  intents:
+    - coded-errors
 "@kokuin/token@0.4.0":
   dir: packages/token
   intents:
@@ -806,6 +842,10 @@
   dir: packages/token
   intents:
     - key-purpose
+"@kokuin/token@0.9.5":
+  dir: packages/token
+  intents:
+    - coded-errors
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:
@@ -836,3 +876,7 @@
   dir: packages/vault
   intents:
     - key-purpose
+"@kokuin/vault@0.9.4":
+  dir: packages/vault
+  intents:
+    - coded-errors
