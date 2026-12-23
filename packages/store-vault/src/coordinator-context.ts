@@ -22,6 +22,7 @@ import {
   selectWinningBranch,
   VaultTampered,
 } from '@kokuin/vault'
+import { CodedError } from '@sozai/error'
 
 import type {
   CoordinatorCall,
@@ -29,6 +30,7 @@ import type {
   VaultCoordinatorParams,
 } from './coordinator-types.js'
 import { getVaultStore } from './definition.js'
+import { StoreVaultErrors } from './error-registry.js'
 import { VaultWriteConflict, vaultDatabases } from './record-context.js'
 import type { VaultKeyBranch, VaultRecords, VaultWritePreconditions } from './records.js'
 import { createVaultRecords, VaultRecordRowError } from './records.js'
@@ -72,27 +74,44 @@ type KeyRecordsParams = {
   consumer?: unknown
 }
 
-export class VaultNotAuthorized extends Error {
+export class VaultNotAuthorized extends CodedError {
   constructor({ verb }: VaultNotAuthorizedParams) {
-    super(`Vault ${verb} authority refused the operation`)
+    super(
+      StoreVaultErrors.params('VAULT_NOT_AUTHORIZED', {
+        message: `Vault ${verb} authority refused the operation`,
+      }),
+    )
     this.name = 'VaultNotAuthorized'
   }
 }
 
-export class VaultNotFound extends Error {
+export class VaultNotFound extends CodedError {
   constructor() {
-    super('Vault key, entry or authenticated evidence not found')
+    super(
+      StoreVaultErrors.params('VAULT_NOT_FOUND', {
+        message: 'Vault key, entry or authenticated evidence not found',
+      }),
+    )
     this.name = 'VaultNotFound'
   }
 }
 
 export type VaultSecretUnverifiableParams = UnverifiableWrapping
 
-export class VaultSecretUnverifiable extends Error {
+export class VaultSecretUnverifiable extends CodedError {
   #wrapping: UnverifiableWrapping
 
   constructor(wrapping: VaultSecretUnverifiableParams) {
-    super('Retained foreign DID wrapping requires explicit trust and supplied secret inputs')
+    super(
+      StoreVaultErrors.params('VAULT_SECRET_UNVERIFIABLE', {
+        message: 'Retained foreign DID wrapping requires explicit trust and supplied secret inputs',
+        data: {
+          wrappingID: wrapping.wrappingID,
+          recipientDID: wrapping.recipientDID,
+          factorKinds: [...wrapping.factorKinds],
+        },
+      }),
+    )
     this.name = 'VaultSecretUnverifiable'
     this.#wrapping = { ...wrapping, factorKinds: [...wrapping.factorKinds] }
   }
@@ -110,23 +129,35 @@ export class VaultSecretUnverifiable extends Error {
   }
 }
 
-export class VaultRepairPending extends Error {
+export class VaultRepairPending extends CodedError {
   constructor() {
-    super('Vault branch material is unavailable for repair')
+    super(
+      StoreVaultErrors.params('VAULT_REPAIR_PENDING', {
+        message: 'Vault branch material is unavailable for repair',
+      }),
+    )
     this.name = 'VaultRepairPending'
   }
 }
 
-export class VaultSupersededBranch extends Error {
+export class VaultSupersededBranch extends CodedError {
   constructor() {
-    super('Entry belongs to a superseded content-key branch')
+    super(
+      StoreVaultErrors.params('VAULT_SUPERSEDED_BRANCH', {
+        message: 'Entry belongs to a superseded content-key branch',
+      }),
+    )
     this.name = 'VaultSupersededBranch'
   }
 }
 
-export class VaultKeyLocked extends Error {
+export class VaultKeyLocked extends CodedError {
   constructor() {
-    super('Vault key requires supplied factors')
+    super(
+      StoreVaultErrors.params('VAULT_KEY_LOCKED', {
+        message: 'Vault key requires supplied factors',
+      }),
+    )
     this.name = 'VaultKeyLocked'
   }
 }

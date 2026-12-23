@@ -41,6 +41,9 @@ fn seed(hex_text: &Value) -> [u8; 32] {
 }
 
 fn rejection(error: &TokenError) -> Value {
+    if let Some(reason) = error.reason() {
+        return json!({ "reason": reason.name, "message": error.to_string() });
+    }
     json!({ "error": error.name(), "message": error.to_string() })
 }
 
@@ -75,11 +78,11 @@ impl TokenSigner for SeedSigner {
     }
 }
 
-struct MapResolver(HashMap<String, Value>);
+struct MapResolver(Option<HashMap<String, Value>>);
 
 impl DIDResolver for MapResolver {
     fn resolve(&self, did: &str) -> Result<Option<Value>, String> {
-        Ok(self.0.get(did).cloned())
+        Ok(self.0.as_ref().ok_or("Resolver failed")?.get(did).cloned())
     }
 }
 
@@ -99,7 +102,7 @@ fn compact_token(input: &Value) -> Result<Value, String> {
 fn verify(input: &Value, with_header: bool) -> Value {
     let resolver = input
         .get("resolver")
-        .map(|docs| MapResolver(object(docs).into_iter().collect()));
+        .map(|docs| MapResolver((docs != "fail").then(|| object(docs).into_iter().collect())));
     let options = VerifyOptions {
         resolver: resolver
             .as_ref()
@@ -180,6 +183,9 @@ fn run(case: &Case) -> Result<Value, String> {
         return Ok(verify(input, false));
     }
     match name {
+        "did:key: unsupported signature codec" => Ok(rejection(
+            &did_key::decode(input["did"].as_str().unwrap()).unwrap_err(),
+        )),
         "did:peer:4: fixed document" => {
             let encoded = peer4::encode(&input["doc"]).map_err(|e| e.to_string())?;
             Ok(json!({ "longForm": encoded.long_form, "shortForm": encoded.short_form }))
@@ -212,7 +218,7 @@ fn run(case: &Case) -> Result<Value, String> {
 #[test]
 fn golden_tokens() {
     let cases = load();
-    assert_eq!(cases.len(), 38, "case count");
+    assert_eq!(cases.len(), 40, "case count");
     let failures: Vec<String> = cases
         .iter()
         .filter_map(|case| match run(case) {
@@ -268,4 +274,15 @@ fn golden_random_base58_encoding() {
     let expected = fixture["encoded"].as_str().unwrap();
     assert_eq!(kokuin_token::multibase::encode(&bytes).unwrap(), expected);
     assert_eq!(kokuin_token::multibase::decode(expected).unwrap(), bytes);
+}
+
+#[test]
+fn golden_error_reasons() {
+    let expected: Value = serde_json::from_str(include_str!(
+        "../../../packages/token/test/golden/error-reasons.json"
+    ))
+    .unwrap();
+    for reason in kokuin_token::error_registry::REASONS {
+        assert_eq!(expected[reason.name], reason.code, "{}", reason.name);
+    }
 }

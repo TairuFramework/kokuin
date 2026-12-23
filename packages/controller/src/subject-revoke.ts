@@ -2,6 +2,7 @@ import { normalizeDID } from '@kokuin/token'
 
 import { createRotate, type SignedEvent } from './events.js'
 import { type FoldResult, foldLog, snapshotOf } from './fold.js'
+import { foldError } from './fold-error.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
 import { snapshotLog } from './log-snapshot.js'
 
@@ -96,7 +97,7 @@ export async function createSubjectRevoke({
 }: CreateSubjectRevokeParams): Promise<SignedEvent> {
   chain = snapshotLog({ chain, events: [] }).chain
   const folded = await foldSubjectChain({ did, input: chain, options: { crypto, foldScope } })
-  if (!folded.ok) throw new Error(folded.reason)
+  if (!folded.ok) throw foldError(folded.reason, folded.reason)
   const head = folded.head
   if (deniesSubject(head.deny, subject))
     throw new Error('createSubjectRevoke: subject already denied')

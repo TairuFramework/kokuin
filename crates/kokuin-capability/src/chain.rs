@@ -41,9 +41,10 @@ impl<'a> ChainOptions<'a> {
 }
 
 fn invalid_depth(max_depth: usize) -> CapabilityError {
-    CapabilityError::invalid(format!(
-        "Invalid capability: delegation chain exceeds maximum depth of {max_depth}"
-    ))
+    CapabilityError::refused(
+        crate::error_registry::INVALID_CAPABILITY,
+        format!("Invalid capability: delegation chain exceeds maximum depth of {max_depth}"),
+    )
 }
 
 fn assert_expiry_within_parent(parent: &Value, child: &Value) -> Result<(), CapabilityError> {
@@ -52,7 +53,8 @@ fn assert_expiry_within_parent(parent: &Value, child: &Value) -> Result<(), Capa
     if let Some(parent_exp) = parent_exp
         && child_exp.is_none_or(|child_exp| child_exp > parent_exp)
     {
-        return Err(CapabilityError::invalid(
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
             "Invalid capability: child expiry exceeds parent capability",
         ));
     }
@@ -61,12 +63,14 @@ fn assert_expiry_within_parent(parent: &Value, child: &Value) -> Result<(), Capa
 
 fn assert_valid_delegation(from: &Value, to: &Value, at_time: f64) -> Result<(), CapabilityError> {
     if !same_did(to.get("iss"), from.get("aud")) {
-        return Err(CapabilityError::invalid(
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
             "Invalid capability: audience mismatch",
         ));
     }
     if !same_did(to.get("sub"), from.get("sub")) {
-        return Err(CapabilityError::invalid(
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
             "Invalid capability: subject mismatch",
         ));
     }
@@ -77,7 +81,8 @@ fn assert_valid_delegation(from: &Value, to: &Value, at_time: f64) -> Result<(),
         _ => false,
     };
     if !granted {
-        return Err(CapabilityError::invalid(
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
             "Invalid capability: permission mismatch",
         ));
     }
@@ -89,7 +94,10 @@ fn assert_capability_token(payload: &Value) -> Result<(), CapabilityError> {
         .iter()
         .all(|key| payload.get(*key).is_some_and(Value::is_string));
     if !strings || Permission::from_value(payload).is_err() {
-        return Err(CapabilityError::invalid("Invalid token: not a capability"));
+        return Err(CapabilityError::refused(
+            kokuin_token::error_registry::INVALID_TOKEN,
+            "Invalid token: not a capability",
+        ));
     }
     Ok(())
 }
@@ -121,7 +129,10 @@ fn links(cap: &Value) -> Result<&[Value], CapabilityError> {
         single => std::slice::from_ref(single),
     };
     match entries.first() {
-        None | Some(Value::Null) => Err(CapabilityError::invalid("Invalid payload: no capability")),
+        None | Some(Value::Null) => Err(CapabilityError::refused(
+            kokuin_token::error_registry::INVALID_PAYLOAD,
+            "Invalid payload: no capability",
+        )),
         Some(_) => Ok(entries),
     }
 }
@@ -143,9 +154,12 @@ impl Link for Value {
 }
 
 fn verify_entry(link: &impl Link, options: &ChainOptions) -> Result<Value, CapabilityError> {
-    let token = link
-        .token()
-        .ok_or_else(|| CapabilityError::invalid("Unsupported token"))?;
+    let token = link.token().ok_or_else(|| {
+        CapabilityError::refused(
+            kokuin_token::error_registry::UNSUPPORTED_TOKEN,
+            "Unsupported token",
+        )
+    })?;
     verify_link(token, options)
 }
 
@@ -169,7 +183,8 @@ fn walk(
     let Some((head, tail)) = capabilities.split_first() else {
         if !same_did(payload.get("iss"), payload.get("sub")) {
             if defined(payload, "mbr").is_none() {
-                return Err(CapabilityError::invalid(
+                return Err(CapabilityError::refused(
+                    crate::error_registry::INVALID_CAPABILITY,
                     "Invalid capability: issuer should be subject",
                 ));
             }
@@ -197,7 +212,10 @@ fn presented_grant(payload: &Value) -> Option<Permission> {
 }
 
 fn not_granted() -> CapabilityError {
-    CapabilityError::invalid("Invalid capability: permission not granted")
+    CapabilityError::refused(
+        crate::error_registry::INVALID_CAPABILITY,
+        "Invalid capability: permission not granted",
+    )
 }
 
 pub fn check_capability(
@@ -206,7 +224,10 @@ pub fn check_capability(
     options: &ChainOptions,
 ) -> Result<(), CapabilityError> {
     if defined(payload, "sub").is_none() {
-        return Err(CapabilityError::invalid("Invalid payload: no subject"));
+        return Err(CapabilityError::refused(
+            kokuin_token::error_registry::INVALID_PAYLOAD,
+            "Invalid payload: no subject",
+        ));
     }
     let time = options.at_time;
 
@@ -214,7 +235,8 @@ pub fn check_capability(
         assert_time_claims(payload, time)?;
         assert_audience_not_revoked(payload, options)?;
         if defined(payload, "act").is_none() || defined(payload, "res").is_none() {
-            return Err(CapabilityError::invalid(
+            return Err(CapabilityError::refused(
+                kokuin_token::error_registry::INVALID_PAYLOAD,
                 "Invalid payload: missing act or res for self-issued token",
             ));
         }
@@ -225,7 +247,8 @@ pub fn check_capability(
 
     if defined(payload, "cap").is_none() && defined(payload, "mbr").is_some() {
         let Some(grant) = presented_grant(payload) else {
-            return Err(CapabilityError::invalid(
+            return Err(CapabilityError::refused(
+                kokuin_token::error_registry::INVALID_PAYLOAD,
                 "Invalid payload: missing act or res for member-issued token",
             ));
         };
@@ -244,15 +267,21 @@ pub fn check_capability(
     }
 
     let Some(cap) = defined(payload, "cap") else {
-        return Err(CapabilityError::invalid("Invalid payload: no capability"));
+        return Err(CapabilityError::refused(
+            kokuin_token::error_registry::INVALID_PAYLOAD,
+            "Invalid payload: no capability",
+        ));
     };
     let chain = links(cap)?;
     if chain.len() > options.max_depth {
         return Err(invalid_depth(options.max_depth));
     }
-    let (head, tail) = chain
-        .split_first()
-        .ok_or_else(|| CapabilityError::invalid("Invalid payload: no capability"))?;
+    let (head, tail) = chain.split_first().ok_or_else(|| {
+        CapabilityError::refused(
+            kokuin_token::error_registry::INVALID_PAYLOAD,
+            "Invalid payload: no capability",
+        )
+    })?;
     let capability = verify_entry(head, options)?;
 
     if grant.is_some() {

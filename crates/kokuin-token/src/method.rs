@@ -47,6 +47,20 @@ pub struct ResolvedAgreementKey {
 pub enum MethodError {
     IssuerKeyNotFound(String),
     Unresolvable(String),
+    Refused {
+        reason: crate::ErrorReason,
+        message: String,
+    },
+}
+
+impl MethodError {
+    pub fn reason(&self) -> Option<crate::ErrorReason> {
+        match self {
+            Self::IssuerKeyNotFound(_) => Some(crate::error_registry::ISSUER_KEY_NOT_FOUND),
+            Self::Refused { reason, .. } => Some(*reason),
+            Self::Unresolvable(_) => None,
+        }
+    }
 }
 
 pub trait DIDMethodResolver {

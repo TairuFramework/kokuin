@@ -1,6 +1,7 @@
 import type { CryptoOptions } from '@kokuin/token'
 
 import { type FoldResult, foldLog, type KeyState } from './fold.js'
+import { foldError } from './fold-error.js'
 import { type ControllerLog, isControllerLog, MALFORMED_LOG } from './log.js'
 
 type CurrentStateParams = {
@@ -11,7 +12,10 @@ type CurrentStateParams = {
 
 function lastState(did: string, context: string, result: FoldResult): KeyState {
   if (!result.ok) {
-    throw new Error(`${context}: invalid log for ${did}: ${result.reason} at event ${result.index}`)
+    throw foldError(
+      result.reason,
+      `${context}: invalid log for ${did}: ${result.reason} at event ${result.index}`,
+    )
   }
   const last = result.states[result.states.length - 1]
   if (last === undefined) {
@@ -27,7 +31,10 @@ export async function currentState({
   ...options
 }: CurrentStateParams): Promise<KeyState> {
   if (!isControllerLog(log)) {
-    throw new Error(`${context}: invalid log for ${did}: ${MALFORMED_LOG} at event 0`)
+    throw foldError(
+      MALFORMED_LOG,
+      `${context}: invalid log for ${did}: ${MALFORMED_LOG} at event 0`,
+    )
   }
   return lastState(
     did,

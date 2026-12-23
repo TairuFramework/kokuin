@@ -59,7 +59,12 @@ impl ControllerResolver {
     }
 
     fn compute_view(&self, did: &str) -> Result<FoldedView, ControllerError> {
-        let unknown = || ControllerError::plain(format!("Unknown DID: {did}"));
+        let unknown = || {
+            ControllerError::refused(
+                crate::error_registry::CONTROLLER_UNKNOWN,
+                format!("Unknown DID: {did}"),
+            )
+        };
         if !kokuin_token::is_controller_did(did) {
             return Err(unknown());
         }

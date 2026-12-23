@@ -39,7 +39,10 @@ fn is_component_char(c: char) -> bool {
 }
 
 fn invalid_pattern(reason: &str) -> CapabilityError {
-    CapabilityError::invalid(format!("Invalid pattern: {reason}"))
+    CapabilityError::refused(
+        crate::error_registry::INVALID_PATTERN,
+        format!("Invalid pattern: {reason}"),
+    )
 }
 
 pub fn assert_valid_pattern(pattern: &str) -> Result<(), CapabilityError> {

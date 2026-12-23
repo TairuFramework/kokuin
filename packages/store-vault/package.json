@@ -38,7 +38,8 @@
     "@kokuin/crypto": "workspace:^",
     "@kokuin/records": "workspace:^",
     "@kokuin/vault": "workspace:^",
-    "@sozai/bytes": "catalog:"
+    "@sozai/bytes": "catalog:",
+    "@sozai/error": "catalog:"
   },
   "devDependencies": {
     "@hozon/node-sqlite": "catalog:",

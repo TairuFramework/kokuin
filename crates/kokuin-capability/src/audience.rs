@@ -17,6 +17,7 @@ fn carries_own_keys(did: &str) -> bool {
 pub(crate) fn method_error(error: MethodError) -> CapabilityError {
     match error {
         MethodError::IssuerKeyNotFound(message) => TokenError::IssuerKeyNotFound(message).into(),
+        MethodError::Refused { reason, message } => CapabilityError::refused(reason, message),
         MethodError::Unresolvable(message) => CapabilityError::Invalid(message),
     }
 }
@@ -32,9 +33,10 @@ pub(crate) fn assert_audience_not_revoked(
         if carries_own_keys(sub) {
             return Ok(());
         }
-        return Err(CapabilityError::invalid(format!(
-            "{DENY_SET_UNAVAILABLE}: {sub}"
-        )));
+        return Err(CapabilityError::refused(
+            crate::error_registry::DENY_SET_UNAVAILABLE,
+            format!("{DENY_SET_UNAVAILABLE}: {sub}"),
+        ));
     };
     let Some(denied) = resolver.resolve_deny_set(sub) else {
         return Ok(());
@@ -73,9 +75,10 @@ pub(crate) fn assert_audience_not_revoked(
         }
     }
     if document_denied(&denied, &document_did) {
-        return Err(CapabilityError::invalid(format!(
-            "{AUDIENCE_REVOKED}: {aud}"
-        )));
+        return Err(CapabilityError::refused(
+            crate::error_registry::INVALID_CAPABILITY,
+            format!("{AUDIENCE_REVOKED}: {aud}"),
+        ));
     }
     Ok(())
 }

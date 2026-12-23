@@ -1,6 +1,7 @@
 import type { Adapter } from '@hozon/adapter'
 import type { Kysely, StoreContext } from '@hozon/db'
 import { recordKeyText } from '@kokuin/records'
+import { CodedError } from '@sozai/error'
 
 import type { DecisionKey } from './batch.js'
 import {
@@ -9,6 +10,7 @@ import {
   selectDecisionModes,
   statementChunks,
 } from './batch.js'
+import { StoreVaultErrors } from './error-registry.js'
 import type { VaultRecordsTables } from './record-tables.js'
 import { settleAll } from './settle.js'
 import type { VaultStoreAPI } from './types.js'
@@ -21,16 +23,24 @@ export type VaultDatabase = {
 
 export const vaultDatabases = new WeakMap<VaultStoreAPI, VaultDatabase>()
 
-export class VaultModeConflict extends Error {
+export class VaultModeConflict extends CodedError {
   constructor() {
-    super('The record belongs to another vault storage mode')
+    super(
+      StoreVaultErrors.params('VAULT_MODE_CONFLICT', {
+        message: 'The record belongs to another vault storage mode',
+      }),
+    )
     this.name = 'VaultModeConflict'
   }
 }
 
-export class VaultWriteConflict extends Error {
+export class VaultWriteConflict extends CodedError {
   constructor() {
-    super('Vault write preconditions no longer hold')
+    super(
+      StoreVaultErrors.params('VAULT_WRITE_CONFLICT', {
+        message: 'Vault write preconditions no longer hold',
+      }),
+    )
     this.name = 'VaultWriteConflict'
   }
 }

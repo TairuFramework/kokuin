@@ -39,6 +39,7 @@
     "@hozon/db": "catalog:",
     "@kokuin/capability": "workspace:^",
     "@kokuin/token": "workspace:^",
+    "@sozai/error": "catalog:",
     "@sozai/hlc": "catalog:"
   },
   "devDependencies": {

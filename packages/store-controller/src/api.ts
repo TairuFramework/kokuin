@@ -8,7 +8,9 @@ import {
   MALFORMED_LOG,
   type SignedEvent,
 } from '@kokuin/controller'
+import { CodedError } from '@sozai/error'
 
+import { StoreControllerErrors } from './error-registry.js'
 import type { ControllerStoreTables } from './tables.js'
 
 export type ControllerStoreAPI = LogStore & {
@@ -30,11 +32,16 @@ export function protectControllerLog(provider: StoreProvider, did: string): void
   protectedDIDs.add(did)
 }
 
-export class UnreadableControllerLogError extends Error {
+export class UnreadableControllerLogError extends CodedError {
   #did: string
 
   constructor(did: string) {
-    super(`Unreadable controller log for ${did}`)
+    super(
+      StoreControllerErrors.params('CONTROLLER_LOG_UNREADABLE', {
+        message: `Unreadable controller log for ${did}`,
+        data: { did },
+      }),
+    )
     this.name = 'UnreadableControllerLogError'
     this.#did = did
   }

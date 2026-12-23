@@ -5,6 +5,7 @@ import {
   checkCapability,
   createCapability,
   createRevocationRecord,
+  TokenRevokedError,
 } from '@kokuin/capability'
 import {
   createControllerIdentity,
@@ -15,7 +16,7 @@ import {
   keyTarget,
   type SignedEvent,
 } from '@kokuin/controller'
-import { type CryptoProvider, deriveCompositeKeyPair } from '@kokuin/crypto'
+import { type CryptoProvider, deriveCompositeKeyPair, nobleCrypto } from '@kokuin/crypto'
 import type { CryptoOptions, DIDString } from '@kokuin/token'
 import {
   createIdentity as createPeer4Identity,
@@ -28,7 +29,7 @@ import {
   randomIdentity as writeIdentity,
 } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   createDelegationRevocationBackend,
@@ -118,9 +119,34 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
 
     const check = createDelegationRevocationChecker({ api: store })
     const cap = await capability(grantor, jti)
-    await expect(check({ token: cap, raw: stringifyToken(cap) })).rejects.toThrow(
-      `Token revoked: ${jti}`,
-    )
+    const result = check({ token: cap, raw: stringifyToken(cap) })
+    await expect(result).rejects.toThrow(`Token revoked: ${jti}`)
+    await expect(result).rejects.toMatchObject({
+      name: 'VerifiedRevocationError',
+      code: 'KK02',
+      data: { reason: 'TOKEN_REVOKED', jti },
+    })
+  })
+
+  test('direct and wrapped revocation errors give the same verdict', async () => {
+    const grantor = await createIdentity()
+    const jti = 'jti-wrapped'
+    await storeRevocation({ revoker: grantor, jti, verified_at: null })
+    const token = await capability(grantor, jti)
+    const cause = new TokenRevokedError({ jti })
+
+    for (const error of [cause, new Error('Verification failed', { cause })]) {
+      const verify = vi.fn(async () => {
+        throw error
+      })
+      const checker = createDelegationRevocationChecker({
+        api: store,
+        crypto: { ...nobleCrypto, verify },
+      })
+
+      await expect(checker.verdict({ token, raw: stringifyToken(token) })).resolves.toBe(true)
+      expect(verify).toHaveBeenCalled()
+    }
   })
 
   test('a pending revocation from the capability grantor still revokes', async () => {

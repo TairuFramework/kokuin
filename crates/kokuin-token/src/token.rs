@@ -58,7 +58,8 @@ pub fn sign_token(
         && !iss.is_null()
         && iss.as_str() != Some(id)
     {
-        return Err(TokenError::invalid(
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_PAYLOAD,
             "Invalid payload: issuer does not match signer",
         ));
     }
@@ -104,9 +105,10 @@ pub fn stringify_token(token: &SignedToken) -> Result<String, TokenError> {
 fn require_object(value: Value, segment: &str) -> Result<Map<String, Value>, TokenError> {
     match value {
         Value::Object(object) => Ok(object),
-        _ => Err(TokenError::invalid(format!(
-            "Invalid token format: {segment} is not a JSON object"
-        ))),
+        _ => Err(TokenError::refused(
+            crate::error_registry::INVALID_TOKEN,
+            format!("Invalid token format: {segment} is not a JSON object"),
+        )),
     }
 }
 
@@ -115,10 +117,16 @@ pub fn decode_signed_token(token: &str) -> Result<SignedToken, TokenError> {
     let (Some(header), Some(payload), Some(signature), None) =
         (parts.next(), parts.next(), parts.next(), parts.next())
     else {
-        return Err(TokenError::invalid(FORMAT_ERROR));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_TOKEN,
+            FORMAT_ERROR,
+        ));
     };
     if header.is_empty() || payload.is_empty() || signature.is_empty() {
-        return Err(TokenError::invalid(FORMAT_ERROR));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_TOKEN,
+            FORMAT_ERROR,
+        ));
     }
     Ok(SignedToken {
         data: format!("{header}.{payload}"),
@@ -173,12 +181,18 @@ fn assert_time_claims_valid(
     if let Some(exp) = payload.get("exp").and_then(Value::as_f64)
         && exp + tolerance < time
     {
-        return Err(TokenError::invalid("Token expired"));
+        return Err(TokenError::refused(
+            crate::error_registry::TOKEN_EXPIRED,
+            "Token expired",
+        ));
     }
     if let Some(nbf) = payload.get("nbf").and_then(Value::as_f64)
         && nbf - tolerance > time
     {
-        return Err(TokenError::invalid("Token not yet valid"));
+        return Err(TokenError::refused(
+            crate::error_registry::TOKEN_NOT_YET_VALID,
+            "Token not yet valid",
+        ));
     }
     Ok(())
 }
@@ -192,10 +206,12 @@ fn assert_audience_valid(
     };
     match payload.get("aud").and_then(Value::as_str) {
         Some(aud) if allowed.contains(&aud) => Ok(()),
-        Some(aud) => Err(TokenError::invalid(format!(
-            "Invalid token: audience \"{aud}\" not accepted"
-        ))),
-        None => Err(TokenError::invalid(
+        Some(aud) => Err(TokenError::refused(
+            crate::error_registry::INVALID_TOKEN,
+            format!("Invalid token: audience \"{aud}\" not accepted"),
+        )),
+        None => Err(TokenError::refused(
+            crate::error_registry::INVALID_TOKEN,
             "Invalid token: audience missing not accepted",
         )),
     }
@@ -208,7 +224,10 @@ pub fn verify_token(
 ) -> Result<VerifiedToken, TokenError> {
     let parts: Vec<&str> = token.split('.').collect();
     let [encoded_header, encoded_payload, signature] = parts[..] else {
-        return Err(TokenError::invalid(FORMAT_ERROR));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_TOKEN,
+            FORMAT_ERROR,
+        ));
     };
 
     let header = match b64u_to_json(encoded_header)? {
@@ -218,15 +237,23 @@ pub fn verify_token(
                 "Cannot read properties of null (reading 'typ')".into(),
             ));
         }
-        _ => return Err(TokenError::invalid("Invalid token header type")),
+        _ => {
+            return Err(TokenError::refused(
+                crate::error_registry::INVALID_TOKEN,
+                "Invalid token header type",
+            ));
+        }
     };
     let alg = header.get("alg").and_then(Value::as_str);
     if alg == Some("none") {
-        return Err(TokenError::invalid(if options.audience.is_some() {
-            "Invalid token: audience validation requires a signed token"
-        } else {
-            "Invalid token: unsigned tokens rejected, pass allowUnsigned to accept"
-        }));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_TOKEN,
+            if options.audience.is_some() {
+                "Invalid token: audience validation requires a signed token"
+            } else {
+                "Invalid token: unsigned tokens rejected, pass allowUnsigned to accept"
+            },
+        ));
     }
     if alg
         .and_then(|name| {
@@ -234,7 +261,10 @@ pub fn verify_token(
         })
         .is_none()
     {
-        return Err(TokenError::invalid("Unsupported signature algorithm"));
+        return Err(TokenError::refused(
+            crate::error_registry::UNSUPPORTED_ALGORITHM,
+            "Unsupported signature algorithm",
+        ));
     }
 
     let payload = b64u_to_json(encoded_payload)?;
@@ -266,7 +296,8 @@ pub fn verify_token(
         },
     )?;
     if alg != Some(resolved.alg.as_str()) {
-        return Err(TokenError::invalid(
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_TOKEN,
             "Invalid token: header algorithm does not match issuer key",
         ));
     }

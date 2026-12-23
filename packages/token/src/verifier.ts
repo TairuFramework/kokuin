@@ -10,6 +10,7 @@ import {
 } from '@kokuin/crypto'
 import { maybeYield } from '@sozai/async'
 
+import { TokenErrors } from './error-registry.js'
 import type { CryptoOptions, YieldOptions } from './identity.js'
 import { assertSigningKeyPurpose, type SigningKeyPurpose } from './key-purpose.js'
 import { memoizeVerifier } from './verified-memo.js'
@@ -97,10 +98,16 @@ export function getVerifier({
     throw new Error('Write payload requires a classical signature')
   if (keyPurpose === 'authority' && !isHybridSigningAlg(algorithm, algorithms))
     throw new Error('Authority payload requires a composite signature')
-  if (algorithms.get(algorithm) == null) throw new Error('Unsupported signature algorithm')
+  if (algorithms.get(algorithm) == null)
+    throw TokenErrors.create('UNSUPPORTED_ALGORITHM', {
+      message: 'Unsupported signature algorithm',
+    })
   const verifier =
     verifiers[algorithm] ??
     providerVerifiers(options.crypto ?? nobleCrypto, options.yield !== false)[algorithm]
-  if (verifier == null) throw new Error('Unsupported signature algorithm')
+  if (verifier == null)
+    throw TokenErrors.create('UNSUPPORTED_ALGORITHM', {
+      message: 'Unsupported signature algorithm',
+    })
   return verifier
 }

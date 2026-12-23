@@ -6,6 +6,7 @@ import { b64uToJSON, canonicalStringify } from '@sozai/json'
 import { createValidator, type FromSchema, isType, type Schema } from '@sozai/schema'
 
 import { UnresolvableIssuerError } from './did.js'
+import { TokenErrors } from './error-registry.js'
 import { isPeer4DID } from './identifiers.js'
 import type { ResolvedAgreementKey, ResolvedSigningKey } from './method.js'
 import { decodeMultibase, encodeMultibase, multihashSHA256, verifyMultihash } from './multibase.js'
@@ -265,7 +266,7 @@ export { isPeer4DID } from './identifiers.js'
 
 export function getPeer4ShortForm(did: string): string {
   if (!isPeer4DID(did)) {
-    throw new Error('Invalid did:peer:4 identifier')
+    throw TokenErrors.create('INVALID_DID', { message: 'Invalid did:peer:4 identifier' })
   }
   const sep = did.indexOf(':', PEER4_PREFIX.length)
   return sep === -1 ? did : did.slice(0, sep)
@@ -283,7 +284,7 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
   doc: DIDDoc
 } {
   if (!isPeer4DID(longForm)) {
-    throw new Error('Invalid did:peer:4 identifier')
+    throw TokenErrors.create('INVALID_DID', { message: 'Invalid did:peer:4 identifier' })
   }
   const sep = longForm.indexOf(':', PEER4_PREFIX.length)
   if (sep === -1) {

@@ -10,6 +10,7 @@ export {
   controllerStoreDefinition,
   getControllerStore,
 } from './definition.js'
+export { StoreControllerErrors } from './error-registry.js'
 export type {
   ControllerLogRow,
   ControllerLogTable,

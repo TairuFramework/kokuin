@@ -158,14 +158,16 @@ fn injected_method_current_and_historic_keys() {
 #[test]
 fn injected_method_errors_keep_their_category() {
     let signed = token(&Signer::with_id([7; 32], "did:test:a"), json!({}));
-    for (failure, name) in [
+    for (failure, name, reason) in [
         (
             MethodError::IssuerKeyNotFound("no such key".into()),
             "IssuerKeyNotFoundError",
+            kokuin_token::error_registry::ISSUER_KEY_NOT_FOUND,
         ),
         (
             MethodError::Unresolvable("log unavailable".into()),
             "UnresolvableIssuerError",
+            kokuin_token::error_registry::ISSUER_RESOLUTION_FAILED,
         ),
     ] {
         let method = FixedMethod {
@@ -178,7 +180,13 @@ fn injected_method_errors_keep_their_category() {
             methods: &methods,
             ..VerifyOptions::default()
         };
-        assert_eq!(error(&signed, &options).name(), name);
+        let failure = error(&signed, &options);
+        assert_eq!(failure.name(), name);
+        assert_eq!(failure.reason(), Some(reason));
+        assert_eq!(
+            failure.is_unresolvable_issuer(),
+            matches!(failure, TokenError::ResolutionFailed(_))
+        );
     }
 }
 
@@ -247,10 +255,18 @@ fn time_and_audience_claims() {
         ..at(75.0)
     };
     assert_eq!(
+        error(&signed, &options).reason(),
+        Some(kokuin_token::error_registry::INVALID_TOKEN)
+    );
+    assert_eq!(
         error(&signed, &options).to_string(),
         "Invalid token: audience \"did:example:a\" not accepted"
     );
     let unaddressed = token(&signer, json!({}));
+    assert_eq!(
+        error(&unaddressed, &options).reason(),
+        Some(kokuin_token::error_registry::INVALID_TOKEN)
+    );
     assert_eq!(
         error(&unaddressed, &options).to_string(),
         "Invalid token: audience missing not accepted"
@@ -420,7 +436,7 @@ fn deep_resolver_document_is_unresolvable_on_a_small_stack() {
         .unwrap();
     assert_eq!(
         result,
-        Err(TokenError::UnresolvableIssuer(
+        Err(TokenError::ResolutionFailed(
             "JSON exceeds maximum nesting depth of 128".into()
         ))
     );
@@ -434,5 +450,26 @@ fn deep_resolver_document_is_unresolvable_on_a_small_stack() {
             .unwrap_err()
             .to_string(),
         "JSON exceeds maximum nesting depth of 128"
+    );
+}
+
+#[test]
+fn null_peer_document_is_missing() {
+    struct NullDocument;
+    impl kokuin_token::DIDResolver for NullDocument {
+        fn resolve(&self, _: &str) -> Result<Option<Value>, String> {
+            Ok(Some(Value::Null))
+        }
+    }
+    let seed = [9; 32];
+    let (_, forms) = peer4_identity(seed);
+    let signed = token(&Signer::with_id(seed, &forms.short_form), json!({}));
+    let options = VerifyOptions {
+        resolver: Some(&NullDocument),
+        ..VerifyOptions::default()
+    };
+    assert_eq!(
+        error(&signed, &options),
+        TokenError::DocumentMissing(forms.short_form)
     );
 }

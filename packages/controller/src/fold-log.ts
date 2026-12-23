@@ -12,6 +12,7 @@ import {
   verifyRotate,
 } from './events.js'
 import { foldEpochResultWithTarget } from './fold-epoch.js'
+import { PREVIOUS_DIGEST, RESET_SEQUENCE, SEQUENCE_GAP } from './fold-error.js'
 import { createKeyTarget, ROTATE_NEEDS_SNAPSHOT, validateSnapshot } from './fold-members.js'
 import type { ControllerFoldOptions } from './fold-types.js'
 import { MAX_LOG_EVENTS } from './limits.js'
@@ -125,17 +126,17 @@ async function stepEvent({
         return { status: 'fail', reason: RESET_HAS_TOMBSTONES }
       }
       if (rot.event.s !== 0) {
-        return { status: 'fail', reason: 'reset must restart the sequence' }
+        return { status: 'fail', reason: RESET_SEQUENCE }
       }
       if (!(await verifyReset({ ...options, signed: rot, inception }))) {
         return { status: 'fail', reason: 'invalid reset' }
       }
     } else {
       if (rot.event.p !== prior.digest) {
-        return { status: 'fail', reason: 'event does not chain to the previous digest' }
+        return { status: 'fail', reason: PREVIOUS_DIGEST }
       }
       if (rot.event.g !== prior.gen || rot.event.s !== prior.seq + 1) {
-        return { status: 'fail', reason: 'sequence gap' }
+        return { status: 'fail', reason: SEQUENCE_GAP }
       }
       if (
         !(await verifyRotate({
@@ -244,7 +245,7 @@ async function stepEvent({
   }
 
   if (event.p !== prior.digest) {
-    return { status: 'fail', reason: 'event does not chain to the previous digest' }
+    return { status: 'fail', reason: PREVIOUS_DIGEST }
   }
 
   if (event.crit !== false) {
@@ -257,7 +258,7 @@ async function stepEvent({
   }
 
   if (event.g !== prior.gen || event.s !== prior.seq + 1) {
-    return { status: 'fail', reason: 'sequence gap' }
+    return { status: 'fail', reason: SEQUENCE_GAP }
   }
 
   return { status: 'ok', state: { ...prior, digest: prior.digest }, skipped: true }

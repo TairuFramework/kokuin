@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getErrorDetails } from '@sozai/error'
 
 export type GoldenCase = { name: string; input: unknown; expected: unknown }
 
@@ -44,4 +45,14 @@ export function checkGolden(path: string, cases: Array<GoldenCase>): void {
   for (const entry of cases) {
     assert.deepEqual(entry, saved.get(entry.name), `Golden case: ${entry.name}`)
   }
+}
+
+export type GoldenError = { reason: string; message: string } | { error: string; message: string }
+
+export function goldenError(error: unknown): GoldenError {
+  if (!(error instanceof Error)) throw error
+  const coded = getErrorDetails(error)
+  return coded
+    ? { reason: coded.reason, message: error.message }
+    : { error: error.name, message: error.message }
 }

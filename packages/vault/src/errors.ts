@@ -1,38 +1,29 @@
-export type VaultErrorParams = { message: string; options: VaultErrorOptions }
+import { CodedError, type CodedErrorParams } from '@sozai/error'
+
+import { VaultErrors } from './error-registry.js'
+
+const PIN = Symbol('pin')
+
+export type VaultErrorParams = CodedErrorParams
+export type VaultErrorOptions = ErrorOptions
 export type NoAvailableFactorParams = { kind: string }
 export type InvalidVaultFactorsParams = { reason: string }
 export type UnsupportedVaultSuiteParams = { suite: number }
 export type VaultTamperedParams = { message: string; options?: ErrorOptions }
 export type VaultSecretRejectedParams = {
   kinds: Array<string>
-  options?: ErrorOptions & { keyID?: string; code?: VaultErrorCode }
+  [PIN]?: { attemptsRemaining: number; retryAfter: number }
+  options?: ErrorOptions & { keyID?: string }
 }
 export type VaultPinRejectedParams = {
   keyID: string
   options: ErrorOptions & { attemptsRemaining: number; retryAfter: number }
 }
-export type VaultErrorCode =
-  | 'VAULT_ERROR'
-  | 'VAULT_FACTOR_UNAVAILABLE'
-  | 'VAULT_FACTORS_INVALID'
-  | 'VAULT_SUITE_UNSUPPORTED'
-  | 'VAULT_TAMPERED'
-  | 'VAULT_SECRET_REJECTED'
-  | 'VAULT_PIN_REJECTED'
 
-export type VaultErrorOptions = ErrorOptions & { code: VaultErrorCode }
-
-export class VaultError extends Error {
-  #code: VaultErrorCode
-
-  constructor({ message, options }: VaultErrorParams) {
-    super(message, options)
+export class VaultError extends CodedError {
+  constructor(params: CodedErrorParams) {
+    super(params)
     this.name = 'VaultError'
-    this.#code = options.code
-  }
-
-  get code(): VaultErrorCode {
-    return this.#code
   }
 }
 
@@ -40,12 +31,12 @@ export class NoAvailableFactor extends VaultError {
   #kind: string
 
   constructor({ kind }: NoAvailableFactorParams) {
-    super({
-      message: `No available vault factor of kind "${kind}" on this device`,
-      options: {
-        code: 'VAULT_FACTOR_UNAVAILABLE',
-      },
-    })
+    super(
+      VaultErrors.params('VAULT_FACTOR_UNAVAILABLE', {
+        message: `No available vault factor of kind "${kind}" on this device`,
+        data: { kind },
+      }),
+    )
 
     this.name = 'NoAvailableFactor'
     this.#kind = kind
@@ -58,10 +49,11 @@ export class NoAvailableFactor extends VaultError {
 
 export class InvalidVaultFactors extends VaultError {
   constructor({ reason }: InvalidVaultFactorsParams) {
-    super({
-      message: `Invalid vault factor list: ${reason}`,
-      options: { code: 'VAULT_FACTORS_INVALID' },
-    })
+    super(
+      VaultErrors.params('VAULT_FACTORS_INVALID', {
+        message: `Invalid vault factor list: ${reason}`,
+      }),
+    )
     this.name = 'InvalidVaultFactors'
   }
 }
@@ -70,10 +62,12 @@ export class UnsupportedVaultSuite extends VaultError {
   #suite: number
 
   constructor({ suite }: UnsupportedVaultSuiteParams) {
-    super({
-      message: `Unsupported vault suite ${suite}`,
-      options: { code: 'VAULT_SUITE_UNSUPPORTED' },
-    })
+    super(
+      VaultErrors.params('VAULT_SUITE_UNSUPPORTED', {
+        message: `Unsupported vault suite ${suite}`,
+        data: { suite },
+      }),
+    )
     this.name = 'UnsupportedVaultSuite'
     this.#suite = suite
   }
@@ -85,7 +79,12 @@ export class UnsupportedVaultSuite extends VaultError {
 
 export class VaultTampered extends VaultError {
   constructor({ message, options }: VaultTamperedParams) {
-    super({ message, options: { ...options, code: 'VAULT_TAMPERED' } })
+    super(
+      VaultErrors.params('VAULT_TAMPERED', {
+        message,
+        ...(options && 'cause' in options ? { cause: options.cause } : {}),
+      }),
+    )
     this.name = 'VaultTampered'
   }
 }
@@ -93,13 +92,16 @@ export class VaultTampered extends VaultError {
 export class VaultSecretRejected extends VaultError {
   #kinds: Array<string>
 
-  constructor({ kinds, options }: VaultSecretRejectedParams) {
+  constructor({ kinds, options, [PIN]: pin }: VaultSecretRejectedParams) {
     const keyID = options?.keyID
 
-    super({
-      message: `Vault ${kinds.join(' and ')} rejected${keyID == null ? '' : ` for key ${keyID}`}. If the secret is known to be correct, the wrapping's factor descriptors or ciphertext may have been altered -- the two are indistinguishable at this point.`,
-      options: { ...options, code: options?.code ?? 'VAULT_SECRET_REJECTED' },
-    })
+    super(
+      VaultErrors.params(pin ? 'VAULT_PIN_REJECTED' : 'VAULT_SECRET_REJECTED', {
+        message: `Vault ${kinds.join(' and ')} rejected${keyID == null ? '' : ` for key ${keyID}`}. If the secret is known to be correct, the wrapping's factor descriptors or ciphertext may have been altered -- the two are indistinguishable at this point.`,
+        data: { kinds: [...kinds], ...pin },
+        ...(options && 'cause' in options ? { cause: options.cause } : {}),
+      }),
+    )
 
     this.name = 'VaultSecretRejected'
     this.#kinds = kinds
@@ -115,7 +117,11 @@ export class VaultPinRejected extends VaultSecretRejected {
   #retryAfter: number
 
   constructor({ keyID, options }: VaultPinRejectedParams) {
-    super({ kinds: ['pin'], options: { cause: options.cause, keyID, code: 'VAULT_PIN_REJECTED' } })
+    super({
+      kinds: ['pin'],
+      options: { cause: options.cause, keyID },
+      [PIN]: { attemptsRemaining: options.attemptsRemaining, retryAfter: options.retryAfter },
+    })
     this.name = 'VaultPinRejected'
     this.#attemptsRemaining = options.attemptsRemaining
     this.#retryAfter = options.retryAfter

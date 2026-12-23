@@ -1,11 +1,8 @@
 import {
   createPinThrottle,
   getSuite,
-  NoAvailableFactor,
   satisfiableFactors,
   VaultPinRejected,
-  VaultSecretRejected,
-  VaultTampered,
   vaultRevocationRecordID,
 } from '@kokuin/vault'
 
@@ -19,6 +16,7 @@ import {
 import type { OpenedKey, OpenKeyParams } from './coordinator-types.js'
 import { settledValue } from './settle.js'
 import type { EntryRow, VaultStoreAPI } from './types.js'
+import { isVaultError } from './vault-error.js'
 
 type OpenParams = {
   address: OpenKeyParams
@@ -104,7 +102,7 @@ export function createOpenFunctions(ctx: CoordinatorContext): OpenFunctions {
     }
 
     const wrappings = await store.listWrappings({ ...address, keyVersion: version })
-    let rejected: VaultSecretRejected | undefined
+    let rejected: unknown
     let locked = false
 
     for (const row of wrappings) {
@@ -141,10 +139,10 @@ export function createOpenFunctions(ctx: CoordinatorContext): OpenFunctions {
 
         return { contentKey, version, suite: branch.suite, branchID: branch.branchID }
       } catch (error) {
-        if (error instanceof VaultTampered) throw error
+        if (isVaultError(error, 'VAULT_TAMPERED')) throw error
 
-        if (error instanceof VaultSecretRejected) rejected = error
-        else if (error instanceof NoAvailableFactor && needed.length > 0) locked = true
+        if (isVaultError(error, 'VAULT_SECRET_REJECTED', 'VAULT_PIN_REJECTED')) rejected = error
+        else if (isVaultError(error, 'VAULT_FACTOR_UNAVAILABLE') && needed.length > 0) locked = true
         else throw error
       }
     }
@@ -203,7 +201,7 @@ export function createOpenFunctions(ctx: CoordinatorContext): OpenFunctions {
 
         return opened
       } catch (error) {
-        if (error instanceof VaultSecretRejected) {
+        if (isVaultError(error, 'VAULT_SECRET_REJECTED', 'VAULT_PIN_REJECTED')) {
           throttle.recordFailure(id)
 
           throw rejected(error)

@@ -1,3 +1,6 @@
+import { TokenErrors } from '@kokuin/token'
+
+import { CapabilityErrors } from './error-registry.js'
 export function now(): number {
   return Math.floor(Date.now() / 1000)
 }
@@ -6,7 +9,9 @@ export const DEFAULT_MAX_CAPABILITY_LIFETIME_SECONDS = 7 * 24 * 60 * 60
 
 export function assertTimeClaimType(claim: 'exp' | 'nbf' | 'iat', value: unknown): void {
   if (value != null && (typeof value !== 'number' || !Number.isFinite(value))) {
-    throw new Error(`Invalid token: ${claim} must be a finite number`)
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: `Invalid token: ${claim} must be a finite number`,
+    })
   }
 }
 
@@ -15,7 +20,7 @@ export type AssertNonExpiredParams = { payload: { exp?: number }; atTime?: numbe
 export function assertNonExpired({ atTime, payload }: AssertNonExpiredParams): void {
   assertTimeClaimType('exp', payload.exp)
   if (payload.exp != null && payload.exp < (atTime ?? now())) {
-    throw new Error('Invalid token: expired')
+    throw CapabilityErrors.create('CAPABILITY_EXPIRED', { message: 'Invalid token: expired' })
   }
 }
 
@@ -24,7 +29,7 @@ export type AssertValidIssuedAtParams = { payload: { iat?: number }; atTime?: nu
 export function assertValidIssuedAt({ atTime, payload }: AssertValidIssuedAtParams): void {
   assertTimeClaimType('iat', payload.iat)
   if (payload.iat != null && payload.iat > (atTime ?? now())) {
-    throw new Error('Invalid token: issued in the future')
+    throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token: issued in the future' })
   }
 }
 
@@ -33,7 +38,7 @@ export type AssertValidNotBeforeParams = { payload: { nbf?: number }; atTime?: n
 export function assertValidNotBefore({ atTime, payload }: AssertValidNotBeforeParams): void {
   assertTimeClaimType('nbf', payload.nbf)
   if (payload.nbf != null && payload.nbf > (atTime ?? now())) {
-    throw new Error('Invalid token: not yet valid')
+    throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token: not yet valid' })
   }
 }
 

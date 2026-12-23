@@ -4,8 +4,10 @@ import { parseCanonicalHLC, recordPayloadDigest } from '@kokuin/records'
 import type { CryptoOptions } from '@kokuin/token'
 import { normalizeDID } from '@kokuin/token'
 import { fromB64U, fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { CodedError } from '@sozai/error'
 import { canonicalStringify } from '@sozai/json'
 
+import { VaultErrors } from './error-registry.js'
 import type { FactorDescriptor } from './factors.js'
 import { createVaultKeyID } from './id.js'
 import type { EncryptEntryResult, WrapResult } from './suite.js'
@@ -82,13 +84,18 @@ export type DecodedVaultRecord = {
   }
 }[VaultRecordType]
 
-export class VaultRecordPayloadError extends Error {
+export class VaultRecordPayloadError extends CodedError {
   #type: string
   #id: string
   constructor(params: VaultRecordPayloadErrorParams) {
     const { type, id, reason, cause } = params
 
-    super(`Vault record ${type} ${id}: ${reason}`, { cause })
+    super(
+      VaultErrors.params('VAULT_RECORD_PAYLOAD_INVALID', {
+        message: `Vault record ${type} ${id}: ${reason}`,
+        cause,
+      }),
+    )
     this.name = 'VaultRecordPayloadError'
     this.#type = type
     this.#id = id

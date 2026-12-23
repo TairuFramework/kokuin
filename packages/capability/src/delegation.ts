@@ -1,6 +1,13 @@
-import { normalizeDID, type SignedHeader, type SignedPayload, verifyToken } from '@kokuin/token'
+import {
+  normalizeDID,
+  type SignedHeader,
+  type SignedPayload,
+  TokenErrors,
+  verifyToken,
+} from '@kokuin/token'
 
 import { assertAudienceNotRevoked } from './audience.js'
+import { CapabilityErrors } from './error-registry.js'
 import { assertMemberRoot, isMemberClaim } from './member.js'
 import { assertValidPattern, hasPermission, isStringOrStringArray } from './patterns.js'
 import { type CapabilitySigner, signAuthorityPayload } from './signer.js'
@@ -43,7 +50,9 @@ function assertExpiryWithinParent(parent: { exp?: number }, child: { exp?: numbe
   assertTimeClaimType('exp', parent.exp)
   assertTimeClaimType('exp', child.exp)
   if (parent.exp != null && (child.exp == null || child.exp > parent.exp)) {
-    throw new Error('Invalid capability: child expiry exceeds parent capability')
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: 'Invalid capability: child expiry exceeds parent capability',
+    })
   }
 }
 
@@ -77,13 +86,19 @@ export async function createCapability<
   if (capturedOptions?.member != null) {
     const { member } = capturedOptions
     if (!isMemberClaim(member)) {
-      throw new Error('Invalid capability: malformed mbr claim')
+      throw CapabilityErrors.create('INVALID_CAPABILITY', {
+        message: 'Invalid capability: malformed mbr claim',
+      })
     }
     if (typeof payload.exp !== 'number' || typeof payload.iat !== 'number') {
-      throw new Error('Invalid capability: a member grant requires exp and iat')
+      throw CapabilityErrors.create('INVALID_CAPABILITY', {
+        message: 'Invalid capability: a member grant requires exp and iat',
+      })
     }
     if (payload.exp < payload.iat) {
-      throw new Error('Invalid capability: a member grant expires before it is issued')
+      throw CapabilityErrors.create('INVALID_CAPABILITY', {
+        message: 'Invalid capability: a member grant expires before it is issued',
+      })
     }
     return await signAuthorityPayload({
       signer,
@@ -95,9 +110,9 @@ export async function createCapability<
   }
 
   if (capturedOptions?.parentCapability == null) {
-    throw new Error(
-      'Invalid capability: parentCapability required when delegating for another subject',
-    )
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: 'Invalid capability: parentCapability required when delegating for another subject',
+    })
   }
 
   const parent = await verifyToken<CapabilityPayload>({
@@ -115,11 +130,15 @@ export async function createCapability<
   assertCapabilityToken(parent)
 
   if (normalizeDID(parent.payload.aud) !== normalizeDID(signerID)) {
-    throw new Error('Invalid capability: signer must be the audience of parent capability')
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: 'Invalid capability: signer must be the audience of parent capability',
+    })
   }
 
   if (normalizeDID(parent.payload.sub) !== normalizeDID(payload.sub)) {
-    throw new Error('Invalid capability: subject mismatch with parent capability')
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: 'Invalid capability: subject mismatch with parent capability',
+    })
   }
 
   assertNonExpired({ payload: parent.payload, atTime: capturedOptions.atTime })
@@ -135,7 +154,9 @@ export async function createCapability<
   }
 
   if (!hasPermission({ expected: newPermission, granted: parentPermission })) {
-    throw new Error('Invalid capability: delegated permission exceeds parent capability')
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: 'Invalid capability: delegated permission exceeds parent capability',
+    })
   }
 
   return await signAuthorityPayload({
@@ -156,15 +177,21 @@ export type AssertValidDelegationParams = {
 export function assertValidDelegation({ atTime, to, from }: AssertValidDelegationParams): void {
   const time = atTime ?? now()
   if (normalizeDID(to.iss) !== normalizeDID(from.aud)) {
-    throw new Error('Invalid capability: audience mismatch')
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: 'Invalid capability: audience mismatch',
+    })
   }
   if (normalizeDID(to.sub) !== normalizeDID(from.sub)) {
-    throw new Error('Invalid capability: subject mismatch')
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: 'Invalid capability: subject mismatch',
+    })
   }
   assertNonExpired({ payload: from, atTime: time })
   assertValidIssuedAt({ payload: from, atTime: time })
   if (!hasPermission({ expected: to, granted: from })) {
-    throw new Error('Invalid capability: permission mismatch')
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: 'Invalid capability: permission mismatch',
+    })
   }
 }
 
@@ -178,7 +205,7 @@ function presentedGrant(payload: SignedPayload): Permission | undefined {
 
 function assertTokenLink(link: unknown): asserts link is string {
   if (typeof link !== 'string') {
-    throw new Error('Unsupported token')
+    throw TokenErrors.create('UNSUPPORTED_TOKEN', { message: 'Unsupported token' })
   }
 }
 
@@ -197,13 +224,17 @@ export async function checkDelegationChain({
   const atTime = options?.atTime ?? now()
 
   if (capabilities.length > maxDepth) {
-    throw new Error(`Invalid capability: delegation chain exceeds maximum depth of ${maxDepth}`)
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: `Invalid capability: delegation chain exceeds maximum depth of ${maxDepth}`,
+    })
   }
 
   if (capabilities.length === 0) {
     if (normalizeDID(payload.iss) !== normalizeDID(payload.sub)) {
       if (payload.mbr == null) {
-        throw new Error('Invalid capability: issuer should be subject')
+        throw CapabilityErrors.create('INVALID_CAPABILITY', {
+          message: 'Invalid capability: issuer should be subject',
+        })
       }
       await assertMemberRoot({ ...options, payload, time: atTime })
       return
@@ -219,7 +250,9 @@ export async function checkDelegationChain({
 
   const [head, ...tail] = capabilities
   if (head === undefined) {
-    throw new Error('Invalid capability: empty delegation chain')
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: 'Invalid capability: empty delegation chain',
+    })
   }
   assertTokenLink(head)
   const next = await verifyToken<CapabilityPayload>({
@@ -260,7 +293,7 @@ export async function checkCapability({
 }: CheckCapabilityParams): Promise<void> {
   const options = captureOptions(inputOptions)
   if (payload.sub == null) {
-    throw new Error('Invalid payload: no subject')
+    throw TokenErrors.create('INVALID_PAYLOAD', { message: 'Invalid payload: no subject' })
   }
 
   const time = options?.atTime ?? now()
@@ -275,11 +308,15 @@ export async function checkCapability({
     const res = p.res as string | Array<string> | undefined
 
     if (act == null || res == null) {
-      throw new Error('Invalid payload: missing act or res for self-issued token')
+      throw TokenErrors.create('INVALID_PAYLOAD', {
+        message: 'Invalid payload: missing act or res for self-issued token',
+      })
     }
 
     if (!hasPermission({ expected: permission, granted: { act, res } })) {
-      throw new Error('Invalid capability: permission not granted')
+      throw CapabilityErrors.create('INVALID_CAPABILITY', {
+        message: 'Invalid capability: permission not granted',
+      })
     }
 
     return
@@ -288,10 +325,14 @@ export async function checkCapability({
   if (payload.cap == null && (payload as { mbr?: unknown }).mbr != null) {
     const grant = presentedGrant(payload)
     if (grant == null) {
-      throw new Error('Invalid payload: missing act or res for member-issued token')
+      throw TokenErrors.create('INVALID_PAYLOAD', {
+        message: 'Invalid payload: missing act or res for member-issued token',
+      })
     }
     if (!hasPermission({ expected: permission, granted: grant })) {
-      throw new Error('Invalid capability: permission not granted')
+      throw CapabilityErrors.create('INVALID_CAPABILITY', {
+        message: 'Invalid capability: permission not granted',
+      })
     }
     await assertMemberRoot({ ...options, payload: payload as CapabilityPayload, time })
     return
@@ -300,7 +341,9 @@ export async function checkCapability({
   const grant = presentedGrant(payload)
   if (grant != null) {
     if (!hasPermission({ expected: permission, granted: grant })) {
-      throw new Error('Invalid capability: permission not granted')
+      throw CapabilityErrors.create('INVALID_CAPABILITY', {
+        message: 'Invalid capability: permission not granted',
+      })
     }
     assertNonExpired({ payload, atTime: time })
     assertValidNotBefore({ payload: payload as { nbf?: number }, atTime: time })
@@ -308,16 +351,18 @@ export async function checkCapability({
   }
 
   if (payload.cap == null) {
-    throw new Error('Invalid payload: no capability')
+    throw TokenErrors.create('INVALID_PAYLOAD', { message: 'Invalid payload: no capability' })
   }
 
   const [head, ...tail] = Array.isArray(payload.cap) ? payload.cap : [payload.cap]
   if (head == null) {
-    throw new Error('Invalid payload: no capability')
+    throw TokenErrors.create('INVALID_PAYLOAD', { message: 'Invalid payload: no capability' })
   }
   const maxDepth = options?.maxDepth ?? DEFAULT_MAX_DELEGATION_DEPTH
   if (tail.length + 1 > maxDepth) {
-    throw new Error(`Invalid capability: delegation chain exceeds maximum depth of ${maxDepth}`)
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: `Invalid capability: delegation chain exceeds maximum depth of ${maxDepth}`,
+    })
   }
   assertTokenLink(head)
   const capability = await verifyToken<CapabilityPayload>({

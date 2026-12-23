@@ -12,6 +12,7 @@ import { assertType, isType } from '@sozai/schema'
 
 import type { DIDCache, DIDCacheGet, DIDCacheSet, DIDResolver } from './cache.js'
 import { resolveIssuerWithDoc } from './did.js'
+import { TokenErrors } from './error-registry.js'
 import { isControllerDID, isKeyDID, isPeer4DID } from './identifiers.js'
 import type { CryptoOptions, SigningIdentity, YieldOptions } from './identity.js'
 import { assertSigningKeyPurpose, type SigningKeyPurpose } from './key-purpose.js'
@@ -147,21 +148,25 @@ function assertAudienceValid(
   const aud = payload.aud
   const allowed = Array.isArray(audience) ? audience : [audience]
   if (typeof aud !== 'string' || !allowed.includes(aud as DIDString)) {
-    throw new Error(
-      `Invalid token: audience ${typeof aud === 'string' ? `"${aud}"` : 'missing'} not accepted`,
-    )
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: `Invalid token: audience ${typeof aud === 'string' ? `"${aud}"` : 'missing'} not accepted`,
+    })
   }
 }
 
 function assertSignedForAudience(audience?: string | Array<string>): void {
   if (audience != null) {
-    throw new Error('Invalid token: audience validation requires a signed token')
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: 'Invalid token: audience validation requires a signed token',
+    })
   }
 }
 
 function assertUnsignedAllowed(allowUnsigned: boolean): void {
   if (!allowUnsigned) {
-    throw new Error('Invalid token: unsigned tokens rejected, pass allowUnsigned to accept')
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: 'Invalid token: unsigned tokens rejected, pass allowUnsigned to accept',
+    })
   }
 }
 
@@ -221,7 +226,9 @@ async function verifySignedPayloadWithPolicy<
     algorithms: input.algorithms,
   })
   if (header.alg !== alg) {
-    throw new Error('Invalid token: header algorithm does not match issuer key')
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: 'Invalid token: header algorithm does not match issuer key',
+    })
   }
   const verify = getVerifier({
     keyPurpose: input.keyPurpose,
@@ -234,7 +241,7 @@ async function verifySignedPayloadWithPolicy<
   const key = new Uint8Array(publicKey)
   const verified = await verify({ signature, message, publicKey: key })
   if (!verified) {
-    throw new Error('Invalid signature')
+    throw TokenErrors.create('INVALID_SIGNATURE', { message: 'Invalid signature' })
   }
   if (cache != null && peer4Doc != null) {
     await cache.set({ shortForm: peer4Doc.shortForm, doc: peer4Doc.doc })
@@ -346,7 +353,9 @@ export async function signToken<
 function assertVerifiedDataUnchanged(token: SignedToken<Record<string, unknown>>): void {
   const data = verifiedTokenData.get(token)
   if (data == null || !matchesVerifiableData(token, data)) {
-    throw new Error('Invalid token: data does not match header and payload')
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: 'Invalid token: data does not match header and payload',
+    })
   }
 }
 
@@ -409,13 +418,19 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
           known.signature !== token.signature ||
           known.publicKey !== toB64U(token.verifiedPublicKey)
         ) {
-          throw new Error('Invalid token: verified signature or key changed')
+          throw TokenErrors.create('INVALID_TOKEN', {
+            message: 'Invalid token: verified signature or key changed',
+          })
         }
         if (resolved.alg !== token.header.alg) {
-          throw new Error('Invalid token: header algorithm does not match issuer key')
+          throw TokenErrors.create('INVALID_TOKEN', {
+            message: 'Invalid token: header algorithm does not match issuer key',
+          })
         }
         if (resolved.alg !== known.alg || toB64U(resolved.publicKey) !== known.publicKey) {
-          throw new Error('Invalid token: issuer key changed')
+          throw TokenErrors.create('INVALID_TOKEN', {
+            message: 'Invalid token: issuer key changed',
+          })
         }
       }
       assertTimeClaimsValid({ payload: token.payload as Record<string, unknown>, ...timeOptions })
@@ -426,7 +441,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       const data = getVerifiableData(token)
       const [headerPart, payloadPart] = data.split('.')
       if (headerPart === undefined || payloadPart === undefined)
-        throw new Error('Invalid token data')
+        throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token data' })
       const snapshot = {
         ...token,
         header: b64uToJSON(headerPart),
@@ -471,21 +486,25 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       }
       return result
     }
-    throw new Error('Unsupported token')
+    throw TokenErrors.create('UNSUPPORTED_TOKEN', { message: 'Unsupported token' })
   }
 
   const parts = token.split('.')
   if (parts.length !== 3) {
-    throw new Error('Invalid token format: expected 3 parts separated by dots')
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: 'Invalid token format: expected 3 parts separated by dots',
+    })
   }
   const [encodedHeader, encodedPayload, signature] = parts
   if (encodedHeader === undefined || encodedPayload === undefined) {
-    throw new Error('Invalid token format: expected 3 parts separated by dots')
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: 'Invalid token format: expected 3 parts separated by dots',
+    })
   }
 
   const header = b64uToJSON(encodedHeader)
   if (header.typ !== 'JWT') {
-    throw new Error('Invalid token header type')
+    throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token header type' })
   }
   if (header.alg === 'none') {
     assertSignedForAudience(audience)
@@ -497,7 +516,9 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
 
   if (typeof header.alg === 'string' && algorithms.get(header.alg) != null) {
     if (signature == null) {
-      throw new Error('Missing signature for token with signed header')
+      throw TokenErrors.create('MISSING_SIGNATURE', {
+        message: 'Missing signature for token with signed header',
+      })
     }
 
     const payload = b64uToJSON<Payload>(encodedPayload)
@@ -536,7 +557,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     return result
   }
 
-  throw new Error('Unsupported signature algorithm')
+  throw TokenErrors.create('UNSUPPORTED_ALGORITHM', { message: 'Unsupported signature algorithm' })
 }
 
 export type VerifyTokenParams<Payload extends Record<string, unknown> = Record<string, unknown>> = {

@@ -29,7 +29,10 @@ pub fn encode(algorithm: SignatureAlgorithm, public_key: &[u8]) -> Result<String
         .iter()
         .find(|classical| **classical == algorithm)
     else {
-        return Err(TokenError::invalid("Unsupported DID signature codec"));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Unsupported DID signature codec",
+        ));
     };
     Ok(format!(
         "{}{}",
@@ -50,17 +53,29 @@ pub fn decode_in(
         .strip_prefix(crate::KEY_DID_PREFIX)
         .and_then(|key| key.strip_prefix('z'))
     else {
-        return Err(TokenError::invalid("Invalid DID format"));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Invalid DID format",
+        ));
     };
     if js_length(encoded) > max_encoded_key(table).min(max_encoded_key(DID_SIGNING_ALGORITHMS)) {
-        return Err(TokenError::invalid("Invalid DID format: key too large"));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Invalid DID format: key too large",
+        ));
     }
     let bytes = base58_decode(encoded)?;
     let Some((algorithm, public_key)) = algorithm_and_public_key(&bytes) else {
-        return Err(TokenError::invalid("Unsupported DID signature codec"));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Unsupported DID signature codec",
+        ));
     };
     let Some(supplied) = table.iter().find(|supplied| **supplied == algorithm) else {
-        return Err(TokenError::invalid("Unsupported DID signature codec"));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Unsupported DID signature codec",
+        ));
     };
     if js_length(encoded)
         > algorithm
@@ -68,10 +83,16 @@ pub fn decode_in(
             .max_encoded_key
             .min(supplied.descriptor().max_encoded_key)
     {
-        return Err(TokenError::invalid("Invalid DID format: key too large"));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Invalid DID format: key too large",
+        ));
     }
     if public_key.len() != expected_key_size(algorithm) {
-        return Err(TokenError::invalid("Invalid public key size"));
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_DID,
+            "Invalid public key size",
+        ));
     }
     Ok((algorithm, public_key))
 }

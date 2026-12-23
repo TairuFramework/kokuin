@@ -7,8 +7,10 @@ import {
 } from '@kokuin/crypto'
 import { base58 } from '@scure/base'
 import { concatBytes } from '@sozai/bytes'
+import { CodedError } from '@sozai/error'
 
 import type { DIDResolver } from './cache.js'
+import { TokenErrors } from './error-registry.js'
 import { isControllerDID, isKeyDID, isShortPeer4DID, KEY_DID_PREFIX } from './identifiers.js'
 import { assertSigningKeyPurpose, type SigningKeyPurpose } from './key-purpose.js'
 import { findMethodResolver, type MethodRegistry, type ResolvedSigningKey } from './method.js'
@@ -28,7 +30,14 @@ import { DID_SIGNING_ALGORITHMS, type DIDSigningAlgorithm, didSigningAlgorithms 
 import { encodePublicKey } from './public-key.js'
 import type { DIDString } from './types.js'
 
-export type UnresolvableIssuerErrorParams = { message: string; options?: ErrorOptions }
+const MISSING_DOCUMENT = Symbol('missing document')
+
+export type UnresolvableIssuerErrorParams = {
+  message: string
+  options?: ErrorOptions
+  reason?: 'ISSUER_UNRESOLVABLE' | 'ISSUER_RESOLUTION_FAILED'
+  [MISSING_DOCUMENT]?: string
+}
 export type IssuerKeyNotFoundErrorParams = { message: string; options?: ErrorOptions }
 
 export type KeyRelationshipErrorParams = {
@@ -37,13 +46,17 @@ export type KeyRelationshipErrorParams = {
   relationship: Relationship
 }
 
-export class KeyRelationshipError extends Error {
+export class KeyRelationshipError extends CodedError {
   kid: string | undefined
   keyPurpose: SigningKeyPurpose
   relationship: Relationship
 
   constructor({ kid, keyPurpose, relationship }: KeyRelationshipErrorParams) {
-    super(`resolveIssuer: kid ${kid} is not an ${relationship} method`)
+    super(
+      TokenErrors.params('KEY_RELATIONSHIP_MISMATCH', {
+        message: `resolveIssuer: kid ${kid} is not an ${relationship} method`,
+      }),
+    )
     this.name = 'KeyRelationshipError'
     this.kid = kid
     this.keyPurpose = keyPurpose
@@ -88,10 +101,13 @@ export function getDIDForKey({
   publicKey,
   algorithms = didSigningAlgorithms,
 }: GetDIDForKeyParams): DIDString {
-  if (!DID_SIGNING_ALGORITHMS.includes(alg)) throw new Error('Unsupported DID signature codec')
+  if (!DID_SIGNING_ALGORITHMS.includes(alg))
+    throw TokenErrors.create('INVALID_DID', { message: 'Unsupported DID signature codec' })
   const descriptor = didSigningAlgorithms.get(alg)
-  if (algorithms.get(alg) == null) throw new Error('Unsupported DID signature codec')
-  if (descriptor == null) throw new Error('Unsupported DID signature codec')
+  if (algorithms.get(alg) == null)
+    throw TokenErrors.create('INVALID_DID', { message: 'Unsupported DID signature codec' })
+  if (descriptor == null)
+    throw TokenErrors.create('INVALID_DID', { message: 'Unsupported DID signature codec' })
   return `${KEY_DID_PREFIX}${encodePublicKey({ alg, publicKey })}`
 }
 
@@ -101,18 +117,21 @@ export function readDIDKey({
   did,
   algorithms = didSigningAlgorithms,
 }: ReadDIDKeyParams): ResolvedSigningKey {
-  if (!isKeyDID(did) || did[KEY_DID_PREFIX.length] !== 'z') throw new Error('Invalid DID format')
+  if (!isKeyDID(did) || did[KEY_DID_PREFIX.length] !== 'z')
+    throw TokenErrors.create('INVALID_DID', { message: 'Invalid DID format' })
   const encoded = did.slice(PREFIX.length)
   if (encoded.length > Math.min(algorithms.maxEncodedKey, didSigningAlgorithms.maxEncodedKey))
-    throw new Error('Invalid DID format: key too large')
+    throw TokenErrors.create('INVALID_DID', { message: 'Invalid DID format: key too large' })
   const split = didSigningAlgorithms.splitMulticodec(base58.decode(encoded))
-  if (split == null) throw new Error('Unsupported DID signature codec')
+  if (split == null)
+    throw TokenErrors.create('INVALID_DID', { message: 'Unsupported DID signature codec' })
   const supplied = algorithms.get(split.descriptor.name)
-  if (supplied == null) throw new Error('Unsupported DID signature codec')
+  if (supplied == null)
+    throw TokenErrors.create('INVALID_DID', { message: 'Unsupported DID signature codec' })
   if (encoded.length > Math.min(split.descriptor.maxEncodedKey, supplied.maxEncodedKey))
-    throw new Error('Invalid DID format: key too large')
+    throw TokenErrors.create('INVALID_DID', { message: 'Invalid DID format: key too large' })
   if (split.publicKey.length !== split.descriptor.didKeyLength)
-    throw new Error('Invalid public key size')
+    throw TokenErrors.create('INVALID_DID', { message: 'Invalid public key size' })
   return { alg: split.descriptor.name, publicKey: new Uint8Array(split.publicKey) }
 }
 
@@ -120,7 +139,7 @@ const DID_DOCUMENT_MISSING_BRAND = '@kokuin/token/DIDDocumentMissingError'
 
 const UNRESOLVABLE_ISSUER_BRAND = '@kokuin/token/UnresolvableIssuerError'
 
-export class UnresolvableIssuerError extends Error {
+export class UnresolvableIssuerError extends CodedError {
   static get brand(): string {
     return UNRESOLVABLE_ISSUER_BRAND
   }
@@ -130,9 +149,21 @@ export class UnresolvableIssuerError extends Error {
   }
 
   constructor(message?: string | UnresolvableIssuerErrorParams, options?: ErrorOptions) {
+    const params: UnresolvableIssuerErrorParams =
+      typeof message === 'object' ? message : { message: message ?? '' }
+    const source = options ?? params.options
+    const shortForm = params[MISSING_DOCUMENT]
+    const reason =
+      shortForm != null
+        ? 'DID_DOCUMENT_MISSING'
+        : (params.reason ??
+          (source?.cause != null ? 'ISSUER_RESOLUTION_FAILED' : 'ISSUER_UNRESOLVABLE'))
     super(
-      typeof message === 'object' ? message.message : message,
-      options ?? (typeof message === 'object' ? message.options : undefined),
+      TokenErrors.params(reason, {
+        message: params.message,
+        ...(source && 'cause' in source ? { cause: source.cause } : {}),
+        data: shortForm == null ? undefined : { shortForm },
+      }),
     )
     this.name = 'UnresolvableIssuerError'
   }
@@ -162,7 +193,11 @@ export class DIDDocumentMissingError extends UnresolvableIssuerError {
   }
 
   constructor(shortForm: string, options?: ErrorOptions) {
-    super(`DID document missing: ${shortForm}`, options)
+    super({
+      message: `DID document missing: ${shortForm}`,
+      options,
+      [MISSING_DOCUMENT]: shortForm,
+    })
     this.name = 'DIDDocumentMissingError'
     this.#shortForm = shortForm
   }
@@ -176,7 +211,7 @@ export function isDIDDocumentMissingError(value: unknown): value is DIDDocumentM
 
 const ISSUER_KEY_NOT_FOUND_BRAND = '@kokuin/token/IssuerKeyNotFoundError'
 
-export class IssuerKeyNotFoundError extends Error {
+export class IssuerKeyNotFoundError extends CodedError {
   static get brand(): string {
     return ISSUER_KEY_NOT_FOUND_BRAND
   }
@@ -186,7 +221,12 @@ export class IssuerKeyNotFoundError extends Error {
   }
 
   constructor({ message, options }: IssuerKeyNotFoundErrorParams) {
-    super(message, options)
+    super(
+      TokenErrors.params('ISSUER_KEY_NOT_FOUND', {
+        message,
+        ...(options && 'cause' in options ? { cause: options.cause } : {}),
+      }),
+    )
     this.name = 'IssuerKeyNotFoundError'
   }
 }
@@ -370,7 +410,7 @@ export function resolveKidOrAuth(
 
   const relationship = keyPurpose === 'write' ? 'authentication' : 'assertionMethod'
   if (kid != null && !doc.verificationMethod.some((method) => method.id === kid))
-    throw new Error(`KidNotFound: ${kid}`)
+    throw TokenErrors.create('KEY_NOT_FOUND', { message: `KidNotFound: ${kid}` })
   const fragment = kid ?? doc[relationship]?.[0]
   if (fragment == null || !doc[relationship]?.includes(fragment)) {
     throw new KeyRelationshipError({ kid: fragment, keyPurpose, relationship })
@@ -383,7 +423,9 @@ export function resolveKidOrAuth(
     encoded: keyPurpose === 'write' ? peer.writeEncoded : peer.authorityEncoded,
   })
   if (headerAlg != null && headerAlg !== resolved[0]) {
-    throw new Error('Invalid token: header algorithm does not match issuer key')
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: 'Invalid token: header algorithm does not match issuer key',
+    })
   }
   return resolved
 }
@@ -405,7 +447,7 @@ function resolveKidFromDoc({
 }: ResolveKidParams): [SignatureAlgorithmName, Uint8Array] {
   const method = (doc.verificationMethod as Array<VerificationMethod>).find((m) => m.id === kid)
   if (method == null) {
-    throw new Error(`KidNotFound: ${kid}`)
+    throw TokenErrors.create('KEY_NOT_FOUND', { message: `KidNotFound: ${kid}` })
   }
   if (method.publicKeyMultibase.length > algorithms.maxEncodedKey) {
     throw new Error('Invalid verification method: key too large')

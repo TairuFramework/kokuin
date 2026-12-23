@@ -1,9 +1,11 @@
 import { nobleCrypto } from '@kokuin/crypto'
 import type { CryptoOptions, MethodRegistry, YieldOptions } from '@kokuin/token'
+import { CodedError } from '@sozai/error'
 import type { HLCTimestamp } from '@sozai/hlc'
 
 import { parseBoundedHLC } from './clock.js'
 import type { RecordDecision } from './decision.js'
+import { RecordErrors } from './error-registry.js'
 import { settleLimited } from './limit.js'
 import { createRecordVerifier, type VerifiedRecordOp, verifySignedRecord } from './op.js'
 import { compareRecordOps, type EqualVersionDecision, type MergePolicy } from './policy.js'
@@ -130,16 +132,20 @@ export class RecordTypeGraphError extends Error {
   }
 }
 
-export class RecordSourceChangedError extends Error {
+export class RecordSourceChangedError extends CodedError {
   constructor() {
-    super('Record source changed while acquiring locks')
+    super(
+      RecordErrors.params('RECORD_SOURCE_CHANGED', {
+        message: 'Record source changed while acquiring locks',
+      }),
+    )
     this.name = 'RecordSourceChangedError'
   }
 }
 
-export class RecordContentRefusalError extends Error {
+export class RecordContentRefusalError extends CodedError {
   constructor({ message }: RecordContentRefusalErrorParams) {
-    super(message)
+    super(RecordErrors.params('RECORD_CONTENT_REFUSED', { message }))
     this.name = 'RecordContentRefusalError'
   }
 }

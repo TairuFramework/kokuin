@@ -114,7 +114,7 @@ See [provider adoption](../../docs/reference/crypto-provider.md) for selection a
 
 | Export | Named params type | Fields |
 | --- | --- | --- |
-| `new VaultError` | `VaultErrorParams` | `message, options` |
+| `new VaultError` | `CodedErrorParams` | `code, data, message?, cause?` |
 | `new NoAvailableFactor` | `NoAvailableFactorParams` | `kind` |
 | `new InvalidVaultFactors` | `InvalidVaultFactorsParams` | `reason` |
 | `new UnsupportedVaultSuite` | `UnsupportedVaultSuiteParams` | `suite` |
@@ -179,3 +179,9 @@ Store adapters may provide a `yield` accessor alongside their scoped `methods` a
 `vaultRecordTypes`, `vaultKeyVersionReader` and `vaultProofAuthorizer`. The accessor follows
 the active store scope; ordinary boolean options are captured when the factory is called.
 This lets store-owned transactions suppress cooperative timers without changing any checks.
+
+## Error reasons
+
+`VaultError.code` now identifies the category. The former codes are reasons in `data.reason`.
+Use `VaultErrors.is(error, 'VAULT_SECRET_REJECTED', 'VAULT_PIN_REJECTED')` to recognise both kinds of rejection.
+A PIN rejection includes `attemptsRemaining` and `retryAfter` in its data.

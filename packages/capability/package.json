@@ -37,14 +37,16 @@
     "@kokuin/crypto": "workspace:^",
     "@kokuin/token": "workspace:^",
     "@noble/hashes": "catalog:",
-    "@sozai/bytes": "catalog:"
+    "@sozai/bytes": "catalog:",
+    "@sozai/error": "catalog:"
   },
   "devDependencies": {
     "@kokuin/controller": "workspace:^",
     "@kokuin/deterministic": "workspace:^",
     "@kokuin/test-utils": "workspace:^",
     "@sozai/codec": "catalog:",
-    "@sozai/json": "catalog:"
+    "@sozai/json": "catalog:",
+    "@sozai/schema": "catalog:"
   },
   "publishConfig": {
     "access": "public"

@@ -55,10 +55,16 @@ fn limits(input: &Value) -> EpochLimits {
 }
 
 fn controller_error(error: &ControllerError) -> Value {
+    if let Some(reason) = error.reason() {
+        return json!({ "reason": reason.name, "message": error.to_string() });
+    }
     json!({ "error": error.name(), "message": error.message() })
 }
 
 fn token_error(error: &TokenError) -> Value {
+    if let Some(reason) = error.reason() {
+        return json!({ "reason": reason.name, "message": error.to_string() });
+    }
     json!({ "error": error.name(), "message": error.to_string() })
 }
 
@@ -163,8 +169,15 @@ fn seen(input: &Value) -> Result<Option<ControllerLog>, String> {
 fn authoritative_case(input: &Value) -> Result<Value, String> {
     let did = str_of(input, "did")?;
     let seen = seen(input)?;
+    let expanded;
+    let loaded = if let Some(count) = input["eventCount"].as_u64() {
+        expanded = json!({"chain": [], "events": vec![Value::Null; count as usize]});
+        &expanded
+    } else {
+        &input["loaded"]
+    };
     Ok(
-        match authoritative_log(did, &input["loaded"], seen.as_ref(), CONTEXT, limits(input)) {
+        match authoritative_log(did, loaded, seen.as_ref(), CONTEXT, limits(input)) {
             Ok(settled) => {
                 json!({ "log": settled.log.to_value(), "result": fold(&Ok(settled.result)) })
             }
@@ -297,7 +310,7 @@ fn same(actual: &Value, expected: &Value) -> bool {
 #[test]
 fn golden_controller() {
     let cases = load();
-    assert_eq!(cases.len(), 140, "case count");
+    assert_eq!(cases.len(), 141, "case count");
     let failures: Vec<String> = cases
         .iter()
         .filter_map(|case| match run(case) {
@@ -506,5 +519,16 @@ fn negative_zero_fails_at_log_admission() {
             error.message(),
             format!("Controller resolver: invalid log for {did}: malformed log at event 0")
         );
+    }
+}
+
+#[test]
+fn golden_error_reasons() {
+    let expected: Value = serde_json::from_str(include_str!(
+        "../../../packages/controller/test/golden/error-reasons.json"
+    ))
+    .unwrap();
+    for reason in kokuin_controller::error_registry::REASONS {
+        assert_eq!(expected[reason.name], reason.code, "{}", reason.name);
     }
 }

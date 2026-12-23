@@ -3,7 +3,6 @@ import { describe, expect, test } from 'vitest'
 import * as errors from '../src/errors.js'
 
 const constructors: Record<string, () => errors.VaultError> = {
-  VaultError: () => new errors.VaultError({ message: 'generic', options: { code: 'VAULT_ERROR' } }),
   VaultPinRejected: () => {
     return new errors.VaultPinRejected({
       keyID: 'key',
@@ -26,29 +25,33 @@ function exportedErrorClasses(): Array<string> {
 
 describe('vault error codes', () => {
   test('every exported error class is covered here', () => {
-    expect(exportedErrorClasses()).toEqual(Object.keys(constructors).sort())
+    expect(exportedErrorClasses()).toEqual(['VaultError', ...Object.keys(constructors)].sort())
   })
 
-  test('every error carries a distinct code', () => {
-    const codes = Object.values(constructors).map((build) => build().code)
-    expect(new Set(codes).size).toBe(codes.length)
+  test('every error carries a distinct reason', () => {
+    const reasons = Object.values(constructors).map((build) => build().reason)
+    expect(new Set(reasons).size).toBe(reasons.length)
   })
 
-  test('a subclass does not inherit its parent code', () => {
+  test('a subclass does not inherit its parent reason', () => {
     const pin = new errors.VaultPinRejected({
       keyID: 'key',
       options: { attemptsRemaining: 2, retryAfter: 0 },
     })
     expect(pin).toBeInstanceOf(errors.VaultSecretRejected)
-    expect(pin.code).toBe('VAULT_PIN_REJECTED')
-    expect(new errors.VaultSecretRejected({ kinds: ['passphrase'] }).code).toBe(
+    expect(pin.reason).toBe('VAULT_PIN_REJECTED')
+    expect(new errors.VaultSecretRejected({ kinds: ['passphrase'] }).reason).toBe(
       'VAULT_SECRET_REJECTED',
     )
   })
 
   test('the code survives serialisation that loses the class', () => {
     const caught: unknown = new errors.NoAvailableFactor({ kind: 'did' })
-    const code = caught instanceof errors.VaultError ? caught.code : null
-    expect(JSON.parse(JSON.stringify({ code }))).toEqual({ code: 'VAULT_FACTOR_UNAVAILABLE' })
+    const details =
+      caught instanceof errors.VaultError ? { code: caught.code, data: caught.data } : null
+    expect(JSON.parse(JSON.stringify(details))).toEqual({
+      code: 'KK08',
+      data: { reason: 'VAULT_FACTOR_UNAVAILABLE', kind: 'did' },
+    })
   })
 })

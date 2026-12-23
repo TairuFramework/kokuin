@@ -42,6 +42,7 @@ export {
   signingKeysOf,
   UnresolvableIssuerError,
 } from './did.js'
+export { TokenErrors } from './error-registry.js'
 export {
   assertControllerDID,
   assertKeyDID,

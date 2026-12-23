@@ -132,6 +132,7 @@ test.each([
     names: [
       'CONTROLLER_AGREEMENT_ALGORITHMS',
       'CONTROLLER_SIGNING_ALGORITHMS',
+      'ControllerErrors',
       'ControllerFoldScope',
       'DEFAULT_LEASE_SECONDS',
       'EPOCH_SATURATED',
@@ -193,6 +194,7 @@ test.each([
       'handleForDID',
       'isCanonicalizable',
       'isControllerLog',
+      'isDetachedFoldReason',
       'isEpochEventShape',
       'isKeyTarget',
       'isMemberEntry',

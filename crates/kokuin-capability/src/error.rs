@@ -1,18 +1,43 @@
+use crate::error_registry as reasons;
+use kokuin_token::ErrorReason;
 use std::fmt;
 
 use kokuin_token::TokenError;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CapabilityError {
+    Refused {
+        reason: ErrorReason,
+        message: String,
+    },
     Token(TokenError),
-    Revoked { jti: String },
+    Revoked {
+        jti: String,
+    },
     Backend(String),
     Invalid(String),
 }
 
 impl CapabilityError {
+    pub fn reason(&self) -> Option<ErrorReason> {
+        Some(match self {
+            Self::Refused { reason, .. } => *reason,
+            Self::Token(error) => return error.reason(),
+            Self::Revoked { .. } => reasons::TOKEN_REVOKED,
+            Self::Backend(_) | Self::Invalid(_) => return None,
+        })
+    }
+
+    pub(crate) fn refused(reason: ErrorReason, message: impl Into<String>) -> Self {
+        Self::Refused {
+            reason,
+            message: message.into(),
+        }
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
+            Self::Refused { .. } => "CodedError",
             Self::Token(error) => error.name(),
             Self::Revoked { .. } => "TokenRevokedError",
             Self::Backend(_) | Self::Invalid(_) => "Error",
@@ -39,7 +64,9 @@ impl fmt::Display for CapabilityError {
         match self {
             Self::Token(error) => error.fmt(f),
             Self::Revoked { jti } => write!(f, "Token revoked: {jti}"),
-            Self::Backend(message) | Self::Invalid(message) => f.write_str(message),
+            Self::Refused { message, .. } | Self::Backend(message) | Self::Invalid(message) => {
+                f.write_str(message)
+            }
         }
     }
 }

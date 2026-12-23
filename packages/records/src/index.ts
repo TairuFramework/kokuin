@@ -42,6 +42,7 @@ export {
   recordDecisionFromVerifiedCopies,
   type VerifiedRecordCopy,
 } from './decision.js'
+export { RecordErrors } from './error-registry.js'
 export type {
   CreateRecordVerifierParams,
   RecordOpSigningErrorParams,

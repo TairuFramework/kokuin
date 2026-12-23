@@ -1,6 +1,7 @@
 import { concatBytes } from '@sozai/bytes'
 import type { Runtime } from '@sozai/runtime'
 
+import { OAuthErrors } from './error-registry.js'
 import { assertSecureURL } from './secure-url.js'
 import { OAuthTokenError, type RequestOptions } from './types.js'
 
@@ -115,7 +116,9 @@ async function readCappedText(response: Response, maxBytes: number): Promise<str
   if (reader == null) {
     const text = await response.text()
     if (byteLength(text) > maxBytes) {
-      throw new Error(`OAuth response exceeded ${maxBytes} bytes`)
+      throw OAuthErrors.create('OAUTH_RESPONSE_TOO_LARGE', {
+        message: `OAuth response exceeded ${maxBytes} bytes`,
+      })
     }
     return text
   }
@@ -131,7 +134,9 @@ async function readCappedText(response: Response, maxBytes: number): Promise<str
       total += value.byteLength
       if (total > maxBytes) {
         await reader.cancel()
-        throw new Error(`OAuth response exceeded ${maxBytes} bytes`)
+        throw OAuthErrors.create('OAUTH_RESPONSE_TOO_LARGE', {
+          message: `OAuth response exceeded ${maxBytes} bytes`,
+        })
       }
       chunks.push(value)
     }

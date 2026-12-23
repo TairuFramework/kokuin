@@ -12,9 +12,12 @@ import {
   isIssuerKeyNotFoundError,
   isUnresolvableIssuerError,
   normalizeDID,
+  TokenErrors,
   verifyToken,
 } from '@kokuin/token'
+import { CodedError } from '@sozai/error'
 
+import { CapabilityErrors } from './error-registry.js'
 import { type CapabilitySigner, signAuthorityPayload } from './signer.js'
 import { now } from './time.js'
 import type { VerifyTokenHook } from './types.js'
@@ -23,7 +26,7 @@ export type TokenRevokedErrorParams = { jti: string; options?: ErrorOptions }
 
 const TOKEN_REVOKED_BRAND = '@kokuin/capability/TokenRevokedError'
 
-export class TokenRevokedError extends Error {
+export class TokenRevokedError extends CodedError {
   static get brand(): string {
     return TOKEN_REVOKED_BRAND
   }
@@ -33,7 +36,13 @@ export class TokenRevokedError extends Error {
   }
 
   constructor({ jti, options }: TokenRevokedErrorParams) {
-    super(`Token revoked: ${jti}`, options)
+    super(
+      CapabilityErrors.params('TOKEN_REVOKED', {
+        message: `Token revoked: ${jti}`,
+        data: { jti },
+        ...(options && 'cause' in options ? { cause: options.cause } : {}),
+      }),
+    )
     this.name = 'TokenRevokedError'
   }
 }
@@ -169,11 +178,11 @@ export function createRevocationChecker({
       return
     }
     if (typeof jti !== 'string') {
-      throw new Error('Invalid token: jti must be a string')
+      throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token: jti must be a string' })
     }
     const iss: unknown = token.payload.iss
     if (typeof iss !== 'string') {
-      throw new Error('Invalid token: iss must be a string')
+      throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token: iss must be a string' })
     }
     const record = await backend.get({ jti, issuer: normalizeDID(iss) })
     if (record == null) {

@@ -75,7 +75,7 @@ describe('async recipient agreement', () => {
   })
 })
 
-test('a DID key not held by the identity is a typed rejection', async () => {
+test.each(['direct', 'copy', 'wrapped'])('classifies a %s missing DID key error', async (mode) => {
   const identity = await createIdentity({
     keys: [
       { purpose: 'write', alg: 'EdDSA' },
@@ -104,7 +104,28 @@ test('a DID key not held by the identity is a typed rejection', async () => {
     contentKey: suite.generateContentKey(runtime),
     factors: [{ kind: 'did', recipientDID: other.longForm }],
   })
-  const opened = suite.unwrap({ ...address, ...wrapped, identity })
+  const opened = suite.unwrap({
+    ...address,
+    ...wrapped,
+    identity: {
+      id: identity.id,
+      async decapsulate(params) {
+        try {
+          return await identity.decapsulate(params)
+        } catch (cause) {
+          if (mode === 'direct') throw cause
+          if (mode === 'copy' && cause instanceof Error && 'code' in cause && 'data' in cause) {
+            throw Object.assign(new Error(cause.message), { code: cause.code, data: cause.data })
+          }
+          throw new Error('Decapsulation failed', { cause })
+        }
+      },
+    },
+  })
+  if (mode === 'wrapped') {
+    await expect(opened).rejects.toBeInstanceOf(VaultTampered)
+    return
+  }
   await expect(opened).rejects.toBeInstanceOf(VaultSecretRejected)
   await expect(opened).rejects.toMatchObject({ kinds: ['did'] })
 })

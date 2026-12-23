@@ -8,6 +8,7 @@ import {
 import { equalBytes } from '@sozai/bytes'
 
 import { assertAudienceNotRevoked } from './audience.js'
+import { CapabilityErrors } from './error-registry.js'
 import { assertNonExpired, assertValidIssuedAt, assertValidNotBefore } from './time.js'
 import type { CapabilityPayload, DelegationChainOptions, MemberClaim } from './types.js'
 
@@ -71,7 +72,9 @@ export async function assertMemberRoot({
 }: AssertMemberRootParams): Promise<void> {
   const { iss, sub, mbr } = payload
   if (!isMemberClaim(mbr)) {
-    throw new Error(`${MEMBER_GRANT_NOT_MEMBER}: malformed mbr claim`)
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: `${MEMBER_GRANT_NOT_MEMBER}: malformed mbr claim`,
+    })
   }
 
   const resolveMember =
@@ -79,30 +82,41 @@ export async function assertMemberRoot({
       ? undefined
       : findMethodResolver({ registry: options.methods, did: sub })?.resolveMember
   if (resolveMember == null) {
-    throw new Error(`${MEMBER_GRANT_NO_RESOLVER}: ${sub}`)
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: `${MEMBER_GRANT_NO_RESOLVER}: ${sub}`,
+    })
   }
 
   let member: ResolvedMember
   try {
     member = await resolveMember({ subject: sub, member: { did: iss, add: mbr.add, gen: mbr.g } })
   } catch (cause) {
-    throw new Error(`${MEMBER_GRANT_NOT_MEMBER}: ${iss}`, { cause })
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: `${MEMBER_GRANT_NOT_MEMBER}: ${iss}`,
+      cause,
+    })
   }
 
   if (!carriesExactly(iss, member.authorityKey)) {
-    throw new Error(`${MEMBER_GRANT_KEY_MISMATCH}: ${iss}`)
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: `${MEMBER_GRANT_KEY_MISMATCH}: ${iss}`,
+    })
   }
 
   const { exp, iat } = payload
   if (typeof exp !== 'number' || !(exp <= member.lease)) {
-    throw new Error(`${MEMBER_GRANT_PAST_LEASE}: ${member.lease}`)
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: `${MEMBER_GRANT_PAST_LEASE}: ${member.lease}`,
+    })
   }
   if (typeof iat !== 'number') {
-    throw new Error(MEMBER_GRANT_NO_IAT)
+    throw CapabilityErrors.create('INVALID_CAPABILITY', { message: MEMBER_GRANT_NO_IAT })
   }
   const maxLifetime = options.maxMemberGrantLifetime ?? DEFAULT_MEMBER_GRANT_LIFETIME
   if (!(exp - iat <= maxLifetime)) {
-    throw new Error(`${MEMBER_GRANT_TOO_LONG}: ${maxLifetime}s`)
+    throw CapabilityErrors.create('INVALID_CAPABILITY', {
+      message: `${MEMBER_GRANT_TOO_LONG}: ${maxLifetime}s`,
+    })
   }
 
   assertNonExpired({ payload, atTime: time })

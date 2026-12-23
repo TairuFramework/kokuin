@@ -1,4 +1,4 @@
-import { isVerifiedToken } from '@kokuin/token'
+import { isVerifiedToken, TokenErrors } from '@kokuin/token'
 
 import { isStringOrStringArray } from './patterns.js'
 import type { CapabilityPayload, CapabilityToken } from './types.js'
@@ -36,6 +36,6 @@ export function assertCapabilityToken<Payload extends CapabilityPayload>(
   token: unknown,
 ): asserts token is CapabilityToken<Payload> {
   if (!isCapabilityToken(token)) {
-    throw new Error('Invalid token: not a capability')
+    throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token: not a capability' })
   }
 }

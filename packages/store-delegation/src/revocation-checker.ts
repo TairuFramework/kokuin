@@ -1,7 +1,7 @@
 import type { CapabilityToken } from '@kokuin/capability'
 import {
+  CapabilityErrors,
   createRevocationChecker,
-  isTokenRevokedError,
   type RevocationBackend,
   type RevocationClaims,
   type RevocationOptions,
@@ -14,20 +14,31 @@ import {
   normalizeDID,
   type YieldOptions,
 } from '@kokuin/token'
+import { CodedError } from '@sozai/error'
 
 import type { DelegationStoreAPI } from './api.js'
 
-export type VerifiedRevocationErrorParams = { message: string; options?: ErrorOptions }
+export type VerifiedRevocationErrorParams = {
+  message: string
+  jti?: string
+  options?: ErrorOptions
+}
 
 const VERIFIED_REVOCATION_BRAND = '@kokuin/store-delegation/VerifiedRevocationError'
 
-export class VerifiedRevocationError extends Error {
+export class VerifiedRevocationError extends CodedError {
   get brand(): string {
     return VERIFIED_REVOCATION_BRAND
   }
 
-  constructor({ message, options }: VerifiedRevocationErrorParams) {
-    super(message, options)
+  constructor({ message, jti, options }: VerifiedRevocationErrorParams) {
+    super(
+      CapabilityErrors.params('TOKEN_REVOKED', {
+        message,
+        data: jti == null ? undefined : { jti },
+        ...(options && 'cause' in options ? { cause: options.cause } : {}),
+      }),
+    )
     this.name = 'VerifiedRevocationError'
   }
 }
@@ -131,7 +142,7 @@ function createDelegationRevocationVerdict(
       })({ token, raw, yield: yieldPolicy })
     } catch (error) {
       if (hadDependencyFault) throw dependencyFault
-      if (isTokenRevokedError(error)) return true
+      if (CapabilityErrors.is(error, 'TOKEN_REVOKED')) return true
       throw error
     }
     if (hadDependencyFault) throw dependencyFault
@@ -150,7 +161,10 @@ export function createDelegationRevocationChecker({
   const verdict = createDelegationRevocationVerdict(api, options)
   const checker: VerifyTokenHook = async ({ token, raw, yield: yieldPolicy }) => {
     if (await verdict({ token, raw, yield: yieldPolicy })) {
-      throw new VerifiedRevocationError({ message: `Token revoked: ${token.payload.jti}` })
+      throw new VerifiedRevocationError({
+        jti: token.payload.jti,
+        message: `Token revoked: ${token.payload.jti}`,
+      })
     }
   }
   return Object.assign(checker, { verdict })

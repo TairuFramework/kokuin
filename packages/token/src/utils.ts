@@ -1,5 +1,6 @@
 import { b64uFromJSON, b64uToJSON, canonicalStringify } from '@sozai/json'
 
+import { TokenErrors } from './error-registry.js'
 import type { SignedToken, Token } from './types.js'
 
 export function stringifyToken(token: Token): string {
@@ -14,7 +15,9 @@ export function decodeSignedToken<
 >(token: string): SignedToken<Payload> {
   const [header, payload, signature, ...rest] = token.split('.')
   if (!header || !payload || !signature || rest.length > 0) {
-    throw new Error('Invalid token format: expected 3 parts separated by dots')
+    throw TokenErrors.create('INVALID_TOKEN', {
+      message: 'Invalid token format: expected 3 parts separated by dots',
+    })
   }
   return {
     data: `${header}.${payload}`,
@@ -53,5 +56,7 @@ export function getVerifiableData(token: SignedToken<Record<string, unknown>>): 
   if (typeof data === 'string' && matchesVerifiableData(token, data)) {
     return data
   }
-  throw new Error('Invalid token: data does not match header and payload')
+  throw TokenErrors.create('INVALID_TOKEN', {
+    message: 'Invalid token: data does not match header and payload',
+  })
 }

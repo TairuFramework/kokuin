@@ -58,6 +58,7 @@ catalog:
   '@sozai/bytes': ^0.1.0
   '@sozai/cache': ^0.1.0
   '@sozai/codec': ^0.5.1
+  '@sozai/error': ^0.1.0
   '@sozai/hlc': ^0.1.2
   '@sozai/http-util': ^0.1.0
   '@sozai/json': ^0.4.1
@@ -99,7 +100,7 @@ catalog:
   typescript: ^7.1.2
   uint8arrays: ^6.1.1
   vite: ^8.4.5
-  '@kigu/dev': ^0.4.1
+  '@kigu/dev': ^0.4.2
   nitrogen: 0.37.2
   react-native-nitro-modules: 0.37.2
 

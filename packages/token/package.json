@@ -45,6 +45,7 @@
     "@sozai/bytes": "catalog:",
     "@sozai/cache": "catalog:",
     "@sozai/codec": "catalog:",
+    "@sozai/error": "catalog:",
     "@sozai/json": "catalog:",
     "@sozai/otel": "catalog:",
     "@sozai/schema": "catalog:"

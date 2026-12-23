@@ -14,7 +14,7 @@ import {
   verifySignedRecord,
 } from '@kokuin/records'
 import { decodeSignedToken } from '@kokuin/token'
-import { decodeVaultRecord, VAULT_RECORD_TYPES, VaultRecordPayloadError } from '@kokuin/vault'
+import { decodeVaultRecord, VAULT_RECORD_TYPES } from '@kokuin/vault'
 
 import { PARAMETER_BUDGET } from './batch.js'
 import type { VaultDatabase } from './record-context.js'
@@ -22,6 +22,7 @@ import type { VaultRecordsTables, VaultRecordTable } from './record-tables.js'
 import type { VaultRecordCopyPersistenceParams, VaultRecordsParams } from './records.js'
 import type { VaultMethods } from './records-methods.js'
 import type { VaultStoreAPI } from './types.js'
+import { isVaultError } from './vault-error.js'
 
 export type VaultRecordRowErrorParams = RecordKey & { cause?: unknown }
 
@@ -191,7 +192,7 @@ export async function checked(row: VaultRecordTable, bound: Bound): Promise<Chec
     try {
       await decodeVaultRecord({ record: copy, recordMeta: op.claim.meta, ...bound.params })
     } catch (cause) {
-      if (!(cause instanceof VaultRecordPayloadError)) throw cause
+      if (!isVaultError(cause, 'VAULT_RECORD_PAYLOAD_INVALID')) throw cause
       // biome-ignore lint/style/useErrorCause: the constructor forwards cause
       throw new VaultRecordRowError({ ...key, cause })
     }
