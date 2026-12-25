@@ -1,6 +1,6 @@
 import type { ConformanceSuite, ControllerImplementation } from '@kokuin/controller-conformance'
 import { runControllerConformance } from '@kokuin/controller-conformance'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 type RegisteredTest = { path: string; run: () => void | Promise<void> }
 
@@ -23,12 +23,13 @@ function collectTests(impl: ControllerImplementation): Array<RegisteredTest> {
 }
 
 test.each(['epoch merge', 'management members'])(
-  'a failing setup of "%s" fails each of its tests in a runner that does not wait for describe',
+  'a failing setup of "%s" runs once and fails each of its tests in a runner that does not wait for describe',
   async (group) => {
     const failure = new Error('inception failed')
+    const createInception = vi.fn(() => Promise.reject(failure))
     const impl = {
       name: 'failing',
-      createInception: () => Promise.reject(failure),
+      createInception,
     } as unknown as ControllerImplementation
 
     const tests = collectTests(impl).filter(({ path }) => path.includes(` > ${group} > `))
@@ -37,5 +38,6 @@ test.each(['epoch merge', 'management members'])(
     for (const { run } of tests) {
       await expect(run()).rejects.toBe(failure)
     }
+    expect(createInception).toHaveBeenCalledTimes(1)
   },
 )
