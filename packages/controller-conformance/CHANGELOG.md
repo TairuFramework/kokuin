@@ -1,5 +1,11 @@
 # @kokuin/controller-conformance
 
+## 0.9.4
+
+### Patch Changes
+
+- Register the epoch merge and management member tests without waiting in `describe`. A failing setup now fails each of these tests, also in runners that do not wait for `describe`.
+
 ## 0.9.3
 
 ### Patch Changes

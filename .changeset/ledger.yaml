@@ -129,6 +129,10 @@
   dir: packages/controller-conformance
   intents:
     - member-documents-once
+"@kokuin/controller-conformance@0.9.4":
+  dir: packages/controller-conformance
+  intents:
+    - conformance-setup-failures
 "@kokuin/controller@0.1.0":
   dir: packages/controller
   intents:
