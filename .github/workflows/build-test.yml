@@ -10,6 +10,7 @@ jobs:
       node-versions: "[24, 26]"
       comments-check: true
       error-codes-check: true
+      code-check: true
 
   vendored-crates:
     strategy:

@@ -28,7 +28,7 @@
     "prepublishOnly": "pnpm run build",
     "test": "pnpm run test:types && pnpm run test:unit",
     "test:native": "vitest run test/native.test.ts",
-    "test:types": "tsc --noEmit --skipLibCheck -p tsconfig.test.json",
+    "test:types": "kigu-types --noEmit --skipLibCheck -p tsconfig.test.json",
     "test:unit": "vitest run --exclude test/native.test.ts"
   },
   "dependencies": {
