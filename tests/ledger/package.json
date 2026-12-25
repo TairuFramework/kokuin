@@ -7,7 +7,7 @@
   "scripts": {
     "test": "pnpm run test:types && pnpm run test:unit",
     "test:speculos": "./test-speculos.sh",
-    "test:types": "tsc --noEmit --skipLibCheck",
+    "test:types": "kigu-types --noEmit --skipLibCheck",
     "test:unit": "vitest run"
   },
   "devDependencies": {

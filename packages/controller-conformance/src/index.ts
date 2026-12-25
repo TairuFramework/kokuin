@@ -173,6 +173,25 @@ function at<TValue>(items: ReadonlyArray<TValue>, index: number): TValue {
   return item
 }
 
+function once<TValue>(create: () => Promise<TValue>): () => Promise<TValue> {
+  let created: Promise<TValue> | undefined
+  return () => {
+    created ??= create()
+    return created
+  }
+}
+
+function permutations<TValue>(items: Array<TValue>): Array<Array<TValue>> {
+  if (items.length <= 1) {
+    return [items]
+  }
+  return items.flatMap((item, i) => {
+    return permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => {
+      return [item, ...rest]
+    })
+  })
+}
+
 export type RunControllerConformanceParams = {
   suite: ConformanceSuite
   impl: ControllerImplementation
@@ -957,110 +976,104 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
     })
 
-    describe('epoch merge', async () => {
-      const icp = await impl.createInception({ seed: seedA, profile: 0 })
-      const did = impl.didFromInception(icp.event)
-      const keyA = impl.memberKeyPair()
-      const keyB = impl.memberKeyPair()
-      const entryA = {
-        ...keyA,
-        add: impl.digestOf('the add that admitted A'),
-        lease: 1_900_000_000,
-      }
-      const entryB = {
-        ...keyB,
-        add: impl.digestOf('the add that admitted B'),
-        lease: 1_900_000_000,
-      }
-      const toEntry = ({ did: d, key, add, lease }: ConformanceMemberEntry) => {
-        return {
-          did: d,
-          key,
-          add,
-          lease,
+    describe('epoch merge', () => {
+      const epochMerge = once(async () => {
+        const icp = await impl.createInception({ seed: seedA, profile: 0 })
+        const did = impl.didFromInception(icp.event)
+        const keyA = impl.memberKeyPair()
+        const keyB = impl.memberKeyPair()
+        const entryA = {
+          ...keyA,
+          add: impl.digestOf('the add that admitted A'),
+          lease: 1_900_000_000,
         }
-      }
-      const rot = await rotate({
-        seed: seedA,
-        did,
-        prior: icp.event,
-        state: await initialState(did, icp),
-        snapshot: {
-          members: [toEntry(entryA), toEntry(entryB)],
-          deny: [],
-        },
-      })
-      const chain = [icp, rot]
-      const settled = await impl.foldLog({ did, input: { chain, events: [] } })
-      if (!settled.ok) {
-        throw new Error(`fixture chain does not fold: ${settled.reason}`)
-      }
-      const head = settled.head
-      const root: ConformanceEpochSigner = { root: { seed: seedA, profile: 0 } }
-      const memberA: ConformanceEpochSigner = {
-        member: { privateKey: keyA.privateKey, add: entryA.add },
-      }
-      const memberB: ConformanceEpochSigner = {
-        member: { privateKey: keyB.privateKey, add: entryB.add },
-      }
-
-      async function revoke({
-        signer,
-        target,
-        parents = [head.epoch],
-        on = head,
-      }: RevokeParams): Promise<ConformanceEpochSigned> {
-        return await impl.createEpochEvent({
-          signer,
+        const entryB = {
+          ...keyB,
+          add: impl.digestOf('the add that admitted B'),
+          lease: 1_900_000_000,
+        }
+        const toEntry = ({ did: d, key, add, lease }: ConformanceMemberEntry) => {
+          return {
+            did: d,
+            key,
+            add,
+            lease,
+          }
+        }
+        const rot = await rotate({
+          seed: seedA,
           did,
-          head: on,
-          parents,
-          body: { t: 'rev', target },
+          prior: icp.event,
+          state: await initialState(did, icp),
+          snapshot: {
+            members: [toEntry(entryA), toEntry(entryB)],
+            deny: [],
+          },
         })
-      }
-
-      const revA = await revoke({ signer: memberA, target: 'did:key:zA' })
-      const revB = await revoke({ signer: memberB, target: 'did:key:zB' })
-      const renew = await impl.createEpochEvent({
-        signer: root,
-        did,
-        head,
-        parents: [head.epoch],
-        body: { t: 'ren', add: entryA.add, lease: 2_000_000_000 },
-      })
-      const child = await revoke({
-        signer: root,
-        target: 'did:key:zC',
-        parents: [impl.digestOf(revA.event), impl.digestOf(revB.event)],
-      })
-
-      async function summary(events: Array<ConformanceEpochSigned>, presented = chain) {
-        const result = await impl.foldLog({ did, input: { chain: presented, events } })
-        if (!result.ok) {
-          return { ok: false, deny: [], members: [], applied: [], pending: 0, rejected: 0 }
+        const chain = [icp, rot]
+        const settled = await impl.foldLog({ did, input: { chain, events: [] } })
+        if (!settled.ok) {
+          throw new Error(`fixture chain does not fold: ${settled.reason}`)
         }
-        return {
-          ok: true,
-          deny: [...result.head.deny].sort(),
-          members: [...result.head.members.entries()].sort(([x], [y]) => (x < y ? -1 : 1)),
-          applied: result.applied,
-          pending: result.pending,
-          rejected: result.rejected,
+        const head = settled.head
+        const root: ConformanceEpochSigner = { root: { seed: seedA, profile: 0 } }
+        const memberA: ConformanceEpochSigner = {
+          member: { privateKey: keyA.privateKey, add: entryA.add },
         }
-      }
+        const memberB: ConformanceEpochSigner = {
+          member: { privateKey: keyB.privateKey, add: entryB.add },
+        }
 
-      function permutations<TValue>(items: Array<TValue>): Array<Array<TValue>> {
-        if (items.length <= 1) {
-          return [items]
-        }
-        return items.flatMap((item, i) => {
-          return permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => {
-            return [item, ...rest]
+        async function revoke({
+          signer,
+          target,
+          parents = [head.epoch],
+          on = head,
+        }: RevokeParams): Promise<ConformanceEpochSigned> {
+          return await impl.createEpochEvent({
+            signer,
+            did,
+            head: on,
+            parents,
+            body: { t: 'rev', target },
           })
+        }
+
+        const revA = await revoke({ signer: memberA, target: 'did:key:zA' })
+        const revB = await revoke({ signer: memberB, target: 'did:key:zB' })
+        const renew = await impl.createEpochEvent({
+          signer: root,
+          did,
+          head,
+          parents: [head.epoch],
+          body: { t: 'ren', add: entryA.add, lease: 2_000_000_000 },
         })
-      }
+        const child = await revoke({
+          signer: root,
+          target: 'did:key:zC',
+          parents: [impl.digestOf(revA.event), impl.digestOf(revB.event)],
+        })
+
+        async function summary(events: Array<ConformanceEpochSigned>, presented = chain) {
+          const result = await impl.foldLog({ did, input: { chain: presented, events } })
+          if (!result.ok) {
+            return { ok: false, deny: [], members: [], applied: [], pending: 0, rejected: 0 }
+          }
+          return {
+            ok: true,
+            deny: [...result.head.deny].sort(),
+            members: [...result.head.members.entries()].sort(([x], [y]) => (x < y ? -1 : 1)),
+            applied: result.applied,
+            pending: result.pending,
+            rejected: result.rejected,
+          }
+        }
+
+        return { icp, did, head, root, revA, revB, renew, child, revoke, summary }
+      })
 
       test('concurrent member revokes merge, in every presentation order', async () => {
+        const { revA, revB, renew, child, summary } = await epochMerge()
         const expected = await summary([revA, revB, renew, child])
         expect(expected.ok).toBe(true)
         expect(expected.deny).toEqual(['did:key:zA', 'did:key:zB', 'did:key:zC'])
@@ -1073,10 +1086,12 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('an event presented twice applies once', async () => {
+        const { revA, revB, summary } = await epochMerge()
         expect(await summary([revA, revA, revB])).toEqual(await summary([revA, revB]))
       })
 
       test('an event naming an older epoch has no effect', async () => {
+        const { icp, did, root, revoke, summary } = await epochMerge()
         const atInception = await impl.foldLog({ did, input: { chain: [icp], events: [] } })
         if (!atInception.ok) {
           throw new Error('inception does not fold')
@@ -1091,6 +1106,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('an event with a parent from an older epoch is refused', async () => {
+        const { icp, head, root, revoke, summary } = await epochMerge()
         const crossing = await revoke({
           signer: root,
           target: 'did:key:zX',
@@ -1106,6 +1122,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('an event naming a foreign parent beside a genuine one is refused without disturbing it', async () => {
+        const { icp, root, revoke, summary } = await epochMerge()
         const parent = await revoke({ signer: root, target: 'did:key:zP' })
         const crossing = await revoke({
           signer: root,
@@ -1118,6 +1135,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('an event whose parent is missing waits, and applies once the parent is presented', async () => {
+        const { revA, revB, child, summary } = await epochMerge()
         const waiting = await summary([child])
         expect(waiting).toEqual({ ...(await summary([])), pending: 1 })
         const complete = await summary([child, revA, revB])
@@ -1126,91 +1144,100 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
         expect(complete.applied).toHaveLength(3)
       })
     })
-    describe('management members', async () => {
-      const icp = await impl.createInception({ seed: seedA, profile: 0 })
-      const did = impl.didFromInception(icp.event)
-      const keys = [impl.memberKeyPair(), impl.memberKeyPair(), impl.memberKeyPair()]
-      const entries = keys.map(({ did: memberDID, key }, i) => {
-        return {
-          did: memberDID,
-          key,
-          add: impl.digestOf(`the add that admitted member ${i}`),
-          lease: 1_900_000_000,
-        }
-      })
-      const chain = [
-        icp,
-        await rotate({
-          seed: seedA,
-          did,
-          prior: icp.event,
-          state: await initialState(did, icp),
-          snapshot: { members: entries, deny: [] },
-        }),
-      ]
-      const settled = await impl.foldLog({ did, input: { chain, events: [] } })
-      if (!settled.ok) {
-        throw new Error(`fixture chain does not fold: ${settled.reason}`)
-      }
-      const head = settled.head
-      const root: ConformanceEpochSigner = { root: { seed: seedA, profile: 0 } }
-      const signers: Array<ConformanceEpochSigner> = keys.map(({ privateKey }, i) => {
-        return {
-          member: { privateKey, add: at(entries, i).add },
-        }
-      })
-      const [first, second, third] = [at(signers, 0), at(signers, 1), at(signers, 2)]
-      const [one, two, three] = [at(entries, 0), at(entries, 1), at(entries, 2)]
-
-      async function event(
-        signer: ConformanceEpochSigner,
-        body: ConformanceEpochBody,
-        parents: Array<string> = [head.epoch],
-      ): Promise<ConformanceEpochSigned> {
-        return await impl.createEpochEvent({ signer, did, head, parents, body })
-      }
-
+    describe('management members', () => {
       const digest = (signed: ConformanceEpochSigned) => impl.digestOf(signed.event)
 
-      async function folded(events: Array<ConformanceEpochSigned>) {
-        const result = await impl.foldLog({ did, input: { chain, events } })
-        if (!result.ok) {
-          throw new Error(`log does not fold: ${result.reason}`)
-        }
-        return result
-      }
-
-      async function summary(events: Array<ConformanceEpochSigned>) {
-        const result = await folded(events)
-        return {
-          deny: [...result.head.deny].sort(),
-          members: [...result.head.members.entries()].sort(([x], [y]) => (x < y ? -1 : 1)),
-          applied: [...result.applied].sort(),
-          pending: result.pending,
-          rejected: result.rejected,
-        }
-      }
-
-      function permutations<TValue>(items: Array<TValue>): Array<Array<TValue>> {
-        if (items.length <= 1) {
-          return [items]
-        }
-        return items.flatMap((item, i) => {
-          return permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => {
-            return [item, ...rest]
-          })
+      const managementMembers = once(async () => {
+        const icp = await impl.createInception({ seed: seedA, profile: 0 })
+        const did = impl.didFromInception(icp.event)
+        const keys = [impl.memberKeyPair(), impl.memberKeyPair(), impl.memberKeyPair()]
+        const entries = keys.map(({ did: memberDID, key }, i) => {
+          return {
+            did: memberDID,
+            key,
+            add: impl.digestOf(`the add that admitted member ${i}`),
+            lease: 1_900_000_000,
+          }
         })
-      }
-
-      async function sameInEveryOrder(events: Array<ConformanceEpochSigned>) {
-        const expected = await summary(events)
-        for (const order of permutations(events)) {
-          expect(await summary(order)).toEqual(expected)
+        const chain = [
+          icp,
+          await rotate({
+            seed: seedA,
+            did,
+            prior: icp.event,
+            state: await initialState(did, icp),
+            snapshot: { members: entries, deny: [] },
+          }),
+        ]
+        const settled = await impl.foldLog({ did, input: { chain, events: [] } })
+        if (!settled.ok) {
+          throw new Error(`fixture chain does not fold: ${settled.reason}`)
         }
-        return expected
-      }
+        const head = settled.head
+        const root: ConformanceEpochSigner = { root: { seed: seedA, profile: 0 } }
+        const signers: Array<ConformanceEpochSigner> = keys.map(({ privateKey }, i) => {
+          return {
+            member: { privateKey, add: at(entries, i).add },
+          }
+        })
+        const [first, second, third] = [at(signers, 0), at(signers, 1), at(signers, 2)]
+        const [one, two, three] = [at(entries, 0), at(entries, 1), at(entries, 2)]
+
+        async function event(
+          signer: ConformanceEpochSigner,
+          body: ConformanceEpochBody,
+          parents: Array<string> = [head.epoch],
+        ): Promise<ConformanceEpochSigned> {
+          return await impl.createEpochEvent({ signer, did, head, parents, body })
+        }
+
+        async function folded(events: Array<ConformanceEpochSigned>) {
+          const result = await impl.foldLog({ did, input: { chain, events } })
+          if (!result.ok) {
+            throw new Error(`log does not fold: ${result.reason}`)
+          }
+          return result
+        }
+
+        async function summary(events: Array<ConformanceEpochSigned>) {
+          const result = await folded(events)
+          return {
+            deny: [...result.head.deny].sort(),
+            members: [...result.head.members.entries()].sort(([x], [y]) => (x < y ? -1 : 1)),
+            applied: [...result.applied].sort(),
+            pending: result.pending,
+            rejected: result.rejected,
+          }
+        }
+
+        async function sameInEveryOrder(events: Array<ConformanceEpochSigned>) {
+          const expected = await summary(events)
+          for (const order of permutations(events)) {
+            expect(await summary(order)).toEqual(expected)
+          }
+          return expected
+        }
+
+        return {
+          icp,
+          keys,
+          head,
+          root,
+          first,
+          second,
+          third,
+          one,
+          two,
+          three,
+          event,
+          folded,
+          summary,
+          sameInEveryOrder,
+        }
+      })
 
       test('a member cannot renew itself, even through a second add of the same key', async () => {
+        const { root, first, one, event, folded } = await managementMembers()
         const fresh = impl.memberKeyPair()
         const member = { key: fresh.key, lease: 1_900_000_000 }
         const asKey = await event(root, { t: 'add', member: { ...member, did: fresh.did } })
@@ -1249,6 +1276,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('a member cannot add a member', async () => {
+        const { keys, root, one, event, folded } = await managementMembers()
         const fresh = impl.memberKeyPair()
         const rootAdd = await event(root, {
           t: 'add',
@@ -1271,6 +1299,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('a member cannot revoke a member of its causal past, even a removed one', async () => {
+        const { head, root, first, second, two, three, event, summary } = await managementMembers()
         const removal = await event(second, { t: 'rmv', add: three.add })
         const cases: Array<[ConformanceEpochSigned | null, string]> = [
           [null, two.did],
@@ -1295,6 +1324,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('an add whose DID is not a long-form peer carrying its Ed25519 pin is refused', async () => {
+        const { root, event, summary } = await managementMembers()
         const fresh = impl.memberKeyPair()
         const peer = impl.memberPeerDID(fresh.key)
         const p256 = 'did:key:zDnaerDaTF5BXEavCrfRZEk316dpbLsfPDZ3WJ5hRTPFU2169'
@@ -1323,6 +1353,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('an add pinning a root key is refused', async () => {
+        const { icp, head, root, event, summary } = await managementMembers()
         const retired = at(icp.event.k as Array<string>, 0)
         for (const key of [at(head.keys, 0), retired]) {
           const refused = await event(root, {
@@ -1342,6 +1373,8 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('mutual removal removes both members, in every order', async () => {
+        const { first, second, one, two, three, event, sameInEveryOrder } =
+          await managementMembers()
         const expected = await sameInEveryOrder([
           await event(first, { t: 'rmv', add: two.add }),
           await event(second, { t: 'rmv', add: one.add }),
@@ -1354,6 +1387,8 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('a removal cycle of three removes all three, in every order', async () => {
+        const { first, second, third, one, two, three, event, sameInEveryOrder } =
+          await managementMembers()
         const expected = await sameInEveryOrder([
           await event(first, { t: 'rmv', add: two.add }),
           await event(second, { t: 'rmv', add: three.add }),
@@ -1367,6 +1402,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('copying an honest event onto a hostile branch changes nothing', async () => {
+        const { keys, first, second, one, three, event, summary } = await managementMembers()
         const honest = await event(first, { t: 'ren', add: three.add, lease: 2_000_000_000 })
         const hostile = await event(second, { t: 'rmv', add: one.add })
         const expected = await summary([honest, hostile])
@@ -1387,6 +1423,7 @@ export function runControllerConformance({ impl, suite }: RunControllerConforman
       })
 
       test('a root add merged with a concurrent revoke of the same key yields no effective member', async () => {
+        const { root, first, event, sameInEveryOrder } = await managementMembers()
         const fresh = impl.memberKeyPair()
         for (const signer of [root, first]) {
           for (const target of [keyTarget(fresh.key), fresh.did]) {
