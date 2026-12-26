@@ -71,7 +71,7 @@ import {
 import type { CapabilitySigner } from '../src/signer.js'
 import { authorityIdentity } from './authority-fixture.js'
 import { multiKeyDocument } from './multi-key-fixture.js'
-import { tokenObject } from './token-object.js'
+import { splitToken, tokenObject } from './token-object.js'
 
 const file = fileURLToPath(new URL('./golden/capability.json', import.meta.url))
 const T = 1_800_000_000
@@ -172,7 +172,7 @@ function backendOf(input: Resolution): RevocationBackend {
       const entry = entries.find((candidate) => {
         return candidate.jti === jti && candidate.issuer === issuer
       })
-      return entry == null ? undefined : decodeSignedToken<RevocationClaims>(entry.record)
+      return entry == null ? undefined : splitToken<RevocationClaims>(entry.record)
     },
   }
 }
@@ -220,7 +220,7 @@ async function run(input: Input): Promise<Json> {
         const resolved = await resolutionOf(input)
         const checker = createRevocationChecker({ backend: backendOf(input), ...resolved })
         await checker({
-          token: decodeSignedToken<CapabilityPayload>(input.token),
+          token: splitToken<CapabilityPayload>(input.token),
           raw: input.token,
         })
         return { ok: true }

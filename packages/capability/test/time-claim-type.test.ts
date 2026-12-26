@@ -1,4 +1,4 @@
-import { decodeSignedToken, type SigningIdentity, stringifyToken } from '@kokuin/token'
+import { type SigningIdentity, stringifyToken } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import {
@@ -10,6 +10,7 @@ import {
   checkDelegationChain,
 } from '../src/index.js'
 import { authorityIdentity as createSigningIdentity } from './authority-fixture.js'
+import { splitToken } from './token-object.js'
 
 const T = 1_800_000_000
 const HOUR = 3600
@@ -39,7 +40,7 @@ async function payloadOf(params: {
   signer: SigningIdentity
   claims: Record<string, unknown>
 }): Promise<CapabilityPayload> {
-  return decodeSignedToken<CapabilityPayload>(await jwt(params.signer, params.claims)).payload
+  return splitToken<CapabilityPayload>(await jwt(params.signer, params.claims)).payload
 }
 
 const NULL_CLAIM: unknown = null

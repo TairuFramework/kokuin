@@ -34,6 +34,7 @@ import {
   type RevocationRecord,
 } from '../src/revocation.js'
 import { authorityIdentity as randomIdentity } from './authority-fixture.js'
+import { splitToken } from './token-object.js'
 
 const profileDID = 'did:kokuin:zTestProfile' as DIDString
 
@@ -1181,7 +1182,7 @@ describe('revocation', () => {
       }
       await expect(
         createRevocationChecker({ backend })({
-          token: decodeSignedToken<CapabilityPayload>(raw),
+          token: splitToken<CapabilityPayload>(raw),
           raw,
         }),
       ).rejects.toThrow('Invalid token: iss must be a string')
