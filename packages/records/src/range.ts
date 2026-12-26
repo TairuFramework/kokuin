@@ -1,12 +1,19 @@
 import { blake3B64U, nobleCrypto } from '@kokuin/crypto'
 import { type CryptoOptions, normalizeDID } from '@kokuin/token'
-import { fromB64U, toB64U, toUTF } from '@sozai/codec'
+import { fromB64U, toB64U } from '@sozai/codec'
+import { b64uToJSON } from '@sozai/json'
 
 import { parseCanonicalHLC } from './clock.js'
 import type { RecordDecision } from './decision.js'
 import type { VerifiedRecordOp } from './op.js'
 import { type MergePolicy, readVersion } from './policy.js'
-import { isRecordClaim, MAX_RECORD_ID_LENGTH, type RecordKey, recordSignerKey } from './record.js'
+import {
+  isPlainObject,
+  isRecordClaim,
+  MAX_RECORD_ID_LENGTH,
+  type RecordKey,
+  recordSignerKey,
+} from './record.js'
 
 export type RecordRangeErrorParams = { message: string; options?: ErrorOptions }
 export type SplitRangeParams = {
@@ -212,12 +219,10 @@ export async function rangeLeaf({
     try {
       const parts = copy.opJWT.split('.')
       if (parts.length !== 3) return []
-      const token = JSON.parse(toUTF(fromB64U(parts[1] as string))) as {
-        iss?: unknown
-        claim?: unknown
-      }
+      const token = b64uToJSON<unknown>(parts[1] ?? '')
+      if (!isPlainObject(token)) return []
       if (typeof token.iss !== 'string' || typeof token.claim !== 'string') return []
-      const claim: unknown = JSON.parse(toUTF(fromB64U(token.claim)))
+      const claim = b64uToJSON<unknown>(token.claim)
       if (
         !isRecordClaim(claim) ||
         claim.type !== decision.key.type ||

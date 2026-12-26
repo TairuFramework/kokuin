@@ -27,6 +27,7 @@ import {
 import { equalBytes } from '@sozai/bytes'
 import { LRUCache } from '@sozai/cache'
 import { fromB64U, toB64U, toUTF } from '@sozai/codec'
+import { parse } from '@sozai/json'
 
 import {
   captureMethods,
@@ -223,7 +224,7 @@ function decodeClaim(encoded: string): RecordClaim | null {
   let parsed: unknown
   try {
     bytes = fromB64U(encoded)
-    parsed = JSON.parse(toUTF(bytes))
+    parsed = parse(toUTF(bytes))
   } catch {
     return null
   }
