@@ -115,7 +115,7 @@ export async function createCapability<
     })
   }
 
-  const parent = await verifyToken<CapabilityPayload>({
+  const parent = await verifyToken({
     keyPurpose: 'authority',
     token: capturedOptions.parentCapability,
     atTime: capturedOptions.atTime,
@@ -255,7 +255,7 @@ export async function checkDelegationChain({
     })
   }
   assertTokenLink(head)
-  const next = await verifyToken<CapabilityPayload>({
+  const next = await verifyToken({
     keyPurpose: 'authority',
     token: head,
     atTime,
@@ -365,7 +365,7 @@ export async function checkCapability({
     })
   }
   assertTokenLink(head)
-  const capability = await verifyToken<CapabilityPayload>({
+  const capability = await verifyToken({
     keyPurpose: 'authority',
     token: head,
     atTime: time,

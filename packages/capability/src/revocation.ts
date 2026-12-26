@@ -120,7 +120,7 @@ export function createMemoryRevocationBackend(options?: RevocationOptions): Revo
   const revoked = new Map<string, Map<string, RevocationRecord>>()
   return {
     async add(record: RevocationRecord): Promise<void> {
-      const verified = await verifyToken<RevocationClaims>({
+      const verified = await verifyToken({
         keyPurpose: 'authority',
         ...verifyOptions(captured),
         token: record,
@@ -190,7 +190,7 @@ export function createRevocationChecker({
     }
     let verified: RevocationRecord
     try {
-      verified = await verifyToken<RevocationClaims>({
+      verified = await verifyToken({
         keyPurpose: 'authority',
         ...verifyOptions(captured),
         yield: yieldPolicy ?? captured.yield,
