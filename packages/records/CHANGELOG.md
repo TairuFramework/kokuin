@@ -1,5 +1,11 @@
 # @kokuin/records
 
+## 0.9.7
+
+### Patch Changes
+
+- `recordSignerKey` returns `null` when the header of an operation is not a JSON object. A record claim nested deeper than 128 levels is refused like any other malformed claim, and `signRecordOp` throws `RecordOpSigningError` for it.
+
 ## 0.9.6
 
 ### Patch Changes

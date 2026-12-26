@@ -109,6 +109,10 @@
   dir: packages/capability
   intents:
     - coded-errors
+"@kokuin/capability@0.9.5":
+  dir: packages/capability
+  intents:
+    - checked-tokens
 "@kokuin/controller-conformance@0.1.1":
   dir: packages/controller-conformance
   intents:
@@ -447,6 +451,10 @@
   dir: packages/jwe
   intents:
     - key-purpose
+"@kokuin/jwe@0.9.3":
+  dir: packages/jwe
+  intents:
+    - checked-encrypted-messages
 "@kokuin/keystore-conformance@0.1.1":
   dir: packages/keystore-conformance
   intents:
@@ -621,6 +629,10 @@
   dir: packages/records
   intents:
     - coded-errors
+"@kokuin/records@0.9.7":
+  dir: packages/records
+  intents:
+    - checked-record-headers
 "@kokuin/store-controller@0.2.0":
   dir: packages/store-controller
   intents:
@@ -704,6 +716,10 @@
   dir: packages/store-delegation
   intents:
     - coded-errors
+"@kokuin/store-delegation@0.9.4":
+  dir: packages/store-delegation
+  intents:
+    - checked-store-rows
 "@kokuin/store-vault@0.1.1":
   dir: packages/store-vault
   intents:
@@ -769,6 +785,10 @@
   dir: packages/store-vault
   intents:
     - coded-errors
+"@kokuin/store-vault@0.9.4":
+  dir: packages/store-vault
+  intents:
+    - checked-store-rows
 "@kokuin/token@0.4.0":
   dir: packages/token
   intents:
@@ -850,6 +870,10 @@
   dir: packages/token
   intents:
     - coded-errors
+"@kokuin/token@0.9.6":
+  dir: packages/token
+  intents:
+    - checked-tokens
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:
