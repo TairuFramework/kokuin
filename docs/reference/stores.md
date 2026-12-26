@@ -266,11 +266,13 @@ Behaviour worth knowing:
   record deny the check.
 - **`IssuerKeyNotFoundError` is an answer, not a fault.** Capability's checker adjudicates it (a
   forgery is ignored; a key the log published and since denied revokes).
-- **The backend never trusts a row.** `createDelegationRevocationBackend(store).get` reads by
-  `(jti, issuer)`. It returns `undefined` for a record that does not decode, whose header or payload
-  is not a plain object, or whose payload names a different `jti` than the one asked for.
-  Capability's checker likewise treats a record whose payload is not an object, or whose `iss` is
-  not a string, as no evidence.
+- **A row that cannot be read revokes.** `createDelegationRevocationBackend(store).get` reads by
+  `(jti, issuer)` and throws `TokenRevokedError` for a record that does not decode or whose
+  revocation claims are malformed, so the checker reports that one capability as revoked. A writer
+  takes `jti` and `revoker_did` from the claims of the token, so such a row is a damaged revocation.
+  A later `addRevocation` with a newer `hlc` replaces it.
+- **A readable row for something else is no evidence.** `get` returns `undefined` for a record whose
+  payload names a different `jti` or has no `rev: true`.
 - **A row revokes only what its signed content names.** The checker re-verifies the signature and
   revokes only when the record is signed by the capability's own issuer and its payload has
   `rev: true` and the capability's `jti`. The row's `jti` and `revoker_did` columns grant nothing: a

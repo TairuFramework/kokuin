@@ -1,4 +1,4 @@
-import { HozonDB } from '@hozon/db'
+import { HozonDB, type Kysely, sql } from '@hozon/db'
 import { NodeSQLiteAdapter } from '@hozon/node-sqlite'
 import {
   type CapabilityPayload,
@@ -35,6 +35,7 @@ import {
   createDelegationRevocationBackend,
   createDelegationRevocationChecker,
   type DelegationStoreAPI,
+  type DelegationStoreTables,
   delegationStoreDefinition,
   getDelegationStore,
   type InsertRevokedCapability,
@@ -64,6 +65,11 @@ function revocation(overrides: Partial<InsertRevokedCapability> = {}): InsertRev
 async function openStore(): Promise<{ db: HozonDB; store: DelegationStoreAPI }> {
   const db = new HozonDB({ adapter: new NodeSQLiteAdapter({ database: ':memory:' }) })
   db.register(delegationStoreDefinition)
+  db.register({
+    name: 'raw',
+    migrations: {},
+    createAPI: (raw: Kysely<DelegationStoreTables>) => raw,
+  })
   return { db, store: await getDelegationStore(db) }
 }
 
@@ -211,22 +217,36 @@ describe('createDelegationRevocationChecker (SQLite)', () => {
     ).rejects.toThrow(`Token revoked: ${jti}`)
   })
 
-  test('a corrupt stored record revokes nothing', async () => {
+  test('a stored revocation that cannot be read revokes its capability and no other', async () => {
     const grantor = await createIdentity()
-    const jti = 'jti-corrupt'
-    await store.addRevocation(
-      revocation({
-        jti,
-        revoker_did: grantor.id,
-        revocation_token: 'not-a-token',
-        verified_at: 1_700_000_100,
-        cap_exp: 1_800_000_000,
-      }),
-    )
-
+    const other = await capability(grantor, 'jti-other')
     const check = createDelegationRevocationChecker({ api: store })
-    const cap = await capability(grantor, jti)
-    await expect(check({ token: cap, raw: stringifyToken(cap) })).resolves.toBeUndefined()
+    const raw = await db.getStore<Kysely<DelegationStoreTables>>('raw')
+
+    for (const [jti, verifiedAt] of [
+      ['jti-damaged-verified', 1_700_000_100],
+      ['jti-damaged-pending', null],
+    ] as const) {
+      await storeRevocation({ revoker: grantor, jti, verified_at: verifiedAt })
+      await raw
+        .updateTable('revoked_capabilities')
+        .set((eb) => ({ revocation_token: eb.fn('substr', ['revocation_token', sql.lit(9)]) }))
+        .where('jti', '=', jti)
+        .execute()
+      const cap = await capability(grantor, jti)
+      const params = { token: cap, raw: stringifyToken(cap) }
+
+      await expect(check.verdict(params)).resolves.toBe(true)
+      await expect(check(params)).rejects.toMatchObject({
+        name: 'VerifiedRevocationError',
+        data: { reason: 'TOKEN_REVOKED', jti },
+      })
+      await expect(
+        createDelegationRevocationBackend(store).get({ jti, issuer: grantor.id }),
+      ).rejects.toBeInstanceOf(TokenRevokedError)
+      expect(await store.listRevocations(jti)).toHaveLength(1)
+    }
+    await expect(check.verdict({ token: other, raw: stringifyToken(other) })).resolves.toBe(false)
   })
 
   test('an unknown jti revokes nothing and writes no row', async () => {
@@ -544,21 +564,18 @@ describe('createDelegationRevocationChecker with a controller issuer', () => {
     await expect(check.verdict({ token: cap, raw: stringifyToken(cap) })).resolves.toBe(false)
   })
 
-  test('a stored record with a null payload is not evidence', async () => {
+  test('a stored record with a null payload revokes', async () => {
     const issuer = await createIdentity()
     const jti = 'jti-null-payload'
     const b64u = (json: string) => Buffer.from(json).toString('base64url')
     await fileRecord({ jti, revokerDID: issuer.id, token: `${b64u('{}')}.${b64u('null')}.x` })
     const cap = await capability(issuer, jti)
-    expect(
-      await createDelegationRevocationBackend(store).get({ jti, issuer: issuer.id }),
-    ).toBeUndefined()
 
     const verdict = createDelegationRevocationChecker({ api: store }).verdict({
       token: cap,
       raw: stringifyToken(cap),
     })
-    await expect(verdict).resolves.toBe(false)
+    await expect(verdict).resolves.toBe(true)
   })
 
   test('a record signed by another issuer does not revoke the row’s issuer', async () => {
