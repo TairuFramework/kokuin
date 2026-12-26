@@ -294,7 +294,9 @@ export async function wrapEnvelope({
     case 'jwe-in-jws': {
       if (options.signer == null) throw new Error('Signer required for jwe-in-jws mode')
       if (options.encrypter == null) throw new Error('Encrypter required for jwe-in-jws mode')
-      const plaintext = new TextEncoder().encode(JSON.stringify(payload))
+      const serialized = JSON.stringify(payload)
+      decodeRecord(() => parse(serialized), 'Invalid envelope payload')
+      const plaintext = new TextEncoder().encode(serialized)
       const jwe = await encryptToken({ encrypter: options.encrypter, plaintext })
       const signed = await options.signer.signToken({
         embedLongForm: true,

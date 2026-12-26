@@ -82,4 +82,19 @@ describe('unwrapEnvelope()', () => {
     const error = await refusal(unwrapEnvelope(await envelopeOf(plaintext)))
     expect(error.message).toBe('Invalid envelope payload')
   })
+
+  test('encrypts a payload nested 128 levels deep and refuses a deeper one', async () => {
+    const decrypter = await createKEMRecipient()
+    const signer = randomIdentity()
+    const encrypter = createTokenEncrypter({ recipient: decrypter.longForm })
+    const nestedTo = (depth: number): Record<string, unknown> => {
+      return { list: JSON.parse(`${'['.repeat(depth - 1)}${']'.repeat(depth - 1)}`) }
+    }
+    const payload = nestedTo(128)
+    const message = await wrapEnvelope({ mode: 'jwe-in-jws', payload, signer, encrypter })
+    expect(await unwrapEnvelope({ message, decrypter })).toEqual({ payload, mode: 'jwe-in-jws' })
+    await expect(
+      wrapEnvelope({ mode: 'jwe-in-jws', payload: nestedTo(129), signer, encrypter }),
+    ).rejects.toThrow('Invalid envelope payload')
+  })
 })

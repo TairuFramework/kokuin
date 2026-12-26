@@ -24,6 +24,7 @@ import {
   RECORD_OP_ALGORITHMS,
   type RecordClaim,
   RecordClaimError,
+  RecordOpSigningError,
   recordClaimDigest,
   recordPayloadDigest,
   recordPayloadMatches,
@@ -118,6 +119,20 @@ describe('canonicalRecordClaim', () => {
     expect(() => canonicalRecordClaim({ ...claim, meta: { a: { b: -0 } } })).toThrow(
       RecordClaimError,
     )
+  })
+
+  test('signs a claim nested 128 levels deep and refuses a deeper one', async () => {
+    const identity = randomIdentity()
+    const claim = await liveClaim(identity, new Uint8Array([1]))
+    const nestedTo = (depth: number): RecordClaim => {
+      const list: unknown = JSON.parse(`${'['.repeat(depth - 2)}${']'.repeat(depth - 2)}`)
+      return { ...claim, meta: { list } }
+    }
+    const { opJWT } = await signRecordOp({ identity, claim: nestedTo(128), opKind: TEST_OP_KIND })
+    expect((await verifyRecordOp({ opJWT, opKind: TEST_OP_KIND }))?.claim).toEqual(nestedTo(128))
+    await expect(
+      signRecordOp({ identity, claim: nestedTo(129), opKind: TEST_OP_KIND }),
+    ).rejects.toThrow(RecordOpSigningError)
   })
 
   test('refuses a claim whose meta is cyclic with RecordClaimError', async () => {
