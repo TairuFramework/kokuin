@@ -327,6 +327,45 @@ fn header_and_format_rejections() {
     );
 }
 
+#[test]
+fn header_kid_is_text_for_an_injected_method() {
+    let seed = [7; 32];
+    let signer = Signer::with_id(seed, "did:test:a");
+    let method = FixedMethod {
+        current: public_key(seed),
+        historic: None,
+        failure: None,
+    };
+    let methods: [&dyn DIDMethodResolver; 1] = [&method];
+    let options = VerifyOptions {
+        methods: &methods,
+        ..VerifyOptions::default()
+    };
+    let with_kid = |kid: Value| {
+        let header = Map::from_iter([("kid".to_owned(), kid)]);
+        stringify_token(&sign_token(&signer, header, Map::new()).unwrap()).unwrap()
+    };
+    verify_token(
+        &with_kid(json!("#key-0")),
+        kokuin_token::KeyPurpose::Write,
+        &options,
+    )
+    .unwrap();
+    for kid in [json!(7), Value::Null, json!(["#key-0"])] {
+        let refused = verify_token(
+            &with_kid(kid.clone()),
+            kokuin_token::KeyPurpose::Write,
+            &options,
+        );
+        let refused = refused.expect_err(&format!("kid {kid}"));
+        assert_eq!(
+            refused.reason(),
+            Some(kokuin_token::error_registry::INVALID_TOKEN)
+        );
+        assert_eq!(refused.to_string(), "Invalid token: malformed header");
+    }
+}
+
 struct LyingCache(Value);
 
 impl DIDCache for LyingCache {

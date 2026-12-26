@@ -266,6 +266,12 @@ pub fn verify_token(
             "Unsupported signature algorithm",
         ));
     }
+    if header.get("kid").is_some_and(|kid| !kid.is_string()) {
+        return Err(TokenError::refused(
+            crate::error_registry::INVALID_TOKEN,
+            "Invalid token: malformed header",
+        ));
+    }
 
     let payload = b64u_to_json(encoded_payload)?;
     let signature_bytes = from_b64u(signature)?;
@@ -274,7 +280,7 @@ pub fn verify_token(
     let payload = validate_signed_payload(payload)?;
     let iss = payload["iss"].as_str().unwrap_or_default();
     let issuer_header = ResolveIssuerHeader {
-        kid: header.get("kid").filter(|kid| !kid.is_null()).cloned(),
+        kid: header.get("kid").cloned(),
     };
     let cached = options.cache.map(|cache| CachedResolver {
         cache,

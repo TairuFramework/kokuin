@@ -502,15 +502,13 @@ test.each([
   expect(TokenErrors.hasCategory(error, 'invalid')).toBe(wasPermanent(error))
 })
 
-test('invalid signed payload and malformed JSON pass through', async () => {
+test('invalid claims and malformed JSON are refused for good', async () => {
   const invalid = await failure(() => verify(raw('EdDSA')))
   const syntax = await failure(() => verify('ew.e30.AA'))
   expect(invalid).toBeInstanceOf(ValidationError)
-  expect(syntax).toBeInstanceOf(SyntaxError)
-  for (const error of [invalid, syntax]) {
-    expect(wasPermanent(error)).toBe(true)
-    expect(error).not.toHaveProperty('code')
-  }
+  expect(invalid).not.toHaveProperty('code')
+  expect(TokenErrors.isDirect(syntax, 'INVALID_TOKEN')).toBe(true)
+  for (const error of [invalid, syntax]) expect(wasPermanent(error)).toBe(true)
 })
 
 test('Invalid token data changes from retryable to invalid', () => {

@@ -169,6 +169,10 @@ Revocations:
   rejected: the record still binds, only its retention is bounded. A row written verified
   (`verified_at` set) with `cap_exp: null` is never purged by either method below; pass `cap_exp`
   with `verified_at`, or verify through `markRevocationVerified`, which requires it.
+  The store does not verify `revocation_token`. Callers of `addRevocation` and
+  `revokeDelegationTokens` must verify the token first, or have signed it themselves, and take `jti`
+  and `revoker_did` from its claims (`jti` and `iss`): a row that can no longer be read revokes
+  through these columns.
 - `getRevocationByIssuer({ jti, issuer })`: the enforcement read, whatever the verification state.
 - `listRevocations(jti)`: every author's claim. Diagnostics.
 - `isRevokedBy({ jti, issuer })`: diagnostic only, **not** an authorization read. It requires
@@ -266,16 +270,19 @@ Behaviour worth knowing:
   record deny the check.
 - **`IssuerKeyNotFoundError` is an answer, not a fault.** Capability's checker adjudicates it (a
   forgery is ignored; a key the log published and since denied revokes).
-- **The backend never trusts a row.** `createDelegationRevocationBackend(store).get` reads by
-  `(jti, issuer)`. It returns `undefined` for a record that does not decode, whose header or payload
-  is not a plain object, or whose payload names a different `jti` than the one asked for.
-  Capability's checker likewise treats a record whose payload is not an object, or whose `iss` is
-  not a string, as no evidence.
-- **A row revokes only what its signed content names.** The checker re-verifies the signature and
+- **A row that cannot be read revokes.** `createDelegationRevocationBackend(store).get` reads by
+  `(jti, issuer)` and throws `TokenRevokedError` for a record that does not decode or whose
+  revocation claims are malformed, so the checker reports the capability that the `jti` and
+  `revoker_did` columns name as revoked. This relies on the writer: see `addRevocation` above. A later
+  `addRevocation` with a newer `hlc` replaces the row.
+- **A readable row for something else is no evidence.** `get` returns `undefined` for a record whose
+  payload names a different `jti` or has no `rev: true`.
+- **A readable row revokes only what its signed content names.** The checker re-verifies the signature and
   revokes only when the record is signed by the capability's own issuer and its payload has
-  `rev: true` and the capability's `jti`. The row's `jti` and `revoker_did` columns grant nothing: a
+  `rev: true` and the capability's `jti`. A record that decodes but whose signature is damaged is not
+  evidence. For a readable row the `jti` and `revoker_did` columns grant nothing: a
   genuine revocation of another `jti`, or any other token the issuer signed (a capability, say),
-  filed under this `jti` is not evidence. So any row, pending or verified, can revoke at most the
+  filed under this `jti` is not evidence. So any readable row, pending or verified, can revoke at most the
   one capability its issuer signed a revocation for.
 - **`loadLog` must be fresh.** For a `did:kokuin:` issuer, the method resolver's `loadLog` must
   return the issuer's current log. A genuine revocation signed with a key the local log has not seen

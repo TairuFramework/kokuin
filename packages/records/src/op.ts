@@ -27,6 +27,7 @@ import {
 import { equalBytes } from '@sozai/bytes'
 import { LRUCache } from '@sozai/cache'
 import { fromB64U, toB64U, toUTF } from '@sozai/codec'
+import { parse } from '@sozai/json'
 
 import {
   captureMethods,
@@ -187,11 +188,14 @@ export async function signRecordOp({
   ...options
 }: SignRecordOpParams): Promise<{ opJWT: string; opHash: string }> {
   const crypto = options.crypto ?? nobleCrypto
-  const bytes = canonicalRecordClaim(claim)
+  const encodedClaim = toB64U(canonicalRecordClaim(claim))
+  if (decodeClaim(encodedClaim) === null) {
+    throw new RecordOpSigningError({ message: 'Record claim cannot be verified' })
+  }
   const previous = signingQueues.get(identity) ?? Promise.resolve()
   const signing = previous.then(async () => {
     const signed = await identity.signToken({
-      payload: { kind: opKind, claim: toB64U(bytes) },
+      payload: { kind: opKind, claim: encodedClaim },
       embedLongForm: false,
       yield: options.yield,
     })
@@ -209,7 +213,7 @@ export async function signRecordOp({
     !hasRecordOpEnvelope({ payload: signed.payload, header: signed.header, opKind }) ||
     typeof signed.payload.iss !== 'string' ||
     normalizeDID(signed.payload.iss) !== normalizeDID(identity.id) ||
-    signed.payload.claim !== toB64U(bytes)
+    signed.payload.claim !== encodedClaim
   ) {
     throw new RecordOpSigningError({
       message: 'Identity produced a record op envelope that cannot be verified',
@@ -223,7 +227,7 @@ function decodeClaim(encoded: string): RecordClaim | null {
   let parsed: unknown
   try {
     bytes = fromB64U(encoded)
-    parsed = JSON.parse(toUTF(bytes))
+    parsed = parse(toUTF(bytes))
   } catch {
     return null
   }

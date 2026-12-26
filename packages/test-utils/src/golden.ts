@@ -25,16 +25,29 @@ export function writeGoldenJSON(path: string | URL, value: unknown): void {
   writeFileSync(filename, content)
 }
 
+type GoldenFile = { version: number; cases: Array<GoldenCase> }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+function isGoldenFile(value: unknown): value is GoldenFile {
+  return (
+    isRecord(value) &&
+    typeof value.version === 'number' &&
+    Array.isArray(value.cases) &&
+    value.cases.every((entry) => isRecord(entry) && typeof entry.name === 'string')
+  )
+}
+
 export function checkGolden(path: string, cases: Array<GoldenCase>): void {
   assert.equal(new Set(cases.map(({ name }) => name)).size, cases.length, 'Duplicate case names')
   if (process.env.UPDATE_GOLDEN === '1') {
     writeGoldenJSON(path, { version: 1, cases })
     return
   }
-  const golden = JSON.parse(readFileSync(path, 'utf8')) as {
-    version: number
-    cases: Array<GoldenCase>
-  }
+  const golden: unknown = JSON.parse(readFileSync(path, 'utf8'))
+  assert(isGoldenFile(golden), 'Golden file is malformed')
   assert.equal(golden.version, 1, 'Unsupported golden version')
   assert.deepEqual(
     golden.cases.map(({ name }) => name).sort(),

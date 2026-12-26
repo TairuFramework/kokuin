@@ -276,6 +276,16 @@ function startsWithJsonCodec(bytes: Uint8Array): boolean {
   return bytes.length >= 2 && bytes[0] === JSON_MULTICODEC[0] && bytes[1] === JSON_MULTICODEC[1]
 }
 
+function decodeDocument(bytes: Uint8Array): unknown {
+  try {
+    return b64uToJSON<unknown>(toB64U(bytes))
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    // biome-ignore lint/style/useErrorCause: The cause can hold text of the document.
+    throw new Error('did:peer:4 doc is not valid JSON')
+  }
+}
+
 export type DecodePeer4Params = { longForm: string } & DecodePeer4Options
 
 export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
@@ -308,7 +318,9 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
     if (known.docByteSize > maxSize) {
       throw new Error(`did:peer:4 doc too large: ${known.docByteSize} > ${maxSize}`)
     }
-    return { longForm, shortForm: known.shortForm, doc: JSON.parse(known.docJSON) as DIDDoc }
+    // kigu-allow unchecked-input: the memo holds only text whose document passed the check below
+    const doc: DIDDoc = JSON.parse(known.docJSON)
+    return { longForm, shortForm: known.shortForm, doc }
   }
 
   const hashBytes = decodeMultibase(hashEncoded)
@@ -325,7 +337,7 @@ export function decodePeer4({ longForm, ...options }: DecodePeer4Params): {
     throw new Error(`did:peer:4 doc too large: ${docBytes.length} > ${maxSize}`)
   }
 
-  const doc = b64uToJSON<unknown>(toB64U(docBytes))
+  const doc = decodeDocument(docBytes)
   if (!validateDIDDoc(doc)) {
     throw new Error('did:peer:4 doc failed schema validation')
   }

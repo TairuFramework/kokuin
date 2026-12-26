@@ -320,6 +320,8 @@ A stale ciphertext replay beneath a newer signed decision throws `VaultTampered`
 Retained wrapping projections are checked against signed descriptors, recipient, branch and ciphertext before opening or rotation.
 Replicated unwrap receives the signed wrapping's trusted descriptor digest. Local rows supply no independent trusted digest.
 `getEntry` and `listEntries` return stored public rows rather than authenticating decrypted content.
+Reads of a stored entry or wrapping throw `VaultRecordRowError` with its `type` and `id` when the attributes or descriptors cannot be read. The row is kept.
+In local mode `deleteEntry` does not read the attributes, so it can remove such an entry unless the authority reads it. In replicated mode it needs the whole row.
 
 Records adapter `get` and `getMany` fail closed on unreadable decisions with `VaultRecordRowError`.
 `list` omits corrupt decisions and reports them through optional `onCorruptRow`.

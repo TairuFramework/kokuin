@@ -224,7 +224,7 @@ await checkCapability({ permission, payload, methods, verifyToken }) // throws V
 - Every write needs a caller-supplied `hlc` (byte-wise lexicographic order = causal order; fixed-width `<ISO time>:<counter>:<nodeID>`). Local-only consumers may invent increasing stamps; syncing consumers need a real HLC; mixing is unsupported
 - `addDelegationToken` / `addRevocation` return an **approximate** changed flag, good for gating emission, never for correctness
 - Revocations are keyed `(jti, revoker_did)`: only the capability issuer's row binds. Enforce with `getRevocationByIssuer`; `isRevokedBy` is diagnostic only
-- The checker fails closed: a store read fault, or a resolver fault for the capability's own issuer, throws instead of reading as "not revoked". A fault resolving some other issuer is ignored, and `IssuerKeyNotFoundError` is an answer, not a fault
+- The checker fails closed: a stored revocation that cannot be read counts as revoked, and a store read fault, or a resolver fault for the capability's own issuer, throws instead of reading as "not revoked". A fault resolving some other issuer is ignored, and `IssuerKeyNotFoundError` is an answer, not a fault
 - Nothing purges implicitly. Schedule `purgeExpiredRevocations()` and `purgeDeadPendingRevocations()` outside a transaction, and enforce on mint and receive `exp - iat <= MAX_CAP_TTL_SECONDS` and `iat <= now + MAX_REVOCATION_FUTURE_DRIFT_SECONDS`, or a revoked capability can be honoured again
 
 → Reference: docs/reference/stores.md

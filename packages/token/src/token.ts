@@ -6,9 +6,8 @@ import {
 } from '@kokuin/crypto'
 import { createTracer, KokuinAttributeKeys, KokuinSpanNames } from '@kokuin/otel'
 import { fromB64U, fromUTF, toB64U } from '@sozai/codec'
-import { b64uToJSON } from '@sozai/json'
 import { withSpan } from '@sozai/otel'
-import { assertType, isType } from '@sozai/schema'
+import { isType, ValidationError } from '@sozai/schema'
 
 import type { DIDCache, DIDCacheGet, DIDCacheSet, DIDResolver } from './cache.js'
 import { resolveIssuerWithDoc } from './did.js'
@@ -27,7 +26,13 @@ import {
 } from './schemas.js'
 import { assertTimeClaimsValid, type TimeValidationOptions } from './time.js'
 import type { DIDString, SignedToken, Token, UnsignedToken, VerifiedToken } from './types.js'
-import { getVerifiableData, matchesVerifiableData } from './utils.js'
+import {
+  decodeTokenPart,
+  getVerifiableData,
+  invalidTokenPart,
+  isRecord,
+  matchesVerifiableData,
+} from './utils.js'
 import { getVerifier, type Verifiers } from './verifier.js'
 
 type SamePolicyParams = { known: Provenance; policy: VerificationPolicy; iss: unknown }
@@ -170,6 +175,26 @@ function assertUnsignedAllowed(allowUnsigned: boolean): void {
   }
 }
 
+function assertSignedPayload(payload: unknown): asserts payload is SignedPayload {
+  const result = validateSignedPayload(payload)
+  if (result instanceof ValidationError) {
+    throw new ValidationError(
+      result.schema,
+      undefined,
+      result.issues.map((issue) => issue.details),
+    )
+  }
+}
+
+function decodeSignature(signature: string): Uint8Array {
+  try {
+    return fromB64U(signature)
+  } catch {
+    // biome-ignore lint/style/useErrorCause: The cause can hold text of the token.
+    throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token: malformed signature' })
+  }
+}
+
 export type VerifySignedPayloadInput<
   Payload extends Record<string, unknown> = Record<string, unknown>,
 > = CryptoOptions &
@@ -187,11 +212,15 @@ export type VerifySignedPayloadInput<
     historic?: boolean
   }
 
-async function verifySignedPayloadWithPolicy<
-  Payload extends Record<string, unknown> = Record<string, unknown>,
->(
-  input: VerifySignedPayloadInput<Payload>,
-): Promise<{ publicKey: Uint8Array; alg: SignatureAlgorithm }> {
+type SignedPayloadInput = Omit<VerifySignedPayloadInput, 'payload'> & { payload: unknown }
+
+type VerifiedPayload = {
+  payload: SignedPayload & Record<string, unknown>
+  publicKey: Uint8Array
+  alg: SignatureAlgorithm
+}
+
+async function verifySignedPayloadWithPolicy(input: SignedPayloadInput): Promise<VerifiedPayload> {
   const { payload, header, resolver, historic, algorithms = signatureAlgorithms } = input
   assertSigningKeyPurpose(input.keyPurpose)
   const sourceCache = input.cache
@@ -207,7 +236,7 @@ async function verifySignedPayloadWithPolicy<
   const verifiers = { ...input.verifiers }
   const methods = captureMethods(input.methods)
   const crypto = input.crypto ?? nobleCrypto
-  assertType(validateSignedPayload, payload)
+  assertSignedPayload(payload)
   const effectiveResolver: DIDResolver | undefined =
     cache == null
       ? resolver
@@ -246,7 +275,7 @@ async function verifySignedPayloadWithPolicy<
   if (cache != null && peer4Doc != null) {
     await cache.set({ shortForm: peer4Doc.shortForm, doc: peer4Doc.doc })
   }
-  return { publicKey: key, alg }
+  return { payload, publicKey: key, alg }
 }
 
 export async function verifySignedPayload<
@@ -278,7 +307,7 @@ export function createTokenGuards({
     return (
       isType(validateHeader, t.header) &&
       isType(validateSignedPayload, t.payload) &&
-      t.signature != null
+      typeof t.signature === 'string'
     )
   }
   function isVerifiedToken<Payload extends SignedPayload = SignedPayload>(
@@ -389,6 +418,7 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     if (isUnsignedToken(token)) {
       assertSignedForAudience(audience)
       assertUnsignedAllowed(allowUnsigned)
+      if (!isRecord(token.payload)) throw invalidTokenPart('payload')
       assertTimeClaimsValid({ payload: token.payload as Record<string, unknown>, ...timeOptions })
       return token
     }
@@ -442,16 +472,20 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       const [headerPart, payloadPart] = data.split('.')
       if (headerPart === undefined || payloadPart === undefined)
         throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token data' })
-      const snapshot = {
-        ...token,
-        header: b64uToJSON(headerPart),
-        payload: b64uToJSON<Payload>(payloadPart),
+      const header = decodeTokenPart(headerPart, 'header')
+      if (!isType(createSignedHeaderValidator({ algorithms }), header)) {
+        throw invalidTokenPart('header')
       }
-      const { publicKey: verifiedPublicKey, alg } = await verifySignedPayloadWithPolicy({
+      const snapshot = { ...token, header, payload: decodeTokenPart(payloadPart, 'payload') }
+      const {
+        payload,
+        publicKey: verifiedPublicKey,
+        alg,
+      } = await verifySignedPayloadWithPolicy({
         keyPurpose,
-        signature: fromB64U(snapshot.signature),
+        signature: decodeSignature(snapshot.signature),
         payload: snapshot.payload,
-        header: snapshot.header as { alg?: string; kid?: string },
+        header,
         data,
         crypto,
         algorithms: suppliedAlgorithms,
@@ -462,11 +496,8 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
         historic,
         yield: shouldYield,
       })
-      assertTimeClaimsValid({
-        payload: snapshot.payload as Record<string, unknown>,
-        ...timeOptions,
-      })
-      assertAudienceValid(snapshot.payload as Record<string, unknown>, audience)
+      assertTimeClaimsValid({ payload, ...timeOptions })
+      assertAudienceValid(payload, audience)
       const result = {
         ...snapshot,
         data,
@@ -502,15 +533,16 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
     })
   }
 
-  const header = b64uToJSON(encodedHeader)
-  if (header.typ !== 'JWT') {
+  const header = decodeTokenPart(encodedHeader, 'header')
+  if (!isRecord(header) || header.typ !== 'JWT') {
     throw TokenErrors.create('INVALID_TOKEN', { message: 'Invalid token header type' })
   }
   if (header.alg === 'none') {
     assertSignedForAudience(audience)
     assertUnsignedAllowed(allowUnsigned)
-    const payload = b64uToJSON<Payload>(encodedPayload)
-    assertTimeClaimsValid({ payload: payload as Record<string, unknown>, ...timeOptions })
+    const payload = decodeTokenPart(encodedPayload, 'payload')
+    if (!isRecord(payload)) throw invalidTokenPart('payload')
+    assertTimeClaimsValid({ payload, ...timeOptions })
     return { header, payload } as UnsignedToken<Payload>
   }
 
@@ -521,13 +553,19 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       })
     }
 
-    const payload = b64uToJSON<Payload>(encodedPayload)
+    if (!isType(createSignedHeaderValidator({ algorithms }), header)) {
+      throw invalidTokenPart('header')
+    }
     const data = `${encodedHeader}.${encodedPayload}`
-    const { publicKey: verifiedPublicKey, alg } = await verifySignedPayloadWithPolicy({
-      keyPurpose,
-      signature: fromB64U(signature),
+    const {
       payload,
-      header: header as { alg?: string; kid?: string },
+      publicKey: verifiedPublicKey,
+      alg,
+    } = await verifySignedPayloadWithPolicy({
+      keyPurpose,
+      payload: decodeTokenPart(encodedPayload, 'payload'),
+      signature: decodeSignature(signature),
+      header,
       data,
       crypto,
       algorithms: suppliedAlgorithms,
@@ -538,8 +576,8 @@ async function verifyTokenInner<Payload extends Record<string, unknown> = Record
       historic,
       yield: shouldYield,
     })
-    assertTimeClaimsValid({ payload: payload as Record<string, unknown>, ...timeOptions })
-    assertAudienceValid(payload as Record<string, unknown>, audience)
+    assertTimeClaimsValid({ payload, ...timeOptions })
+    assertAudienceValid(payload, audience)
     const result = {
       data,
       header,

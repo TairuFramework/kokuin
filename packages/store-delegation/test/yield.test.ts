@@ -72,10 +72,7 @@ describe.each(backends())('stored revocation yield ($name)', (harness) => {
             )
             for (const revoked of [true, false]) {
               if (!revoked) {
-                const record = await issuer.signAuthorityToken({
-                  payload: { jti, rev: false, iat: now },
-                  yield: false,
-                })
+                const record = await createRevocationRecord({ signer: holder, jti, yield: false })
                 await store.addRevocation({
                   ...revocation,
                   revocation_token: stringifyToken(record),

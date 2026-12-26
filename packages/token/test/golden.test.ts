@@ -455,6 +455,23 @@ async function peer4Cases(otherDoc: DIDDoc): Promise<Array<GoldenCase>> {
       token: signRaw({ typ: 'JWT', alg: 'EdDSA' }, { typ: 'note' }, seeds[0] as string),
     }),
   )
+  const keySeed = seeds[0] as string
+  const keyDID = getDID({
+    codec: CODECS.EdDSA,
+    publicKey: ed25519.getPublicKey(Buffer.from(keySeed, 'hex')),
+  })
+  for (const { method, iss, seed } of [
+    { method: 'did:key', iss: keyDID, seed: keySeed },
+    { method: 'did:peer:4', iss: longForm, seed: sigSeed },
+  ]) {
+    for (const kid of [7, null]) {
+      cases.push(
+        await rejectedCase(`reject header kid ${kid}: ${method} issuer`, {
+          token: signRaw({ typ: 'JWT', alg: 'EdDSA', kid }, { typ: 'note', iss }, seed),
+        }),
+      )
+    }
+  }
   for (const iss of [p256DID, p256Peer.longForm]) {
     cases.push(
       await rejectedCase(

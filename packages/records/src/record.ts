@@ -1,7 +1,7 @@
 import { blake3B64U } from '@kokuin/crypto'
 import { type CryptoOptions, normalizeDID } from '@kokuin/token'
-import { fromB64U, fromUTF, toUTF } from '@sozai/codec'
-import { canonicalStringify, isJSONValue } from '@sozai/json'
+import { fromUTF } from '@sozai/codec'
+import { b64uToJSON, canonicalStringify, isJSONValue } from '@sozai/json'
 
 export type RecordClaimErrorParams = { message: string }
 
@@ -31,9 +31,8 @@ export type RecordSignerKeyParams = { issuer: string; opJWT: string }
 
 export function recordSignerKey({ opJWT, issuer }: RecordSignerKeyParams): string | null {
   try {
-    const header = JSON.parse(toUTF(fromB64U(opJWT.split('.')[0] as string))) as {
-      kid?: unknown
-    }
+    const header = b64uToJSON<unknown>(opJWT.split('.')[0] ?? '')
+    if (!isPlainObject(header)) return null
     return header.kid === undefined
       ? issuer
       : typeof header.kid === 'string'
@@ -74,7 +73,8 @@ function isNormalizedDID(value: string): boolean {
   }
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+/** @internal */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return false
   }

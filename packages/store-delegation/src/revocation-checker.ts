@@ -2,9 +2,12 @@ import type { CapabilityToken } from '@kokuin/capability'
 import {
   CapabilityErrors,
   createRevocationChecker,
+  isTokenRevokedError,
   type RevocationBackend,
   type RevocationClaims,
   type RevocationOptions,
+  type RevocationRecord,
+  TokenRevokedError,
   type VerifyTokenHook,
 } from '@kokuin/capability'
 import {
@@ -12,6 +15,7 @@ import {
   isIssuerKeyNotFoundError,
   type MethodRegistry,
   normalizeDID,
+  type SignedToken,
   type YieldOptions,
 } from '@kokuin/token'
 import { CodedError } from '@sozai/error'
@@ -48,25 +52,32 @@ export function createDelegationRevocationBackend(api: DelegationStoreAPI): Revo
     async add(): Promise<void> {},
     async get({ jti, issuer }) {
       const row = await api.getRevocationByIssuer({ jti, issuer })
-      if (row == null) {
-        return undefined
-      }
-      try {
-        const record = decodeSignedToken<RevocationClaims>(row.revocation_token)
-        return isPlainObject(record.header) &&
-          isPlainObject(record.payload) &&
-          record.payload.jti === jti
-          ? record
-          : undefined
-      } catch {
-        return undefined
-      }
+      return row == null ? undefined : readRevocation(row.revocation_token, jti)
     },
   }
 }
 
-function isPlainObject(value: unknown): boolean {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+function readRevocation(token: string, jti: string): RevocationRecord | undefined {
+  let decoded: SignedToken
+  try {
+    decoded = decodeSignedToken(token)
+  } catch (cause) {
+    // biome-ignore lint/style/useErrorCause: the params object forwards options.cause.
+    throw new TokenRevokedError({ jti, options: { cause } })
+  }
+  const { payload, ...record } = decoded
+  if (payload.jti !== jti || payload.rev !== true) return undefined
+  if (!isRevocationClaims(payload)) throw new TokenRevokedError({ jti })
+  return { ...record, payload }
+}
+
+function isRevocationClaims(claims: Record<string, unknown>): claims is RevocationClaims {
+  return (
+    typeof claims.iss === 'string' &&
+    typeof claims.jti === 'string' &&
+    claims.rev === true &&
+    typeof claims.iat === 'number'
+  )
 }
 
 export type DelegationRevocationVerdictParams = {
@@ -92,7 +103,7 @@ function createDelegationRevocationVerdict(
     let dependencyFault: unknown
     let hadDependencyFault = false
     const recordFault = (error: unknown): void => {
-      if (isIssuerKeyNotFoundError(error)) {
+      if (isIssuerKeyNotFoundError(error) || isTokenRevokedError(error)) {
         return
       }
       if (!hadDependencyFault) {
