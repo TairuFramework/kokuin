@@ -326,6 +326,41 @@ export function coordinatorCases(harness: StoreHarness): void {
       if (type === 'vault.wrapping') expect(signed).toHaveLength(2)
     })
 
+    test('a local coordinator deletes an entry with unreadable attributes for its administrator only', async () => {
+      const { sql } = await import('@hozon/db')
+      const f = await fixture('local')
+      const key = await f.manager.createKey({ ownerDID: f.identity.id })
+      const entry = await f.manager.putEntry({
+        ...key,
+        entryID: 'unreadable',
+        plaintext: bytes('value'),
+        ...metadata,
+      })
+      await sql`update ${sql.table('vault_entries')} set attributes = ${sql.lit('{"project":7}')} where entry_id = ${entry.entryID}`.execute(
+        f.raw,
+      )
+      await expect(f.manager.getEntry(entry)).rejects.toThrow('vault.entry unreadable is corrupt')
+
+      const keyIDs: Array<string | undefined> = []
+      const other = createVaultCoordinator({
+        ...f.params,
+        authority: {
+          authorize: async (request) => {
+            keyIDs.push(request.source === 'local' ? request.keyID : undefined)
+            return keyIDs.length === 1
+          },
+        },
+      })
+      await expect(other.deleteEntry(entry)).rejects.toMatchObject({
+        data: { reason: 'VAULT_NOT_AUTHORIZED' },
+      })
+      expect(keyIDs).toEqual([undefined, key.keyID])
+      expect(await f.store.listEntryOwners(entry.entryID)).toEqual([f.identity.id])
+
+      await f.manager.deleteEntry(entry)
+      expect(await f.store.listEntryOwners(entry.entryID)).toEqual([])
+    })
+
     test('replicated reads refuse replayed ciphertext beneath a newer signed entry decision', async () => {
       const { sql } = await import('@hozon/db')
       const f = await fixture('replicated')

@@ -713,7 +713,15 @@ export function storeVaultCases(harness: StoreHarness): void {
       await store.putEntry(entry)
       await store.putEntry({ ...entry, entryID: 'entry-two', attributes: {} })
       await store.putWrapping(wrapping)
-      const refused = { message: 'Invalid input', data: { reason: 'INVALID_INPUT' } }
+      const refused = (type: string, id: string) => ({
+        name: 'VaultRecordRowError',
+        message: `Stored vault record ${type} ${id} is corrupt`,
+        type,
+        id,
+        cause: { message: 'Invalid input', data: { reason: 'INVALID_INPUT' } },
+      })
+      const refusedEntry = refused('vault.entry', entry.entryID)
+      const refusedWrapping = refused('vault.wrapping', wrapping.wrappingID)
 
       const damaged = (text: string) => sql.lit(text) as never
       for (const attributes of ['{"project":7}', '["secret"]']) {
@@ -722,16 +730,16 @@ export function storeVaultCases(harness: StoreHarness): void {
           .set({ attributes: damaged(attributes) })
           .where('entry_id', '=', entry.entryID)
           .execute()
-        await expect(store.getEntry(entry)).rejects.toMatchObject(refused)
-        await expect(store.listEntries(address)).rejects.toMatchObject(refused)
+        await expect(store.getEntry(entry)).rejects.toMatchObject(refusedEntry)
+        await expect(store.listEntries(address)).rejects.toMatchObject(refusedEntry)
       }
       for (const descriptors of ['{"kind":"pin"}', '[{"kind":"pin"}]']) {
         await raw
           .updateTable('vault_wrappings')
           .set({ descriptors: damaged(descriptors) })
           .execute()
-        await expect(store.getWrapping(wrapping)).rejects.toMatchObject(refused)
-        await expect(store.listWrappings(address)).rejects.toMatchObject(refused)
+        await expect(store.getWrapping(wrapping)).rejects.toMatchObject(refusedWrapping)
+        await expect(store.listWrappings(address)).rejects.toMatchObject(refusedWrapping)
       }
 
       expect((await store.getEntry({ ...entry, entryID: 'entry-two' }))?.attributes).toEqual({})

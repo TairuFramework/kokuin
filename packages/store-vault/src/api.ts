@@ -26,6 +26,7 @@ import { isAttributes, isDescriptors, readColumn } from './read-json.js'
 import { claimModes, VaultModeConflict, vaultDatabases } from './record-context.js'
 import { getVaultRecordsStore } from './record-definition.js'
 import type { VaultRecordsTables } from './record-tables.js'
+import { VaultRecordRowError, type VaultRecordRowErrorParams } from './records-rows.js'
 import { settleAll } from './settle.js'
 import { snapshotData } from './snapshot.js'
 import type {
@@ -66,6 +67,15 @@ function lockTuple(address: KeyAddress): Array<string> {
   return [JSON.stringify([address.ownerDID, address.keyID])]
 }
 
+function readRow<Row>(key: Omit<VaultRecordRowErrorParams, 'cause'>, read: () => Row): Row {
+  try {
+    return read()
+  } catch (cause) {
+    // biome-ignore lint/style/useErrorCause: the constructor forwards cause
+    throw new VaultRecordRowError({ ...key, cause })
+  }
+}
+
 function keyRow(row: Selectable<VaultKeyTable>): KeyRow {
   return {
     ownerDID: row.owner_did,
@@ -77,6 +87,7 @@ function keyRow(row: Selectable<VaultKeyTable>): KeyRow {
 }
 
 function entryRow(row: Selectable<VaultEntryTable>): EntryRow {
+  const key = { type: 'vault.entry', owner: row.owner_did, id: row.entry_id }
   return {
     ownerDID: row.owner_did,
     entryID: row.entry_id,
@@ -84,7 +95,7 @@ function entryRow(row: Selectable<VaultEntryTable>): EntryRow {
     keyVersion: row.key_version,
     kind: row.kind,
     label: row.label,
-    attributes: readColumn(row.attributes, isAttributes),
+    attributes: readRow(key, () => readColumn(row.attributes, isAttributes)),
     iv: Uint8Array.from(row.iv),
     ciphertext: Uint8Array.from(row.ciphertext),
     hlc: row.hlc,
@@ -93,18 +104,36 @@ function entryRow(row: Selectable<VaultEntryTable>): EntryRow {
 }
 
 function wrappingRow(row: Selectable<VaultWrappingTable>): WrappingRow {
+  const key = { type: 'vault.wrapping', owner: row.owner_did, id: row.wrapping_id }
   return {
     ownerDID: row.owner_did,
     wrappingID: row.wrapping_id,
     keyID: row.key_id,
     keyVersion: row.key_version,
-    descriptors: readColumn(row.descriptors, isDescriptors),
+    descriptors: readRow(key, () => readColumn(row.descriptors, isDescriptors)),
     descriptorDigest: row.descriptor_digest,
     iv: Uint8Array.from(row.iv),
     wrappedKey: Uint8Array.from(row.wrapped_key),
     recipientDID: row.recipient_did,
     provenance: row.provenance,
   }
+}
+
+export async function getEntryKey(
+  store: VaultStoreAPI,
+  address: EntryAddress,
+): Promise<KeyAddress | undefined> {
+  const db = databases.get(store)
+  if (db == null) return await store.getEntry(address)
+
+  return await withStoreTransaction(db, async (trx) => {
+    return await trx
+      .selectFrom('vault_entries')
+      .select(['owner_did as ownerDID', 'key_id as keyID'])
+      .where('owner_did', '=', address.ownerDID)
+      .where('entry_id', '=', address.entryID)
+      .executeTakeFirst()
+  })
 }
 
 export type CreateVaultStoreParams = {

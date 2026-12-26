@@ -1,5 +1,6 @@
 import { getSuite } from '@kokuin/vault'
 
+import { getEntryKey } from './api.js'
 import type { CoordinatorContext } from './coordinator-context.js'
 import { VaultNotFound } from './coordinator-context.js'
 import type { OpenFunctions } from './coordinator-open.js'
@@ -14,7 +15,13 @@ import type {
 import { VaultWriteConflict } from './record-context.js'
 import { settleAll } from './settle.js'
 import { snapshotCall } from './snapshot.js'
-import type { EntryAddress, EntryRow, UpdateEntryResult, VaultStoreAPI } from './types.js'
+import type {
+  EntryAddress,
+  EntryRow,
+  KeyAddress,
+  UpdateEntryResult,
+  VaultStoreAPI,
+} from './types.js'
 
 type SaveParams = {
   row: EntryRow
@@ -24,13 +31,21 @@ type SaveParams = {
   consumer: unknown
 }
 
+type DeleteEntryParams = EntryAddress & CoordinatorCall & { consumer?: unknown }
+
+type LockedDeleteParams<Row extends KeyAddress> = {
+  request: DeleteEntryParams
+  find: (store: VaultStoreAPI) => Promise<Row | undefined>
+  remove: (store: VaultStoreAPI, existing: Row) => Promise<void>
+}
+
 export type ReKeyEntryParams = EntryAddress &
   CoordinatorCall & { toKeyID: string; inputs?: EntryUpdateParams['inputs']; consumer?: unknown }
 
 export type EntryFunctions = {
   refreshEntry(request: RefreshEntryParams): Promise<UpdateEntryResult>
   putEntry(request: EntryWriteParams): Promise<EntryAddress>
-  deleteEntry(request: EntryAddress & CoordinatorCall & { consumer?: unknown }): Promise<void>
+  deleteEntry(request: DeleteEntryParams): Promise<void>
   reKeyEntry(request: ReKeyEntryParams): Promise<void>
   updateEntry(request: EntryUpdateParams): Promise<void>
   updateEntryIfPresent(request: EntryUpdateParams): Promise<'updated' | 'absent'>
@@ -275,18 +290,19 @@ export function createEntryFunctions(
     })
   }
 
-  async function deleteEntry(
-    input: EntryAddress & CoordinatorCall & { consumer?: unknown },
-  ): Promise<void> {
-    const request = snapshotCall(input)
+  async function lockedDelete<Row extends KeyAddress>({
+    request,
+    find,
+    remove,
+  }: LockedDeleteParams<Row>): Promise<void> {
     await ctx.authorize({ operation: 'deleteEntry', verb: 'administer', address: request })
 
-    const observed = await params.store.getEntry(request)
+    const observed = await find(params.store)
 
     if (observed === undefined) return
 
     await ctx.locked([observed], async (store) => {
-      const existing = await store.getEntry(request)
+      const existing = await find(store)
 
       if (existing === undefined) return
 
@@ -299,44 +315,58 @@ export function createEntryFunctions(
         store,
       })
 
-      if (params.mode === 'local') {
-        await store.deleteEntry(request)
+      await remove(store, existing)
+    })
+  }
 
-        return
-      }
+  async function deleteEntry(input: DeleteEntryParams): Promise<void> {
+    const request = snapshotCall(input)
 
-      const keyBranch = async () => {
-        const key = await ctx.key(existing, store)
+    if (params.mode === 'local') {
+      return lockedDelete({
+        request,
+        find: (store) => getEntryKey(store, request),
+        remove: (store) => store.deleteEntry(request),
+      })
+    }
 
-        return {
-          key,
-          branch: await ctx.branch({ address: existing, version: key.version, store }),
+    return lockedDelete({
+      request,
+      find: (store) => store.getEntry(request),
+      remove: async (store, existing) => {
+        const keyBranch = async () => {
+          const key = await ctx.key(existing, store)
+
+          return {
+            key,
+            branch: await ctx.branch({ address: existing, version: key.version, store }),
+          }
         }
-      }
-      const [{ key, branch }, info, hlc] = await settleAll([
-        keyBranch(),
-        records.entryInfo(existing, store),
-        params.nextHLC(),
-      ])
-      const row = { ...existing, hlc, keyVersion: key.version }
-      const record = await records.entry({
-        store,
-        row,
-        branch,
-        contentHLC: row.hlc,
-        consumer: request.consumer === undefined ? info.consumer : request.consumer,
-        deleted: true,
-      })
+        const [{ key, branch }, info, hlc] = await settleAll([
+          keyBranch(),
+          records.entryInfo(existing, store),
+          params.nextHLC(),
+        ])
+        const row = { ...existing, hlc, keyVersion: key.version }
+        const record = await records.entry({
+          store,
+          row,
+          branch,
+          contentHLC: row.hlc,
+          consumer: request.consumer === undefined ? info.consumer : request.consumer,
+          deleted: true,
+        })
 
-      await ctx.write({
-        store,
-        output: [record],
-        preconditions: {
-          key: { ...key, expectedVersion: key.version },
-          entry: { ...request, expectedHLC: existing.hlc },
-        },
-        call: request,
-      })
+        await ctx.write({
+          store,
+          output: [record],
+          preconditions: {
+            key: { ...key, expectedVersion: key.version },
+            entry: { ...request, expectedHLC: existing.hlc },
+          },
+          call: request,
+        })
+      },
     })
   }
 
