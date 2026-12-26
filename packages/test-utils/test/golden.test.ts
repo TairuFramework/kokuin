@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -35,4 +35,13 @@ test('regenerates byte-stable golden JSON matching repository Biome formatting',
   expect(JSON.parse(content)).toEqual({ version: 1, cases })
   checkGolden(path, cases)
   expect(readFileSync(path, 'utf8')).toBe(content)
+})
+
+test('refuses a golden file without cases', () => {
+  directory = mkdtempSync(join(tmpdir(), 'kokuin-golden-'))
+  const path = join(directory, 'golden.json')
+  for (const content of [{ version: 1 }, { version: 1, cases: [{ input: 1, expected: 2 }] }]) {
+    writeFileSync(path, JSON.stringify(content))
+    expect(() => checkGolden(path, [])).toThrow('Golden file is malformed')
+  }
 })
