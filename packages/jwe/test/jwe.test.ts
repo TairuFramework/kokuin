@@ -85,8 +85,8 @@ describe('HPKE JWE', () => {
   })
 
   test.each([
-    { change: { alg: 'bad' }, error: /^Unsupported JWE algorithm: bad$/ },
-    { change: { enc: 'A128GCM' }, error: /^Unsupported JWE encryption: A128GCM$/ },
+    { change: { alg: 'bad' }, error: /^Unsupported JWE algorithm$/ },
+    { change: { enc: 'A128GCM' }, error: /^Unsupported JWE encryption$/ },
     { change: { kid: '' }, error: /^Invalid HPKE JWE header: ek and kid required$/ },
     { change: { ek: 'AA' }, error: /^Invalid X-Wing encapsulation length$/ },
   ])('rejects invalid HPKE headers $change', async ({ change, error }) => {

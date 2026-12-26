@@ -24,8 +24,8 @@ import {
 import { gcm } from '@noble/ciphers/aes.js'
 import { randomBytes } from '@noble/ciphers/utils.js'
 import { concatBytes } from '@sozai/bytes'
-import { fromB64U, toB64U } from '@sozai/codec'
-import { b64uFromJSON, b64uToJSON } from '@sozai/json'
+import { fromB64U, toB64U, toUTF } from '@sozai/codec'
+import { b64uFromJSON, b64uToJSON, parse } from '@sozai/json'
 
 import { hpkeOpen, hpkeSeal } from './hpke.js'
 
@@ -173,6 +173,22 @@ export async function encryptToken({ plaintext, encrypter }: EncryptTokenParams)
   return encrypter.encrypt(plaintext)
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function decodeRecord(decode: () => unknown, message: string): Record<string, unknown> {
+  let value: unknown
+  try {
+    value = decode()
+  } catch {
+    // biome-ignore lint/style/useErrorCause: The cause can hold text of the message.
+    throw new Error(message)
+  }
+  if (!isRecord(value)) throw new Error(message)
+  return value
+}
+
 export type DecryptTokenParams = { decrypter: KEMIdentity; jwe: string }
 
 export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Promise<Uint8Array> {
@@ -191,15 +207,10 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
     throw new Error('Invalid JWE format: expected 5 parts separated by dots')
   }
 
-  const header = b64uToJSON<HPKEJWEHeader>(encodedHeader)
+  const header = decodeRecord(() => b64uToJSON<unknown>(encodedHeader), 'Invalid JWE header')
   if (header.alg === HPKE_ALG) {
-    if (header.enc !== 'A256GCM') throw new Error(`Unsupported JWE encryption: ${header.enc}`)
-    if (
-      !('kid' in header) ||
-      typeof header.kid !== 'string' ||
-      !header.kid ||
-      typeof header.ek !== 'string'
-    ) {
+    if (header.enc !== 'A256GCM') throw new Error('Unsupported JWE encryption')
+    if (typeof header.kid !== 'string' || !header.kid || typeof header.ek !== 'string') {
       throw new Error('Invalid HPKE JWE header: ek and kid required')
     }
     if (!isKEMIdentity(decrypter))
@@ -218,7 +229,7 @@ export async function decryptToken({ jwe, decrypter }: DecryptTokenParams): Prom
     )
   }
 
-  throw new Error(`Unsupported JWE algorithm: ${header.alg}`)
+  throw new Error('Unsupported JWE algorithm')
 }
 
 export type EnvelopeMode = 'plain' | 'jws' | 'jws-in-jwe' | 'jwe-in-jws'
@@ -334,9 +345,9 @@ export async function unwrapEnvelope({
       if (options.decrypter == null) throw new Error('Decrypter required for jwe-in-jws message')
       const decrypted = await decryptToken({
         decrypter: options.decrypter,
-        jwe: token.payload.jwe as string,
+        jwe: token.payload.jwe,
       })
-      const innerPayload = JSON.parse(new TextDecoder().decode(decrypted))
+      const innerPayload = decodeRecord(() => parse(toUTF(decrypted)), 'Invalid envelope payload')
       return { payload: innerPayload, mode: 'jwe-in-jws' }
     }
     return { payload: token.payload as Record<string, unknown>, mode: 'jws' }
