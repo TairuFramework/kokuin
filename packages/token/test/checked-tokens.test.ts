@@ -80,18 +80,28 @@ describe('decodeSignedToken()', () => {
     expect(stringifyToken(decodeSignedToken(raw))).toBe(raw)
   })
 
-  test('reads every golden token that carries an issuer', () => {
+  test('reads every golden token with an issuer unless its key ID is not text', () => {
     const tokens = JSON.stringify(golden).match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g) ?? []
-    const withIssuer = tokens.filter((raw) => {
-      const claims: unknown = JSON.parse(
-        new TextDecoder().decode(fromB64U(raw.split('.')[1] ?? '')),
-      )
-      return typeof claims === 'object' && claims !== null && 'iss' in claims
-    })
-    expect(withIssuer.length).toBeGreaterThan(5)
-    for (const raw of withIssuer) {
-      expect(stringifyToken(decodeSignedToken(raw))).toBe(raw)
+    const read = (part: string): Record<string, unknown> =>
+      JSON.parse(new TextDecoder().decode(fromB64U(part)))
+    let decoded = 0
+    let refused = 0
+    for (const raw of tokens) {
+      const [header, claims] = raw
+        .split('.')
+        .slice(0, 2)
+        .map((part) => read(part))
+      if (header == null || claims == null || !('iss' in claims)) continue
+      if ('kid' in header && typeof header.kid !== 'string') {
+        expectInvalid(errorOf(() => decodeSignedToken(raw)))
+        refused++
+      } else {
+        expect(stringifyToken(decodeSignedToken(raw))).toBe(raw)
+        decoded++
+      }
     }
+    expect(decoded).toBeGreaterThan(5)
+    expect(refused).toBe(4)
   })
 
   test.each(brokenParts)('refuses a payload that is %s', async (_, payload) => {
