@@ -39,7 +39,8 @@
     "@kokuin/records": "workspace:^",
     "@kokuin/vault": "workspace:^",
     "@sozai/bytes": "catalog:",
-    "@sozai/error": "catalog:"
+    "@sozai/error": "catalog:",
+    "@sozai/json": "catalog:"
   },
   "devDependencies": {
     "@hozon/node-sqlite": "catalog:",

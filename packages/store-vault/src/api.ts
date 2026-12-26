@@ -22,6 +22,7 @@ import {
   upsertWrappings,
   WRAPPING_COLUMNS,
 } from './batch.js'
+import { isAttributes, isDescriptors, readColumn } from './read-json.js'
 import { claimModes, VaultModeConflict, vaultDatabases } from './record-context.js'
 import { getVaultRecordsStore } from './record-definition.js'
 import type { VaultRecordsTables } from './record-tables.js'
@@ -65,10 +66,6 @@ function lockTuple(address: KeyAddress): Array<string> {
   return [JSON.stringify([address.ownerDID, address.keyID])]
 }
 
-function decodeJSON<Value>(value: Value | string): Value {
-  return typeof value === 'string' ? (JSON.parse(value) as Value) : value
-}
-
 function keyRow(row: Selectable<VaultKeyTable>): KeyRow {
   return {
     ownerDID: row.owner_did,
@@ -87,7 +84,7 @@ function entryRow(row: Selectable<VaultEntryTable>): EntryRow {
     keyVersion: row.key_version,
     kind: row.kind,
     label: row.label,
-    attributes: decodeJSON(row.attributes),
+    attributes: readColumn(row.attributes, isAttributes),
     iv: Uint8Array.from(row.iv),
     ciphertext: Uint8Array.from(row.ciphertext),
     hlc: row.hlc,
@@ -101,7 +98,7 @@ function wrappingRow(row: Selectable<VaultWrappingTable>): WrappingRow {
     wrappingID: row.wrapping_id,
     keyID: row.key_id,
     keyVersion: row.key_version,
-    descriptors: decodeJSON(row.descriptors),
+    descriptors: readColumn(row.descriptors, isDescriptors),
     descriptorDigest: row.descriptor_digest,
     iv: Uint8Array.from(row.iv),
     wrappedKey: Uint8Array.from(row.wrapped_key),

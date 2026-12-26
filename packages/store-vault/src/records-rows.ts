@@ -17,6 +17,7 @@ import { decodeSignedToken } from '@kokuin/token'
 import { decodeVaultRecord, VAULT_RECORD_TYPES } from '@kokuin/vault'
 
 import { PARAMETER_BUDGET } from './batch.js'
+import { isRecord, readColumn } from './read-json.js'
 import type { VaultDatabase } from './record-context.js'
 import type { VaultRecordsTables, VaultRecordTable } from './record-tables.js'
 import type { VaultRecordCopyPersistenceParams, VaultRecordsParams } from './records.js'
@@ -66,10 +67,6 @@ export const acceptedKinds = new WeakMap<VaultStoreAPI, string>()
 
 export function supported(type: string): boolean {
   return (VAULT_RECORD_TYPES as ReadonlyArray<string>).includes(type)
-}
-
-export function json(value: unknown): unknown {
-  return typeof value === 'string' ? JSON.parse(value) : value
 }
 
 export function groupRows(rows: Array<VaultRecordTable>): Map<string, Array<VaultRecordTable>> {
@@ -157,14 +154,12 @@ export async function checked(row: VaultRecordTable, bound: Bound): Promise<Chec
   const key = { type: row.type, owner: row.owner, id: row.id }
 
   let copy: SignedRecord
-  let meta: unknown
+  let meta: Record<string, unknown>
   try {
     if (row.deleted !== 0 && row.deleted !== 1) throw new Error('invalid deleted flag')
     const payload = row.payload === null ? null : new Uint8Array(row.payload)
     if ((row.deleted === 1) !== (payload === null)) throw new Error('invalid payload liveness')
-    meta = json(row.meta)
-    if (meta === null || typeof meta !== 'object' || Array.isArray(meta))
-      throw new Error('invalid metadata')
+    meta = readColumn(row.meta, isRecord)
     copy = { ...key, hlc: row.hlc, opJWT: row.op_jwt, opHash: row.op_hash, payload }
   } catch (cause) {
     // biome-ignore lint/style/useErrorCause: the constructor forwards cause

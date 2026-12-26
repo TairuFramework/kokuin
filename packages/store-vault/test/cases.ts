@@ -18,6 +18,7 @@ import {
   vaultRecordsStoreDefinition,
   vaultStoreDefinition,
 } from '../src/index.js'
+import type { VaultStoreTables } from '../src/tables.js'
 
 export type VaultTestDB = {
   db: HozonDB
@@ -703,6 +704,39 @@ export function storeVaultCases(harness: StoreHarness): void {
       expect(await store.getWrapping(row)).toBeUndefined()
       expect(await store.getWrapping(other)).toEqual(other)
       await store.deleteWrapping(row)
+    })
+
+    test('throws for stored attributes and descriptors that cannot be read and keeps the rows', async () => {
+      const raw = await db.getStore<Kysely<VaultStoreTables>>('rawVault')
+      const entry = storedEntry(address)
+      const wrapping = storedWrapping(address)
+      await store.putEntry(entry)
+      await store.putEntry({ ...entry, entryID: 'entry-two', attributes: {} })
+      await store.putWrapping(wrapping)
+      const refused = { message: 'Invalid input', data: { reason: 'INVALID_INPUT' } }
+
+      const damaged = (text: string) => sql.lit(text) as never
+      for (const attributes of ['{"project":7}', '["secret"]']) {
+        await raw
+          .updateTable('vault_entries')
+          .set({ attributes: damaged(attributes) })
+          .where('entry_id', '=', entry.entryID)
+          .execute()
+        await expect(store.getEntry(entry)).rejects.toMatchObject(refused)
+        await expect(store.listEntries(address)).rejects.toMatchObject(refused)
+      }
+      for (const descriptors of ['{"kind":"pin"}', '[{"kind":"pin"}]']) {
+        await raw
+          .updateTable('vault_wrappings')
+          .set({ descriptors: damaged(descriptors) })
+          .execute()
+        await expect(store.getWrapping(wrapping)).rejects.toMatchObject(refused)
+        await expect(store.listWrappings(address)).rejects.toMatchObject(refused)
+      }
+
+      expect((await store.getEntry({ ...entry, entryID: 'entry-two' }))?.attributes).toEqual({})
+      await store.putEntry(entry)
+      expect(await store.listEntries(address)).toHaveLength(2)
     })
 
     test('wrapping cleanup removes only older versions for the addressed owner and key', async () => {
