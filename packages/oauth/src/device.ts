@@ -1,7 +1,7 @@
 import type { Runtime } from '@sozai/runtime'
 
 import { validateTokenResponse } from './exchange.js'
-import { type FetchOAuthJSONParams, fetchOAuthJSON } from './http.js'
+import { type FetchOAuthJSONParams, fetchOAuthJSON, isLostRequest } from './http.js'
 import { assertSecureURL } from './secure-url.js'
 import {
   type OAuthProviderDefinition,
@@ -80,10 +80,13 @@ export async function pollDeviceToken(
   assertSecureURL(definition.tokenEndpoint)
   let intervalMS = authorization.intervalMS
   let lost = 0
+  let lastLoss: unknown
   for (;;) {
     signal?.throwIfAborted()
     if (Date.now() >= authorization.expiresAt) {
-      throw new OAuthTokenError({ status: 400, code: 'expired_token' })
+      const expired = new OAuthTokenError({ status: 400, code: 'expired_token' })
+      if (lost > 0) expired.cause = lastLoss
+      throw expired
     }
     try {
       const raw = await fetchDeviceJSON({
@@ -99,8 +102,9 @@ export async function pollDeviceToken(
       return validateTokenResponse(raw)
     } catch (error) {
       signal?.throwIfAborted()
-      if (isLostRequest(error)) {
+      if (isLostRequest(error) || isTransientServerError(error)) {
         lost++
+        lastLoss = error
       } else {
         if (!(error instanceof OAuthTokenError)) throw error
         if (error.code === 'slow_down') {
@@ -109,6 +113,7 @@ export async function pollDeviceToken(
           throw error
         }
         lost = 0
+        lastLoss = undefined
       }
     }
     const delayMS = Math.max(intervalMS, Math.min(intervalMS * 2 ** lost, 60_000))
@@ -116,14 +121,13 @@ export async function pollDeviceToken(
   }
 }
 
-function isLostRequest(error: unknown): boolean {
+function isTransientServerError(error: unknown): boolean {
   return (
-    error instanceof TypeError ||
-    (typeof error === 'object' &&
-      error !== null &&
-      'name' in error &&
-      error.name === 'TimeoutError') ||
-    (error instanceof OAuthTokenError && error.status >= 500)
+    error instanceof OAuthTokenError &&
+    error.status >= 500 &&
+    (error.code === undefined ||
+      error.code === 'server_error' ||
+      error.code === 'temporarily_unavailable')
   )
 }
 

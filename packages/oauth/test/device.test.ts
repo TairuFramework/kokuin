@@ -185,6 +185,41 @@ describe('pollDeviceToken()', () => {
         throw new DOMException('timed out', 'TimeoutError')
       },
     ],
+    [
+      'a plain fetch error',
+      () => {
+        throw new Error('fetch failed')
+      },
+    ],
+    [
+      'a relay timeout',
+      () => {
+        throw new DOMException('timeout', 'AbortError')
+      },
+    ],
+    [
+      'a stream error',
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new Error('read failed'))
+            },
+          }),
+        ),
+    ],
+    [
+      'a text error',
+      () => {
+        const response = new Response(null)
+        response.text = async () => {
+          throw new Error('read failed')
+        }
+        return response
+      },
+    ],
+    ['HTTP 503 server_error', () => json({ error: 'server_error' }, 503)],
+    ['HTTP 503 temporarily_unavailable', () => json({ error: 'temporarily_unavailable' }, 503)],
     ['HTTP 503', () => json({}, 503)],
     [
       'a lost connection while reading the body',
@@ -239,6 +274,84 @@ describe('pollDeviceToken()', () => {
         }),
       ).resolves.toEqual(tokens)
       expect(sleeps).toEqual(expected)
+    },
+  )
+
+  test.each([
+    {
+      name: 'oversized body',
+      response: json(tokens),
+      maxBytes: 1,
+      expected: { data: { reason: 'OAUTH_RESPONSE_TOO_LARGE' } },
+    },
+    {
+      name: 'HTTP 500 denial',
+      response: json({ error: 'access_denied' }, 500),
+      maxBytes: 1024,
+      expected: { code: 'access_denied' },
+    },
+  ])('$name ends polling after one request', async ({ response, maxBytes, expected }) => {
+    const fetch = vi.fn(async () => response)
+    const sleep = vi.fn(async () => {
+      throw new Error('unexpected retry')
+    })
+    await expect(
+      pollDeviceToken({
+        definition,
+        runtime: fakeRuntime({ fetch }),
+        authorization: authorization(),
+        maxBytes,
+        sleep,
+      }),
+    ).rejects.toMatchObject(expected)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
+  })
+
+  test('HTTP 503 slow_down raises the interval permanently', async () => {
+    const replies = [
+      json({ error: 'slow_down' }, 503),
+      json({ error: 'authorization_pending' }, 400),
+    ]
+    const runtime = fakeRuntime({ fetch: async () => replies.shift() ?? json(tokens) })
+    const sleeps: Array<number> = []
+    await expect(
+      pollDeviceToken({
+        definition,
+        runtime,
+        authorization: authorization(),
+        sleep: async (ms) => {
+          sleeps.push(ms)
+        },
+      }),
+    ).resolves.toEqual(tokens)
+    expect(sleeps).toEqual([10_000, 10_000])
+  })
+
+  test.each([true, false])(
+    'expiry keeps the last loss unless answered (answered: %s)',
+    async (answered) => {
+      vi.useFakeTimers()
+      const last = new TypeError('second loss')
+      let requests = 0
+      const runtime = fakeRuntime({
+        fetch: async () => {
+          if (++requests === 1) throw new TypeError('first loss')
+          if (answered) return json({ error: 'authorization_pending' }, 503)
+          throw last
+        },
+      })
+      const error = await pollDeviceToken({
+        definition,
+        runtime,
+        authorization: { ...authorization(), expiresAt: Date.now() + 15_000 },
+        sleep: async (ms) => {
+          vi.setSystemTime(Date.now() + ms)
+        },
+      }).catch((failure: unknown) => failure)
+      expect(error).toMatchObject({ code: 'expired_token' })
+      expect(requests).toBe(2)
+      expect(error instanceof Error && error.cause).toBe(answered ? undefined : last)
     },
   )
 
@@ -322,7 +435,7 @@ describe('pollDeviceToken()', () => {
     const runtime = fakeRuntime({
       fetch: async () => {
         controller.abort(reason)
-        throw new TypeError('fetch failed')
+        return json({ error: 'access_denied' }, 400)
       },
     })
     await expect(

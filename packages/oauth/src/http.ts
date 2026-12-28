@@ -35,6 +35,23 @@ export type OAuthJSONResponse = {
 const DEFAULT_MAX_BYTES = 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 30_000
 
+const lostRequests = new WeakSet<object>()
+
+export function isLostRequest(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && lostRequests.has(error)
+}
+
+async function transport<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation()
+  } catch (error) {
+    if (typeof error === 'object' && error !== null) {
+      lostRequests.add(error)
+    }
+    throw error
+  }
+}
+
 export async function requestOAuthJSON(params: RequestOAuthJSONParams): Promise<OAuthJSONResponse> {
   const {
     runtime,
@@ -60,13 +77,15 @@ export async function requestOAuthJSON(params: RequestOAuthJSONParams): Promise<
     requestHeaders.set('content-type', contentType)
   }
 
-  const response = await runtime.fetch(url, {
-    method,
-    headers: Object.fromEntries(requestHeaders),
-    body,
-    redirect: 'error',
-    signal: combinedSignal,
-  })
+  const response = await transport(() =>
+    runtime.fetch(url, {
+      method,
+      headers: Object.fromEntries(requestHeaders),
+      body,
+      redirect: 'error',
+      signal: combinedSignal,
+    }),
+  )
 
   const text = await readCappedText(response, maxBytes)
 
@@ -114,7 +133,7 @@ function toOAuthError(status: number, body: unknown): OAuthTokenError {
 async function readCappedText(response: Response, maxBytes: number): Promise<string> {
   const reader = response.body?.getReader()
   if (reader == null) {
-    const text = await response.text()
+    const text = await transport(() => response.text())
     if (byteLength(text) > maxBytes) {
       throw OAuthErrors.create('OAUTH_RESPONSE_TOO_LARGE', {
         message: `OAuth response exceeded ${maxBytes} bytes`,
@@ -126,7 +145,7 @@ async function readCappedText(response: Response, maxBytes: number): Promise<str
   const chunks: Array<Uint8Array> = []
   let total = 0
   for (;;) {
-    const { done, value } = await reader.read()
+    const { done, value } = await transport(() => reader.read())
     if (done) {
       break
     }
