@@ -172,6 +172,169 @@ describe('pollDeviceToken()', () => {
     },
   )
 
+  test.each([
+    [
+      'a lost connection',
+      () => {
+        throw new TypeError('fetch failed')
+      },
+    ],
+    [
+      'a request timeout',
+      () => {
+        throw new DOMException('timed out', 'TimeoutError')
+      },
+    ],
+    ['HTTP 503', () => json({}, 503)],
+    [
+      'a lost connection while reading the body',
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.error(new TypeError('connection lost'))
+            },
+          }),
+        ),
+    ],
+  ])('polls again after %s', async (_, fail) => {
+    let requests = 0
+    const runtime = fakeRuntime({ fetch: async () => (++requests === 1 ? fail() : json(tokens)) })
+    const sleep = vi.fn(async (_ms: number) => {})
+    await expect(
+      pollDeviceToken({ definition, runtime, authorization: authorization(), sleep }),
+    ).resolves.toEqual(tokens)
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(10_000)
+  })
+
+  test.each([
+    {
+      replies: [503, 503, 'authorization_pending'],
+      expected: [10_000, 20_000, 5000],
+    },
+    {
+      replies: [503, 'slow_down', 503, 'authorization_pending', 503],
+      expected: [10_000, 10_000, 20_000, 10_000, 20_000],
+    },
+  ])(
+    'resets the lost request count after an answer for $replies',
+    async ({ replies, expected }) => {
+      const sleeps: Array<number> = []
+      let index = 0
+      const runtime = fakeRuntime({
+        fetch: async () => {
+          const reply = replies[index++]
+          if (reply === undefined) return json(tokens)
+          return typeof reply === 'number' ? json({}, reply) : json({ error: reply }, 400)
+        },
+      })
+      await expect(
+        pollDeviceToken({
+          definition,
+          runtime,
+          authorization: authorization(),
+          sleep: async (ms) => {
+            sleeps.push(ms)
+          },
+        }),
+      ).resolves.toEqual(tokens)
+      expect(sleeps).toEqual(expected)
+    },
+  )
+
+  test('a lost request never shortens a longer interval of the server', async () => {
+    let requests = 0
+    const runtime = fakeRuntime({
+      fetch: async () => (++requests === 1 ? json({}, 503) : json(tokens)),
+    })
+    const sleep = vi.fn(async (_ms: number) => {})
+    await pollDeviceToken({
+      definition,
+      runtime,
+      authorization: { ...authorization(), intervalMS: 90_000 },
+      sleep,
+    })
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(90_000)
+  })
+
+  test('doubles the wait up to 60 s and stops when the code expires', async () => {
+    vi.useFakeTimers()
+    const sleeps: Array<number> = []
+    const fetch = vi.fn(async () => json({}, 503))
+    await expect(
+      pollDeviceToken({
+        definition,
+        runtime: fakeRuntime({ fetch }),
+        authorization: { ...authorization(), expiresAt: Date.now() + 135_000 },
+        sleep: async (ms) => {
+          sleeps.push(ms)
+          vi.setSystemTime(Date.now() + ms)
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'expired_token' })
+    expect(sleeps).toEqual([10_000, 20_000, 40_000, 60_000, 5000])
+    expect(fetch).toHaveBeenCalledTimes(5)
+  })
+
+  test.each([
+    ['an invalid token response', json({ token_type: 'Bearer' }), /access_token/],
+    ['a response that is not JSON', new Response('oops'), /valid JSON/],
+  ])('%s ends sign-in after one request', async (_, response, message) => {
+    const fetch = vi.fn(async () => response)
+    const sleep = vi.fn(async () => {
+      throw new Error('unexpected retry')
+    })
+    await expect(
+      pollDeviceToken({
+        definition,
+        runtime: fakeRuntime({ fetch }),
+        authorization: authorization(),
+        sleep,
+      }),
+    ).rejects.toThrow(message)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(sleep).not.toHaveBeenCalled()
+  })
+
+  test.each(['http://provider.test/token', 'invalid URL'])(
+    'rejects %s before polling',
+    async (tokenEndpoint) => {
+      const fetch = vi.fn(async () => json(tokens))
+      const sleep = vi.fn(async () => {
+        throw new Error('unexpected retry')
+      })
+      await expect(
+        pollDeviceToken({
+          definition: { ...definition, tokenEndpoint },
+          runtime: fakeRuntime({ fetch }),
+          authorization: authorization(),
+          sleep,
+        }),
+      ).rejects.toThrow(/must use https|Invalid URL/)
+      expect(fetch).not.toHaveBeenCalled()
+      expect(sleep).not.toHaveBeenCalled()
+    },
+  )
+
+  test('an abort during a failing request ends sign-in with the signal reason', async () => {
+    const controller = new AbortController()
+    const reason = new Error('cancelled')
+    const runtime = fakeRuntime({
+      fetch: async () => {
+        controller.abort(reason)
+        throw new TypeError('fetch failed')
+      },
+    })
+    await expect(
+      pollDeviceToken({
+        definition,
+        runtime,
+        authorization: authorization(),
+        signal: controller.signal,
+      }),
+    ).rejects.toBe(reason)
+  })
+
   test.each(['expired_token', 'access_denied'])('rejects with %s', async (code) => {
     await expect(
       pollDeviceToken({

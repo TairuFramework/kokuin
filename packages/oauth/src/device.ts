@@ -2,6 +2,7 @@ import type { Runtime } from '@sozai/runtime'
 
 import { validateTokenResponse } from './exchange.js'
 import { type FetchOAuthJSONParams, fetchOAuthJSON } from './http.js'
+import { assertSecureURL } from './secure-url.js'
 import {
   type OAuthProviderDefinition,
   OAuthTokenError,
@@ -76,7 +77,9 @@ export async function pollDeviceToken(
     device_code: authorization.deviceCode,
     client_id: definition.clientID,
   })
+  assertSecureURL(definition.tokenEndpoint)
   let intervalMS = authorization.intervalMS
+  let lost = 0
   for (;;) {
     signal?.throwIfAborted()
     if (Date.now() >= authorization.expiresAt) {
@@ -95,19 +98,33 @@ export async function pollDeviceToken(
       signal?.throwIfAborted()
       return validateTokenResponse(raw)
     } catch (error) {
-      if (!(error instanceof OAuthTokenError)) throw error
-      if (error.code === 'slow_down') {
-        intervalMS += 5000
-      } else if (error.code !== 'authorization_pending') {
-        throw error
+      signal?.throwIfAborted()
+      if (isLostRequest(error)) {
+        lost++
+      } else {
+        if (!(error instanceof OAuthTokenError)) throw error
+        if (error.code === 'slow_down') {
+          intervalMS += 5000
+        } else if (error.code !== 'authorization_pending') {
+          throw error
+        }
+        lost = 0
       }
     }
-    await wait(
-      Math.min(intervalMS, Math.max(0, authorization.expiresAt - Date.now())),
-      sleep,
-      signal,
-    )
+    const delayMS = Math.max(intervalMS, Math.min(intervalMS * 2 ** lost, 60_000))
+    await wait(Math.min(delayMS, Math.max(0, authorization.expiresAt - Date.now())), sleep, signal)
   }
+}
+
+function isLostRequest(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    (typeof error === 'object' &&
+      error !== null &&
+      'name' in error &&
+      error.name === 'TimeoutError') ||
+    (error instanceof OAuthTokenError && error.status >= 500)
+  )
 }
 
 async function fetchDeviceJSON(params: FetchOAuthJSONParams): Promise<unknown> {
