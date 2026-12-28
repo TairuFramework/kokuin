@@ -14,6 +14,16 @@ function baseParams(runtime: Runtime) {
 }
 
 describe('fetchOAuthJSON()', () => {
+  test('propagates the original fetch error', async () => {
+    const error = new Error('fetch failed')
+    const runtime = fakeRuntime({
+      fetch: () => {
+        throw error
+      },
+    })
+    await expect(fetchOAuthJSON(baseParams(runtime))).rejects.toBe(error)
+  })
+
   test('POSTs with redirect:error and an AbortSignal, and returns parsed JSON', async () => {
     let capturedInit: RequestInit | undefined
     const runtime = fakeRuntime({

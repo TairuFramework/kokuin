@@ -1,7 +1,8 @@
 import type { Runtime } from '@sozai/runtime'
 
 import { validateTokenResponse } from './exchange.js'
-import { type FetchOAuthJSONParams, fetchOAuthJSON } from './http.js'
+import { type FetchOAuthJSONParams, fetchOAuthJSON, isLostRequest } from './http.js'
+import { assertSecureURL } from './secure-url.js'
 import {
   type OAuthProviderDefinition,
   OAuthTokenError,
@@ -76,11 +77,16 @@ export async function pollDeviceToken(
     device_code: authorization.deviceCode,
     client_id: definition.clientID,
   })
+  assertSecureURL(definition.tokenEndpoint)
   let intervalMS = authorization.intervalMS
+  let lost = 0
+  let lastLoss: unknown
   for (;;) {
     signal?.throwIfAborted()
     if (Date.now() >= authorization.expiresAt) {
-      throw new OAuthTokenError({ status: 400, code: 'expired_token' })
+      const expired = new OAuthTokenError({ status: 400, code: 'expired_token' })
+      if (lost > 0) expired.cause = lastLoss
+      throw expired
     }
     try {
       const raw = await fetchDeviceJSON({
@@ -95,19 +101,34 @@ export async function pollDeviceToken(
       signal?.throwIfAborted()
       return validateTokenResponse(raw)
     } catch (error) {
-      if (!(error instanceof OAuthTokenError)) throw error
-      if (error.code === 'slow_down') {
-        intervalMS += 5000
-      } else if (error.code !== 'authorization_pending') {
-        throw error
+      signal?.throwIfAborted()
+      if (isLostRequest(error) || isTransientServerError(error)) {
+        lost++
+        lastLoss = error
+      } else {
+        if (!(error instanceof OAuthTokenError)) throw error
+        if (error.code === 'slow_down') {
+          intervalMS += 5000
+        } else if (error.code !== 'authorization_pending') {
+          throw error
+        }
+        lost = 0
+        lastLoss = undefined
       }
     }
-    await wait(
-      Math.min(intervalMS, Math.max(0, authorization.expiresAt - Date.now())),
-      sleep,
-      signal,
-    )
+    const delayMS = Math.max(intervalMS, Math.min(intervalMS * 2 ** lost, 60_000))
+    await wait(Math.min(delayMS, Math.max(0, authorization.expiresAt - Date.now())), sleep, signal)
   }
+}
+
+function isTransientServerError(error: unknown): boolean {
+  return (
+    error instanceof OAuthTokenError &&
+    error.status >= 500 &&
+    (error.code === undefined ||
+      error.code === 'server_error' ||
+      error.code === 'temporarily_unavailable')
+  )
 }
 
 async function fetchDeviceJSON(params: FetchOAuthJSONParams): Promise<unknown> {
