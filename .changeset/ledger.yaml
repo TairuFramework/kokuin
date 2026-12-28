@@ -564,6 +564,10 @@
   dir: packages/oauth
   intents:
     - coded-errors
+"@kokuin/oauth@0.9.2":
+  dir: packages/oauth
+  intents:
+    - device-code-retries
 "@kokuin/otel@0.3.1":
   dir: packages/otel
   intents:
