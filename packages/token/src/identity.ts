@@ -548,18 +548,12 @@ export async function createMultiKeyIdentity({
   for (const seed of [writeSeed, authoritySeed, agreementSeed]) {
     if (seed.length !== 32) throw new Error('Multi-key identity seeds must be 32 bytes')
   }
-  const authority = await (crypto.compositeDeriveKeyPair?.({ seed: authoritySeed }) ??
-    deriveCompositeKeyPair({ seed: authoritySeed }))
-  const write = await generateKeyPair({
-    alg: WRITE_KEY_ALGORITHM,
-    providedPrivate: writeSeed,
-    crypto,
-  })
-  const agreement = await generateKeyPair({
-    alg: AGREEMENT_KEY_ALGORITHM,
-    providedPrivate: agreementSeed,
-    crypto,
-  })
+  const [authority, write, agreement] = await Promise.all([
+    crypto.compositeDeriveKeyPair?.({ seed: authoritySeed }) ??
+      deriveCompositeKeyPair({ seed: authoritySeed }),
+    generateKeyPair({ alg: WRITE_KEY_ALGORITHM, providedPrivate: writeSeed, crypto }),
+    generateKeyPair({ alg: AGREEMENT_KEY_ALGORITHM, providedPrivate: agreementSeed, crypto }),
+  ])
   const keys: Array<ResolvedKey> = [
     { ...write, alg: WRITE_KEY_ALGORITHM, purpose: 'write', fragment: '#key-0' },
     { ...agreement, alg: AGREEMENT_KEY_ALGORITHM, purpose: 'kem', fragment: '#key-1' },

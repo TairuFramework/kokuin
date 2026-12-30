@@ -58,7 +58,7 @@ export async function startDeviceAuthorization(
     userCode,
     verificationURI,
     ...(verificationURIComplete === undefined ? {} : { verificationURIComplete }),
-    expiresAt: Date.now() + expiresIn * 1000,
+    expiresAt: runtime.now() + expiresIn * 1000,
     intervalMS: interval * 1000,
   }
 }
@@ -83,7 +83,7 @@ export async function pollDeviceToken(
   let lastLoss: unknown
   for (;;) {
     signal?.throwIfAborted()
-    if (Date.now() >= authorization.expiresAt) {
+    if (runtime.now() >= authorization.expiresAt) {
       const expired = new OAuthTokenError({ status: 400, code: 'expired_token' })
       if (lost > 0) expired.cause = lastLoss
       throw expired
@@ -117,7 +117,11 @@ export async function pollDeviceToken(
       }
     }
     const delayMS = Math.max(intervalMS, Math.min(intervalMS * 2 ** lost, 60_000))
-    await wait(Math.min(delayMS, Math.max(0, authorization.expiresAt - Date.now())), sleep, signal)
+    await wait(
+      Math.min(delayMS, Math.max(0, authorization.expiresAt - runtime.now())),
+      sleep,
+      signal,
+    )
   }
 }
 

@@ -14,10 +14,12 @@ export function strictPublicKey(bytes: Uint8Array): boolean {
   const key = bytesToHex(bytes)
   const cached = publicKeyValidation.get(key)
   if (cached !== undefined) return cached
-  let valid = false
+  let valid: boolean
   try {
     valid = strictPoint(bytes)
-  } catch {}
+  } catch {
+    valid = false
+  }
   publicKeyValidation.set(key, valid)
   return valid
 }
