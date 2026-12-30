@@ -406,12 +406,6 @@ test.each([
     permanent: false,
   },
   {
-    message: 'method-count',
-    run: () =>
-      validateMultiKeyDocument({ ...doc, verificationMethod: doc.verificationMethod.slice(1) }),
-    permanent: false,
-  },
-  {
     message: 'did:peer:4 resolver doc has too many verification methods: 150 > 149',
     run: () =>
       encodePeer4({
@@ -509,6 +503,21 @@ test('invalid claims and malformed JSON are refused for good', async () => {
   expect(invalid).not.toHaveProperty('code')
   expect(TokenErrors.isDirect(syntax, 'INVALID_TOKEN')).toBe(true)
   for (const error of [invalid, syntax]) expect(wasPermanent(error)).toBe(true)
+})
+
+test('a malformed document is refused for good', async () => {
+  const error = await failure(() => {
+    return validateMultiKeyDocument({
+      ...doc,
+      verificationMethod: doc.verificationMethod.slice(1),
+    })
+  })
+  expect(error).toMatchObject({
+    code: 'KK02',
+    message: 'method-count',
+    data: { reason: 'MALFORMED_DOCUMENT', detail: 'method-count' },
+  })
+  expect(TokenErrors.hasCategory(error, 'invalid')).toBe(true)
 })
 
 test('Invalid token data changes from retryable to invalid', () => {

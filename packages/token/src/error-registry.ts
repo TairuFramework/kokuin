@@ -16,5 +16,6 @@ export const TokenErrors = defineErrors('KK', {
   ISSUER_UNRESOLVABLE: 'invalid',
   ISSUER_RESOLUTION_FAILED: 'unavailable',
   DID_DOCUMENT_MISSING: 'conflict',
+  MALFORMED_DOCUMENT: 'invalid',
   KEM_KEY_NOT_HELD: 'notFound',
 })

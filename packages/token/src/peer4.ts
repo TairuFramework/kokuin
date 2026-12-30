@@ -2,6 +2,7 @@ import { agreementAlgorithms, signatureAlgorithms } from '@kokuin/crypto'
 import { concatBytes, equalBytes } from '@sozai/bytes'
 import { LRUCache } from '@sozai/cache'
 import { fromUTF, toB64U, toUTF } from '@sozai/codec'
+import { CodedError } from '@sozai/error'
 import { b64uToJSON, canonicalStringify } from '@sozai/json'
 import { createValidator, type FromSchema, isType, type Schema } from '@sozai/schema'
 
@@ -70,7 +71,7 @@ export type MultiKeySet = {
   authority: ResolvedSigningKey
   agreement: ResolvedAgreementKey
 }
-export type MalformedDocumentReason =
+export type MalformedDocumentDetail =
   | 'schema'
   | 'method-count'
   | 'duplicate-method'
@@ -82,17 +83,19 @@ export type MalformedDocumentReason =
   | Relationship
   | 'reused-write-key'
 
-export class MalformedDocumentError extends Error {
-  #reason: MalformedDocumentReason
+export class MalformedDocumentError extends CodedError {
+  #detail: MalformedDocumentDetail
 
-  constructor(reason: MalformedDocumentReason, options?: ErrorOptions) {
-    super(reason, options)
+  constructor(detail: MalformedDocumentDetail, options?: ErrorOptions) {
+    super(
+      TokenErrors.params('MALFORMED_DOCUMENT', { ...options, message: detail, data: { detail } }),
+    )
     this.name = 'MalformedDocumentError'
-    this.#reason = reason
+    this.#detail = detail
   }
 
-  get reason(): MalformedDocumentReason {
-    return this.#reason
+  get detail(): MalformedDocumentDetail {
+    return this.#detail
   }
 }
 
