@@ -1,5 +1,11 @@
 # @kokuin/store-delegation
 
+## 0.9.5
+
+### Patch Changes
+
+- Call `withSpan`, `withSyncSpan`, `withKeyLock` and `withKeyLocks` with one parameters object, as the new `@sozai/otel` and `@hozon/db` require.
+
 ## 0.9.4
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @kokuin/browser
 
+## 0.9.4
+
+### Patch Changes
+
+- Call `withSpan`, `withSyncSpan`, `withKeyLock` and `withKeyLocks` with one parameters object, as the new `@sozai/otel` and `@hozon/db` require.
+
 ## 0.9.3
 
 ### Patch Changes

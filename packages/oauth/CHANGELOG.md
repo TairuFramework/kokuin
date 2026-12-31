@@ -1,5 +1,11 @@
 # @kokuin/oauth
 
+## 0.9.3
+
+### Patch Changes
+
+- Read the time of the device flow from the runtime, and derive the identity keys in parallel.
+
 ## 0.9.2
 
 ### Patch Changes

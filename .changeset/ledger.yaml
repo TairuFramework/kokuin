@@ -30,6 +30,10 @@
   dir: packages/browser
   intents:
     - coded-errors
+"@kokuin/browser@0.9.4":
+  dir: packages/browser
+  intents:
+    - span-and-key-lock-params
 "@kokuin/capability@0.2.2":
   dir: packages/capability
   intents:
@@ -215,6 +219,10 @@
   dir: packages/controller
   intents:
     - coded-errors
+"@kokuin/controller@0.9.9":
+  dir: packages/controller
+  intents:
+    - oauth-runtime-clock
 "@kokuin/crypto-conformance@0.1.1":
   dir: packages/crypto-conformance
   intents:
@@ -370,6 +378,10 @@
   dir: packages/crypto
   intents:
     - key-purpose
+"@kokuin/crypto@0.9.6":
+  dir: packages/crypto
+  intents:
+    - oauth-runtime-clock
 "@kokuin/deterministic@0.2.4":
   dir: packages/deterministic
   intents:
@@ -394,6 +406,10 @@
   dir: packages/deterministic
   intents:
     - key-purpose
+"@kokuin/deterministic@0.9.4":
+  dir: packages/deterministic
+  intents:
+    - span-and-key-lock-params
 "@kokuin/electron@0.4.4":
   dir: packages/electron
   intents:
@@ -410,6 +426,10 @@
   dir: packages/electron
   intents:
     - xwing-key-agreement
+"@kokuin/electron@0.9.1":
+  dir: packages/electron
+  intents:
+    - span-and-key-lock-params
 "@kokuin/expo@0.4.2":
   dir: packages/expo
   intents:
@@ -426,6 +446,10 @@
   dir: packages/expo
   intents:
     - xwing-key-agreement
+"@kokuin/expo@0.9.1":
+  dir: packages/expo
+  intents:
+    - span-and-key-lock-params
 "@kokuin/jwe@0.7.0":
   dir: packages/jwe
   intents:
@@ -499,6 +523,10 @@
   dir: packages/ledger-device
   intents:
     - coded-errors
+"@kokuin/ledger-device@0.9.5":
+  dir: packages/ledger-device
+  intents:
+    - span-and-key-lock-params
 "@kokuin/node@0.4.0":
   dir: packages/node
   intents:
@@ -519,6 +547,10 @@
   dir: packages/node
   intents:
     - xwing-key-agreement
+"@kokuin/node@0.9.1":
+  dir: packages/node
+  intents:
+    - span-and-key-lock-params
 "@kokuin/oauth@0.7.0":
   dir: packages/oauth
   intents:
@@ -568,6 +600,10 @@
   dir: packages/oauth
   intents:
     - device-code-retries
+"@kokuin/oauth@0.9.3":
+  dir: packages/oauth
+  intents:
+    - oauth-runtime-clock
 "@kokuin/otel@0.3.1":
   dir: packages/otel
   intents:
@@ -576,6 +612,10 @@
   dir: packages/otel
   intents:
     - xwing-key-agreement
+"@kokuin/otel@0.9.1":
+  dir: packages/otel
+  intents:
+    - span-and-key-lock-params
 "@kokuin/records@0.2.0":
   dir: packages/records
   intents:
@@ -674,6 +714,10 @@
   dir: packages/store-controller
   intents:
     - coded-errors
+"@kokuin/store-controller@0.9.4":
+  dir: packages/store-controller
+  intents:
+    - span-and-key-lock-params
 "@kokuin/store-delegation@0.1.1":
   dir: packages/store-delegation
   intents:
@@ -724,6 +768,10 @@
   dir: packages/store-delegation
   intents:
     - checked-store-rows
+"@kokuin/store-delegation@0.9.5":
+  dir: packages/store-delegation
+  intents:
+    - span-and-key-lock-params
 "@kokuin/store-vault@0.1.1":
   dir: packages/store-vault
   intents:
@@ -793,6 +841,10 @@
   dir: packages/store-vault
   intents:
     - checked-store-rows
+"@kokuin/store-vault@0.9.5":
+  dir: packages/store-vault
+  intents:
+    - span-and-key-lock-params
 "@kokuin/token@0.4.0":
   dir: packages/token
   intents:
@@ -878,6 +930,12 @@
   dir: packages/token
   intents:
     - checked-tokens
+"@kokuin/token@0.9.7":
+  dir: packages/token
+  intents:
+    - coded-malformed-document
+    - oauth-runtime-clock
+    - span-and-key-lock-params
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:

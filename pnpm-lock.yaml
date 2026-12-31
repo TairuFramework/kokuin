@@ -220,8 +220,8 @@ catalogs:
       specifier: ^2.5.1
       version: 2.5.1
     '@noble/post-quantum':
-      specifier: 0.8.1
-      version: 0.8.1
+      specifier: 0.8.2
+      version: 0.8.2
     '@opentelemetry/api':
       specifier: ^1.10.0
       version: 1.10.0
@@ -295,8 +295,8 @@ catalogs:
       specifier: ^6.4.0
       version: 6.4.0
     electron:
-      specifier: ^45.8.2
-      version: 45.8.2
+      specifier: ^45.8.3
+      version: 45.8.3
     electron-store:
       specifier: ^12.0.0
       version: 12.0.0
@@ -453,7 +453,7 @@ importers:
         version: 2.5.1
       '@noble/post-quantum':
         specifier: 'catalog:'
-        version: 0.8.1
+        version: 0.8.2
       '@sozai/bytes':
         specifier: 'catalog:'
         version: 0.1.0
@@ -498,7 +498,7 @@ importers:
         version: 2.5.1
       '@noble/post-quantum':
         specifier: 'catalog:'
-        version: 0.8.1
+        version: 0.8.2
       '@sozai/cache':
         specifier: 'catalog:'
         version: 0.1.0
@@ -659,7 +659,7 @@ importers:
         version: link:../keystore-conformance
       '@noble/post-quantum':
         specifier: 'catalog:'
-        version: 0.8.1
+        version: 0.8.2
 
   packages/electron:
     dependencies:
@@ -693,7 +693,7 @@ importers:
         version: link:../keystore-conformance
       electron:
         specifier: 'catalog:'
-        version: 45.8.2(supports-color@8.1.1)
+        version: 45.8.3(supports-color@8.1.1)
 
   packages/expo:
     dependencies:
@@ -1151,7 +1151,7 @@ importers:
         version: 6.4.0(babel-plugin-react-compiler@1.0.0)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.16)(yaml@2.9.1))
       electron:
         specifier: 'catalog:'
-        version: 45.8.2(supports-color@8.1.1)
+        version: 45.8.3(supports-color@8.1.1)
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -3013,8 +3013,8 @@ packages:
     resolution: {integrity: sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g==}
     engines: {node: '>= 20.19.0'}
 
-  '@noble/post-quantum@0.8.1':
-    resolution: {integrity: sha512-Z0xcFaLfURnLVOv5cr2a++ISaHxYd8a61lJAYjwMYfEWZvhC6tdaacSK5mIuLTnDEjVNq63CHJv9Y4Xm4rDdvg==}
+  '@noble/post-quantum@0.8.2':
+    resolution: {integrity: sha512-3E0/EBsEeqPSJJnksi9d7wSoDEcQn1wQDcgFtj7oNedjlJ/4dGXWcSWjueHEi96QrS6zqS0ZZmpwHbKeDWWUEg==}
     engines: {node: '>= 20.19.0'}
 
   '@nodelib/fs.scandir@2.1.5':
@@ -4668,8 +4668,8 @@ packages:
   electron-to-chromium@1.5.514:
     resolution: {integrity: sha512-RXFaN3odEsS5dAlmZ2k3HJ506RnVpTNBDobgViNgEQ5oz2OFAgOvB1DNgbdz/uff65MD5ngGKF8s3m3anj9uSw==}
 
-  electron@45.8.2:
-    resolution: {integrity: sha512-m8Nk0X0bvjDBzMiFaOAW55ZuL/Bd8E76RpWfKCLDnQSNck+pVjAVybLfSAd5ju6boPpZsetOKpTs/7/RND9mTQ==}
+  electron@45.8.3:
+    resolution: {integrity: sha512-Vw6IddBVwV6xCBpdLPOl7aPUUhLI7ZWbA7733YU1TXKj16d2tJ+5/6IsRA9K37Y9JtHNDE7NRn6ufcHYH8KrtA==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -8661,7 +8661,7 @@ snapshots:
 
   '@noble/hashes@2.5.1': {}
 
-  '@noble/post-quantum@0.8.1':
+  '@noble/post-quantum@0.8.2':
     dependencies:
       '@noble/curves': 2.5.2
       '@noble/hashes': 2.5.1
@@ -10164,7 +10164,7 @@ snapshots:
 
   electron-to-chromium@1.5.514: {}
 
-  electron@45.8.2(supports-color@8.1.1):
+  electron@45.8.3(supports-color@8.1.1):
     dependencies:
       '@electron-internal/extract-zip': 1.0.11
       '@electron/get': 5.1.1(supports-color@8.1.1)

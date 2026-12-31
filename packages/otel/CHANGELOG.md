@@ -1,5 +1,11 @@
 # @kokuin/otel
 
+## 0.9.1
+
+### Patch Changes
+
+- Call `withSpan`, `withSyncSpan`, `withKeyLock` and `withKeyLocks` with one parameters object, as the new `@sozai/otel` and `@hozon/db` require.
+
 ## 0.9.0
 
 ### Minor Changes

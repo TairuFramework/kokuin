@@ -1,5 +1,17 @@
 # @kokuin/token
 
+## 0.9.7
+
+### Patch Changes
+
+- `MalformedDocumentError` is a coded error with the reason `MALFORMED_DOCUMENT` (`KK02`).
+
+  Breaking: its `reason` is now `MALFORMED_DOCUMENT`. The previous value, such as `method-count`, is in `detail` and `data.detail`, and stays the message. The type `MalformedDocumentReason` is renamed to `MalformedDocumentDetail`.
+
+- Read the time of the device flow from the runtime, and derive the identity keys in parallel.
+
+- Call `withSpan`, `withSyncSpan`, `withKeyLock` and `withKeyLocks` with one parameters object, as the new `@sozai/otel` and `@hozon/db` require.
+
 ## 0.9.6
 
 ### Patch Changes

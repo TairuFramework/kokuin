@@ -1,5 +1,11 @@
 # @kokuin/controller
 
+## 0.9.9
+
+### Patch Changes
+
+- Read the time of the device flow from the runtime, and derive the identity keys in parallel.
+
 ## 0.9.8
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @kokuin/crypto
 
+## 0.9.6
+
+### Patch Changes
+
+- Read the time of the device flow from the runtime, and derive the identity keys in parallel.
+
 ## 0.9.5
 
 ### Patch Changes
