@@ -677,11 +677,11 @@ export function createCoordinatorContext(input: VaultCoordinatorParams): Coordin
 
     if (database === undefined) throw new TypeError('Coordinator requires a registered vault store')
 
-    return withKeyLocks(
-      database.context.provider,
-      'vault_keys',
-      addresses.map((a) => [JSON.stringify([a.ownerDID, a.keyID])]),
-      async (provider) => {
+    return withKeyLocks({
+      provider: database.context.provider,
+      table: 'vault_keys',
+      keys: addresses.map((a) => [JSON.stringify([a.ownerDID, a.keyID])]),
+      fn: async (provider) => {
         const store = await getVaultStore(provider)
         const transaction = vaultDatabases.get(store)
 
@@ -690,7 +690,7 @@ export function createCoordinatorContext(input: VaultCoordinatorParams): Coordin
 
         return withStoreTransaction(transaction.db, () => inScope(store, () => fn(store)))
       },
-    )
+    })
   }
 
   async function read<Result>(fn: (store: VaultStoreAPI) => Promise<Result>): Promise<Result> {

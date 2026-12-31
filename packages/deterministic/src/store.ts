@@ -81,11 +81,11 @@ export class HDKeyStore
   }
 
   async provideIdentity(keyID: string): Promise<SigningIdentity> {
-    return withSpan(
+    return withSpan({
       tracer,
-      KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
-      { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'hd' } },
-      async (span) => {
+      name: KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
+      options: { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'hd' } },
+      fn: async (span) => {
         const entry = this.entry(keyID)
         const privateKey = await entry.provideAsync()
         const identity = createSigningIdentity({ privateKey, crypto: this.#crypto })
@@ -93,6 +93,6 @@ export class HDKeyStore
         logger.info('HD identity derived: {did}', { did: identity.id })
         return identity
       },
-    )
+    })
   }
 }

@@ -315,9 +315,14 @@ export function controllerStoreCases(
         const locked = await getControllerStore(tx)
         const acquired = Promise.withResolvers<void>()
         const release = Promise.withResolvers<void>()
-        const holder = withKeyLock(tx, 'controller_logs', [did], async () => {
-          acquired.resolve()
-          await release.promise
+        const holder = withKeyLock({
+          provider: tx,
+          table: 'controller_logs',
+          key: [did],
+          fn: async () => {
+            acquired.resolve()
+            await release.promise
+          },
         })
         await acquired.promise
         let read = false

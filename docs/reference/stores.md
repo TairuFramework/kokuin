@@ -66,8 +66,8 @@ Revocation upserts use `withStoreTransaction`. No statement binds more than 500 
   Call it explicitly after accepting an identical presentation. An unchanged `merge` still writes nothing.
 - `merge({ did, update })`: writes what `update` makes of the stored log and returns it, the read and
   the write in one transaction, joining an enclosing one. It holds
-  `withKeyLock(provider, 'controller_logs', [did])`, which serialises concurrent merges for that DID,
-  also within one transaction. A consumer may hold the same lock around its own read-then-merge and
+  `withKeyLock({ provider, table: 'controller_logs', key: [did], fn })`, which serialises concurrent
+  merges for that DID, also within one transaction. A consumer may hold the same lock around its own read-then-merge and
   must then obtain the store from the lock callback's provider (an outer provider waits on the lock it
   holds). The lock is re-entrant inside its callback, so merges issued there are not queued against
   each other: run them one after another. On Postgres the row is also locked on read, and a first
@@ -126,7 +126,8 @@ Delegation tokens:
   A losing or equal stamp retains an unseen JTI with `superseded = 1` and returns `false`.
   A winning different JTI supersedes the active row. A winning same JTI updates its row in place.
   A partial unique index allows one active row per logical key.
-  Arbitration holds `withKeyLock(context.provider, 'delegation_tokens', [grantor, audience, resource])`,
+  Arbitration holds
+  `withKeyLock({ provider: context.provider, table: 'delegation_tokens', key: [grantor, audience, resource], fn })`,
   using normalised DIDs. It serialises calls within one ambient transaction, including absent keys.
   Postgres uses an advisory transaction lock. SQLite reserves its writer before the read.
   Consumers holding this lock must obtain the store from its callback provider and issue writes sequentially.

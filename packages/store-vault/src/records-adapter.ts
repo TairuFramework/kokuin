@@ -164,18 +164,18 @@ export function makeAdapter(bound: Bound): RecordStoreAdapter {
 
       const entered = Promise.withResolvers<void>()
       const released = Promise.withResolvers<void>()
-      const task = withKeyLocks(
-        bound.context.provider,
-        'vault_keys',
-        keys.map((key) => [key.key]),
-        async (provider) => {
+      const task = withKeyLocks({
+        provider: bound.context.provider,
+        table: 'vault_keys',
+        keys: keys.map((key) => [key.key]),
+        fn: async (provider) => {
           bound.context = { ...bound.context, provider }
           bound.store = await getVaultStore(provider)
           bound.methods = storeMethods(bound.store, bound.params)
           entered.resolve()
           await released.promise
         },
-      )
+      })
 
       bound.locks.push({ release: () => released.resolve(), task })
       await Promise.race([entered.promise, task])

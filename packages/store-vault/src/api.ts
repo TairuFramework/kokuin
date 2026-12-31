@@ -158,10 +158,20 @@ export function createVaultStore({ context, adapter, db }: CreateVaultStoreParam
     const address = addresses[0]
 
     if (addresses.length === 1 && address != null) {
-      return withKeyLock(context.provider, 'vault_keys', lockTuple(address), run)
+      return withKeyLock({
+        provider: context.provider,
+        table: 'vault_keys',
+        key: lockTuple(address),
+        fn: run,
+      })
     }
 
-    return withKeyLocks(context.provider, 'vault_keys', addresses.map(lockTuple), run)
+    return withKeyLocks({
+      provider: context.provider,
+      table: 'vault_keys',
+      keys: addresses.map(lockTuple),
+      fn: run,
+    })
   }
   const localModes = async (
     trx: Kysely<VaultStoreTables>,

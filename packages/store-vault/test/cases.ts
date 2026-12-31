@@ -153,15 +153,15 @@ async function expectWriterBlocked({
     const store = await getVaultStore(provider)
     const entered = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
-    const holder = actual.withKeyLock(
+    const holder = actual.withKeyLock({
       provider,
-      'vault_keys',
-      [JSON.stringify([held.ownerDID, held.keyID])],
-      async () => {
+      table: 'vault_keys',
+      key: [JSON.stringify([held.ownerDID, held.keyID])],
+      fn: async () => {
         entered.resolve()
         await release.promise
       },
-    )
+    })
     await entered.promise
     vi.mocked(withKeyLock).mockClear()
     vi.mocked(withKeyLocks).mockClear()
@@ -175,20 +175,20 @@ async function expectWriterBlocked({
       expect(settled, 'writer must wait until the shared key lock is released').toBe(false)
       const tuples = addresses.map((key) => [JSON.stringify([key.ownerDID, key.keyID])])
       if (addresses.length === 1) {
-        expect(withKeyLock).toHaveBeenCalledExactlyOnceWith(
+        expect(withKeyLock).toHaveBeenCalledExactlyOnceWith({
           provider,
-          'vault_keys',
-          tuples[0],
-          expect.any(Function),
-        )
+          table: 'vault_keys',
+          key: tuples[0],
+          fn: expect.any(Function),
+        })
         expect(withKeyLocks).not.toHaveBeenCalled()
       } else {
-        expect(withKeyLocks).toHaveBeenCalledExactlyOnceWith(
+        expect(withKeyLocks).toHaveBeenCalledExactlyOnceWith({
           provider,
-          'vault_keys',
-          tuples,
-          expect.any(Function),
-        )
+          table: 'vault_keys',
+          keys: tuples,
+          fn: expect.any(Function),
+        })
         expect(withKeyLock).not.toHaveBeenCalled()
       }
     } finally {
@@ -362,20 +362,25 @@ export function storeVaultCases(harness: StoreHarness): void {
         let maximum = 0
         let count = 0
         lock.mockClear()
-        lock.mockImplementation(async (provider, table, keys, fn) => {
-          return await actual.withKeyLock(provider, table, keys, async (tx) => {
-            active += 1
-            maximum = Math.max(maximum, active)
-            count += 1
-            try {
-              if (count === 1) {
-                entered.resolve()
-                await release.promise
+        lock.mockImplementation(async ({ provider, table, key, fn }) => {
+          return await actual.withKeyLock({
+            provider,
+            table,
+            key,
+            fn: async (tx) => {
+              active += 1
+              maximum = Math.max(maximum, active)
+              count += 1
+              try {
+                if (count === 1) {
+                  entered.resolve()
+                  await release.promise
+                }
+                return await fn(tx)
+              } finally {
+                active -= 1
               }
-              return await fn(tx)
-            } finally {
-              active -= 1
-            }
+            },
           })
         })
         try {
@@ -395,12 +400,12 @@ export function storeVaultCases(harness: StoreHarness): void {
           expect(count).toBe(2)
           expect(maximum).toBe(1)
           const [first, second] = lock.mock.calls
-          expect(first?.[0]).toBe(second?.[0])
-          expect(first?.slice(1, 3)).toEqual(second?.slice(1, 3))
-          expect(first?.slice(1, 3)).toEqual([
-            'vault_keys',
-            [JSON.stringify([address.ownerDID, address.keyID])],
-          ])
+          expect(first?.[0].provider).toBe(second?.[0].provider)
+          expect(first?.[0].table).toBe('vault_keys')
+          expect(second?.[0].table).toBe('vault_keys')
+          const key = [JSON.stringify([address.ownerDID, address.keyID])]
+          expect(first?.[0].key).toEqual(key)
+          expect(second?.[0].key).toEqual(key)
         } finally {
           release.resolve()
           lock.mockImplementation(actual.withKeyLock)
@@ -871,10 +876,10 @@ export function storeVaultCases(harness: StoreHarness): void {
         const survivor = { ...source, keyID: 'surviving-key', ciphertext: new Uint8Array([99]) }
         const actual = await vi.importActual<typeof Hozon>('@hozon/db')
         const locks = vi.mocked(withKeyLocks)
-        locks.mockImplementationOnce(async (provider, table, keys, fn) => {
+        locks.mockImplementationOnce(async ({ provider, table, keys, fn }) => {
           if (change === 'deleted') await store.deleteEntry(source)
           else await store.moveEntry(survivor)
-          return actual.withKeyLocks(provider, table, keys, fn)
+          return actual.withKeyLocks({ provider, table, keys, fn })
         })
         try {
           await store.moveEntry({ ...source, keyID: 'stale-target' })
@@ -891,9 +896,9 @@ export function storeVaultCases(harness: StoreHarness): void {
       const survivor = { ...source, keyID: 'surviving-key', ciphertext: new Uint8Array([99]) }
       const actual = await vi.importActual<typeof Hozon>('@hozon/db')
       const lock = vi.mocked(withKeyLock)
-      lock.mockImplementationOnce(async (provider, table, keys, fn) => {
+      lock.mockImplementationOnce(async ({ provider, table, key, fn }) => {
         await store.moveEntry(survivor)
-        return actual.withKeyLock(provider, table, keys, fn)
+        return actual.withKeyLock({ provider, table, key, fn })
       })
       try {
         await store.deleteEntry(source)
