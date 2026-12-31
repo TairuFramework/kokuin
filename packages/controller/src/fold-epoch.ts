@@ -147,17 +147,25 @@ function exhausted(budget: SignatureBudget): boolean {
   return budget.failed > MAX_FAILED_SIGNATURES
 }
 
-function intrinsicRefusal(event: EpochEvent, did: string, anchor: KeyState): string | null {
+type IntrinsicRefusalParams = { event: EpochEvent; did: string; anchor: KeyState }
+
+function intrinsicRefusal({ event, did, anchor }: IntrinsicRefusalParams): string | null {
   if (event.i !== did) return 'event names a different controller'
   if (event.g !== anchor.gen) return 'event names a different generation'
   return null
 }
 
-async function canonicalCopy(
-  copies: Array<SignedEvent<EpochEvent>>,
-  verifies: (copy: SignedEvent<EpochEvent>) => Promise<boolean>,
-  budget: SignatureBudget,
-): Promise<SignedEvent<EpochEvent> | undefined> {
+type CanonicalCopyParams = {
+  copies: Array<SignedEvent<EpochEvent>>
+  verifies: (copy: SignedEvent<EpochEvent>) => Promise<boolean>
+  budget: SignatureBudget
+}
+
+async function canonicalCopy({
+  copies,
+  verifies,
+  budget,
+}: CanonicalCopyParams): Promise<SignedEvent<EpochEvent> | undefined> {
   const distinct = new Map<string, SignedEvent<EpochEvent>>()
   for (const copy of copies) {
     const key = JSON.stringify(copy.sigs)
@@ -184,7 +192,9 @@ async function evaluate({
 }: EvaluateParams): Promise<{ reason: string } | { effect: EpochState }> {
   const { event, digest } = candidate
   const authenticate = async (verifies: (copy: SignedEvent<EpochEvent>) => Promise<boolean>) => {
-    return candidate.trusted ?? (await canonicalCopy(candidate.copies, verifies, budget))
+    return (
+      candidate.trusted ?? (await canonicalCopy({ copies: candidate.copies, verifies, budget }))
+    )
   }
   let signer: MemberEntry | null = null
   if (event.by === undefined) {
@@ -320,7 +330,7 @@ export async function foldEpochWithTarget({
   const counted = new Set<string>()
   for (const entry of snapshotEntries(params.trusted ?? [])) {
     if (!isEpochEventShape(entry) || entry.event.e !== anchor.epoch) continue
-    if (intrinsicRefusal(entry.event, did, anchor) !== null) continue
+    if (intrinsicRefusal({ event: entry.event, did, anchor }) !== null) continue
     const digest = digestOf(entry.event)
     if (!candidates.has(digest)) {
       candidates.set(digest, { digest, event: entry.event, copies: [entry], trusted: entry })
@@ -336,7 +346,7 @@ export async function foldEpochWithTarget({
       otherEpochs.add(digest)
       continue
     }
-    const refusal = intrinsicRefusal(entry.event, did, anchor)
+    const refusal = intrinsicRefusal({ event: entry.event, did, anchor })
     if (refusal !== null) {
       reasons.set(digest, refusal)
       if (!counted.has(digest)) {

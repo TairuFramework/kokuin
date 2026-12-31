@@ -43,7 +43,15 @@ describe('multi-key documents', () => {
       }
     } else {
       expect(() => validateMultiKeyDocument(fixture.doc)).toThrow(MalformedDocumentError)
-      expect(() => validateMultiKeyDocument(fixture.doc)).toThrow(fixture.reason)
+      expect(() => validateMultiKeyDocument(fixture.doc)).toThrow(
+        expect.objectContaining({
+          code: 'KK02',
+          reason: 'MALFORMED_DOCUMENT',
+          detail: fixture.reason,
+          message: fixture.reason,
+          data: { reason: 'MALFORMED_DOCUMENT', detail: fixture.reason },
+        }),
+      )
       expect(() => decodePeer4({ longForm: uncheckedLongForm(fixture.doc) })).toThrow(
         fixture.reason,
       )
