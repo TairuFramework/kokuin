@@ -167,16 +167,16 @@ function buildSigningIdentity({
     payload,
     ...options
   }: SigningIdentitySignTokenParams<Payload>): Promise<SignedToken<Payload>> {
-    return withSpan(
+    return withSpan({
       tracer,
-      KokuinSpanNames.TOKEN_SIGN,
-      {
+      name: KokuinSpanNames.TOKEN_SIGN,
+      options: {
         attributes: {
           [KokuinAttributeKeys.AUTH_DID]: id,
           [KokuinAttributeKeys.AUTH_ALGORITHM]: alg,
         },
       },
-      async () => {
+      fn: async () => {
         if (payload.iss != null && payload.iss !== id) {
           throw TokenErrors.create('INVALID_PAYLOAD', {
             message: 'Invalid payload: issuer does not match signer',
@@ -202,7 +202,7 @@ function buildSigningIdentity({
           data,
         }
       },
-    )
+    })
   }
 
   return { id, alg, publicKey, signToken }

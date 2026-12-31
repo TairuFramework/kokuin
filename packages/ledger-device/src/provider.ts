@@ -86,11 +86,11 @@ export function createLedgerIdentityProvider({
     const cached = cache.get(path)
     if (cached != null) return cached
 
-    return withSpan(
+    return withSpan({
       tracer,
-      KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
-      { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'ledger' } },
-      async (span) => {
+      name: KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
+      options: { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'ledger' } },
+      fn: async (span) => {
         const pathBytes = encodeDerivationPath(path)
         const rawKey = await sendAPDU({
           transport,
@@ -111,16 +111,16 @@ export function createLedgerIdentityProvider({
           payload,
           ...options
         }: SigningIdentitySignTokenParams<Payload>): Promise<SignedToken<Payload>> {
-          return withSpan(
+          return withSpan({
             tracer,
-            KokuinSpanNames.TOKEN_SIGN,
-            {
+            name: KokuinSpanNames.TOKEN_SIGN,
+            options: {
               attributes: {
                 [KokuinAttributeKeys.AUTH_DID]: id,
                 [KokuinAttributeKeys.AUTH_ALGORITHM]: 'EdDSA',
               },
             },
-            async () => {
+            fn: async () => {
               if (payload.iss != null && payload.iss !== id) {
                 throw TokenErrors.create('INVALID_PAYLOAD', {
                   message: 'Invalid payload: issuer does not match signer',
@@ -159,14 +159,14 @@ export function createLedgerIdentityProvider({
                 data,
               }
             },
-          )
+          })
         }
 
         const identity = { id, alg: 'EdDSA', publicKey, signToken }
         cache.set(path, identity)
         return identity
       },
-    )
+    })
   }
 
   async function exportAgreementSeed(params: AgreementPathParams): Promise<Uint8Array> {

@@ -95,11 +95,16 @@ export function createControllerStore({
     did: string,
     fn: (trx: Kysely<ControllerStoreTables>) => Promise<Result>,
   ): Promise<Result> {
-    return await withKeyLock(context.provider, 'controller_logs', [did], async (tx) => {
-      const store = (await tx.getStore('controller')) as ControllerStoreAPI
-      const trx = storeDatabases.get(store)
-      if (trx == null) throw new Error('Controller store database is unavailable')
-      return await fn(trx)
+    return await withKeyLock({
+      provider: context.provider,
+      table: 'controller_logs',
+      key: [did],
+      fn: async (tx) => {
+        const store = (await tx.getStore('controller')) as ControllerStoreAPI
+        const trx = storeDatabases.get(store)
+        if (trx == null) throw new Error('Controller store database is unavailable')
+        return await fn(trx)
+      },
     })
   }
 

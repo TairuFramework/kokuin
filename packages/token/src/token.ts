@@ -620,15 +620,20 @@ export async function verifyToken<
 export async function verifyToken<
   Payload extends Record<string, unknown> = Record<string, unknown>,
 >({ token, ...options }: VerifyTokenParams<Payload>): Promise<Token<Payload>> {
-  return withSpan(tokenTracer, KokuinSpanNames.TOKEN_VERIFY, {}, async (span) => {
-    const result = await verifyTokenInner(token, options)
-    if (createTokenGuards({ algorithms: options.algorithms }).isSignedToken(result)) {
-      span.setAttribute(
-        KokuinAttributeKeys.AUTH_DID,
-        (result.payload as Record<string, unknown>).iss as string,
-      )
-      span.setAttribute(KokuinAttributeKeys.AUTH_ALGORITHM, result.header.alg)
-    }
-    return result
+  return withSpan({
+    tracer: tokenTracer,
+    name: KokuinSpanNames.TOKEN_VERIFY,
+    options: {},
+    fn: async (span) => {
+      const result = await verifyTokenInner(token, options)
+      if (createTokenGuards({ algorithms: options.algorithms }).isSignedToken(result)) {
+        span.setAttribute(
+          KokuinAttributeKeys.AUTH_DID,
+          (result.payload as Record<string, unknown>).iss as string,
+        )
+        span.setAttribute(KokuinAttributeKeys.AUTH_ALGORITHM, result.header.alg)
+      }
+      return result
+    },
   })
 }

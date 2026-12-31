@@ -981,11 +981,11 @@ export function replicationCases(harness: StoreHarness): void {
       let contender: Promise<unknown> | undefined
       await left.db
         .withTransaction(async (provider) => {
-          await withKeyLock(
+          await withKeyLock({
             provider,
-            'vault_keys',
-            [JSON.stringify([owner.id, source.address.keyID])],
-            async (locked) => {
+            table: 'vault_keys',
+            key: [JSON.stringify([owner.id, source.address.keyID])],
+            fn: async (locked) => {
               const store = await getVaultStore(locked)
               if (left.kind === 'postgres') {
                 vi.mocked(withKeyLocks).mockClear()
@@ -1001,7 +1001,7 @@ export function replicationCases(harness: StoreHarness): void {
               })
               expect(writes, 'domain binding must commit before any vault key lock').toEqual([])
             },
-          )
+          })
         })
         .finally(async () => {
           await contender

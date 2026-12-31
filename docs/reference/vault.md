@@ -299,7 +299,12 @@ Multi-key operations acquire locks together in Hozon's advisory-ID order. Absent
 The records lock `{ type: 'vault.key', key: JSON.stringify([ownerDID, keyID]) }` maps to:
 
 ```typescript
-withKeyLock(provider, 'vault_keys', [JSON.stringify([ownerDID, keyID])], callback)
+withKeyLock({
+  provider,
+  table: 'vault_keys',
+  key: [JSON.stringify([ownerDID, keyID])],
+  fn: callback,
+})
 ```
 
 `lockKeyRow` and `lockKeyRows` require a transaction. Callers declare complete key sets before authoritative multi-key reads.

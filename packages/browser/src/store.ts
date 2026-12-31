@@ -73,11 +73,11 @@ export class BrowserKeyStore
   }
 
   async provideIdentity(keyID: string): Promise<SigningIdentity> {
-    return withSpan(
+    return withSpan({
       tracer,
-      KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
-      { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'browser' } },
-      async (span) => {
+      name: KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
+      options: { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'browser' } },
+      fn: async (span) => {
         const record = await this.entry(keyID).provideAsync()
         if (isLegacyES256Record(record)) {
           throw new Error(
@@ -92,15 +92,15 @@ export class BrowserKeyStore
         logger.info('Browser identity resolved: {did}', { did: identity.id })
         return identity
       },
-    )
+    })
   }
 
   async provideSigningIdentity(keyID: string): Promise<SigningIdentity> {
-    return withSpan(
+    return withSpan({
       tracer,
-      KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
-      { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'browser' } },
-      async (span) => {
+      name: KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
+      options: { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'browser' } },
+      fn: async (span) => {
         const record = await this.entry(keyID).provideAsync()
         const identity = isLegacyES256Record(record)
           ? await createLegacyES256Identity(record)
@@ -108,6 +108,6 @@ export class BrowserKeyStore
         span.setAttribute(KokuinAttributeKeys.AUTH_DID, identity.id)
         return identity
       },
-    )
+    })
   }
 }

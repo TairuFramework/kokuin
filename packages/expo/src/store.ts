@@ -45,11 +45,11 @@ export class ExpoKeyStore
   }
 
   async provideIdentity(keyID: string): Promise<SigningIdentity> {
-    return withSpan(
+    return withSpan({
       tracer,
-      KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
-      { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'expo' } },
-      async (span) => {
+      name: KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
+      options: { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'expo' } },
+      fn: async (span) => {
         const entry = this.entry(keyID)
         const existing = await entry.getAsync()
         const privateKey = existing ?? (await entry.provideAsync())
@@ -61,15 +61,15 @@ export class ExpoKeyStore
         }
         return identity
       },
-    )
+    })
   }
 
   provideIdentitySync(keyID: string): SigningIdentity {
-    return withSyncSpan(
+    return withSyncSpan({
       tracer,
-      KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
-      { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'expo' } },
-      (span) => {
+      name: KokuinSpanNames.KEYSTORE_GET_OR_CREATE,
+      options: { attributes: { [KokuinAttributeKeys.KEYSTORE_STORE_TYPE]: 'expo' } },
+      fn: (span) => {
         const entry = this.entry(keyID)
         const existing = entry.get()
         const privateKey = existing ?? entry.provide()
@@ -81,6 +81,6 @@ export class ExpoKeyStore
         }
         return identity
       },
-    )
+    })
   }
 }

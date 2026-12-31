@@ -193,8 +193,8 @@ catalogs:
       specifier: ^0.3.7
       version: 0.3.7
     '@hozon/db':
-      specifier: ^0.5.8
-      version: 0.5.8
+      specifier: ^0.6.0
+      version: 0.6.0
     '@hozon/node-sqlite':
       specifier: ^0.3.4
       version: 0.3.4
@@ -268,8 +268,8 @@ catalogs:
       specifier: ^0.4.0
       version: 0.4.0
     '@sozai/otel':
-      specifier: ^0.4.0
-      version: 0.4.0
+      specifier: ^0.5.0
+      version: 0.5.0
     '@sozai/runtime':
       specifier: ^0.1.3
       version: 0.1.3
@@ -388,7 +388,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/otel':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.2)
+        version: 0.5.0(@logtape/logtape@2.4.2)
     devDependencies:
       '@kokuin/crypto':
         specifier: workspace:^
@@ -649,7 +649,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/otel':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.2)
+        version: 0.5.0(@logtape/logtape@2.4.2)
       micro-key-producer:
         specifier: 'catalog:'
         version: 0.11.0
@@ -683,7 +683,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/otel':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.2)
+        version: 0.5.0(@logtape/logtape@2.4.2)
       electron-store:
         specifier: 'catalog:'
         version: 12.0.0
@@ -714,7 +714,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/otel':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.2)
+        version: 0.5.0(@logtape/logtape@2.4.2)
       expo-crypto:
         specifier: 'catalog:'
         version: 58.0.9(expo@58.1.5(@babel/core@7.29.21(supports-color@8.1.1))(react-dom@19.3.0(react@19.3.0))(react-native-web@0.22.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.21(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@7.1.2))
@@ -784,7 +784,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/otel':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.2)
+        version: 0.5.0(@logtape/logtape@2.4.2)
     devDependencies:
       '@kokuin/crypto':
         specifier: workspace:^
@@ -824,7 +824,7 @@ importers:
         version: 0.4.0(@logtape/logtape@2.4.2)
       '@sozai/otel':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.2)
+        version: 0.5.0(@logtape/logtape@2.4.2)
     devDependencies:
       '@kokuin/keystore-conformance':
         specifier: workspace:^
@@ -858,7 +858,7 @@ importers:
         version: 1.10.0
       '@sozai/otel':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.2)
+        version: 0.5.0(@logtape/logtape@2.4.2)
 
   packages/records:
     dependencies:
@@ -907,7 +907,7 @@ importers:
         version: 0.3.7
       '@hozon/db':
         specifier: 'catalog:'
-        version: 0.5.8(@logtape/logtape@2.4.2)
+        version: 0.6.0(@logtape/logtape@2.4.2)
       '@kokuin/controller':
         specifier: workspace:^
         version: link:../controller
@@ -929,7 +929,7 @@ importers:
         version: 0.3.7
       '@hozon/db':
         specifier: 'catalog:'
-        version: 0.5.8(@logtape/logtape@2.4.2)
+        version: 0.6.0(@logtape/logtape@2.4.2)
       '@kokuin/capability':
         specifier: workspace:^
         version: link:../capability
@@ -969,7 +969,7 @@ importers:
         version: 0.3.7
       '@hozon/db':
         specifier: 'catalog:'
-        version: 0.5.8(@logtape/logtape@2.4.2)
+        version: 0.6.0(@logtape/logtape@2.4.2)
       '@kokuin/crypto':
         specifier: workspace:^
         version: link:../crypto
@@ -1052,7 +1052,7 @@ importers:
         version: 0.4.2
       '@sozai/otel':
         specifier: 'catalog:'
-        version: 0.4.0(@logtape/logtape@2.4.2)
+        version: 0.5.0(@logtape/logtape@2.4.2)
       '@sozai/schema':
         specifier: 'catalog:'
         version: 0.1.11
@@ -1280,7 +1280,7 @@ importers:
         version: 0.3.7
       '@hozon/db':
         specifier: 'catalog:'
-        version: 0.5.8(@logtape/logtape@2.4.2)
+        version: 0.6.0(@logtape/logtape@2.4.2)
       '@hozon/node-sqlite':
         specifier: 'catalog:'
         version: 0.3.4
@@ -2232,8 +2232,8 @@ packages:
     resolution: {integrity: sha512-IDYyvc8BsjBoX/QobtJjjnDOzVBckNV7HiZFq8KtLCcFhJ0VMPp+0D73f6zqiMiX96DxevJi9sE2ziHPRS4eJw==}
     engines: {node: '>=24'}
 
-  '@hozon/db@0.5.8':
-    resolution: {integrity: sha512-/OdxEVBfyHQtvmXwx/yxzUUqZ/E7JxEP8KRswPfGFYN6P11vtlDn2t+a7qJap6vQ2Lbch6GOSj2JJKvsGR7PNQ==}
+  '@hozon/db@0.6.0':
+    resolution: {integrity: sha512-t93vlFbI6E8Bdd+0eHFWVNn4TtO+bpFRntGz1PL4cn/gUCwEXl/LAl0SFqCt8XSK6+331eFqvSJav5cgTO+kxA==}
     engines: {node: '>=24'}
 
   '@hozon/node-sqlite@0.3.4':
@@ -3579,8 +3579,8 @@ packages:
     peerDependencies:
       '@logtape/logtape': ^2.3.11
 
-  '@sozai/otel@0.4.0':
-    resolution: {integrity: sha512-IJJQDJO6QwlvkfOJa5f0OGde68qMzZg9RpxzV71NSh6CTa3qqH05NlSg4nHcDbDBNFbrJti4k+BwIKrOcOUQIw==}
+  '@sozai/otel@0.5.0':
+    resolution: {integrity: sha512-RCDbd1JmKPyq95mRsmewNN0raYxT7uFVosEDLdiWvuH/5HhvjfENgXeHNvKHyuoo9DFI8yz2rmkQ4UlU4/8RDA==}
 
   '@sozai/result@0.3.0':
     resolution: {integrity: sha512-tMExtyIoPzA2RjY9Ye4XB00mIXl5SxcPw9c8grK4x2Q6ZVWWT+n2gHrRHzNVJ3ffQ2BJTM131sQ1ESSi3i6JtA==}
@@ -8037,7 +8037,7 @@ snapshots:
       '@sozai/error': 0.1.1
       kysely: 0.29.10
 
-  '@hozon/db@0.5.8(@logtape/logtape@2.4.2)':
+  '@hozon/db@0.6.0(@logtape/logtape@2.4.2)':
     dependencies:
       '@hozon/adapter': 0.3.7
       '@sozai/async': 0.4.9
@@ -9106,7 +9106,7 @@ snapshots:
     dependencies:
       '@logtape/logtape': 2.4.2
 
-  '@sozai/otel@0.4.0(@logtape/logtape@2.4.2)':
+  '@sozai/otel@0.5.0(@logtape/logtape@2.4.2)':
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/api-logs': 0.223.0
