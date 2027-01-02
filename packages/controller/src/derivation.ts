@@ -3,8 +3,9 @@ import { ed25519 } from '@noble/curves/ed25519.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
-import HDKey from 'micro-key-producer/slip10.js'
+import HDKey, { HARDENED_OFFSET } from 'micro-key-producer/slip10.js'
 
+import { ControllerErrors } from './error-registry.js'
 import { VERSION_TAG } from './version.js'
 
 export type DeriveKeyMaterialParams = {
@@ -22,7 +23,9 @@ const ROLE_AGREEMENT = "1'"
 
 function assertIndex(name: string, value: number): void {
   if (!Number.isInteger(value) || value < 0) {
-    throw new Error(`Derivation: ${name} must be a non-negative integer, got ${value}`)
+    throw ControllerErrors.create('INVALID_DERIVATION_INDEX', {
+      message: `Derivation: ${name} must be a non-negative integer, got ${value}`,
+    })
   }
 }
 
@@ -48,7 +51,9 @@ export type AgreementSeedSource = {
 export function assertAgreementIndexes(params: AgreementPathParams): void {
   for (const value of [params.profile, params.gen, params.seq]) {
     if (!Number.isInteger(value) || value < 0 || value >= 0x80000000) {
-      throw new Error('Invalid agreementPath index')
+      throw ControllerErrors.create('INVALID_DERIVATION_INDEX', {
+        message: 'Invalid agreementPath index',
+      })
     }
   }
 }
@@ -78,13 +83,40 @@ export function deriveKeyMaterial({
   alg,
   length = KEY_LENGTHS[alg] ?? 32,
 }: DeriveKeyMaterialParams): Uint8Array {
-  const node = HDKey.fromMasterSeed(seed).derive(path)
-  const ikm = node.privateKey
-  if (ikm == null) {
-    throw new Error(`Derivation: no private key at path ${path}`)
+  let node = HDKey.fromMasterSeed(seed)
+  try {
+    const [root, ...parts] = path.split('/')
+    if (!root || !/^[mM]'?$/.test(root)) {
+      throw ControllerErrors.create('INVALID_DERIVATION_PATH', {
+        message: 'Invalid derivation root',
+      })
+    }
+    for (const part of parts) {
+      const match = /^(\d+)('?)$/.exec(part)
+      if (!match) {
+        throw ControllerErrors.create('INVALID_DERIVATION_PATH', { message: 'Invalid child index' })
+      }
+      const index = Number(match[1])
+      if (!Number.isSafeInteger(index) || index >= HARDENED_OFFSET) {
+        throw ControllerErrors.create('INVALID_DERIVATION_INDEX', { message: 'Invalid index' })
+      }
+      const parent = node
+      try {
+        node = parent.deriveChild(index + (match[2] ? HARDENED_OFFSET : 0))
+      } finally {
+        wipeNode(parent)
+      }
+    }
+    const info = new TextEncoder().encode(`${VERSION_TAG}|${alg}`)
+    return hkdf(sha256, node.privateKey, undefined, info, length)
+  } finally {
+    wipeNode(node)
   }
-  const info = new TextEncoder().encode(`${VERSION_TAG}|${alg}`)
-  return hkdf(sha256, ikm, undefined, info, length)
+}
+
+function wipeNode(node: HDKey): void {
+  node.privateKey.fill(0)
+  node.chainCode.fill(0)
 }
 
 export type DeriveKeyPairParams = { seed: Uint8Array; path: string; alg: string }
@@ -93,14 +125,39 @@ export type DerivedKeyPair = { privateKey: Uint8Array; publicKey: Uint8Array }
 
 export function deriveKeyPair({ alg, path, seed }: DeriveKeyPairParams): DerivedKeyPair {
   const privateKey = deriveKeyMaterial({ seed, path, alg })
-  if (alg === 'ML-DSA-65-Ed25519') {
-    return { privateKey, publicKey: compositePublicKey(privateKey) }
+  try {
+    if (alg === 'ML-DSA-65-Ed25519') {
+      return { privateKey, publicKey: compositePublicKey(privateKey) }
+    }
+    if (alg === 'EdDSA') {
+      return { privateKey, publicKey: ed25519.getPublicKey(privateKey) }
+    }
+    if (alg === 'X-Wing') {
+      const { publicKey, secretKey } = xwing.keygen(privateKey)
+      secretKey.fill(0)
+      return { privateKey, publicKey }
+    }
+    throw ControllerErrors.create('UNSUPPORTED_DERIVATION_ALGORITHM', {
+      message: `Derivation: Unsupported algorithm for key pair derivation: ${alg}`,
+    })
+  } catch (error) {
+    privateKey.fill(0)
+    throw error
   }
-  if (alg === 'EdDSA') {
-    return { privateKey, publicKey: ed25519.getPublicKey(privateKey) }
+}
+
+export class DerivedKeys {
+  #keys: Array<Uint8Array> = []
+
+  derive(params: DeriveKeyPairParams): DerivedKeyPair {
+    const pair = deriveKeyPair(params)
+    this.#keys.push(pair.privateKey)
+    return pair
   }
-  if (alg === 'X-Wing') {
-    return { privateKey, publicKey: xwing.keygen(privateKey).publicKey }
+
+  wipe(keep?: Uint8Array): void {
+    for (const key of this.#keys) {
+      if (key !== keep) key.fill(0)
+    }
   }
-  throw new Error(`Derivation: Unsupported algorithm for key pair derivation: ${alg}`)
 }

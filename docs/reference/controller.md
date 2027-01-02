@@ -444,13 +444,26 @@ The lifecycle, end to end:
 
 **"Another member" is another pinned key.** Self-renew and self-remove are judged by pinned-key equality, whatever the DID or incarnation, so one key added twice — concurrent retries, or once as a `did:key` and once as a peer DID — cannot renew itself through the alias.
 
-**Leases bound grants, not log authority.** A lease is unix seconds; `DEFAULT_LEASE_SECONDS` is 90 days, a duration the caller adds to the time it adds or renews. The lease is how long a user can stay away before the root is needed: members renew each other, and a member left unrenewed past its lease end still acts on the log but issues no grant a verifier accepts past that end. Only a removal ends log authority.
+**Leases bound grants, not log authority.** A lease is unix seconds; `DEFAULT_LEASE_SECONDS` is 90 days, a duration the caller adds to the time it adds or renews. `NO_END_LEASE_SECONDS` is a point in time, the end of the year 9999: use it as the lease itself, and do not add it to the current time. The lease is how long a user can stay away before the root is needed: members renew each other, and a member left unrenewed past its lease end still acts on the log but issues no grant a verifier accepts past that end. Only a removal ends log authority.
 
 **Mutual removal removes both.** Two members removing each other concurrently both stand — removals union — and the set can collapse to empty; root settles. That is the stolen-member risk in [./security.md](./security.md#accepted-risks-of-the-management-tier), and it is accepted: any automatic choice between member branches would itself be attackable.
 
 **Grants minted by a member.** `resolveMember` is everything a grant verifier needs from the log: the pinned key the grant must be signed by, and the lease end its `exp` must not pass, for the generation and incarnation the grant names, answered from the frozen view the rest of the verification uses. The verifier is `@kokuin/capability`'s `assertMemberRoot`, run by `checkCapability` and `checkDelegationChain` for a root carrying `mbr` — see [Grants issued by management members](./capability.md#grants-issued-by-management-members).
 
 ## Signing as a profile
+
+For a single root operation, use `withControllerIdentity`. It returns the callback result.
+Once the callback settles, the identity refuses new calls, waits for pending calls and clears
+the temporary private keys and seed copy. The caller owns the original seed.
+
+```typescript
+const token = await withControllerIdentity({
+  seed, profile, log, crypto,
+  use: (identity) => identity.signToken({ payload }),
+})
+```
+
+For repeated use, keep the identity returned by one of these constructors.
 
 ```typescript
 await createControllerIdentity({ seed, profile, log, crypto }) // root: derives the key from the seed
@@ -547,4 +560,8 @@ Strict reverification applies without a historical rescan or version gate. Store
 `CONTROLLER_LOG_DETACHED` identifies a sequence gap, a reset with the wrong sequence or a mismatch with the previous digest.
 For a failed fold result, use `isDetachedFoldReason(result.reason)`.
 `CONTROLLER_LOG_TOO_LARGE` identifies the log size limit. `CONTROLLER_UNKNOWN` means the DID is not a controller DID or the resolver found no log.
+`CONTROLLER_KEY_MISMATCH` means a derived or supplied key is not the key that the log expects.
+`CONTROLLER_IDENTITY_ENDED` means an identity from `withControllerIdentity` was used after its callback settled.
+`INVALID_DERIVATION_INDEX`, `INVALID_DERIVATION_PATH` and `UNSUPPORTED_DERIVATION_ALGORITHM` identify refused derivation input.
+`INVALID_EPOCH_EVENT` means the event builder refused its input. `SIGNING_PROVIDER_FAILED` means the crypto provider returned too few or too many signatures.
 `StoreControllerErrors.is(error, 'CONTROLLER_LOG_UNREADABLE')` recognises an unreadable stored log. Its data includes the DID.

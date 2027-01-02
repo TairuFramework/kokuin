@@ -38,6 +38,7 @@ import {
 } from '../src/events.js'
 import { type FoldResult, foldLog, snapshotOf } from '../src/fold.js'
 import { ControllerFoldScope } from '../src/fold-scope.js'
+import { createControllerResolver, NO_END_LEASE_SECONDS } from '../src/index.js'
 import type { ControllerLog } from '../src/log.js'
 import { createDenialMatcher, denialTargetsMember } from '../src/members.js'
 import { chainHead } from './chain-head.js'
@@ -243,6 +244,23 @@ async function expectEveryOrder(events: Array<SignedEvent<EpochEvent>>) {
 const d = memberKeyPair(14)
 
 describe('adding a member', () => {
+  test('a member without an end stays a member until a later removal', async () => {
+    const added = await add({ ...d, lease: NO_END_LEASE_SECONDS })
+    const target = digest(added)
+    const removed = await remove(root, target, [target])
+    const resolver = (events: Array<SignedEvent<EpochEvent>>) =>
+      createControllerResolver({ loadLog: async () => ({ chain, events }) })
+    const active = resolver([added])
+    const afterRemoval = resolver([added, removed])
+    for (const at of [1_798_761_600, 253_402_300_798]) {
+      const listed = await active.listMembers({ did, at })
+      expect(listed.map((member) => member.add)).toContain(target)
+      const remaining = await afterRemoval.listMembers({ did, at })
+      expect(remaining.map((member) => member.add)).not.toContain(target)
+    }
+    expect(await active.listMembers({ did, at: 253_402_300_799 })).toEqual([])
+  })
+
   test('a root add makes an effective member with its lease', async () => {
     const added = await add({ ...d, lease: 2_000_000_000 })
     const result = await folded([added])

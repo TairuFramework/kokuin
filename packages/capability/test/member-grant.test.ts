@@ -288,6 +288,22 @@ describe('member-issued grants', () => {
     }
   })
 
+  test('a member without an end can grant up to 31 days', async () => {
+    const noEndLeaseSeconds = 253_402_300_799
+    const member = await addOf(m, noEndLeaseSeconds)
+    const log = { chain: [icp], events: [member] }
+    const opts = () => ({ ...options(log), maxMemberGrantLifetime: 2_678_400 })
+    const mbr = { add: digest(member), g: 0 }
+    const allowed = await grant({ mbr, iat: T, exp: T + 2_678_400 })
+    for (const check of await bothPaths(allowed, opts)) {
+      await expect(check).resolves.toBeUndefined()
+    }
+    const tooLong = await grant({ mbr, iat: T, exp: T + 2_678_401 })
+    for (const check of await bothPaths(tooLong, opts)) {
+      await expect(check).rejects.toThrow(MEMBER_GRANT_TOO_LONG)
+    }
+  })
+
   test('a member grant longer than 12 hours is refused, and the limit is configurable', async () => {
     const tooLong = await grant({ iat: T - 60, exp: T - 60 + DEFAULT_MEMBER_GRANT_LIFETIME + 1 })
     for (const check of await bothPaths(tooLong)) {

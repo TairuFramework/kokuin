@@ -10,7 +10,14 @@ import {
 } from '@kokuin/token'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 
-import { agreementPath, authorityPath, type DerivedKeyPair, deriveKeyPair } from './derivation.js'
+import {
+  agreementPath,
+  authorityPath,
+  type DerivedKeyPair,
+  DerivedKeys,
+  deriveKeyPair,
+} from './derivation.js'
+import { ControllerErrors } from './error-registry.js'
 import { didFromInception, type InceptionEvent, keyTarget, type SignedEvent } from './events.js'
 import type { KeyState } from './fold.js'
 import { type ControllerLog, isControllerLog, MALFORMED_LOG } from './log.js'
@@ -78,7 +85,9 @@ function identityForKey({
 
   const key = encodePublicKey({ publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })
   if (!state.keys.includes(key)) {
-    throw new Error(`${CONTEXT}: ${mismatch} of ${did}`)
+    throw ControllerErrors.create('CONTROLLER_KEY_MISMATCH', {
+      message: `${CONTEXT}: ${mismatch} of ${did}`,
+    })
   }
 
   return withKid(
@@ -98,11 +107,13 @@ export type IdentityForStateParams = CryptoOptions & {
   profile: number
   did: DIDString
   state: KeyState
-  keys?: { authority: DerivedKeyPair; agreement?: DerivedKeyPair }
+  keys: DerivedKeys
+  suppliedKeys?: { authority: DerivedKeyPair; agreement?: DerivedKeyPair }
 }
 
 export function identityForState({
-  keys: suppliedKeys,
+  keys,
+  suppliedKeys,
   seed,
   profile,
   did,
@@ -111,7 +122,7 @@ export function identityForState({
 }: IdentityForStateParams): ControllerIdentity {
   const authority =
     suppliedKeys?.authority ??
-    deriveKeyPair({
+    keys.derive({
       seed,
       path: authorityPath({ profile, gen: state.keyGen, seq: state.keySeq }),
       alg: CONTROLLER_SIGNING_ALGORITHM,
@@ -126,7 +137,7 @@ export function identityForState({
   })
   const agreement =
     suppliedKeys?.agreement ??
-    deriveKeyPair({
+    keys.derive({
       seed,
       path: agreementPath({ profile, gen: state.keyGen, seq: state.keySeq }),
       alg: CONTROLLER_AGREEMENT_ALGORITHM,
@@ -136,10 +147,11 @@ export function identityForState({
     alg: CONTROLLER_AGREEMENT_ALGORITHM,
   })
   if (!state.agreement.includes(encoded)) {
-    throw new Error(
-      `${CONTEXT}: derived agreement key is not one of the current agreement keys of ${did}`,
-    )
+    throw ControllerErrors.create('CONTROLLER_KEY_MISMATCH', {
+      message: `${CONTEXT}: derived agreement key is not one of the current agreement keys of ${did}`,
+    })
   }
+  keys.wipe(authority.privateKey)
   return {
     ...signing,
     async decapsulate({ enc, key }) {
@@ -154,19 +166,31 @@ export function identityForState({
         path: agreementPath({ profile, gen: record.keyGen, seq: record.keySeq }),
         alg: CONTROLLER_AGREEMENT_ALGORITHM,
       })
-      const derived =
-        crypto?.xwingDeriveKeyPair === undefined
-          ? xwing.keygen(pair.privateKey)
-          : await crypto.xwingDeriveKeyPair({ seed: pair.privateKey })
-      if (
-        encodePublicKey({ alg: CONTROLLER_AGREEMENT_ALGORITHM, publicKey: derived.publicKey }) !==
-        key
-      ) {
-        throw new Error(`${CONTEXT}: derived agreement key does not match published key of ${did}`)
+      try {
+        const derived =
+          crypto?.xwingDeriveKeyPair === undefined
+            ? xwing.keygen(pair.privateKey)
+            : await crypto.xwingDeriveKeyPair({ seed: pair.privateKey })
+        try {
+          if (
+            encodePublicKey({
+              alg: CONTROLLER_AGREEMENT_ALGORITHM,
+              publicKey: derived.publicKey,
+            }) !== key
+          ) {
+            throw ControllerErrors.create('CONTROLLER_KEY_MISMATCH', {
+              message: `${CONTEXT}: derived agreement key does not match published key of ${did}`,
+            })
+          }
+          return crypto?.xwingDecapsulate === undefined
+            ? xwing.decapsulate(enc, derived.secretKey)
+            : await crypto.xwingDecapsulate({ enc, secretKey: derived.secretKey })
+        } finally {
+          derived.secretKey.fill(0)
+        }
+      } finally {
+        pair.privateKey.fill(0)
       }
-      return crypto?.xwingDecapsulate === undefined
-        ? xwing.decapsulate(enc, derived.secretKey)
-        : await crypto.xwingDecapsulate({ enc, secretKey: derived.secretKey })
     },
   }
 }
@@ -183,15 +207,69 @@ export async function createControllerIdentity({
   log,
   crypto,
 }: CreateControllerIdentityParams): Promise<ControllerIdentity> {
-  seed = seed.slice()
-  const did = didFromLog(log)
-  return identityForState({
-    seed,
-    profile,
-    did,
-    crypto,
-    state: await currentState({ did, log, context: CONTEXT, crypto }),
-  })
+  seed = new Uint8Array(seed)
+  const keys = new DerivedKeys()
+  try {
+    const did = didFromLog(log)
+    return identityForState({
+      keys,
+      seed,
+      profile,
+      did,
+      crypto,
+      state: await currentState({ did, log, context: CONTEXT, crypto }),
+    })
+  } catch (error) {
+    keys.wipe()
+    seed.fill(0)
+    throw error
+  }
+}
+
+export type WithControllerIdentityParams<TResult> = CreateControllerIdentityParams & {
+  use: (identity: ControllerIdentity) => Promise<TResult>
+}
+
+export async function withControllerIdentity<TResult>({
+  seed: input,
+  profile,
+  log,
+  crypto,
+  use,
+}: WithControllerIdentityParams<TResult>): Promise<TResult> {
+  const seed = new Uint8Array(input)
+  const keys = new DerivedKeys()
+  const pending = new Set<Promise<unknown>>()
+  let ended = false
+
+  function track<TValue>(start: () => Promise<TValue>): Promise<TValue> {
+    if (ended) {
+      return Promise.reject(
+        ControllerErrors.create('CONTROLLER_IDENTITY_ENDED', {
+          message: 'Controller identity has ended',
+        }),
+      )
+    }
+    const work = start()
+    pending.add(work)
+    return work.finally(() => pending.delete(work))
+  }
+
+  try {
+    const did = didFromLog(log)
+    const state = await currentState({ did, log, context: CONTEXT, crypto })
+    const identity = identityForState({ seed, profile, did, state, crypto, keys })
+    return await use({
+      ...identity,
+      signToken: (params) => track(() => identity.signToken(params)),
+      decapsulate: (params) => track(() => identity.decapsulate(params)),
+    })
+  } finally {
+    ended = true
+    await Promise.allSettled(pending)
+    keys.wipe()
+    seed.fill(0)
+  }
 }
 
 export type CreateControllerIdentityWithKeyParams = CryptoOptions & {
@@ -204,14 +282,19 @@ export async function createControllerIdentityWithKey({
   log,
   crypto,
 }: CreateControllerIdentityWithKeyParams): Promise<KeySigningIdentity> {
-  privateKey = privateKey.slice()
-  const did = didFromLog(log)
-  return identityForKey({
-    privateKey,
-    publicKey: compositePublicKey(privateKey),
-    did,
-    state: await currentState({ did, log, context: CONTEXT, crypto }),
-    crypto,
-    mismatch: 'the supplied key is not one of the current authority keys',
-  })
+  privateKey = new Uint8Array(privateKey)
+  try {
+    const did = didFromLog(log)
+    return identityForKey({
+      privateKey,
+      publicKey: compositePublicKey(privateKey),
+      did,
+      state: await currentState({ did, log, context: CONTEXT, crypto }),
+      crypto,
+      mismatch: 'the supplied key is not one of the current authority keys',
+    })
+  } catch (error) {
+    privateKey.fill(0)
+    throw error
+  }
 }

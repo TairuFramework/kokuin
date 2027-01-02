@@ -524,20 +524,29 @@ test('uses provider X-Wing operations for historical decapsulation after pruning
     alg: 'X-Wing',
   })
   const sealed = xwing.encapsulate(pair.publicKey)
-  const xwingDeriveKeyPair = vi.fn(async ({ seed }: { seed: Uint8Array }) => xwing.keygen(seed))
+  let receivedSeed: Uint8Array | undefined
+  let receivedSecret: Uint8Array | undefined
+  const xwingDeriveKeyPair = vi.fn(async ({ seed }: { seed: Uint8Array }) => {
+    receivedSeed = new Uint8Array(seed)
+    return xwing.keygen(seed)
+  })
   const xwingDecapsulate = vi.fn(
-    async ({ enc, secretKey }: { enc: Uint8Array; secretKey: Uint8Array }) =>
-      xwing.decapsulate(enc, secretKey),
+    async ({ enc, secretKey }: { enc: Uint8Array; secretKey: Uint8Array }) => {
+      receivedSecret = new Uint8Array(secretKey)
+      return xwing.decapsulate(enc, secretKey)
+    },
   )
   const crypto = { ...nobleCrypto, xwingDeriveKeyPair, xwingDecapsulate }
   const log = await pruneLog({ did, input: { chain: [inception, rotate, reset], events: [] } })
   const identity = await createControllerIdentity({ seed, profile: 0, log, crypto })
   expect(await identity.decapsulate({ enc: sealed.cipherText, key })).toEqual(sealed.sharedSecret)
-  expect(xwingDeriveKeyPair).toHaveBeenCalledExactlyOnceWith({ seed: pair.privateKey })
-  expect(xwingDecapsulate).toHaveBeenCalledExactlyOnceWith({
-    enc: sealed.cipherText,
-    secretKey: pair.privateKey,
-  })
+  expect(xwingDeriveKeyPair).toHaveBeenCalledOnce()
+  expect(xwingDecapsulate).toHaveBeenCalledOnce()
+  expect(xwingDecapsulate.mock.calls[0]?.[0].enc).toEqual(sealed.cipherText)
+  expect(receivedSeed?.length).toBe(pair.privateKey.length)
+  expect(receivedSecret?.length).toBe(pair.privateKey.length)
+  expect(receivedSeed?.every((byte, i) => byte === pair.privateKey[i])).toBe(true)
+  expect(receivedSecret?.every((byte, i) => byte === pair.privateKey[i])).toBe(true)
 })
 
 test('refuses historical published keys that do not match the seed-derived public key', async () => {

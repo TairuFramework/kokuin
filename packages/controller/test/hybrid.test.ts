@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import * as crypto from '@kokuin/crypto'
 import { createSigningIdentityForDID, encodePublicKey, verifyToken } from '@kokuin/token'
 import { ed25519 } from '@noble/curves/ed25519.js'
+import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import { expect, test, vi } from 'vitest'
 
 import { digestOf } from '../src/canonical.js'
@@ -21,6 +22,8 @@ import {
 } from '../src/events.js'
 import { foldLog } from '../src/fold.js'
 import { createMemoryLogStore, type LogStore } from '../src/history.js'
+import { createControllerIdentityWithKey } from '../src/identity.js'
+import { decodeKey } from '../src/keys.js'
 import { provideControllerIdentity } from '../src/keystore-identity.js'
 import { createControllerResolver } from '../src/resolver.js'
 
@@ -56,7 +59,7 @@ test('derives each signing key once per operation', async () => {
     })
     expect(generator).toHaveBeenCalledTimes(3)
     expect(
-      new Set(generator.mock.calls.map(([key]) => Buffer.from(key).toString('hex'))).size,
+      new Set(generator.mock.results.map(({ value }) => Buffer.from(value).toString('hex'))).size,
     ).toBe(3)
   } finally {
     generator.mockRestore()
@@ -102,6 +105,7 @@ test.each(['new profile', 'sequence 1', 'later sequence', 'reset', 'concurrent w
         : memory
     const generator = vi.spyOn(crypto, 'compositePublicKey')
     const pairs = vi.spyOn(derivation, 'deriveKeyPair')
+    const tracked = vi.spyOn(derivation.DerivedKeys.prototype, 'derive')
     try {
       const identity = await provideControllerIdentity({
         entry: { keyID: 'hybrid-seed', getAsync: async () => seed, provideAsync: async () => seed },
@@ -116,17 +120,65 @@ test.each(['new profile', 'sequence 1', 'later sequence', 'reset', 'concurrent w
         head === 'new profile' || head === 'sequence 1' || head === 'concurrent winner' ? 3 : 4
       expect(generator).toHaveBeenCalledTimes(expected)
       expect(
-        new Set(generator.mock.calls.map(([key]) => Buffer.from(key).toString('hex'))).size,
+        new Set(generator.mock.results.map(({ value }) => Buffer.from(value).toString('hex'))).size,
       ).toBe(expected)
-      const positions = pairs.mock.calls.map(([{ path, alg }]) => JSON.stringify({ path, alg }))
+      const positions = [...pairs.mock.calls, ...tracked.mock.calls].map(([{ path, alg }]) =>
+        JSON.stringify({ path, alg }),
+      )
       expect(new Set(positions).size).toBe(positions.length)
-      expect(pairs).toHaveBeenCalledTimes(expected + (head === 'new profile' ? 1 : 2))
+      expect(positions).toHaveLength(expected + (head === 'new profile' ? 1 : 2))
+      const log = head === 'new profile' ? { chain: [inception], events: [] } : stored
+      const token = await identity.signToken({ payload: { head } })
+      const resolver = createControllerResolver({ loadLog: async () => log })
+      const verified = await verifyToken({ token, keyPurpose: 'authority', methods: [resolver] })
+      expect(verified.payload).toMatchObject({ iss: did, head })
+      const key = log.chain.at(-1)?.event.ka[0]
+      if (key == null) throw new Error('Missing agreement key')
+      const sealed = xwing.encapsulate(decodeKey(key).publicKey)
+      expect(await identity.decapsulate({ enc: sealed.cipherText, key })).toEqual(
+        sealed.sharedSecret,
+      )
     } finally {
       generator.mockRestore()
       pairs.mockRestore()
+      tracked.mockRestore()
     }
   },
 )
+
+test.each([false, true])(
+  'an identity made from a key does not need the array of the caller (Buffer %s)',
+  async (buffer) => {
+    const inception = await createInception({ seed, profile })
+    const log = { chain: [inception], events: [] }
+    const path = authorityPath({ profile, gen: 0, seq: 0 })
+    const { privateKey } = deriveKeyPair({ seed, path, alg })
+    const supplied = buffer ? Buffer.from(privateKey) : privateKey
+    const identity = await createControllerIdentityWithKey({ privateKey: supplied, log })
+    supplied.fill(0)
+    const token = await identity.signToken({ payload: {} })
+    const resolver = createControllerResolver({ loadLog: async () => log })
+    const verified = await verifyToken({ token, keyPurpose: 'authority', methods: [resolver] })
+    expect(verified.payload.iss).toBe(didFromInception(inception.event))
+  },
+)
+
+test('a refused key leaves no copy, and the array of the caller stays', async () => {
+  const inception = await createInception({ seed, profile })
+  const privateKey = new Uint8Array(64).fill(3)
+  const generator = vi.spyOn(crypto, 'compositePublicKey')
+  try {
+    await expect(
+      createControllerIdentityWithKey({ privateKey, log: { chain: [inception], events: [] } }),
+    ).rejects.toThrow(/current authority keys/)
+    const copy = generator.mock.calls[0]?.[0]
+    expect(copy).toHaveLength(64)
+    expect(copy?.every((byte) => byte === 0)).toBe(true)
+    expect(privateKey.every((byte) => byte === 3)).toBe(true)
+  } finally {
+    generator.mockRestore()
+  }
+})
 
 test('inception, rotation, reset and root epoch signatures verify with composite keys', async () => {
   const inception = await createInception({ seed, profile })

@@ -407,6 +407,8 @@ Storage: `electron-store` default location (`~/Library/Application Support/<app>
 
 Derives Ed25519 private keys from a root seed using [SLIP-0010](https://github.com/satoshilabs/slips/blob/master/slip-0010.md) hierarchical deterministic (HD) derivation. The same seed + path always yields the same key pair — identities are reproducible without persistent storage.
 
+`generateMnemonic`, `readMnemonic` and `mnemonicToSeed` make and read the recovery phrase of a controller, see the [README of the package](../../packages/deterministic/README.md#recovery-phrases).
+
 `HDKeyStore` implements `IdentityProvider<FullIdentity>` — call `store.provideIdentity(keyID)`.
 Derivation is async-only; there is no sync twin. `derivePrivateKey` remains available for
 standalone derivation without a store.

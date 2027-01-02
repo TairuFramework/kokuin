@@ -12,6 +12,16 @@ A profile identifier that survives key rotation, key theft and loss of all local
 
 **Two recovery guarantees, kept distinct.** _Control_ recovery — can this profile keep signing and rotating? — needs the mnemonic, plus the head digest and `seq` where the log holds non-reproducible events. It survives loss of all local keys, because the recovery commitment lives in the deterministic inception and the root can author a superseding reset with no log at all. _Provability_ recovery — can it prove its key history to a stranger, offline? — needs the full log and does **not** survive loss of all local keys.
 
+## How long private keys live
+
+The caller owns the seed and member private keys and must overwrite them when finished. The same applies to private material returned directly by `deriveKeyMaterial` or `deriveKeyPair`, and to the key passed to `createControllerIdentityWithKey`. The keystore entry owns the array that it gives to `provideControllerIdentity`.
+
+Controller derivation clears the private key and chain code of each SLIP-0010 node. Event builders and `didFor` clear the private keys they derive. Event and token signing clear the copies handed to the signing provider when it finishes, including on failure. Controller and multi-key token identities clear the temporary agreement seed and X-Wing secret key after decapsulation, including on failure. Providers must retain neither array. Deriving a public agreement key also clears the discarded X-Wing secret.
+
+Use `withControllerIdentity` for one operation. When its callback settles, the identity refuses new calls, waits for signing and decapsulation already in progress, then overwrites its seed copy and private keys. Identities returned by `createControllerIdentity` and `provideControllerIdentity` retain the seed copy and current authority key for future calls. They clear unused derived keys on success and all derived keys and the seed copy on failure. An identity of `createControllerIdentityWithKey` retains a copy of its key, which is cleared if the function fails.
+
+Overwriting these arrays cannot erase JavaScript strings, copies inside native providers or libraries, or other copies made by the runtime.
+
 ## The remedy ladder
 
 Five rungs, in increasing cost and blast radius. Each exists because the one below it is not enough for some compromise, and the first two need no root at all.

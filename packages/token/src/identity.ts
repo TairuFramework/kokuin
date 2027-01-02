@@ -192,14 +192,18 @@ function buildSigningIdentity({
         const data = `${b64uFromJSON(fullHeader)}.${b64uFromJSON(fullPayload)}`
 
         const signingKey = new Uint8Array(privateKey)
-        if (options.yield !== false) await maybeYield()
-        return {
-          header: fullHeader,
-          payload: fullPayload,
-          signature: toB64U(
-            await crypto.sign({ alg, privateKey: signingKey, message: fromUTF(data) }),
-          ),
-          data,
+        try {
+          if (options.yield !== false) await maybeYield()
+          return {
+            header: fullHeader,
+            payload: fullPayload,
+            signature: toB64U(
+              await crypto.sign({ alg, privateKey: signingKey, message: fromUTF(data) }),
+            ),
+            data,
+          }
+        } finally {
+          signingKey.fill(0)
         }
       },
     })
@@ -296,7 +300,8 @@ async function generateKeyPair({
       const seed = new Uint8Array(providedPrivate ?? randomBytes(32))
       const provider = crypto.xwingDeriveKeyPair == null ? nobleCrypto : crypto
       if (provider.xwingDeriveKeyPair == null) throw new Error('X-Wing key derivation unavailable')
-      const { publicKey } = await provider.xwingDeriveKeyPair({ seed })
+      const { publicKey, secretKey } = await provider.xwingDeriveKeyPair({ seed })
+      secretKey.fill(0)
       return { privateKey: seed, publicKey }
     }
     case 'ML-DSA-65-Ed25519': {
@@ -430,15 +435,19 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     const fullPayload = { ...payload, iss }
     const data = `${b64uFromJSON(header)}.${b64uFromJSON(fullPayload)}`
     const signingKey = new Uint8Array(key.privateKey)
-    if (options.yield !== false) await maybeYield()
-    return {
-      header: header as SignedHeader & Record<string, unknown>,
-      payload: fullPayload as Payload & { iss: string },
-      signature: toB64U(
-        await crypto.sign({ alg: key.alg, privateKey: signingKey, message: fromUTF(data) }),
-      ),
-      data,
-    } as SignedToken<Payload>
+    try {
+      if (options.yield !== false) await maybeYield()
+      return {
+        header: header as SignedHeader & Record<string, unknown>,
+        payload: fullPayload as Payload & { iss: string },
+        signature: toB64U(
+          await crypto.sign({ alg: key.alg, privateKey: signingKey, message: fromUTF(data) }),
+        ),
+        data,
+      } as SignedToken<Payload>
+    } finally {
+      signingKey.fill(0)
+    }
   }
 
   function signToken<Payload extends Record<string, unknown> = Record<string, unknown>>(
@@ -466,10 +475,17 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     const provider = crypto.xwingDecapsulate == null ? nobleCrypto : crypto
     if (deriveProvider.xwingDeriveKeyPair == null || provider.xwingDecapsulate == null)
       throw new Error('X-Wing key operations unavailable')
-    const { secretKey } = await deriveProvider.xwingDeriveKeyPair({
-      seed: new Uint8Array(held.privateKey),
-    })
-    return provider.xwingDecapsulate({ secretKey, enc })
+    const seed = new Uint8Array(held.privateKey)
+    try {
+      const { secretKey } = await deriveProvider.xwingDeriveKeyPair({ seed })
+      try {
+        return await provider.xwingDecapsulate({ secretKey, enc })
+      } finally {
+        secretKey.fill(0)
+      }
+    } finally {
+      seed.fill(0)
+    }
   }
 
   return {
