@@ -274,13 +274,18 @@ export async function createControllerIdentityWithKey({
   crypto,
 }: CreateControllerIdentityWithKeyParams): Promise<KeySigningIdentity> {
   privateKey = new Uint8Array(privateKey)
-  const did = didFromLog(log)
-  return identityForKey({
-    privateKey,
-    publicKey: compositePublicKey(privateKey),
-    did,
-    state: await currentState({ did, log, context: CONTEXT, crypto }),
-    crypto,
-    mismatch: 'the supplied key is not one of the current authority keys',
-  })
+  try {
+    const did = didFromLog(log)
+    return identityForKey({
+      privateKey,
+      publicKey: compositePublicKey(privateKey),
+      did,
+      state: await currentState({ did, log, context: CONTEXT, crypto }),
+      crypto,
+      mismatch: 'the supplied key is not one of the current authority keys',
+    })
+  } catch (error) {
+    privateKey.fill(0)
+    throw error
+  }
 }

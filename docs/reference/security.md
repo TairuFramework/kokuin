@@ -14,13 +14,13 @@ A profile identifier that survives key rotation, key theft and loss of all local
 
 ## How long private keys live
 
-The caller owns the seed and member private keys and must overwrite them when finished. The same applies to private material returned directly by `deriveKeyMaterial` or `deriveKeyPair`.
+The caller owns the seed and member private keys and must overwrite them when finished. The same applies to private material returned directly by `deriveKeyMaterial` or `deriveKeyPair`, and to the key passed to `createControllerIdentityWithKey`. The keystore entry owns the array that it gives to `provideControllerIdentity`.
 
 Controller derivation clears the private key and chain code of each SLIP-0010 node. Event builders and `didFor` clear the private keys they derive. Event and token signing clear the copies handed to the signing provider when it finishes, including on failure. Controller and multi-key token identities clear the temporary agreement seed and X-Wing secret key after decapsulation, including on failure. Providers must retain neither array. Deriving a public agreement key also clears the discarded X-Wing secret.
 
-Use `withControllerIdentity` for one operation. When its callback settles, the identity refuses new calls, waits for signing and decapsulation already in progress, then overwrites its seed copy and private keys. Identities returned by `createControllerIdentity` and `provideControllerIdentity` retain the seed copy and current authority key for future calls. They clear unused derived keys on success and all derived keys and the seed copy on failure.
+Use `withControllerIdentity` for one operation. When its callback settles, the identity refuses new calls, waits for signing and decapsulation already in progress, then overwrites its seed copy and private keys. Identities returned by `createControllerIdentity` and `provideControllerIdentity` retain the seed copy and current authority key for future calls. They clear unused derived keys on success and all derived keys and the seed copy on failure. An identity of `createControllerIdentityWithKey` retains a copy of its key, which is cleared if the function fails.
 
-Overwriting these arrays cannot erase JavaScript strings, copies inside native providers or libraries, or other copies made by the runtime. In particular, `micro-key-producer` creates internal HMAC inputs containing the parent key and outputs containing the private key and chain code.
+Overwriting these arrays cannot erase JavaScript strings, copies inside native providers or libraries, or other copies made by the runtime.
 
 ## The remedy ladder
 

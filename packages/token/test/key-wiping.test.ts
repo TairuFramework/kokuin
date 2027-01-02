@@ -64,6 +64,9 @@ test('multi-key decapsulation clears temporary keys on success and failure', asy
       { purpose: 'authority', alg: 'ML-DSA-65-Ed25519', privateKey: new Uint8Array(64).fill(3) },
     ],
   })
+  expect(copies).toHaveLength(2)
+  expect(copies[0]?.every((byte) => byte === 2)).toBe(true)
+  expect(copies[1]?.every((byte) => byte === 0)).toBe(true)
   const key = getAgreementKey(identity.doc)
   if (!key) throw new Error('missing agreement key')
   const { enc, sharedSecret } = await nobleCrypto.xwingEncapsulate({

@@ -300,7 +300,8 @@ async function generateKeyPair({
       const seed = new Uint8Array(providedPrivate ?? randomBytes(32))
       const provider = crypto.xwingDeriveKeyPair == null ? nobleCrypto : crypto
       if (provider.xwingDeriveKeyPair == null) throw new Error('X-Wing key derivation unavailable')
-      const { publicKey } = await provider.xwingDeriveKeyPair({ seed })
+      const { publicKey, secretKey } = await provider.xwingDeriveKeyPair({ seed })
+      secretKey.fill(0)
       return { privateKey: seed, publicKey }
     }
     case 'ML-DSA-65-Ed25519': {

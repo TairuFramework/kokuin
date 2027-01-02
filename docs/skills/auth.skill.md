@@ -396,8 +396,8 @@ message was addressed
 
 ### Pattern 10: Issuing and Verifying Tokens as a `did:kokuin:` Controller
 
-A `did:kokuin:` profile can be the `iss` of a token in both directions: `createControllerIdentity`
-produces a `SigningIdentity` whose `id` is the profile DID, and `verifyToken` resolves that `iss`
+A `did:kokuin:` profile can be the `iss` of a token in both directions: `withControllerIdentity`
+lends a `SigningIdentity` whose `id` is the profile DID, and `verifyToken` resolves that `iss`
 when the same `DIDMethodResolver` is passed as `methods`.
 
 ```typescript

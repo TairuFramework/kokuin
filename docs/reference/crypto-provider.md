@@ -63,6 +63,7 @@ The native provider copies inputs synchronously and dispatches computation to a 
 Every result is asynchronous. Empty batches resolve empty arrays, while still validating algorithm and output-length arguments.
 Inputs support ordinary `Uint8Array` subarrays. Detached and shared-memory-backed buffers reject with `TypeError`.
 Mutations after invocation cannot change the operation's input. Outputs own independent storage.
+The caller overwrites the private keys it passes in and the `secretKey` it receives. Do not keep or cache them.
 
 Ed25519 seeds and public keys contain 32 bytes. Signatures contain 64 bytes.
 Verification rejects noncanonical encodings, noncanonical scalars, small-order points and mixed-order points in both A and R.
