@@ -195,6 +195,11 @@
   dir: packages/controller
   intents:
     - subject-revoke-events
+"@kokuin/controller@0.9.11":
+  dir: packages/controller
+  intents:
+    - controller-key-lifetime
+    - no-end-lease
 "@kokuin/controller@0.9.2":
   dir: packages/controller
   intents:
@@ -414,6 +419,10 @@
   dir: packages/deterministic
   intents:
     - span-and-key-lock-params
+"@kokuin/deterministic@0.9.5":
+  dir: packages/deterministic
+  intents:
+    - recovery-phrase
 "@kokuin/electron@0.4.4":
   dir: packages/electron
   intents:
@@ -940,6 +949,10 @@
     - coded-malformed-document
     - oauth-runtime-clock
     - span-and-key-lock-params
+"@kokuin/token@0.9.8":
+  dir: packages/token
+  intents:
+    - controller-key-lifetime
 "@kokuin/vault@0.7.0":
   dir: packages/vault
   intents:

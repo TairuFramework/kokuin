@@ -1,6 +1,6 @@
 {
   "name": "@kokuin/token",
-  "version": "0.9.7",
+  "version": "0.9.8",
   "description": "JWT signing and verification",
   "keywords": [
     "json",
