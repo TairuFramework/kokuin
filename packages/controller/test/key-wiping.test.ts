@@ -1,5 +1,10 @@
 import { type CryptoProvider, nobleCrypto } from '@kokuin/crypto'
-import { createSigningIdentity, encodePublicKey, verifyToken } from '@kokuin/token'
+import {
+  createSigningIdentity,
+  encodePublicKey,
+  type SignedToken,
+  verifyToken,
+} from '@kokuin/token'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import HDKey from 'micro-key-producer/slip10.js'
 import { beforeEach, expect, test, vi } from 'vitest'
@@ -256,7 +261,7 @@ test('a lent identity waits for signing and decapsulation and refuses later call
     await opening.promise
     return decapsulate(args)
   }
-  let pending: ReturnType<ControllerIdentity['signToken']> | undefined
+  let pending: Promise<SignedToken> | undefined
   let secret: Promise<Uint8Array> | undefined
   let ended = false
   const loan = withControllerIdentity({

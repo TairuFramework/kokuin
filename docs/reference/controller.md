@@ -560,4 +560,8 @@ Strict reverification applies without a historical rescan or version gate. Store
 `CONTROLLER_LOG_DETACHED` identifies a sequence gap, a reset with the wrong sequence or a mismatch with the previous digest.
 For a failed fold result, use `isDetachedFoldReason(result.reason)`.
 `CONTROLLER_LOG_TOO_LARGE` identifies the log size limit. `CONTROLLER_UNKNOWN` means the DID is not a controller DID or the resolver found no log.
+`CONTROLLER_KEY_MISMATCH` means a derived or supplied key is not the key that the log expects.
+`CONTROLLER_IDENTITY_ENDED` means an identity from `withControllerIdentity` was used after its callback settled.
+`INVALID_DERIVATION_INDEX`, `INVALID_DERIVATION_PATH` and `UNSUPPORTED_DERIVATION_ALGORITHM` identify refused derivation input.
+`INVALID_EPOCH_EVENT` means the event builder refused its input. `SIGNING_PROVIDER_FAILED` means the crypto provider returned too few or too many signatures.
 `StoreControllerErrors.is(error, 'CONTROLLER_LOG_UNREADABLE')` recognises an unreadable stored log. Its data includes the DID.

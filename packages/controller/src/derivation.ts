@@ -5,6 +5,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { ml_kem768_x25519 as xwing } from '@noble/post-quantum/hybrid.js'
 import HDKey, { HARDENED_OFFSET } from 'micro-key-producer/slip10.js'
 
+import { ControllerErrors } from './error-registry.js'
 import { VERSION_TAG } from './version.js'
 
 export type DeriveKeyMaterialParams = {
@@ -22,7 +23,9 @@ const ROLE_AGREEMENT = "1'"
 
 function assertIndex(name: string, value: number): void {
   if (!Number.isInteger(value) || value < 0) {
-    throw new Error(`Derivation: ${name} must be a non-negative integer, got ${value}`)
+    throw ControllerErrors.create('INVALID_DERIVATION_INDEX', {
+      message: `Derivation: ${name} must be a non-negative integer, got ${value}`,
+    })
   }
 }
 
@@ -48,7 +51,9 @@ export type AgreementSeedSource = {
 export function assertAgreementIndexes(params: AgreementPathParams): void {
   for (const value of [params.profile, params.gen, params.seq]) {
     if (!Number.isInteger(value) || value < 0 || value >= 0x80000000) {
-      throw new Error('Invalid agreementPath index')
+      throw ControllerErrors.create('INVALID_DERIVATION_INDEX', {
+        message: 'Invalid agreementPath index',
+      })
     }
   }
 }
@@ -81,12 +86,20 @@ export function deriveKeyMaterial({
   let node = HDKey.fromMasterSeed(seed)
   try {
     const [root, ...parts] = path.split('/')
-    if (!root || !/^[mM]'?$/.test(root)) throw new Error('Invalid derivation root')
+    if (!root || !/^[mM]'?$/.test(root)) {
+      throw ControllerErrors.create('INVALID_DERIVATION_PATH', {
+        message: 'Invalid derivation root',
+      })
+    }
     for (const part of parts) {
       const match = /^(\d+)('?)$/.exec(part)
-      if (!match) throw new Error('Invalid child index')
+      if (!match) {
+        throw ControllerErrors.create('INVALID_DERIVATION_PATH', { message: 'Invalid child index' })
+      }
       const index = Number(match[1])
-      if (!Number.isSafeInteger(index) || index >= HARDENED_OFFSET) throw new Error('Invalid index')
+      if (!Number.isSafeInteger(index) || index >= HARDENED_OFFSET) {
+        throw ControllerErrors.create('INVALID_DERIVATION_INDEX', { message: 'Invalid index' })
+      }
       const parent = node
       try {
         node = parent.deriveChild(index + (match[2] ? HARDENED_OFFSET : 0))
@@ -124,7 +137,9 @@ export function deriveKeyPair({ alg, path, seed }: DeriveKeyPairParams): Derived
       secretKey.fill(0)
       return { privateKey, publicKey }
     }
-    throw new Error(`Derivation: Unsupported algorithm for key pair derivation: ${alg}`)
+    throw ControllerErrors.create('UNSUPPORTED_DERIVATION_ALGORITHM', {
+      message: `Derivation: Unsupported algorithm for key pair derivation: ${alg}`,
+    })
   } catch (error) {
     privateKey.fill(0)
     throw error

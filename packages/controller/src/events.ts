@@ -28,6 +28,7 @@ import {
   recoveryPath,
 } from './derivation.js'
 import type { EpochEventCommon } from './epoch-events.js'
+import { ControllerErrors } from './error-registry.js'
 import type { KeyState } from './fold-log.js'
 import { tryDecodeKeyIn } from './keys.js'
 import { encodeMemberDocuments } from './member-documents.js'
@@ -106,21 +107,25 @@ export async function signEvent(
     for (const [alg, { items, indices }] of batches) {
       const signed = await (options.crypto ?? nobleCrypto).signBatch({ alg, items })
       if (signed.length !== items.length) {
-        throw new Error(
-          `Signing provider returned ${signed.length} signatures for ${items.length} ${alg} keys`,
-        )
+        throw ControllerErrors.create('SIGNING_PROVIDER_FAILED', {
+          message: `Signing provider returned ${signed.length} signatures for ${items.length} ${alg} keys`,
+        })
       }
       for (const [index, position] of indices.entries()) {
         const signature = signed[index]
         if (signature === undefined) {
-          throw new Error(`Signing provider omitted signature ${index} for ${alg}`)
+          throw ControllerErrors.create('SIGNING_PROVIDER_FAILED', {
+            message: `Signing provider omitted signature ${index} for ${alg}`,
+          })
         }
         signatures[position] = toB64U(signature)
       }
     }
     return signatures
   } finally {
-    for (const { items } of batches.values()) for (const item of items) item.privateKey.fill(0)
+    for (const { items } of batches.values()) {
+      for (const { privateKey } of items) privateKey.fill(0)
+    }
   }
 }
 
@@ -473,10 +478,11 @@ export async function createRotate({
       alg: CONTROLLER_SIGNING_ALGORITHM,
     })
     if (digestOf(revealed) !== committed[0]) {
-      throw new Error(
-        `createRotate: the key at (gen ${gen}, seq ${seq}) is not the one the prior event ` +
+      throw ControllerErrors.create('CONTROLLER_KEY_MISMATCH', {
+        message:
+          `createRotate: the key at (gen ${gen}, seq ${seq}) is not the one the prior event ` +
           'pre-committed — the seed or profile does not match the commitment',
-      )
+      })
     }
 
     const event: RotateEvent = {

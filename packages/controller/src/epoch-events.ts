@@ -3,6 +3,7 @@ import { AUTHORITY_KEY_ALGORITHM, encodePublicKey } from '@kokuin/token'
 
 import { canonicalBytes, isCanonicalizable } from './canonical.js'
 import { authorityPath, DerivedKeys } from './derivation.js'
+import { ControllerErrors } from './error-registry.js'
 import { isKeyTarget, type SignedEvent, signEvent, verifySignatures } from './events.js'
 import type { KeyState } from './fold.js'
 import { MAX_EVENT_BYTES, MAX_EVENT_PARENTS, MAX_EVENT_SIGNATURES } from './limits.js'
@@ -88,7 +89,9 @@ async function buildEvent<TEvent extends EpochEvent>({
   fields,
 }: BuildEventParams<TEvent>): Promise<SignedEvent<TEvent>> {
   if (parents.length === 0) {
-    throw new Error('Epoch event: at least one parent is required -- the epoch digest at minimum')
+    throw ControllerErrors.create('INVALID_EPOCH_EVENT', {
+      message: 'Epoch event: at least one parent is required -- the epoch digest at minimum',
+    })
   }
   const p = [...new Set(parents)].sort()
 
@@ -107,10 +110,11 @@ async function buildEvent<TEvent extends EpochEvent>({
         alg: CONTROLLER_SIGNING_ALGORITHM,
       })
       if (!(head.keys.length === 1 && head.keys[0] === derived)) {
-        throw new Error(
-          `Epoch event: the key at (gen ${head.keyGen}, seq ${head.keySeq}) is not the head's only ` +
+        throw ControllerErrors.create('CONTROLLER_KEY_MISMATCH', {
+          message:
+            `Epoch event: the key at (gen ${head.keyGen}, seq ${head.keySeq}) is not the head's only ` +
             'published key -- pass the folded head, whose keyGen / keySeq name the active authority key',
-        )
+        })
       }
       privateKey = pair.privateKey
     } else {
@@ -136,10 +140,11 @@ async function buildEvent<TEvent extends EpochEvent>({
       sigs: await signEvent(event, [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey }], { crypto }),
     }
     if (!isEpochEventShape(signed)) {
-      throw new Error(
-        `Epoch event: the ${t} built is not a well-formed epoch event -- check the parent count ` +
+      throw ControllerErrors.create('INVALID_EPOCH_EVENT', {
+        message:
+          `Epoch event: the ${t} built is not a well-formed epoch event -- check the parent count ` +
           `(at most ${MAX_EVENT_PARENTS} distinct), integer leases and the ${MAX_EVENT_BYTES}-byte body limit`,
-      )
+      })
     }
     return signed
   } finally {

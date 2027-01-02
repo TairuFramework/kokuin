@@ -17,6 +17,7 @@ import {
   DerivedKeys,
   deriveKeyPair,
 } from './derivation.js'
+import { ControllerErrors } from './error-registry.js'
 import { didFromInception, type InceptionEvent, keyTarget, type SignedEvent } from './events.js'
 import type { KeyState } from './fold.js'
 import { type ControllerLog, isControllerLog, MALFORMED_LOG } from './log.js'
@@ -84,7 +85,9 @@ function identityForKey({
 
   const key = encodePublicKey({ publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })
   if (!state.keys.includes(key)) {
-    throw new Error(`${CONTEXT}: ${mismatch} of ${did}`)
+    throw ControllerErrors.create('CONTROLLER_KEY_MISMATCH', {
+      message: `${CONTEXT}: ${mismatch} of ${did}`,
+    })
   }
 
   return withKid(
@@ -144,9 +147,9 @@ export function identityForState({
     alg: CONTROLLER_AGREEMENT_ALGORITHM,
   })
   if (!state.agreement.includes(encoded)) {
-    throw new Error(
-      `${CONTEXT}: derived agreement key is not one of the current agreement keys of ${did}`,
-    )
+    throw ControllerErrors.create('CONTROLLER_KEY_MISMATCH', {
+      message: `${CONTEXT}: derived agreement key is not one of the current agreement keys of ${did}`,
+    })
   }
   keys.wipe(authority.privateKey)
   return {
@@ -175,9 +178,9 @@ export function identityForState({
               publicKey: derived.publicKey,
             }) !== key
           ) {
-            throw new Error(
-              `${CONTEXT}: derived agreement key does not match published key of ${did}`,
-            )
+            throw ControllerErrors.create('CONTROLLER_KEY_MISMATCH', {
+              message: `${CONTEXT}: derived agreement key does not match published key of ${did}`,
+            })
           }
           return crypto?.xwingDecapsulate === undefined
             ? xwing.decapsulate(enc, derived.secretKey)
@@ -223,24 +226,30 @@ export async function createControllerIdentity({
   }
 }
 
-export type WithControllerIdentityParams<T> = CreateControllerIdentityParams & {
-  use: (identity: ControllerIdentity) => Promise<T>
+export type WithControllerIdentityParams<TResult> = CreateControllerIdentityParams & {
+  use: (identity: ControllerIdentity) => Promise<TResult>
 }
 
-export async function withControllerIdentity<T>({
+export async function withControllerIdentity<TResult>({
   seed: input,
   profile,
   log,
   crypto,
   use,
-}: WithControllerIdentityParams<T>): Promise<T> {
+}: WithControllerIdentityParams<TResult>): Promise<TResult> {
   const seed = new Uint8Array(input)
   const keys = new DerivedKeys()
   const pending = new Set<Promise<unknown>>()
   let ended = false
 
-  function track<Value>(start: () => Promise<Value>): Promise<Value> {
-    if (ended) return Promise.reject(new Error('Controller identity has ended'))
+  function track<TValue>(start: () => Promise<TValue>): Promise<TValue> {
+    if (ended) {
+      return Promise.reject(
+        ControllerErrors.create('CONTROLLER_IDENTITY_ENDED', {
+          message: 'Controller identity has ended',
+        }),
+      )
+    }
     const work = start()
     pending.add(work)
     return work.finally(() => pending.delete(work))
