@@ -1088,6 +1088,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     profile,
     did,
     chain: [icp],
+    events: [],
     subject: d1.did,
   })
   const afterRevoke = await createRotate({
@@ -1109,6 +1110,7 @@ async function controllerCases(): Promise<Array<GoldenCase>> {
     profile,
     did,
     chain: [icp, subjectRevoke, afterRevoke, cleared],
+    events: [],
     subject: d1.did,
   })
   for (const [name, chain] of [

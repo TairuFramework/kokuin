@@ -4,11 +4,12 @@ import { createRotate, type SignedEvent } from './events.js'
 import { type FoldResult, foldLog, snapshotOf } from './fold.js'
 import { foldError } from './fold-error.js'
 import type { ControllerFoldOptions } from './fold-scope.js'
+import type { ControllerLog } from './log-shape.js'
 import { snapshotLog } from './log-snapshot.js'
 
 type FoldSubjectChainParams = {
   did: string
-  input: Array<SignedEvent>
+  input: ControllerLog
   options?: ControllerFoldOptions
 }
 
@@ -28,10 +29,10 @@ async function foldSubjectChain({
   input,
   options = {},
 }: FoldSubjectChainParams): Promise<FoldResult> {
-  const chain = snapshotLog({ chain: input, events: [] }).chain
-  const folded = await foldLog({ ...options, did, input: { chain, events: [] } })
+  const log = snapshotLog(input)
+  const folded = await foldLog({ ...options, did, input: log })
   if (!folded.ok) return folded
-  const index = chain.findIndex(({ event }, index) => event.t !== (index === 0 ? 'icp' : 'rot'))
+  const index = log.chain.findIndex(({ event }, index) => event.t !== (index === 0 ? 'icp' : 'rot'))
   return index === -1
     ? folded
     : { ok: false, reason: 'subject revoke requires a root-only chain', index }
@@ -49,7 +50,7 @@ export async function subjectRevokeIndices({
   ...options
 }: SubjectRevokeIndicesParams): Promise<Array<number>> {
   const chain = snapshotLog({ chain: suppliedChain, events: [] }).chain
-  const folded = await foldSubjectChain({ did, input: chain, options })
+  const folded = await foldSubjectChain({ did, input: { chain, events: [] }, options })
   if (!folded.ok) return []
   const indices: Array<number> = []
   for (let index = 1; index < chain.length; index++) {
@@ -83,6 +84,7 @@ export type CreateSubjectRevokeParams = ControllerFoldOptions & {
   profile: number
   did: string
   chain: Array<SignedEvent>
+  events: ControllerLog['events']
   subject: string
 }
 
@@ -91,18 +93,21 @@ export async function createSubjectRevoke({
   profile,
   did,
   chain,
+  events,
   subject,
   crypto,
   foldScope,
 }: CreateSubjectRevokeParams): Promise<SignedEvent> {
-  chain = snapshotLog({ chain, events: [] }).chain
-  const folded = await foldSubjectChain({ did, input: chain, options: { crypto, foldScope } })
+  const log = snapshotLog({ chain, events })
+  const folded = await foldSubjectChain({ did, input: log, options: { crypto, foldScope } })
   if (!folded.ok) throw foldError(folded.reason, folded.reason)
   const head = folded.head
-  if (deniesSubject(head.deny, subject))
+  const prior = log.chain.at(-1)
+  const priorState = folded.states.at(-1)
+  if (prior == null || priorState == null) throw new Error('Missing controller head')
+  if (deniesSubject(priorState.deny, subject))
     throw new Error('createSubjectRevoke: subject already denied')
-  const prior = chain.at(-1)
-  if (prior == null) throw new Error('Missing controller head')
+  const deny = deniesSubject(head.deny, subject) ? [...head.deny] : [...head.deny, subject]
   return await createRotate({
     crypto,
     seed,
@@ -110,6 +115,6 @@ export async function createSubjectRevoke({
     did,
     state: head,
     prior: prior.event,
-    snapshot: { ...snapshotOf({ state: head }), deny: [...head.deny, subject] },
+    snapshot: { ...snapshotOf({ state: head }), deny },
   })
 }

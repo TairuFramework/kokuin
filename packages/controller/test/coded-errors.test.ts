@@ -101,7 +101,8 @@ test.each([
     data: { reason: 'CONTROLLER_LOG_DETACHED' },
   },
   {
-    run: () => createSubjectRevoke({ ...options, did, chain: detached.chain, subject: other }),
+    run: () =>
+      createSubjectRevoke({ ...options, did, chain: detached.chain, events: [], subject: other }),
     message: PREVIOUS_DIGEST,
     code: 'KK06',
     data: { reason: 'CONTROLLER_LOG_DETACHED' },

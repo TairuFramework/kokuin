@@ -2,12 +2,17 @@ import { encodePeer4 } from '@kokuin/token'
 import { describe, expect, test } from 'vitest'
 
 import {
+  type ControllerLog,
+  createAdd,
   createInception,
+  createRemove,
   createReset,
+  createRevoke,
   createRotate,
   createSubjectRevoke,
   didFromInception,
   digestOf,
+  epochHeads,
   foldLog,
   type MemberEntry,
   type SignedEvent,
@@ -56,6 +61,12 @@ async function rotate(prior: SignedEvent, deny: Array<string> = []): Promise<Sig
 
 async function assertFolds(chain: Array<SignedEvent>) {
   const folded = await foldLog({ did, input: { chain, events: [] } })
+  if (!folded.ok) throw new Error(folded.reason)
+  return folded.head
+}
+
+async function headOf(chain: Array<SignedEvent>, events: ControllerLog['events']) {
+  const folded = await foldLog({ did, input: { chain, events } })
   if (!folded.ok) throw new Error(folded.reason)
   return folded.head
 }
@@ -201,7 +212,7 @@ describe('subjectRevokeIndex()', () => {
       const chain = [inception, legacy, revoke]
       expect(await subjectRevokeIndex({ did, chain, subject })).toBeUndefined()
       await expect(
-        async () => await createSubjectRevoke({ seed, profile, did, chain, subject }),
+        async () => await createSubjectRevoke({ seed, profile, did, chain, events: [], subject }),
       ).rejects.toThrow()
     }
   })
@@ -227,7 +238,7 @@ describe('createSubjectRevoke()', () => {
     })
     const chain = [inception, prior]
     const before = structuredClone(chain)
-    const revoke = await createSubjectRevoke({ seed, profile, did, chain, subject })
+    const revoke = await createSubjectRevoke({ seed, profile, did, chain, events: [], subject })
     const head = await assertFolds([...chain, revoke])
     expect(await subjectRevokeIndex({ did, chain: [...chain, revoke], subject })).toBe(2)
     expect([...head.deny]).toEqual(['did:key:zOtherPeer', subject])
@@ -235,9 +246,64 @@ describe('createSubjectRevoke()', () => {
     expect(chain).toEqual(before)
   })
 
+  test('keeps members that were added, removed and denied by events', async () => {
+    const [kept, dropped] = await Promise.all([createMember(3), createMember(4)])
+    const add = async (member: { did: string; key: string }, events: ControllerLog['events']) =>
+      await createAdd({
+        seed,
+        profile,
+        did,
+        head: await headOf([inception], events),
+        parents: await epochHeads({ did, log: { chain: [inception], events } }),
+        member: { ...member, lease: 1_900_000_000 },
+      })
+    const events: ControllerLog['events'] = []
+    events.push(await add({ did: kept.did, key: kept.key }, events))
+    events.push(await add({ did: dropped.did, key: dropped.key }, events))
+    const next = async () => ({
+      did,
+      head: await headOf([inception], events),
+      parents: await epochHeads({ did, log: { chain: [inception], events } }),
+      signer: { root: { seed, profile } },
+    })
+    events.push(await createRemove({ ...(await next()), add: digestOf(events[1]?.event) }))
+    events.push(await createRevoke({ ...(await next()), target: 'did:key:zOtherPeer' }))
+    const before = await headOf([inception], events)
+    expect([...before.members.values()].map(({ did, removed }) => ({ did, removed }))).toEqual(
+      expect.arrayContaining([
+        { did: kept.did, removed: false },
+        { did: dropped.did, removed: true },
+      ]),
+    )
+    const chain = [inception]
+    const revoke = await createSubjectRevoke({ seed, profile, did, chain, events, subject })
+    const after = await headOf([...chain, revoke], events)
+    expect([...after.members.values()]).toEqual([before.members.get(digestOf(events[0]?.event))])
+    expect([...(after.tombstones?.values() ?? [])].map(({ did }) => did)).toEqual([dropped.did])
+    expect([...after.deny]).toEqual(['did:key:zOtherPeer', subject])
+    expect(await subjectRevokeIndex({ did, chain: [...chain, revoke], subject })).toBe(1)
+  })
+
+  test('records a denial on the chain that only an event made so far', async () => {
+    const chain = [inception]
+    const head = await headOf(chain, [])
+    const events = [
+      await createRevoke({
+        did,
+        head,
+        parents: [head.epoch],
+        signer: { root: { seed, profile } },
+        target: subject,
+      }),
+    ]
+    const revoke = await createSubjectRevoke({ seed, profile, did, chain, events, subject })
+    expect([...(await headOf([...chain, revoke], events)).deny]).toEqual([subject])
+    expect(await subjectRevokeIndex({ did, chain: [...chain, revoke], subject })).toBe(1)
+  })
+
   test('creates a same-generation revoke after a reset', async () => {
     const chain = [inception, await createReset({ seed, profile, gen: 2 })]
-    const revoke = await createSubjectRevoke({ seed, profile, did, chain, subject })
+    const revoke = await createSubjectRevoke({ seed, profile, did, chain, events: [], subject })
     expect((await assertFolds([...chain, revoke])).gen).toBe(2)
     expect(await subjectRevokeIndex({ did, chain: [...chain, revoke], subject })).toBe(2)
   })
@@ -245,7 +311,7 @@ describe('createSubjectRevoke()', () => {
   test('throws if the subject is already denied', async () => {
     const chain = [inception, await rotate(inception, [subject])]
     await expect(
-      async () => await createSubjectRevoke({ seed, profile, did, chain, subject }),
+      async () => await createSubjectRevoke({ seed, profile, did, chain, events: [], subject }),
     ).rejects.toThrow(/already denied/)
   })
 
@@ -255,7 +321,8 @@ describe('createSubjectRevoke()', () => {
       const chain = [inception, await rotate(inception, [denied])]
       await assertFolds(chain)
       await expect(
-        async () => await createSubjectRevoke({ seed, profile, did, chain, subject: equivalent }),
+        async () =>
+          await createSubjectRevoke({ seed, profile, did, chain, events: [], subject: equivalent }),
       ).rejects.toThrow(/already denied/)
     },
   )
@@ -264,14 +331,14 @@ describe('createSubjectRevoke()', () => {
     const chain = [inception, await skippedInception(inception)]
     await assertFolds(chain)
     await expect(
-      async () => await createSubjectRevoke({ seed, profile, did, chain, subject }),
+      async () => await createSubjectRevoke({ seed, profile, did, chain, events: [], subject }),
     ).rejects.toThrow(/root-only chain/)
   })
 
   test('throws if the chain does not fold', async () => {
     for (const chain of [[], [inception, { ...(await rotate(inception)), sigs: [] }]]) {
       await expect(
-        async () => await createSubjectRevoke({ seed, profile, did, chain, subject }),
+        async () => await createSubjectRevoke({ seed, profile, did, chain, events: [], subject }),
       ).rejects.toThrow(/empty log|invalid rotate/)
     }
   })

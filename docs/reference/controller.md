@@ -174,12 +174,14 @@ Both helpers require an `icp` at index zero and only `rot` events afterwards, wi
 ```typescript
 import { createSubjectRevoke, subjectRevokeIndex } from '@kokuin/controller'
 
-const revoke = await createSubjectRevoke({ seed, profile: 0, did, chain, subject })
+const revoke = await createSubjectRevoke({ seed, profile: 0, did, chain, events, subject })
 const index = await subjectRevokeIndex({ did: did, chain: [...chain, revoke], subject: subject })
 ```
 
-`createSubjectRevoke` folds the chain and carries `snapshotOf({ state: head })` forward, appending the subject to the head's deny set.
-It preserves existing denials and management members, and throws if the chain is invalid or the subject is already denied.
+`createSubjectRevoke` folds the whole log and carries `snapshotOf({ state: head })` forward, appending the subject to the head's deny set.
+Pass the log's `events`, because the rotate starts a new epoch: members, leases, removals and denials that came from events must be in its snapshot.
+Events that are still pending have no effect on the head and are not carried.
+It throws if the log is invalid or the chain already denies the subject. A subject that only an event denies can still be revoked, which records the denial on the chain.
 
 ### Epoch events
 
