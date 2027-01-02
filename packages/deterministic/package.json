@@ -43,6 +43,8 @@
     "@scure/bip39": "catalog:",
     "@sozai/log": "catalog:",
     "@sozai/otel": "catalog:",
+    "@sozai/result": "catalog:",
+    "@sozai/runtime": "catalog:",
     "micro-key-producer": "catalog:"
   },
   "devDependencies": {

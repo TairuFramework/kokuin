@@ -8,6 +8,14 @@ These signers support Ed25519 only and cannot act as a controller.
 npm install @kokuin/deterministic
 ```
 
+## Recovery phrases
+
+Anyone with the recovery phrase has full control of the controller. Show it once, so that the user can write it down. The application must not store it or log it. A JavaScript string cannot be overwritten.
+
+`generateMnemonic({ runtime })` makes a 12-word English BIP-39 phrase using the supplied runtime. For recovery, call `readMnemonic(text)` with 12 or 24 English words. It normalises case and spacing and checks the checksum. It reports unknown words by position, starting at 1. It rejects input longer than 1,000 characters before normalisation.
+
+Pass the generated phrase or the successful result's value to `await mnemonicToSeed(mnemonic)`. It derives the seed without a passphrase. Overwrite the seed with `seed.fill(0)` in a `finally` block after use.
+
 ## Crypto provider migration to 0.7.0
 
 `HDKeyStoreParams` gains `crypto?: CryptoProvider`.
