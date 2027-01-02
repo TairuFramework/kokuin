@@ -402,13 +402,13 @@ when the same `DIDMethodResolver` is passed as `methods`.
 
 ```typescript
 import {
-  createControllerIdentity,
   createControllerResolver,
   createInception,
   createRotate,
   didFromInception,
+  withControllerIdentity,
 } from '@kokuin/controller'
-import { createUnsignedToken, signToken, verifyToken } from '@kokuin/token'
+import { verifyToken } from '@kokuin/token'
 
 const seed = new Uint8Array(32).fill(7)
 const inception = await createInception({ seed, profile: 0 })
@@ -422,16 +422,21 @@ const rotate = await createRotate({
 })
 const log = { chain: [inception, rotate], events: [] }
 
-// Folds the log and derives the authority key the *current* state establishes.
-const identity = await createControllerIdentity({ seed, profile: 0, log })
-identity.id // the did:kokuin: DID, not a did:key:
-
-const token = await signToken({ signer: identity, token: createUnsignedToken({ payload: { hello: 'world' } }) })
+const token = await withControllerIdentity({
+  seed,
+  profile: 0,
+  log,
+  use: (identity) => identity.signToken({ payload: { hello: 'world' } }),
+})
 
 const resolver = createControllerResolver({ loadLog: async () => log })
 const verified = await verifyToken({ token, keyPurpose: 'authority', methods: [resolver] })
 verified.payload.iss // === did
 ```
+
+Use `withControllerIdentity` for a single root operation. Await calls inside `use` so their
+errors reach the caller. After the callback settles, the identity refuses new calls and clears
+its keys and seed copy once pending calls finish. The caller clears the original seed.
 
 **Use case**: a profile acting as a token issuer — self-issued capabilities, service tokens, or
 any claim whose subject is the profile rather than a peer
@@ -606,7 +611,7 @@ const observedAt = await logs.getObservedAt(did) // last explicit store write
   tier (member adds, renewals, removals, revokes)
 - Encrypting to a `did:kokuin:` recipient through a registered `DIDMethodResolver`
 - Issuing tokens whose `iss` is a `did:kokuin:` profile (`createControllerIdentityWithKey` on a
-  daily path, `createControllerIdentity` for a root ceremony), or verifying them
+  daily path, `withControllerIdentity` for a single root operation), or verifying them
   (`verifyToken`/`checkCapability` with `methods`)
 
 Before depending on any of it, read `docs/reference/security.md`: the guarantees, the assumptions,

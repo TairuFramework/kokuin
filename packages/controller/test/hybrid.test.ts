@@ -56,7 +56,7 @@ test('derives each signing key once per operation', async () => {
     })
     expect(generator).toHaveBeenCalledTimes(3)
     expect(
-      new Set(generator.mock.calls.map(([key]) => Buffer.from(key).toString('hex'))).size,
+      new Set(generator.mock.results.map(({ value }) => Buffer.from(value).toString('hex'))).size,
     ).toBe(3)
   } finally {
     generator.mockRestore()
@@ -102,6 +102,7 @@ test.each(['new profile', 'sequence 1', 'later sequence', 'reset', 'concurrent w
         : memory
     const generator = vi.spyOn(crypto, 'compositePublicKey')
     const pairs = vi.spyOn(derivation, 'deriveKeyPair')
+    const tracked = vi.spyOn(derivation.DerivedKeys.prototype, 'derive')
     try {
       const identity = await provideControllerIdentity({
         entry: { keyID: 'hybrid-seed', getAsync: async () => seed, provideAsync: async () => seed },
@@ -116,14 +117,17 @@ test.each(['new profile', 'sequence 1', 'later sequence', 'reset', 'concurrent w
         head === 'new profile' || head === 'sequence 1' || head === 'concurrent winner' ? 3 : 4
       expect(generator).toHaveBeenCalledTimes(expected)
       expect(
-        new Set(generator.mock.calls.map(([key]) => Buffer.from(key).toString('hex'))).size,
+        new Set(generator.mock.results.map(({ value }) => Buffer.from(value).toString('hex'))).size,
       ).toBe(expected)
-      const positions = pairs.mock.calls.map(([{ path, alg }]) => JSON.stringify({ path, alg }))
+      const positions = [...pairs.mock.calls, ...tracked.mock.calls].map(([{ path, alg }]) =>
+        JSON.stringify({ path, alg }),
+      )
       expect(new Set(positions).size).toBe(positions.length)
-      expect(pairs).toHaveBeenCalledTimes(expected + (head === 'new profile' ? 1 : 2))
+      expect(positions).toHaveLength(expected + (head === 'new profile' ? 1 : 2))
     } finally {
       generator.mockRestore()
       pairs.mockRestore()
+      tracked.mockRestore()
     }
   },
 )

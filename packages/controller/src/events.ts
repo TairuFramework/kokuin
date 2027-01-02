@@ -244,7 +244,7 @@ export async function createInception({
 }: CreateInceptionParams): Promise<SignedEvent<InceptionEvent>> {
   const keys = new DerivedKeys()
   try {
-    const { event, current } = inceptionMaterial({ seed, profile }, keys)
+    const { event, current } = inceptionMaterial({ seed, profile, keys })
     return {
       event,
       sigs: await signEvent(
@@ -266,10 +266,13 @@ export type InceptionMaterial = {
   agreement: DerivedKeyPair
 }
 
-export function inceptionMaterial(
-  { seed, profile }: DidForParams,
-  keys = new DerivedKeys(),
-): InceptionMaterial {
+export type InceptionMaterialParams = DidForParams & { keys: DerivedKeys }
+
+export function inceptionMaterial({
+  seed,
+  profile,
+  keys,
+}: InceptionMaterialParams): InceptionMaterial {
   const current = keys.derive({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 0 }),
@@ -320,7 +323,7 @@ export type DidForParams = { seed: Uint8Array; profile: number }
 export function didFor({ profile, seed }: DidForParams): DIDString {
   const keys = new DerivedKeys()
   try {
-    return didFromInception(inceptionMaterial({ seed, profile }, keys).event)
+    return didFromInception(inceptionMaterial({ seed, profile, keys }).event)
   } finally {
     keys.wipe()
   }
@@ -575,7 +578,7 @@ export async function createReset({
 
   const keys = new DerivedKeys()
   try {
-    const { event: inception, recovery } = inceptionMaterial({ seed, profile }, keys)
+    const { event: inception, recovery } = inceptionMaterial({ seed, profile, keys })
     const did = didFromInception(inception)
     const current = keys.derive({
       seed,

@@ -452,6 +452,19 @@ The lifecycle, end to end:
 
 ## Signing as a profile
 
+For a single root operation, use `withControllerIdentity`. It returns the callback result.
+Once the callback settles, the identity refuses new calls, waits for pending calls and clears
+the temporary private keys and seed copy. The caller owns the original seed.
+
+```typescript
+const token = await withControllerIdentity({
+  seed, profile, log, crypto,
+  use: (identity) => identity.signToken({ payload }),
+})
+```
+
+For repeated use, keep the identity returned by one of these constructors.
+
 ```typescript
 await createControllerIdentity({ seed, profile, log, crypto }) // root: derives the key from the seed
 await createControllerIdentityWithKey({ privateKey, log, crypto }) // daily: the key, and nothing else

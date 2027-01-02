@@ -7,8 +7,10 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import {
   type ControllerIdentity,
   createAdd,
+  createControllerIdentity,
   createControllerResolver,
   createInception,
+  createMemoryLogStore,
   createRemove,
   createRenew,
   createReset,
@@ -17,6 +19,7 @@ import {
   createSubjectRevoke,
   didFor,
   didFromInception,
+  provideControllerIdentity,
   verifyEpochSignature,
   withControllerIdentity,
 } from '../src/index.js'
@@ -235,34 +238,143 @@ test.each([false, true])('a lent identity signs and then ends (use failure %s)',
   checkLoan()
   wiped(kept.copies)
 })
-test('a lent identity waits for work that has started', async () => {
-  const order: Array<string> = []
+test('a lent identity waits for signing and decapsulation and refuses later calls', async () => {
+  const signing = Promise.withResolvers<void>()
+  const opening = Promise.withResolvers<void>()
+  const started = Promise.withResolvers<ControllerIdentity>()
   const crypto = provider()
   const sign = crypto.sign
+  const decapsulate = crypto.xwingDecapsulate
+  if (!decapsulate) throw new Error('missing provider')
   crypto.sign = async (args) => {
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    crypto.sign = sign
+    await signing.promise
     return sign(args)
   }
+  crypto.xwingDecapsulate = async (args) => {
+    crypto.xwingDecapsulate = decapsulate
+    await opening.promise
+    return decapsulate(args)
+  }
   let pending: ReturnType<ControllerIdentity['signToken']> | undefined
-  await withControllerIdentity({
+  let secret: Promise<Uint8Array> | undefined
+  let ended = false
+  const loan = withControllerIdentity({
     ...params,
     crypto,
     async use(identity) {
-      pending = identity.signToken({ payload: {} }).then((token) => {
-        order.push('signed')
-        return token
-      })
+      pending = identity.signToken({ payload: {} })
+      secret = identity.decapsulate(request)
+      started.resolve(identity)
+    },
+  }).then(() => {
+    ended = true
+  })
+  const identity = await started.promise
+  await Promise.resolve()
+  try {
+    await expect(identity.signToken({ payload: {} })).rejects.toThrow(/ended/)
+    await expect(identity.decapsulate(request)).rejects.toThrow(/ended/)
+    expect(ended).toBe(false)
+    signing.resolve()
+    if (!pending) throw new Error('missing token')
+    const token = await pending
+    expect(
+      (await verifyToken({ token, keyPurpose: 'authority', methods: [resolver] })).payload.iss,
+    ).toBe(did)
+    expect(ended).toBe(false)
+    expect(kept.seeds.some((seed) => seed.some(Boolean))).toBe(true)
+  } finally {
+    signing.resolve()
+    opening.resolve()
+    await loan
+  }
+  expect(await secret).toEqual(sharedSecret)
+  checkLoan()
+  wiped(kept.copies)
+})
+test('an ignored signing failure reaches the unhandled rejection event after the provider settles', async () => {
+  const emit = process.emit
+  let ignored: Promise<unknown> | undefined
+  let reported = false
+  vi.spyOn(process, 'emit').mockImplementation((...args) => {
+    if (args[0] === 'unhandledRejection' && args[2] === ignored) {
+      reported = args[1] === failure
+      return true
+    }
+    return Reflect.apply(emit, process, args)
+  })
+  const gate = Promise.withResolvers<void>()
+  const started = Promise.withResolvers<void>()
+  const crypto = provider()
+  crypto.sign = async () => {
+    started.resolve()
+    await gate.promise
+    throw failure
+  }
+  const loan = withControllerIdentity({
+    ...params,
+    crypto,
+    async use(identity) {
+      ignored = identity.signToken({ payload: {} })
     },
   })
-  order.push('ended')
-  if (!pending) throw new Error('missing token')
-  const token = await pending
-  expect(order).toEqual(['signed', 'ended'])
+  await started.promise
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  try {
+    expect(kept.seeds.some((seed) => seed.some(Boolean))).toBe(true)
+    expect(kept.keys.some((key) => key.some(Boolean))).toBe(true)
+  } finally {
+    gate.resolve()
+  }
+  await loan
+  checkLoan()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(reported).toBe(true)
+})
+function provide(seed: Uint8Array) {
+  return provideControllerIdentity({
+    profile: 0,
+    entry: { keyID: 'seed', getAsync: async () => seed, provideAsync: async () => seed },
+    logStore: createMemoryLogStore(),
+  })
+}
+test.each([false, true])(
+  'a stored seed can be cleared by its caller (Buffer %s)',
+  async (buffer) => {
+    const seed = buffer ? Buffer.from(root.seed) : new Uint8Array(root.seed)
+    const identity = await provide(seed)
+    seed.fill(0)
+    expect(await identity.decapsulate(request)).toEqual(sharedSecret)
+  },
+)
+test.each(['create', 'provide'])('%s keeps only the live authority key and seed', async (kind) => {
+  const identity =
+    kind === 'create' ? await createControllerIdentity(params) : await provide(params.seed)
+  expect(kept.keys.filter((key) => key.some(Boolean))).toHaveLength(1)
+  const token = await identity.signToken({ payload: {} })
   expect(
     (await verifyToken({ token, keyPurpose: 'authority', methods: [resolver] })).payload.iss,
   ).toBe(did)
-  checkLoan()
-  wiped(kept.copies)
+  expect(await identity.decapsulate(request)).toEqual(sharedSecret)
+})
+test.each(['create', 'provide'])(
+  '%s clears partial derivations and seed on failure',
+  async (kind) => {
+    vi.mocked(xwing.keygen).mockImplementationOnce(() => {
+      throw failure
+    })
+    const result = kind === 'create' ? createControllerIdentity(params) : provide(params.seed)
+    await expect(result).rejects.toBe(failure)
+    checkDerived()
+    wiped(kept.seeds)
+    expect(params.seed.every((byte) => byte === 7)).toBe(true)
+  },
+)
+test('a mismatched authority clears the copied seed and derived key', async () => {
+  await expect(createControllerIdentity({ ...params, profile: 1 })).rejects.toThrow(/authority/)
+  checkDerived()
+  wiped(kept.seeds)
 })
 test.each([false, true])(
   'decapsulation leaves no key bytes (provider failure %s)',

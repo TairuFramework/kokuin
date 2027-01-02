@@ -104,11 +104,13 @@ export type IdentityForStateParams = CryptoOptions & {
   profile: number
   did: DIDString
   state: KeyState
-  keys?: { authority: DerivedKeyPair; agreement?: DerivedKeyPair }
+  keys: DerivedKeys
+  suppliedKeys?: { authority: DerivedKeyPair; agreement?: DerivedKeyPair }
 }
 
 export function identityForState({
-  keys: suppliedKeys,
+  keys,
+  suppliedKeys,
   seed,
   profile,
   did,
@@ -117,7 +119,7 @@ export function identityForState({
 }: IdentityForStateParams): ControllerIdentity {
   const authority =
     suppliedKeys?.authority ??
-    deriveKeyPair({
+    keys.derive({
       seed,
       path: authorityPath({ profile, gen: state.keyGen, seq: state.keySeq }),
       alg: CONTROLLER_SIGNING_ALGORITHM,
@@ -132,7 +134,7 @@ export function identityForState({
   })
   const agreement =
     suppliedKeys?.agreement ??
-    deriveKeyPair({
+    keys.derive({
       seed,
       path: agreementPath({ profile, gen: state.keyGen, seq: state.keySeq }),
       alg: CONTROLLER_AGREEMENT_ALGORITHM,
@@ -146,6 +148,7 @@ export function identityForState({
       `${CONTEXT}: derived agreement key is not one of the current agreement keys of ${did}`,
     )
   }
+  keys.wipe(authority.privateKey)
   return {
     ...signing,
     async decapsulate({ enc, key }) {
@@ -202,14 +205,22 @@ export async function createControllerIdentity({
   crypto,
 }: CreateControllerIdentityParams): Promise<ControllerIdentity> {
   seed = new Uint8Array(seed)
-  const did = didFromLog(log)
-  return identityForState({
-    seed,
-    profile,
-    did,
-    crypto,
-    state: await currentState({ did, log, context: CONTEXT, crypto }),
-  })
+  const keys = new DerivedKeys()
+  try {
+    const did = didFromLog(log)
+    return identityForState({
+      keys,
+      seed,
+      profile,
+      did,
+      crypto,
+      state: await currentState({ did, log, context: CONTEXT, crypto }),
+    })
+  } catch (error) {
+    keys.wipe()
+    seed.fill(0)
+    throw error
+  }
 }
 
 export type WithControllerIdentityParams<T> = CreateControllerIdentityParams & {
@@ -232,33 +243,13 @@ export async function withControllerIdentity<T>({
     if (ended) return Promise.reject(new Error('Controller identity has ended'))
     const work = start()
     pending.add(work)
-    const remove = () => pending.delete(work)
-    work.then(remove, remove)
-    return work
+    return work.finally(() => pending.delete(work))
   }
 
   try {
     const did = didFromLog(log)
     const state = await currentState({ did, log, context: CONTEXT, crypto })
-    const position = { profile, gen: state.keyGen, seq: state.keySeq }
-    const authority = keys.derive({
-      seed,
-      path: authorityPath(position),
-      alg: CONTROLLER_SIGNING_ALGORITHM,
-    })
-    const agreement = keys.derive({
-      seed,
-      path: agreementPath(position),
-      alg: CONTROLLER_AGREEMENT_ALGORITHM,
-    })
-    const identity = identityForState({
-      seed,
-      profile,
-      did,
-      state,
-      crypto,
-      keys: { authority, agreement },
-    })
+    const identity = identityForState({ seed, profile, did, state, crypto, keys })
     return await use({
       ...identity,
       signToken: (params) => track(() => identity.signToken(params)),

@@ -474,10 +474,17 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     const provider = crypto.xwingDecapsulate == null ? nobleCrypto : crypto
     if (deriveProvider.xwingDeriveKeyPair == null || provider.xwingDecapsulate == null)
       throw new Error('X-Wing key operations unavailable')
-    const { secretKey } = await deriveProvider.xwingDeriveKeyPair({
-      seed: new Uint8Array(held.privateKey),
-    })
-    return provider.xwingDecapsulate({ secretKey, enc })
+    const seed = new Uint8Array(held.privateKey)
+    try {
+      const { secretKey } = await deriveProvider.xwingDeriveKeyPair({ seed })
+      try {
+        return await provider.xwingDecapsulate({ secretKey, enc })
+      } finally {
+        secretKey.fill(0)
+      }
+    } finally {
+      seed.fill(0)
+    }
   }
 
   return {

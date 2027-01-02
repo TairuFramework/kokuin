@@ -140,7 +140,9 @@ export class DerivedKeys {
     return pair
   }
 
-  wipe(): void {
-    for (const key of this.#keys) key.fill(0)
+  wipe(keep?: Uint8Array): void {
+    for (const key of this.#keys) {
+      if (key !== keep) key.fill(0)
+    }
   }
 }
