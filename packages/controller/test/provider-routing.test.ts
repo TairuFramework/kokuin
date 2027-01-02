@@ -343,6 +343,7 @@ test('all controller builders and identity signers retain the selected provider'
     profile: 0,
     did,
     chain: [icp],
+    events: [],
     subject: 'did:key:revoked',
   })
   expect(p.signed).toHaveLength(7)
