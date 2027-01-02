@@ -190,8 +190,8 @@ catalogs:
       specifier: ^8.1.2
       version: 8.1.2
     '@hozon/adapter':
-      specifier: ^0.3.7
-      version: 0.3.7
+      specifier: ^0.3.8
+      version: 0.3.8
     '@hozon/db':
       specifier: ^0.6.0
       version: 0.6.0
@@ -277,8 +277,8 @@ catalogs:
       specifier: ^0.3.3
       version: 0.3.3
     '@sozai/schema':
-      specifier: ^0.1.11
-      version: 0.1.11
+      specifier: ^0.1.12
+      version: 0.1.12
     '@testcontainers/postgresql':
       specifier: ^12.2.4
       version: 12.2.4
@@ -435,7 +435,7 @@ importers:
         version: 0.4.2
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.11
+        version: 0.1.12
 
   packages/controller:
     dependencies:
@@ -904,7 +904,7 @@ importers:
     dependencies:
       '@hozon/adapter':
         specifier: 'catalog:'
-        version: 0.3.7
+        version: 0.3.8
       '@hozon/db':
         specifier: 'catalog:'
         version: 0.6.0(@logtape/logtape@2.4.2)
@@ -926,7 +926,7 @@ importers:
     dependencies:
       '@hozon/adapter':
         specifier: 'catalog:'
-        version: 0.3.7
+        version: 0.3.8
       '@hozon/db':
         specifier: 'catalog:'
         version: 0.6.0(@logtape/logtape@2.4.2)
@@ -966,7 +966,7 @@ importers:
     dependencies:
       '@hozon/adapter':
         specifier: 'catalog:'
-        version: 0.3.7
+        version: 0.3.8
       '@hozon/db':
         specifier: 'catalog:'
         version: 0.6.0(@logtape/logtape@2.4.2)
@@ -1055,7 +1055,7 @@ importers:
         version: 0.5.0(@logtape/logtape@2.4.2)
       '@sozai/schema':
         specifier: 'catalog:'
-        version: 0.1.11
+        version: 0.1.12
     devDependencies:
       '@kokuin/test-utils':
         specifier: workspace:^
@@ -1277,7 +1277,7 @@ importers:
     dependencies:
       '@hozon/adapter':
         specifier: 'catalog:'
-        version: 0.3.7
+        version: 0.3.8
       '@hozon/db':
         specifier: 'catalog:'
         version: 0.6.0(@logtape/logtape@2.4.2)
@@ -2228,8 +2228,8 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
-  '@hozon/adapter@0.3.7':
-    resolution: {integrity: sha512-IDYyvc8BsjBoX/QobtJjjnDOzVBckNV7HiZFq8KtLCcFhJ0VMPp+0D73f6zqiMiX96DxevJi9sE2ziHPRS4eJw==}
+  '@hozon/adapter@0.3.8':
+    resolution: {integrity: sha512-HA+XHxtk6p3xIVgcXbTDrDeKTbP6ViYIA7NaJ+ef7K0QgZ3PVHtoVkUC67Eigs3AtDHfgPm12njEsIsUOtaEcw==}
     engines: {node: '>=24'}
 
   '@hozon/db@0.6.0':
@@ -3594,8 +3594,8 @@ packages:
   '@sozai/scheduler@0.1.1':
     resolution: {integrity: sha512-c6a6rQOcebOuYsTqEkqBpidF3L54jyXCQajoDOpF+9/UBG0ErWe5PUN5Q2H5rYf5sonQOSVyvRiJGPp2edoM8g==}
 
-  '@sozai/schema@0.1.11':
-    resolution: {integrity: sha512-G4sOTNWfUoefzx368FWg6q7+kwgCNnoW/0JmqkdOXJy4LVE/XVBmYq9OZ4RgiT22hc7TGBr6P3OAEcHdiPAd3Q==}
+  '@sozai/schema@0.1.12':
+    resolution: {integrity: sha512-irbWMLbhMQkjzABm2mB3TplvhlvOIMn9dyfKlP8wxSzCjcFaeJ/oj8xQzniSNIbBgRweF6chGJgQEGk/W6WD/Q==}
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -4130,6 +4130,9 @@ packages:
 
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
+
+  ajv@8.21.0:
+    resolution: {integrity: sha512-Eyl0v5TPG03C86vR1zCZ0FWzVkgnLBKhjRcw9UgatB4nKgQtjdyJkfz2ZZtELcr8Mi/8hYgaHs8dDN5vRkwgTA==}
 
   anser@1.4.10:
     resolution: {integrity: sha512-hCv9AqTQ8ycjpSd3upOJd7vFwW1JaoYQ7tpham03GJ1ca8/65rqn0RpaWpItOAd6ylW9wAw6luXYPJIyPFVOww==}
@@ -4885,6 +4888,9 @@ packages:
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
 
+  fast-deep-equal@3.1.5:
+    resolution: {integrity: sha512-FtbypQDYF6ec2oKHa0VSv9i/6OLyorn5YhL0q72e4VVu8Inec6UaCbRBhvEVluXXr6JO3Y/612ajh9VnS1N2wQ==}
+
   fast-fifo@1.3.2:
     resolution: {integrity: sha512-/d9sfos4yxzpwkDkuN7k2SqFKtYNmCTzgfEpz82x34IM9/zc8KGxQoXg1liNC/izpRM/MBdt44Nmx41ZWqk+FQ==}
 
@@ -5262,6 +5268,9 @@ packages:
 
   json-schema-traverse@1.0.0:
     resolution: {integrity: sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug==}
+
+  json-schema-traverse@1.1.0:
+    resolution: {integrity: sha512-//F+WGC8uFp9ueYWUKQhHohF6O7Gud7No1BI/o8OsZ/i/m3AshiQbfgyz3tsTrdpATdM9o8/ngzoK2OmGRGeWw==}
 
   json-schema-typed@8.0.2:
     resolution: {integrity: sha512-fQhoXdcvc3V28x7C7BMs4P5+kNlgUURe2jmUT1T//oBRMDrqy1QPelJimwZGo7Hg9VPV3EQV5Bnq4hbFy2vetA==}
@@ -8032,14 +8041,14 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
-  '@hozon/adapter@0.3.7':
+  '@hozon/adapter@0.3.8':
     dependencies:
       '@sozai/error': 0.1.1
       kysely: 0.29.10
 
   '@hozon/db@0.6.0(@logtape/logtape@2.4.2)':
     dependencies:
-      '@hozon/adapter': 0.3.7
+      '@hozon/adapter': 0.3.8
       '@sozai/async': 0.4.9
       '@sozai/log': 0.4.0(@logtape/logtape@2.4.2)
       kysely: 0.29.10
@@ -8048,13 +8057,13 @@ snapshots:
 
   '@hozon/node-sqlite@0.3.4':
     dependencies:
-      '@hozon/adapter': 0.3.7
+      '@hozon/adapter': 0.3.8
       '@sozai/cache': 0.1.0
       kysely: 0.29.10
 
   '@hozon/postgres@0.3.2':
     dependencies:
-      '@hozon/adapter': 0.3.7
+      '@hozon/adapter': 0.3.8
       kysely: 0.29.10
       kysely-postgres-js: 5.1.0(kysely@0.29.10)(postgres@4.4.0)
       postgres: 4.4.0
@@ -9140,12 +9149,12 @@ snapshots:
     transitivePeerDependencies:
       - '@logtape/logtape'
 
-  '@sozai/schema@0.1.11':
+  '@sozai/schema@0.1.12':
     dependencies:
       '@sozai/cache': 0.1.0
       '@sozai/json': 0.4.2
       '@standard-schema/spec': 1.1.0
-      ajv: 8.20.0
+      ajv: 8.21.0
       ajv-formats: 3.0.1
       json-schema-to-ts: 3.1.1
 
@@ -9613,13 +9622,20 @@ snapshots:
 
   ajv-formats@3.0.1:
     dependencies:
-      ajv: 8.20.0
+      ajv: 8.21.0
 
   ajv@8.20.0:
     dependencies:
       fast-deep-equal: 3.1.3
       fast-uri: 3.1.9
       json-schema-traverse: 1.0.0
+      require-from-string: 2.0.2
+
+  ajv@8.21.0:
+    dependencies:
+      fast-deep-equal: 3.1.5
+      fast-uri: 3.1.9
+      json-schema-traverse: 1.1.0
       require-from-string: 2.0.2
 
   anser@1.4.10: {}
@@ -10426,6 +10442,8 @@ snapshots:
 
   fast-deep-equal@3.1.3: {}
 
+  fast-deep-equal@3.1.5: {}
+
   fast-fifo@1.3.2: {}
 
   fast-glob@3.3.3:
@@ -10794,6 +10812,8 @@ snapshots:
       ts-algebra: 2.0.0
 
   json-schema-traverse@1.0.0: {}
+
+  json-schema-traverse@1.1.0: {}
 
   json-schema-typed@8.0.2: {}
 

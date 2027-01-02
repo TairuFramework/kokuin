@@ -48,7 +48,7 @@ versioning:
 catalog:
   '@electron-forge/cli': ^8.1.2
   '@electron-forge/plugin-vite': ^8.1.2
-  '@hozon/adapter': ^0.3.7
+  '@hozon/adapter': ^0.3.8
   '@hozon/db': ^0.6.0
   '@hozon/node-sqlite': ^0.3.4
   '@hozon/postgres': ^0.3.2
@@ -67,7 +67,7 @@ catalog:
   '@sozai/otel': ^0.5.0
   '@sozai/runtime': ^0.1.3
   '@sozai/runtime-expo': ^0.3.3
-  '@sozai/schema': ^0.1.11
+  '@sozai/schema': ^0.1.12
   '@napi-rs/cli': ^3.13.0
   '@napi-rs/keyring': ^2.1.3
   '@noble/ciphers': ^2.5.0

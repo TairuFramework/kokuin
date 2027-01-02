@@ -1,5 +1,11 @@
 # @kokuin/controller
 
+## 0.9.10
+
+### Patch Changes
+
+- `createSubjectRevoke` takes the log's `events`, which are now required, and keeps the members, leases, removals and denials that they made. Before, the new rotate kept only what the chain itself stated.
+
 ## 0.9.9
 
 ### Patch Changes

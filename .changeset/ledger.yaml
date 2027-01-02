@@ -191,6 +191,10 @@
     - controller-fold-work
     - hybrid-controllers
     - refuse-unknown-controller-fields
+"@kokuin/controller@0.9.10":
+  dir: packages/controller
+  intents:
+    - subject-revoke-events
 "@kokuin/controller@0.9.2":
   dir: packages/controller
   intents:
