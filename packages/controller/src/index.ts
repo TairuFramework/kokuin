@@ -144,6 +144,7 @@ export {
   MAX_EVENT_SIGNATURES,
   MAX_FAILED_SIGNATURES,
   MAX_LOG_EVENTS,
+  NO_END_LEASE_SECONDS,
 } from './limits.js'
 export type { EpochHeadsParams, MergeLogsParams, PruneLogParams } from './log.js'
 export {

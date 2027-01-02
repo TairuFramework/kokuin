@@ -128,6 +128,38 @@ fn lists_effective_members_sorted_by_did() {
 }
 
 #[test]
+fn a_member_without_an_end_stays_a_member_until_removed() {
+    const NO_END_LEASE_SECONDS: u64 = 253_402_300_799;
+    let (did, chain) = chain(json!([]));
+    let epoch = try_digest_of(&chain[1]["event"]).unwrap();
+    let entry = member(11);
+    let added = signed(
+        json!({"v":1,"t":"add","crit":true,"i":did,"g":0,"e":epoch,"p":[epoch],"did":entry["did"],"key":entry["key"],"lease":NO_END_LEASE_SECONDS}),
+    );
+    let add = try_digest_of(&added["event"]).unwrap();
+    let removed =
+        signed(json!({"v":1,"t":"rmv","crit":true,"i":did,"g":0,"e":epoch,"p":[add],"add":add}));
+    let resolver = |events: Value| {
+        let log = json!({"chain":chain,"events":events});
+        ControllerResolver::new(Box::new(move |_| Ok(Some(log.clone()))))
+    };
+    let active = resolver(json!([added]));
+    let after_removal = resolver(json!([added, removed]));
+    for at in [1_798_761_600.0, 253_402_300_798.0] {
+        let listed = active.list_members(&did, at).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].add, add);
+        assert!(after_removal.list_members(&did, at).unwrap().is_empty());
+    }
+    assert!(
+        active
+            .list_members(&did, 253_402_300_799.0)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn omits_removed_denied_and_lease_expired_members() {
     let entries = vec![member(11), member(12), member(13), member(14)];
     let (did, chain) = chain(json!(entries));
