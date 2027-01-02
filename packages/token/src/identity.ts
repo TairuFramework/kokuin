@@ -192,14 +192,18 @@ function buildSigningIdentity({
         const data = `${b64uFromJSON(fullHeader)}.${b64uFromJSON(fullPayload)}`
 
         const signingKey = new Uint8Array(privateKey)
-        if (options.yield !== false) await maybeYield()
-        return {
-          header: fullHeader,
-          payload: fullPayload,
-          signature: toB64U(
-            await crypto.sign({ alg, privateKey: signingKey, message: fromUTF(data) }),
-          ),
-          data,
+        try {
+          if (options.yield !== false) await maybeYield()
+          return {
+            header: fullHeader,
+            payload: fullPayload,
+            signature: toB64U(
+              await crypto.sign({ alg, privateKey: signingKey, message: fromUTF(data) }),
+            ),
+            data,
+          }
+        } finally {
+          signingKey.fill(0)
         }
       },
     })
@@ -430,15 +434,19 @@ function buildIdentity({ id, longForm, doc, keys, crypto }: BuildIdentityParams)
     const fullPayload = { ...payload, iss }
     const data = `${b64uFromJSON(header)}.${b64uFromJSON(fullPayload)}`
     const signingKey = new Uint8Array(key.privateKey)
-    if (options.yield !== false) await maybeYield()
-    return {
-      header: header as SignedHeader & Record<string, unknown>,
-      payload: fullPayload as Payload & { iss: string },
-      signature: toB64U(
-        await crypto.sign({ alg: key.alg, privateKey: signingKey, message: fromUTF(data) }),
-      ),
-      data,
-    } as SignedToken<Payload>
+    try {
+      if (options.yield !== false) await maybeYield()
+      return {
+        header: header as SignedHeader & Record<string, unknown>,
+        payload: fullPayload as Payload & { iss: string },
+        signature: toB64U(
+          await crypto.sign({ alg: key.alg, privateKey: signingKey, message: fromUTF(data) }),
+        ),
+        data,
+      } as SignedToken<Payload>
+    } finally {
+      signingKey.fill(0)
+    }
   }
 
   function signToken<Payload extends Record<string, unknown> = Record<string, unknown>>(

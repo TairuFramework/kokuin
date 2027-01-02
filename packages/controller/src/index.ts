@@ -117,10 +117,12 @@ export type {
   ControllerIdentity,
   CreateControllerIdentityParams,
   CreateControllerIdentityWithKeyParams,
+  WithControllerIdentityParams,
 } from './identity.js'
 export {
   createControllerIdentity,
   createControllerIdentityWithKey,
+  withControllerIdentity,
 } from './identity.js'
 export type { TryDecodeKeyInParams } from './keys.js'
 export {

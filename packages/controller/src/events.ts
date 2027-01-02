@@ -24,7 +24,7 @@ import {
   agreementPath,
   authorityPath,
   type DerivedKeyPair,
-  deriveKeyPair,
+  DerivedKeys,
   recoveryPath,
 } from './derivation.js'
 import type { EpochEventCommon } from './epoch-events.js'
@@ -92,32 +92,36 @@ export async function signEvent(
     SignatureAlgorithmName,
     { items: Array<SignItem>; indices: Array<number> }
   >()
-  for (const [index, { alg, privateKey }] of keys.entries()) {
-    let batch = batches.get(alg)
-    if (batch === undefined) {
-      batch = { items: [], indices: [] }
-      batches.set(alg, batch)
-    }
-    batch.items.push({ privateKey: privateKey.slice(), message: bytes })
-    batch.indices.push(index)
-  }
-  const signatures: Array<string> = new Array(keys.length)
-  for (const [alg, { items, indices }] of batches) {
-    const signed = await (options.crypto ?? nobleCrypto).signBatch({ alg, items })
-    if (signed.length !== items.length) {
-      throw new Error(
-        `Signing provider returned ${signed.length} signatures for ${items.length} ${alg} keys`,
-      )
-    }
-    for (const [index, position] of indices.entries()) {
-      const signature = signed[index]
-      if (signature === undefined) {
-        throw new Error(`Signing provider omitted signature ${index} for ${alg}`)
+  try {
+    for (const [index, { alg, privateKey }] of keys.entries()) {
+      let batch = batches.get(alg)
+      if (batch === undefined) {
+        batch = { items: [], indices: [] }
+        batches.set(alg, batch)
       }
-      signatures[position] = toB64U(signature)
+      batch.items.push({ privateKey: new Uint8Array(privateKey), message: bytes })
+      batch.indices.push(index)
     }
+    const signatures: Array<string> = new Array(keys.length)
+    for (const [alg, { items, indices }] of batches) {
+      const signed = await (options.crypto ?? nobleCrypto).signBatch({ alg, items })
+      if (signed.length !== items.length) {
+        throw new Error(
+          `Signing provider returned ${signed.length} signatures for ${items.length} ${alg} keys`,
+        )
+      }
+      for (const [index, position] of indices.entries()) {
+        const signature = signed[index]
+        if (signature === undefined) {
+          throw new Error(`Signing provider omitted signature ${index} for ${alg}`)
+        }
+        signatures[position] = toB64U(signature)
+      }
+    }
+    return signatures
+  } finally {
+    for (const { items } of batches.values()) for (const item of items) item.privateKey.fill(0)
   }
-  return signatures
 }
 
 function isEnforcedThreshold(threshold: unknown, keys: Array<string>): boolean {
@@ -238,14 +242,19 @@ export async function createInception({
   seed,
   ...options
 }: CreateInceptionParams): Promise<SignedEvent<InceptionEvent>> {
-  const { event, current } = inceptionMaterial({ seed, profile })
-  return {
-    event,
-    sigs: await signEvent(
+  const keys = new DerivedKeys()
+  try {
+    const { event, current } = inceptionMaterial({ seed, profile }, keys)
+    return {
       event,
-      [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: current.privateKey }],
-      options,
-    ),
+      sigs: await signEvent(
+        event,
+        [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: current.privateKey }],
+        options,
+      ),
+    }
+  } finally {
+    keys.wipe()
   }
 }
 
@@ -257,23 +266,26 @@ export type InceptionMaterial = {
   agreement: DerivedKeyPair
 }
 
-export function inceptionMaterial({ seed, profile }: DidForParams): InceptionMaterial {
-  const current = deriveKeyPair({
+export function inceptionMaterial(
+  { seed, profile }: DidForParams,
+  keys = new DerivedKeys(),
+): InceptionMaterial {
+  const current = keys.derive({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 0 }),
     alg: CONTROLLER_SIGNING_ALGORITHM,
   })
-  const recovery = deriveKeyPair({
+  const recovery = keys.derive({
     seed,
     path: recoveryPath(profile),
     alg: CONTROLLER_SIGNING_ALGORITHM,
   })
-  const next = deriveKeyPair({
+  const next = keys.derive({
     seed,
     path: authorityPath({ profile, gen: 0, seq: 1 }),
     alg: CONTROLLER_SIGNING_ALGORITHM,
   })
-  const agreement = deriveKeyPair({
+  const agreement = keys.derive({
     seed,
     path: agreementPath({ profile, gen: 0, seq: 0 }),
     alg: CONTROLLER_AGREEMENT_ALGORITHM,
@@ -306,7 +318,12 @@ export function didFromInception(event: InceptionEvent): DIDString {
 export type DidForParams = { seed: Uint8Array; profile: number }
 
 export function didFor({ profile, seed }: DidForParams): DIDString {
-  return didFromInception(inceptionMaterial({ seed, profile }).event)
+  const keys = new DerivedKeys()
+  try {
+    return didFromInception(inceptionMaterial({ seed, profile }, keys).event)
+  } finally {
+    keys.wipe()
+  }
 }
 
 export type VerifyInceptionParams = {
@@ -430,63 +447,70 @@ export async function createRotate({
   if (!isKeyList(committed) || committed.length !== 1) {
     throw new Error('createRotate: prior event pre-commits no key or not exactly one key')
   }
-  const current = deriveKeyPair({
-    seed,
-    path: authorityPath({ profile, gen, seq }),
-    alg: CONTROLLER_SIGNING_ALGORITHM,
-  })
-  const next = deriveKeyPair({
-    seed,
-    path: authorityPath({ profile, gen, seq: seq + 1 }),
-    alg: CONTROLLER_SIGNING_ALGORITHM,
-  })
-  const agreement = deriveKeyPair({
-    seed,
-    path: agreementPath({ profile, gen, seq }),
-    alg: CONTROLLER_AGREEMENT_ALGORITHM,
-  })
+  const keys = new DerivedKeys()
+  try {
+    const current = keys.derive({
+      seed,
+      path: authorityPath({ profile, gen, seq }),
+      alg: CONTROLLER_SIGNING_ALGORITHM,
+    })
+    const next = keys.derive({
+      seed,
+      path: authorityPath({ profile, gen, seq: seq + 1 }),
+      alg: CONTROLLER_SIGNING_ALGORITHM,
+    })
+    const agreement = keys.derive({
+      seed,
+      path: agreementPath({ profile, gen, seq }),
+      alg: CONTROLLER_AGREEMENT_ALGORITHM,
+    })
 
-  const revealed = encodePublicKey({
-    publicKey: current.publicKey,
-    alg: CONTROLLER_SIGNING_ALGORITHM,
-  })
-  if (digestOf(revealed) !== committed[0]) {
-    throw new Error(
-      `createRotate: the key at (gen ${gen}, seq ${seq}) is not the one the prior event ` +
-        'pre-committed — the seed or profile does not match the commitment',
-    )
-  }
+    const revealed = encodePublicKey({
+      publicKey: current.publicKey,
+      alg: CONTROLLER_SIGNING_ALGORITHM,
+    })
+    if (digestOf(revealed) !== committed[0]) {
+      throw new Error(
+        `createRotate: the key at (gen ${gen}, seq ${seq}) is not the one the prior event ` +
+          'pre-committed — the seed or profile does not match the commitment',
+      )
+    }
 
-  const event: RotateEvent = {
-    v: 1,
-    t: 'rot',
-    i: did,
-    g: gen,
-    s: seq,
-    p: digest,
-    crit: true,
-    k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
-    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
-    n: [
-      digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
-    ],
-    kt: 1,
-    nt: 1,
-    a: seal,
-    m: cloneData(snapshot.members),
-    u: snapshot.removed === undefined ? undefined : cloneData(snapshot.removed),
-    d: [...snapshot.deny],
-  }
+    const event: RotateEvent = {
+      v: 1,
+      t: 'rot',
+      i: did,
+      g: gen,
+      s: seq,
+      p: digest,
+      crit: true,
+      k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
+      ka: [
+        encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM }),
+      ],
+      n: [
+        digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
+      ],
+      kt: 1,
+      nt: 1,
+      a: seal,
+      m: cloneData(snapshot.members),
+      u: snapshot.removed === undefined ? undefined : cloneData(snapshot.removed),
+      d: [...snapshot.deny],
+    }
 
-  return {
-    event,
-    sigs: await signEvent(
+    return {
       event,
-      [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: current.privateKey }],
-      {
-        crypto,
-      },
-    ),
+      sigs: await signEvent(
+        event,
+        [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: current.privateKey }],
+        {
+          crypto,
+        },
+      ),
+    }
+  } finally {
+    keys.wipe()
   }
 }
 
@@ -549,64 +573,71 @@ export async function createReset({
     throw new Error(`Reset: gen must be >= 1, got ${gen}`)
   }
 
-  const { event: inception, recovery } = inceptionMaterial({ seed, profile })
-  const did = didFromInception(inception)
-  const current = deriveKeyPair({
-    seed,
-    path: authorityPath({ profile, gen, seq: 0 }),
-    alg: CONTROLLER_SIGNING_ALGORITHM,
-  })
-  const next = deriveKeyPair({
-    seed,
-    path: authorityPath({ profile, gen, seq: 1 }),
-    alg: CONTROLLER_SIGNING_ALGORITHM,
-  })
-  const agreement = deriveKeyPair({
-    seed,
-    path: agreementPath({ profile, gen, seq: 0 }),
-    alg: CONTROLLER_AGREEMENT_ALGORITHM,
-  })
-
-  const event: RotateEvent = {
-    v: 1,
-    t: 'rot',
-    i: did,
-    g: gen,
-    s: 0,
-    p: digestOf(inception),
-    crit: true,
-    k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
-    ka: [encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM })],
-    n: [
-      digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
-    ],
-    kt: 1,
-    nt: 1,
-  }
-  if (snapshot == null || (snapshot.members.length === 0 && snapshot.deny.length === 0)) {
-    event.d = []
-  } else {
-    event.m = cloneData(
-      encodeMemberDocuments({
-        snapshot: { members: snapshot.members, deny: snapshot.deny },
-        carried: new Map(),
-        context: 'createReset',
-      }).members,
-    )
-    event.d = [...snapshot.deny]
-  }
-
-  return {
-    event,
-    sigs: await signEvent(
-      event,
-      [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: recovery.privateKey }],
-      options,
-    ),
-    recoveryKey: encodePublicKey({
-      publicKey: recovery.publicKey,
+  const keys = new DerivedKeys()
+  try {
+    const { event: inception, recovery } = inceptionMaterial({ seed, profile }, keys)
+    const did = didFromInception(inception)
+    const current = keys.derive({
+      seed,
+      path: authorityPath({ profile, gen, seq: 0 }),
       alg: CONTROLLER_SIGNING_ALGORITHM,
-    }),
+    })
+    const next = keys.derive({
+      seed,
+      path: authorityPath({ profile, gen, seq: 1 }),
+      alg: CONTROLLER_SIGNING_ALGORITHM,
+    })
+    const agreement = keys.derive({
+      seed,
+      path: agreementPath({ profile, gen, seq: 0 }),
+      alg: CONTROLLER_AGREEMENT_ALGORITHM,
+    })
+
+    const event: RotateEvent = {
+      v: 1,
+      t: 'rot',
+      i: did,
+      g: gen,
+      s: 0,
+      p: digestOf(inception),
+      crit: true,
+      k: [encodePublicKey({ publicKey: current.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })],
+      ka: [
+        encodePublicKey({ publicKey: agreement.publicKey, alg: CONTROLLER_AGREEMENT_ALGORITHM }),
+      ],
+      n: [
+        digestOf(encodePublicKey({ publicKey: next.publicKey, alg: CONTROLLER_SIGNING_ALGORITHM })),
+      ],
+      kt: 1,
+      nt: 1,
+    }
+    if (snapshot == null || (snapshot.members.length === 0 && snapshot.deny.length === 0)) {
+      event.d = []
+    } else {
+      event.m = cloneData(
+        encodeMemberDocuments({
+          snapshot: { members: snapshot.members, deny: snapshot.deny },
+          carried: new Map(),
+          context: 'createReset',
+        }).members,
+      )
+      event.d = [...snapshot.deny]
+    }
+
+    return {
+      event,
+      sigs: await signEvent(
+        event,
+        [{ alg: CONTROLLER_SIGNING_ALGORITHM, privateKey: recovery.privateKey }],
+        options,
+      ),
+      recoveryKey: encodePublicKey({
+        publicKey: recovery.publicKey,
+        alg: CONTROLLER_SIGNING_ALGORITHM,
+      }),
+    }
+  } finally {
+    keys.wipe()
   }
 }
 
