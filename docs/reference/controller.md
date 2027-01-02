@@ -444,7 +444,7 @@ The lifecycle, end to end:
 
 **"Another member" is another pinned key.** Self-renew and self-remove are judged by pinned-key equality, whatever the DID or incarnation, so one key added twice — concurrent retries, or once as a `did:key` and once as a peer DID — cannot renew itself through the alias.
 
-**Leases bound grants, not log authority.** A lease is unix seconds; `DEFAULT_LEASE_SECONDS` is 90 days, a duration the caller adds to the time it adds or renews. The lease is how long a user can stay away before the root is needed: members renew each other, and a member left unrenewed past its lease end still acts on the log but issues no grant a verifier accepts past that end. Only a removal ends log authority.
+**Leases bound grants, not log authority.** A lease is unix seconds; `DEFAULT_LEASE_SECONDS` is 90 days, a duration the caller adds to the time it adds or renews. `NO_END_LEASE_SECONDS` is a point in time, the end of the year 9999: use it as the lease itself, and do not add it to the current time. The lease is how long a user can stay away before the root is needed: members renew each other, and a member left unrenewed past its lease end still acts on the log but issues no grant a verifier accepts past that end. Only a removal ends log authority.
 
 **Mutual removal removes both.** Two members removing each other concurrently both stand — removals union — and the set can collapse to empty; root settles. That is the stolen-member risk in [./security.md](./security.md#accepted-risks-of-the-management-tier), and it is accepted: any automatic choice between member branches would itself be attackable.
 

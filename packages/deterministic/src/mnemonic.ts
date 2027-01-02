@@ -1,4 +1,4 @@
-import { mnemonicToSeed as deriveSeed, entropyToMnemonic, validateMnemonic } from '@scure/bip39'
+import { mnemonicToSeed as deriveSeed, entropyToMnemonic, mnemonicToEntropy } from '@scure/bip39'
 import { wordlist } from '@scure/bip39/wordlists/english.js'
 import { Result } from '@sozai/result'
 import type { Runtime } from '@sozai/runtime'
@@ -24,7 +24,13 @@ export type MnemonicFailure =
 
 export function readMnemonic(text: string): Result<string, MnemonicFailure> {
   if (text.length > 1000) return Result.error({ reason: 'word-count' })
-  const words = text.normalize('NFKD').toLowerCase().trim().split(/\s+/)
+  const words = text
+    .normalize('NFKD')
+    .replace(/[\u200b\ufeff]/g, ' ')
+    .replace(/\p{Cf}/gu, '')
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
   if (words.length !== 12 && words.length !== 24) return Result.error({ reason: 'word-count' })
   const positions: Array<number> = []
   for (const [index, word] of words.entries()) {
@@ -32,7 +38,11 @@ export function readMnemonic(text: string): Result<string, MnemonicFailure> {
   }
   if (positions.length > 0) return Result.error({ reason: 'unknown-words', positions })
   const mnemonic = words.join(' ')
-  if (!validateMnemonic(mnemonic, wordlist)) return Result.error({ reason: 'checksum' })
+  try {
+    mnemonicToEntropy(mnemonic, wordlist).fill(0)
+  } catch {
+    return Result.error({ reason: 'checksum' })
+  }
   return Result.ok(mnemonic)
 }
 

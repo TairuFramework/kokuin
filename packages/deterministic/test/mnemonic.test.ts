@@ -89,9 +89,30 @@ test.each([false, true])('overwrites the random bytes even on failure (%s)', (fa
 test.each([SHORT, LONG])('reads capitals, tabs, line breaks and outer spaces', (phrase) => {
   const input = phrase
     .replace('abandon ', 'ABANDON\t')
-    .replace(' ', '\n')
+    .replace(' ', '\r\n')
+    .replace(/ (?=[a-z]+$)/, '  ')
     .replace(/a(?=[a-z]+$)/, 'A')
   expect(readMnemonic(`\n  ${input} `)).toEqual(Result.ok(phrase))
+})
+
+test.each([
+  ['a zero-width space at the end', `${SHORT}\u200b`],
+  ['a zero-width space as the separator', SHORT.replaceAll(' ', '\u200b')],
+  ['a byte order mark as the separator', SHORT.replaceAll(' ', '\ufeff')],
+  ['a left-to-right mark at the start', `\u200e${SHORT}`],
+  ['a soft hyphen in a word', SHORT.replace('about', 'ab\u00adout')],
+])('reads %s', (_name, input) => {
+  expect(readMnemonic(input)).toEqual(Result.ok(SHORT))
+})
+
+test('overwrites the entropy that it decodes', () => {
+  const decode = vi.spyOn(bip39, 'mnemonicToEntropy')
+  expect(
+    readMnemonic('legal winner thank year wave sausage worth useful legal winner thank yellow').ok,
+  ).toBe(true)
+  const decoded: Uint8Array = decode.mock.results[0]?.value
+  expect(decoded).toHaveLength(16)
+  expect(decoded.every((value) => value === 0)).toBe(true)
 })
 
 test('checks the limit before NFKD normalisation', () => {

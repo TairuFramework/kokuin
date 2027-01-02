@@ -4,7 +4,7 @@ use kokuin_controller::{
 };
 use kokuin_crypto::xwing::xwing_derive_key_pair;
 use kokuin_crypto::{AgreementAlgorithm, Algorithm};
-use kokuin_token::{KeyAlgorithm, normalize_did, peer4};
+use kokuin_token::{DIDMethodResolver, KeyAlgorithm, MemberQuery, normalize_did, peer4};
 use serde_json::{Value, json};
 use sozai_codec::base64url;
 use sozai_json::canonical;
@@ -151,6 +151,13 @@ fn a_member_without_an_end_stays_a_member_until_removed() {
         assert_eq!(listed[0].add, add);
         assert!(after_removal.list_members(&did, at).unwrap().is_empty());
     }
+    let query = MemberQuery {
+        did: entry["did"].as_str().unwrap().to_owned(),
+        add: add.clone(),
+        generation: 0,
+    };
+    let resolved = active.resolve_member(&did, &query).unwrap().unwrap();
+    assert_eq!(resolved.lease, NO_END_LEASE_SECONDS);
     assert!(
         active
             .list_members(&did, 253_402_300_799.0)

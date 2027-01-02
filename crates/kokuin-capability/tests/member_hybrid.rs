@@ -1,4 +1,6 @@
-use kokuin_capability::{ChainOptions, MEMBER_GRANT_TOO_LONG, check_delegation_chain};
+use kokuin_capability::{
+    ChainOptions, MEMBER_GRANT_PAST_LEASE, MEMBER_GRANT_TOO_LONG, check_delegation_chain,
+};
 use kokuin_controller::ControllerResolver;
 use kokuin_token::{
     DIDMethodResolver, KeyPurpose, MemberQuery, MethodError, ResolveIssuerHeader, ResolvedMember,
@@ -90,17 +92,22 @@ fn a_member_without_an_end_can_grant_up_to_31_days() {
         "../../../packages/controller/test/fixtures/member-hybrid.json"
     ))
     .unwrap();
-    let log = fixture["log"].clone();
-    let resolver = MemberResolver {
-        controller: ControllerResolver::new(Box::new(move |_| Ok(Some(log.clone())))),
-        did: fixture["memberDID"].as_str().unwrap().to_owned(),
-        lease: Some(253_402_300_799),
+    let member = |lease| {
+        let log = fixture["log"].clone();
+        MemberResolver {
+            controller: ControllerResolver::new(Box::new(move |_| Ok(Some(log.clone())))),
+            did: fixture["memberDID"].as_str().unwrap().to_owned(),
+            lease: Some(lease),
+        }
     };
     let now = 1_800_000_000.0;
-    let options = ChainOptions {
-        methods: &[&resolver],
-        max_member_grant_lifetime: 2_678_400.0,
-        ..ChainOptions::new(now)
+    let check = |payload: &Value, lease| {
+        let options = ChainOptions {
+            methods: &[&member(lease)],
+            max_member_grant_lifetime: 2_678_400.0,
+            ..ChainOptions::new(now)
+        };
+        check_delegation_chain(payload, &[], &options)
     };
     let grant = fixture["grants"]
         .as_array()
@@ -120,8 +127,10 @@ fn a_member_without_an_end_can_grant_up_to_31_days() {
     let mut payload = Value::Object(token.payload);
     let issued = payload["iat"].as_f64().unwrap();
     payload["exp"] = Value::from(issued + 2_678_400.0);
-    check_delegation_chain(&payload, &[], &options).unwrap();
+    check(&payload, 253_402_300_799).unwrap();
+    let error = check(&payload, 1_802_592_000).unwrap_err();
+    assert!(error.message().starts_with(MEMBER_GRANT_PAST_LEASE));
     payload["exp"] = Value::from(issued + 2_678_401.0);
-    let error = check_delegation_chain(&payload, &[], &options).unwrap_err();
+    let error = check(&payload, 253_402_300_799).unwrap_err();
     assert!(error.message().starts_with(MEMBER_GRANT_TOO_LONG));
 }
